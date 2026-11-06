@@ -426,8 +426,12 @@ String board(const String &line, const String &id, char who) {
   // Getting the board back on a network outranks the app's use of it (2026-11-11): `net` goes through.
   if (who == FROM_CLI && !arb_allowed(ARB_CLI, ble_app_active()) && cmd != "crash" && cmd != "net") return APP_BUSY;
   if (cmd == "stream") {
-    if (arg != "on" && arg != "off") return "err usage: stream on|off";
-    video_stream(arg == "on", who);
+    unsigned long at = 0;
+    char extra;
+    bool resume = sscanf(arg.c_str(), "on at %lu %c", &at, &extra) == 1;
+    if (arg != "on" && arg != "off" && !resume) return "err usage: stream on [at MS]|off";
+    video_stream(arg != "off", who);
+    if (resume && who == FROM_CLI) video_cli_resume(at);
     return "ok";
   }
   // A computer on the USB link with the board in USB input mode: the board's mouse and keyboard are that computer's
