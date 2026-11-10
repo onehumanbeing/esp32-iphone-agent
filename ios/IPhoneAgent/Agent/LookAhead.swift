@@ -133,7 +133,7 @@ extension AgentLoop {
     /// The actor's user prompt, without taking queued steering. Speculative and the real look must match.
     func actorUserPrompt() -> String {
         let hidden: Set<String> = ["t", "plan", "plan_zh", "think_s", "act_s", "shot", "thought", "thought_zh", "changed",
-                                   "replay", "jev", "planner", "landed", "opened", "typed", "again", "demo", "sure", "cached",
+                                   "replay", "jev", "planner", "landed", "opened", "typed", "pasted", "again", "demo", "sure", "cached",
                                    "timing", "repaired", "stale", "recorded", "still", "noframe"]
         let history = steps.suffix(8).filter {
             $0["plan"] == nil && $0["action"]?.str != Self.steerAction && $0["action"]?.str != Self.checkpointAction

@@ -26,6 +26,10 @@ struct SettingsView: View {
                     NavigationLink { HealthCheckView(check: app.healthCheck) } label: {
                         SettingsLabel(title: "Check Up", symbol: "stethoscope", color: .teal)
                     }
+                    NavigationLink { LocalCopySettingsView(app: app) } label: {
+                        row("Unicode Input", "text.cursor", .purple,
+                            value: LocalCopyConfig.verified ? String(localized: "Ready") : nil)
+                    }
                     Button { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) } label: {
                         HStack {
                             SettingsLabel(title: "Language", symbol: "globe", color: .indigo)

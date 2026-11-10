@@ -120,6 +120,7 @@ import UIKit
     /// Text the agent's `write` wants on the clipboard; written the next time the app is in front (ClipboardHop).
     var pendingClipboard: String?
     var clipboardWritten = false
+    @Published var localCopy = LocalCopySession()
     let live = LiveActivityController()
     let notifier = Notifier()
     private(set) lazy var recorder = DemoRecorder(app: self)
@@ -329,6 +330,7 @@ import UIKit
             prewarmStream()
         }
         board.onLinkDown = { [weak self] in
+            if self?.localCopy.pending?.requiresBoard != false { self?.localCopy.cancel() }
             self?.pointer.boardPace = nil; self?.pointer.flickInOne = nil; self?.pointer.boardInput = nil
             self?.pointer.absolute = false  // the board may come back with other firmware
             self?.pointer.swipeHome = false
@@ -378,6 +380,10 @@ import UIKit
         agent.onWrite = { [weak self] text in try await self?.putOnClipboard(text) ?? false }
         pointer.clipboard = agent.onWrite
         agent.clipboardCount = { UIPasteboard.general.changeCount }
+        agent.onUnicodeInput = { [weak self] text in
+            guard let self else { throw DeviceError(message: "Input service unavailable") }
+            return try await self.typeWithLocalShortcut(text)
+        }
         AgentControl.handle = { [weak self] command in await self?.control(command) }
         live.standbyPicks = { [weak self] in self?.standbyPicks }
         wireStopWatch()

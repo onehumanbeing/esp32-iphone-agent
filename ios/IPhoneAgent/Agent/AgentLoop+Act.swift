@@ -65,6 +65,7 @@ extension AgentLoop {
         default: break
         }
         if let typed = s["typed"]?.str { out += "; typing stopped: \(typed)" }
+        if let pasted = s["pasted"]?.str { out += "; \(pasted)" }
         if let cleared = s["cleared"]?.str { out += "; clear: \(cleared)" }
         if case .arr(let p)? = s["landed"], p.count == 2, let lx = p[0].double, let ly = p[1].double,
            let x = s["x"]?.double, let y = s["y"]?.double {
@@ -141,6 +142,7 @@ extension AgentLoop {
         case "circle": try await phone.drag(circle(p("x"), p("y"), p("r"), aspect: geometry?.screenAspect ?? screen?.aspect ?? 9 / 19.5), hold: true)
         case "type":
             let text = a["text"]?.str ?? ""
+            if LocalInput.needsClipboard(text) { return try await typeLocally(text) }
             if let note = Self.typedAlready(text, after: steps) {
                 DebugLog.write("type: \"\(text)\" is part of the text the last type put in the field whole; not typed again")
                 return ("result", note)
@@ -194,6 +196,9 @@ extension AgentLoop {
             sendGuard.cleared()
             return try await phone.clearField().map { ("cleared", $0) }
         case "key":
+            if Actions.isPaste(a), localInput != nil {
+                return ("typed", "no extra paste sent: inspect the previous local input result before new input")
+            }
             // `type` picks the keyboard itself: the model's own ctrl+space flipped it back to English right before a
             // type, and the pinyin it then typed went in as letters (2026-11-13)
             if Actions.isKeyboardSwitch(a) { return ("result", "not sent: type switches the keyboard itself; type the text as is, Chinese as characters") }
