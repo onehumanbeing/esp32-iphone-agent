@@ -4,12 +4,39 @@
 #include "USBHIDMouse.h"
 #include "USBHIDKeyboard.h"
 #include "USBHIDConsumerControl.h"
+#include "abs_mouse.h"
+#include <new>
+#include <nvs.h>
+#include <nvs_flash.h>
 
 // Static, like the USB build: CDCOnBoot runs USB.begin() in app_main() before setup(), and TinyUSB refuses an
 // interface added after that ("TinyUSB has already started!"). The mode is only known in setup() (NVS), so the
 // USB HID interfaces are always in the descriptor and BLE mode just never sends on them (2026-11-19: created in
 // setup(), they never reached the phone; every move answered ok and no pointer showed).
-static USBHIDMouse usbMouseDev;
+//
+// The mouse is one of two, chosen here, before app_main(): with both in the descriptor iOS took no click from the
+// relative one (iPhone 15, 2026-11-23: it moved, its clicks never reached the screen, calibration failed; the
+// same image without the absolute mouse calibrated at once). So the descriptor is either the standard build's or
+// the --abs build's, and `ptrmode` restarts the board. NVS is read with the IDF calls: Arduino's initArduino()
+// opens it only later (its nvs_flash_init() then finds it open, and goes on as before).
+static bool absAtBoot() {
+  nvs_handle_t h;
+  uint8_t on = 0;
+  if (nvs_flash_init() != ESP_OK || nvs_open("hid", NVS_READONLY, &h) != ESP_OK) return false;  // never chose: relative
+  nvs_get_u8(h, "abs", &on);  // Preferences::putBool stores a u8
+  nvs_close(h);
+  return on;
+}
+alignas(USBHIDMouse) static uint8_t relStore[sizeof(USBHIDMouse)];
+alignas(AbsMouse) static uint8_t absStore[sizeof(AbsMouse)];
+static USBHIDMouse *relDev;  // exactly one of the two is built (and so in the descriptor)
+static AbsMouse *absDev;
+static struct PickMouse {
+  PickMouse() {
+    if (absAtBoot()) absDev = new (absStore) AbsMouse();
+    else relDev = new (relStore) USBHIDMouse();
+  }
+} pickMouse;  // before the keyboard: the descriptor keeps the standard build's order
 static USBHIDKeyboard usbKeyboardDev;
 static USBHIDConsumerControl usbConsumerDev;
 static USBHIDMouse *usbMouse;  // set in USB mode only: the routing below
@@ -20,27 +47,40 @@ static BleHidKeyboard bleKeyboard;
 static BleHidConsumer bleConsumer;
 
 void hid_dual_begin() {
-  usbMouseDev.begin();
+  if (relDev) relDev->begin();
+  if (absDev) absDev->begin();
   usbKeyboardDev.begin();
   usbConsumerDev.begin();
   if (hid_ble()) return;
-  usbMouse = &usbMouseDev;
+  usbMouse = relDev;  // nullptr with the absolute mouse: the calls below go to absDev
   usbKeyboard = &usbKeyboardDev;
   usbConsumer = &usbConsumerDev;
 }
 
+static bool usbInput() { return usbKeyboard != nullptr; }  // USB mode
+bool hid_abs() { return usbInput() && absDev; }
+
+bool hid_set_abs(bool on) { return usbInput() && hid_abs_save(on); }
+
 void DualMouse::move(int8_t x, int8_t y, int8_t wheel, int8_t pan) {
-  if (usbMouse) usbMouse->move(x, y, wheel, pan);
+  if (hid_abs()) absDev->move(x, y, wheel, pan);  // emulated: `home`, `move` and the scroll wheel still work
+  else if (usbMouse) usbMouse->move(x, y, wheel, pan);
   else bleMouse.move(x, y, wheel, pan);
 }
 void DualMouse::press(uint8_t b) {
-  if (usbMouse) usbMouse->press(b);
+  if (hid_abs()) absDev->press(b);
+  else if (usbMouse) usbMouse->press(b);
   else bleMouse.press(b);
 }
 void DualMouse::release(uint8_t b) {
-  if (usbMouse) usbMouse->release(b);
+  if (hid_abs()) absDev->release(b);
+  else if (usbMouse) usbMouse->release(b);
   else bleMouse.release(b);
 }
+// Only while hid_abs() (the `abs` command checks it)
+void DualMouse::moveTo(long x, long y) { if (absDev) absDev->moveTo(x, y); }
+void DualMouse::glideTo(long x, long y, int step, int ms) { if (absDev) absDev->glideTo(x, y, step, ms); }
+bool DualMouse::held() const { return absDev && absDev->held(); }
 
 size_t DualKeyboard::press(uint8_t k) {
   if (usbKeyboard) return usbKeyboard->press(k);

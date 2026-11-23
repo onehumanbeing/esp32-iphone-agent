@@ -17,6 +17,14 @@ bool hid_ble() { return bleMode; }
 bool hid_mode_changed() { return changed; }
 void hid_mode_told() { changed = false; }
 
+bool hid_abs_save(bool on) {
+  Preferences p;
+  if (!p.begin("hid", false)) return false;
+  bool ok = p.putBool("abs", on) == 1;
+  p.end();
+  return ok;
+}
+
 bool hid_mode_save(bool ble) {
   Preferences p;
   if (!p.begin("hid", false)) return false;
