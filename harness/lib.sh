@@ -76,7 +76,10 @@ launch() {
   python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$@" ${extra[@]+"${extra[@]}"} >"$f"
   from=$(date -u -v-2S +%Y-%m-%dT%H:%M:%S)  # follow from here; the phone's clock may run a little behind
   if live; then mv "$f" "$LIVE/outbox/$name"; else
-    dc device copy to "${ON[@]}" --source "$f" --destination "Documents/developer/harness-inbox/$name" >/dev/null
+    # devicectl reads the file back after copying it; when the app has already taken it from the inbox (it looks
+    # every second) that read fails with "Failed to retrieve the file node" (CoreDeviceError 7000): delivered.
+    local err; err=$(dc device copy to "${ON[@]}" --source "$f" --destination "Documents/developer/harness-inbox/$name" 2>&1 >/dev/null) \
+      || grep -q "Failed to retrieve the file node" <<<"$err" || echo "$err" >&2
     rm -f "$f"
   fi
   [[ -n ${NO_LAUNCH:-} ]] || dc device process launch --device "$DEVICE" "$BUNDLE" >/dev/null
