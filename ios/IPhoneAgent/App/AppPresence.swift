@@ -304,6 +304,13 @@ extension AppModel {
                 try await waitForStartupBoard()
                 continue
             }
+            // Stalled (the stream was already reopened once above): only restarting Screen Mirroring brings a frame,
+            // and the user has been asked. Nudging the cursor or snapping can't: it homed the pointer and moved it to
+            // the middle every ~33 s for the whole 5 minutes, which looked broken (2026-11-23, a full GOP buffer).
+            if stalled && (streamRestarted || snapMode) {
+                try await Task.sleep(nanoseconds: UInt64(poll * 1e9))
+                continue
+            }
             if now() < streamDeadline {
                 try await Task.sleep(nanoseconds: UInt64(poll * 1e9))
                 continue

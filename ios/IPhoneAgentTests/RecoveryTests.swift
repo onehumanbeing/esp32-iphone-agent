@@ -73,7 +73,10 @@ import XCTest
         XCTAssertEqual(pending.status.minimal, "Frame")
         XCTAssertTrue(pending.status.full.contains("Mirroring is connected"))
         XCTAssertFalse(pending.line.contains("Start Screen Mirroring"))
-        XCTAssertTrue(Recovery.Stage(part: .frames, ask: true).line.contains("restart Screen Mirroring"))
+        let asked = Recovery.Stage(part: .frames, ask: true)
+        XCTAssertTrue(asked.line.contains("restart Screen Mirroring"))
+        XCTAssertEqual(asked.status.short, "Mirror Again", "the island says what to do, not only \"Frame\"")
+        XCTAssertTrue(asked.status.full.contains("restart Screen Mirroring"))
     }
 
     func testFrameWaitingHasItsOwnQuietWindowAfterMirroringConnects() {

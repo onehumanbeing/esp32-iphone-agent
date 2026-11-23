@@ -169,9 +169,10 @@ extension Recovery.Stage {
                                 full: String(localized: "Mirroring is connected. Waiting for a fresh screen image…"),
                                 look: nil, minimal: String(localized: "Frame"))
         case (.frames, true):
-            return IslandStatus(short: String(localized: "No new frame"),
-                                full: String(localized: "Mirroring is connected, but no new screen image has arrived."),
-                                look: nil, minimal: String(localized: "Frame"))
+            // What to do, as the line says: the island alone read "Frame", with nothing to act on (2026-11-23)
+            return IslandStatus(short: String(localized: "Mirror Again"),
+                                full: String(localized: "No new screen image. Stop and restart Screen Mirroring to continue."),
+                                look: nil, minimal: String(localized: "Mirror"))
         }
     }
 

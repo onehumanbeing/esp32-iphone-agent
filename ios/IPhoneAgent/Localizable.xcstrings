@@ -1751,6 +1751,26 @@
         }
       }
     },
+    "Mirror Again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新镜像"
+          }
+        }
+      }
+    },
+    "No new screen image. Stop and restart Screen Mirroring to continue." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有新画面。请停止并重新开始屏幕镜像，之后会继续。"
+          }
+        }
+      }
+    },
     "This iPhone has no USB-C port, so the board has to be its Bluetooth mouse, and its firmware is USB only." : {
       "localizations" : {
         "zh-Hans" : {
