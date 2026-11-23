@@ -1771,6 +1771,56 @@
         }
       }
     },
+    "Relative" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相对"
+          }
+        }
+      }
+    },
+    "Absolute" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绝对"
+          }
+        }
+      }
+    },
+    "Absolute: taps land where they are aimed, with no calibration. Relative: the pointer is calibrated and aimed. Both need AssistiveTouch on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绝对：点哪里就落在哪里，不用校准。相对：指针需要校准和对准。两种都需要打开辅助触控。"
+          }
+        }
+      }
+    },
+    "Use the absolute pointer?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改用绝对指针？"
+          }
+        }
+      }
+    },
+    "Use the relative pointer?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改用相对指针？"
+          }
+        }
+      }
+    },
     "This iPhone has no USB-C port, so the board has to be its Bluetooth mouse, and its firmware is USB only." : {
       "localizations" : {
         "zh-Hans" : {

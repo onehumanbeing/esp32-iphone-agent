@@ -334,6 +334,19 @@ import XCTest
         XCTAssertNil(try XCTUnwrap(BoardStatus.decode(Data(#"{"usb":"ok"}"#.utf8))).hidm, "single-mode firmware")
     }
 
+    /// A USB+BLE board in USB mode reports its pointer (ptr), and abs 1 with the absolute mouse; neither is carried:
+    /// switched to Bluetooth there is no pointer to choose, and the relative mouse must calibrate again.
+    func testDualHIDBoardReportsItsPointerMode() throws {
+        let abs = try XCTUnwrap(BoardStatus.decode(Data(#"{"abs":1,"hidm":"usb","ptr":"abs","usb":"ok"}"#.utf8)))
+        XCTAssertEqual(abs.ptr, "abs")
+        XCTAssertEqual(abs.abs, 1)
+        let rel = try XCTUnwrap(BoardStatus.decode(Data(#"{"hidm":"usb","ptr":"rel","usb":"ok"}"#.utf8)))
+        XCTAssertEqual(abs.merged(with: rel).ptr, "rel")
+        XCTAssertNil(abs.merged(with: rel).abs)
+        let ble = try XCTUnwrap(BoardStatus.decode(Data(#"{"hidm":"ble","hid":"ok","usb":"ok"}"#.utf8)))
+        XCTAssertNil(rel.merged(with: ble).ptr, "Bluetooth mode: no pointer to choose")
+    }
+
     /// Lightning up to the 14 Pro (iPhone15,3); USB-C from the iPhone 15 (iPhone15,4), the 16e included.
     func testLightningModels() {
         for m in ["iPhone10,6", "iPhone12,8", "iPhone14,5", "iPhone14,6", "iPhone14,7", "iPhone14,8", "iPhone15,2", "iPhone15,3"] {

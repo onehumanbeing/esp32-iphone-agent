@@ -253,8 +253,16 @@ extension BoardSettingsView {
                 Text("USB").tag("usb")
                 Text("Bluetooth").tag("ble")
             }
-            .disabled(inputSwitch != nil || !board.connected || app.firmware.taskRunning)
-            if inputSwitch != nil {
+            .disabled(switching || !board.connected || app.firmware.taskRunning)
+            if mode == "usb", let ptr = board.status?.ptr {
+                // USB only: the Bluetooth report map has no absolute mouse (docs/hid-mode-switch.md)
+                Picker("Pointer", selection: Binding(get: { pointerSwitch ?? ptr }, set: { if $0 != ptr { pointerAsk = $0 } })) {
+                    Text("Relative").tag("rel")
+                    Text("Absolute").tag("abs")
+                }
+                .disabled(switching || !board.connected || app.firmware.taskRunning)
+            }
+            if switching {
                 HStack { Text("Restarting the board…"); Spacer(); ProgressView() }
             } else if app.firmware.taskRunning {
                 // Switching restarts the board: the run would lose its mouse and screen half-way.
@@ -264,9 +272,14 @@ extension BoardSettingsView {
         } header: {
             Text("Input")
         } footer: {
-            Text(mode == "ble"
-                 ? "The board is a Bluetooth mouse and keyboard: pair it once in Settings › Accessibility › Touch › AssistiveTouch › Devices › Bluetooth Devices. Its USB-C port only powers it."
-                 : "The board is this \(DeviceKind.name)'s USB mouse and keyboard: plug it into its USB-C port.")
+            VStack(alignment: .leading, spacing: Space.s) {
+                Text(mode == "ble"
+                     ? "The board is a Bluetooth mouse and keyboard: pair it once in Settings › Accessibility › Touch › AssistiveTouch › Devices › Bluetooth Devices. Its USB-C port only powers it."
+                     : "The board is this \(DeviceKind.name)'s USB mouse and keyboard: plug it into its USB-C port.")
+                if mode == "usb", board.status?.ptr != nil {
+                    Text("Absolute: taps land where they are aimed, with no calibration. Relative: the pointer is calibrated and aimed. Both need AssistiveTouch on.")
+                }
+            }
         }
         .confirmationDialog(inputAsk == "ble" ? "Use Bluetooth for the mouse?" : "Use USB for the mouse?",
                             isPresented: Binding(get: { inputAsk != nil }, set: { if !$0 { inputAsk = nil } }),
@@ -276,8 +289,41 @@ extension BoardSettingsView {
         } message: {
             Text("The board restarts and reconnects in a few seconds. Start Screen Mirroring again afterwards.")
         }
+        .confirmationDialog(pointerAsk == "abs" ? "Use the absolute pointer?" : "Use the relative pointer?",
+                            isPresented: Binding(get: { pointerAsk != nil }, set: { if !$0 { pointerAsk = nil } }),
+                            titleVisibility: .visible) {
+            Button("Switch") { if let target = pointerAsk { switchPointer(to: target) } }
+            Button("Cancel", role: .cancel) { pointerAsk = nil }
+        } message: {
+            Text("The board restarts and reconnects in a few seconds. Start Screen Mirroring again afterwards.")
+        }
         .onValueChange(of: board.status?.hidm) { _, now in
             if let target = inputSwitch, now == target { inputSwitch = nil }
+        }
+        .onValueChange(of: board.status?.ptr) { _, now in
+            if let target = pointerSwitch, now == target { pointerSwitch = nil }
+        }
+    }
+
+    /// The input or the pointer is being switched: the board restarts, both pickers wait.
+    private var switching: Bool { inputSwitch != nil || pointerSwitch != nil }
+
+    /// `ptrmode abs|rel`: only one of the two mice can be in the board's USB descriptor, so it restarts into it.
+    private func switchPointer(to target: String) {
+        pointerAsk = nil
+        guard !app.firmware.taskRunning else { return }  // started while the dialog was open
+        inputError = nil
+        pointerSwitch = target
+        Task {
+            do {
+                DebugLog.write("board pointer: switching to \(target)")
+                _ = try await board.commands.send("ptrmode \(target)")
+                try? await Task.sleep(nanoseconds: 45_000_000_000)  // restarts in ~5 s; give up waiting after 45
+                if pointerSwitch == target { pointerSwitch = nil }
+            } catch {
+                pointerSwitch = nil
+                inputError = String(localized: "The board did not switch: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -340,6 +386,8 @@ struct BoardSettingsView: View {
     @State private var inputAsk: String?       // usb | ble, waiting for the confirmation
     @State private var inputSwitch: String?    // usb | ble, sent; the board restarts into it
     @State private var inputError: String?
+    @State private var pointerAsk: String?     // rel | abs, waiting for the confirmation
+    @State private var pointerSwitch: String?  // rel | abs, sent; the board restarts into it
     @State private var bluetoothSteps = false  // switched to Bluetooth here: the steps after it, ticked as they happen
     @State private var stuck = false  // not connected for a while: BoardRepairHint
 

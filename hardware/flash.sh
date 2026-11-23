@@ -20,7 +20,7 @@
 # Deprecated (still built, with a warning):
 #   --ble-hid     BLE HID only for the standard board (build only): the default image switched to Bluetooth does this
 #   --abs         USB absolute mouse instead of the relative one, a --usb-only build (needs AssistiveTouch; the app
-#                 skips calibration). To become a pointer setting of the default image.
+#                 skips calibration). The default image has it as a setting: Settings > Board > Pointer, `ptrmode abs`.
 # BLE host: h2zero NimBLE-Arduino (arduino-cli lib install "NimBLE-Arduino"); its buffer sizes live in
 # hid_bridge/nimble_cfg.h, force-included into every C/C++ file below.
 # A running bridge is a TinyUSB device, so it is first kicked into the ROM
@@ -91,7 +91,7 @@ fi
 for d in $DEPRECATED; do
   case $d in
     --ble-hid) echo "warning: --ble-hid is deprecated: flash the default image and switch it to Bluetooth (Settings > Board > Input, or hidmode ble)." >&2 ;;
-    --abs) echo "warning: --abs is deprecated and builds a --usb-only image; the absolute mouse is to become a setting of the default image." >&2 ;;
+    --abs) echo "warning: --abs is deprecated and builds a --usb-only image; the default image has the absolute mouse as a setting (Settings > Board > Pointer, or ptrmode abs)." >&2 ;;
   esac
 done
 if (( NOTE4 )); then
