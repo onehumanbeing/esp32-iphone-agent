@@ -106,6 +106,7 @@ if (( done_at )); then  # the outcome is in the log, whatever the exit status of
   grep -qE "^Test Suite '(All tests|Selected tests)' failed" "$LOG" && rc=1 || rc=0
 fi
 grep -E ": error: -\[|^Test Case .* failed" "$LOG" | sort -u | head -40 || true
-summary=$(grep -E "Executed [0-9]+ tests" "$LOG" | tail -1 | sed 's/^[[:space:]]*//')
+# || true: no summary (the test app crashed at launch, say) must still reach the line below, not end the script here
+summary=$(grep -E "Executed [0-9]+ tests" "$LOG" | tail -1 | sed 's/^[[:space:]]*//' || true)
 echo "${summary:-no test summary (see $LOG)} — $((SECONDS - started)) s; log: $LOG"
 exit $rc

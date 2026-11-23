@@ -78,9 +78,13 @@ launch() {
   if live; then mv "$f" "$LIVE/outbox/$name"; else
     # devicectl reads the file back after copying it; when the app has already taken it from the inbox (it looks
     # every second) that read fails with "Failed to retrieve the file node" (CoreDeviceError 7000): delivered.
-    local err; err=$(dc device copy to "${ON[@]}" --source "$f" --destination "Documents/developer/harness-inbox/$name" 2>&1 >/dev/null) \
-      || grep -q "Failed to retrieve the file node" <<<"$err" || echo "$err" >&2
+    # Any other failure: the command never arrived, so stop here instead of launching and waiting out the timeout.
+    local err rc=0; err=$(dc device copy to "${ON[@]}" --source "$f" --destination "Documents/developer/harness-inbox/$name" 2>&1 >/dev/null) || rc=$?
     rm -f "$f"
+    if (( rc )) && ! grep -q "Failed to retrieve the file node" <<<"$err"; then
+      echo "harness: could not copy the command to the iPhone: $err" >&2
+      return 1
+    fi
   fi
   [[ -n ${NO_LAUNCH:-} ]] || dc device process launch --device "$DEVICE" "$BUNDLE" >/dev/null
   echo "$from"
