@@ -672,6 +672,23 @@ import XCTest
         XCTAssertFalse(again.calibrated, "switched back to USB")
     }
 
+    /// The calibration file is the relative mouse's: nothing measured with the absolute mouse replaces it (switched
+    /// back with `ptrmode rel`, every tap missed after a calibration made in absolute mode, 2026-11-23).
+    func testTheAbsoluteMouseNeverReplacesTheRelativeCalibration() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"w":606,"h":1262,"v":3,"pace":3,"link":"usb"}"#.utf8).write(to: file)
+        let pointer = Pointer(device: FakeDevice(), calibrationFile: file)
+        pointer.absolute = true
+        pointer.finishCalibration(x: 0.9, y: 0.9)
+        pointer.setQuality(0.5)
+        pointer.absolute = false
+        let saved = Pointer(device: FakeDevice(), calibrationFile: file)
+        XCTAssertEqual(saved.span?.w, 606)
+        XCTAssertEqual(saved.span?.h, 1262)
+        XCTAssertNil(saved.quality)
+    }
+
     func testScreenGeometryRoundTripsALandscapeLetterbox() {
         let geometry = ScreenGeometry(screenAspect: 1180.0 / 820, frameAspect: 480.0 / 1040, orientation: 3)
         let rect = geometry.contentRect

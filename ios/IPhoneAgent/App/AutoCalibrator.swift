@@ -96,6 +96,9 @@ import UIKit
 
     /// One automatic calibration, on the board when the app is in front.
     func run(why: String) async {
+        // The absolute mouse needs none, and measuring it would replace the relative mouse's calibration with its
+        // moves: switched back with `ptrmode rel`, every tap missed (iPhone 15, 2026-11-23).
+        guard !app.pointer.absolute else { return app.say("calibration: not needed with the absolute mouse") }
         // An open keyboard would take the board's test taps (and type into the field): close it first.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         reason = why

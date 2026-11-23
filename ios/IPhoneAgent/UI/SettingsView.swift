@@ -260,7 +260,7 @@ extension BoardSettingsView {
                     Text("Relative").tag("rel")
                     Text("Absolute").tag("abs")
                 }
-                .disabled(switching || !board.connected || app.firmware.taskRunning)
+                .disabled(switching || !board.connected || app.firmware.taskRunning || app.calibrator.busy)
             }
             if switching {
                 HStack { Text("Restarting the board…"); Spacer(); ProgressView() }
@@ -523,6 +523,7 @@ struct CalibrationRow: View {
             }
         }
         .tint(.primary)
+        .disabled(pointer.absolute)  // nothing to calibrate; it would only replace the relative mouse's (AutoCalibrator.run)
         .disabled(!ready || calibrator.busy)
     }
 }

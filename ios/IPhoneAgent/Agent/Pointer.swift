@@ -349,7 +349,7 @@ import UIKit
 
     /// Calibration plus the observed landings, so the correction survives a restart.
     private func save() {
-        guard let span else { return }
+        guard let span, !absolute else { return }  // the file is the relative mouse's (AutoCalibrator.run)
         if Self.iPadPointer, let geometry { file = Self.file(for: geometry, base: baseFile) }
         let saved = Saved(w: span.w, h: span.h, seen: seen.mapValues { $0.map { [$0.0, $0.1] } }, quality: quality,
                           aspect: aspect, v: Self.samplesVersion, pace: pace, ox: origin.x, oy: origin.y,
