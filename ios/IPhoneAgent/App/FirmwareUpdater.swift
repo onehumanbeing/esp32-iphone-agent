@@ -79,7 +79,13 @@ struct FirmwareReminder {
     /// Why Update can't start now, if it can't.
     var blocker: String? {
         if !app.board.connected { return String(localized: "Connect the board first.") }
-        guard updatable else { return String(localized: "Firmware updates in this app are for the USB board only.") }
+        guard updatable else {
+            // A --dual-hid board is a USB board too, but its image has no OTA server yet (docs/hid-mode-switch.md).
+            if app.board.status?.hidm != nil {
+                return String(localized: "This board's firmware (USB and Bluetooth in one) updates over USB for now: hardware/flash.sh --dual-hid.")
+            }
+            return String(localized: "Firmware updates in this app are for the USB board only.")
+        }
         if current < Firmware.firstOTA { return String(localized: "This board needs one update over USB first (hardware/flash.sh).") }
         if taskRunning { return String(localized: "Wait until the task or recording ends.") }
         return nil

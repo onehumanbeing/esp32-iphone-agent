@@ -253,9 +253,12 @@ extension BoardSettingsView {
                 Text("USB").tag("usb")
                 Text("Bluetooth").tag("ble")
             }
-            .disabled(inputSwitch != nil || !board.connected)
+            .disabled(inputSwitch != nil || !board.connected || app.firmware.taskRunning)
             if inputSwitch != nil {
                 HStack { Text("Restarting the board…"); Spacer(); ProgressView() }
+            } else if app.firmware.taskRunning {
+                // Switching restarts the board: the run would lose its mouse and screen half-way.
+                Text("Wait until the task or recording ends.").font(.footnote).foregroundStyle(.secondary)
             }
             if let inputError { Text(inputError).font(.footnote).foregroundStyle(.red) }
         } header: {
@@ -280,6 +283,7 @@ extension BoardSettingsView {
 
     private func switchInput(to target: String) {
         inputAsk = nil
+        guard !app.firmware.taskRunning else { return }  // started while the dialog was open
         inputError = nil
         inputSwitch = target
         bluetoothSteps = target == "ble"

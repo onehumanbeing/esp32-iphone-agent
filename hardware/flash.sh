@@ -15,6 +15,8 @@
 #                 (without --no-deps it pulls M5GFX 0.3.0, which changed the display rotation).
 #   --dual-hid    the standard 8 MB board with USB and BLE HID in one image, chosen in the app (Settings > Board >
 #                 Input) or with `hidmode usb|ble`; docs/hid-mode-switch.md. Flashes like the USB build.
+#   --crash-test  an image that aborts at boot (9.9.9), to check the rollback after an OTA update: build only, and
+#                 only for builds that take OTA updates (the standard USB one, --stopwatch); harness/fw.sh --crash-test
 # BLE host: h2zero NimBLE-Arduino (arduino-cli lib install "NimBLE-Arduino"); its buffer sizes live in
 # hid_bridge/nimble_cfg.h, force-included into every C/C++ file below.
 # A running bridge is a TinyUSB device, so it is first kicked into the ROM
@@ -23,7 +25,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 FQBN="esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc,FlashSize=8M,PSRAM=opi,PartitionScheme=default_8MB"
 ports() { for p in /dev/cu.usbmodem* /dev/ttyACM*; do [[ -e $p ]] && echo "$p"; done; return 0; }
-PORT="" DEFS="" BUILD_ONLY=0 OUTPUT=build NOTE4=0 STOPWATCH=0 BLE_HID=0 DUAL=0 ABS=0 NAME_NEXT=0
+PORT="" DEFS="" BUILD_ONLY=0 OUTPUT=build NOTE4=0 STOPWATCH=0 BLE_HID=0 DUAL=0 ABS=0 CRASH=0 NAME_NEXT=0
 for a in "$@"; do
   if (( NAME_NEXT )); then
     [[ $a =~ ^[A-Za-z0-9]+$ ]] || { echo "--name takes one word of letters and digits"; exit 1; }
@@ -42,7 +44,7 @@ for a in "$@"; do
     --ap-tune) DEFS+=" -DAP_TUNE=1" ;;
     --abs) ABS=1 ;;
     --no-audio) DEFS+=" -DNO_AIRPLAY_AUDIO=1" ;;
-    --crash-test) DEFS+=" -DOTA_CRASH_TEST=1" ;;  # build only, then push it with ota_push.py
+    --crash-test) CRASH=1; DEFS+=" -DOTA_CRASH_TEST=1" ;;  # build only, then push it with ota_push.py
     --small-gop) DEFS+=" -DGOP_CAP_KB=256" ;;  # test build: the GOP fills (freezes) within minutes
     --*) echo "Unknown build option: $a" >&2; exit 1 ;;
     *) PORT=$a ;;
@@ -51,6 +53,20 @@ done
 if (( NOTE4 && STOPWATCH )); then
   echo "--note4 and --stopwatch are different boards; pick one." >&2
   exit 1
+fi
+# The crash-test image aborts at every boot: it only makes sense pushed over Wi-Fi to a board that rolls back
+# (OTA). Flashed over the wire nothing rolls back, so it boot-loops until flashed again (hold BOOT if the
+# 1200-baud reset misses its 3 s window). The images without an OTA server (--dual-hid, --ble-hid, --note4)
+# can't take it at all, and the USB board's server refuses their marker.
+if (( CRASH )); then
+  if (( DUAL || (BLE_HID && !STOPWATCH) )); then
+    echo "--crash-test checks the rollback after an OTA update; only the standard USB build and --stopwatch take OTA updates." >&2
+    exit 1
+  fi
+  if (( !BUILD_ONLY )); then
+    echo "--crash-test needs --build-only: flashed over USB it boot-loops (no rollback). Push it with harness/fw.sh --crash-test or tools/ota_push.py." >&2
+    exit 1
+  fi
 fi
 if (( DUAL )); then
   if (( BLE_HID || ABS )); then

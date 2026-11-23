@@ -11,15 +11,16 @@ harness/hid.sh "hidmode ble"               # the same through the Debug app over
 ```
 
 In the app: **Settings › Board › Input** (shown for a board that reports `hidm`). Switching restarts the board;
-Screen Mirroring has to be started again. For Bluetooth, pair the board once in Settings › Accessibility › Touch ›
+Screen Mirroring has to be started again. The switch is locked while a task or a recording runs. For Bluetooth, pair the board once in Settings › Accessibility › Touch ›
 AssistiveTouch › Devices › Bluetooth Devices; for USB, plug it into the phone's USB-C port.
 
 ## How it works
 
 - `hidmode` answers `ok usb` or `ok ble`. `hidmode usb|ble` saves the mode in NVS, answers `ok <mode>, restarting`
   and restarts the board half a second later. A board that never chose runs USB. The CLI cannot send it.
-- The mode is read once at boot and stays fixed until the next restart. The status carries `hidm` (`usb`/`ble`);
-  `hid` appears only in BLE mode, which is how the app tells a wireless board.
+- The mode is read once at boot and stays fixed until the next restart. The status carries `hidm` (`usb`/`ble`),
+  also in the compact status sent on a small MTU (a `status` read returns that same object); `hid` appears only in
+  BLE mode, which is how the app tells a wireless board.
 - **USB mode**: the BLE side is the standard firmware's (no HID service, no HID in the advertisement: a phone that
   pairs a Bluetooth keyboard hides its own).
 - **BLE mode**: the HID service, advertisement and single-phone binding of `--ble-hid`. The USB HID interfaces
@@ -31,7 +32,8 @@ AssistiveTouch › Devices › Bluetooth Devices; for USB, plug it into the phon
 - Over BLE, Home is the swipe from the home bar (iOS ignores AC Home there), and homing pushes up fewer reports so
   iPadOS does not open Notification Center (the app tunes the count per iPad: `Pointer.homeUp`, `HomeTuning`).
 - The image is marked `ESPA:dual-8m`: the USB OTA channel refuses it, and it does not run the OTA server yet.
-  Update it over the wire.
+  Update it over the wire. For the same reason `flash.sh --crash-test` (the OTA rollback check) refuses
+  `--dual-hid`: run `harness/fw.sh --crash-test` on a board with the standard build.
 
 ## Checked on
 

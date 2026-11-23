@@ -56,6 +56,19 @@ with tempfile.TemporaryDirectory() as directory:
     for other in ("--ble-hid", "--note4", "--stopwatch", "--abs"):
         refused = subprocess.run(["bash", str(flash), "--dual-hid", other, "--build-only"], env=env, capture_output=True)
         assert refused.returncode != 0 and b"--dual-hid is its own target" in refused.stderr and not refused.stdout
+    # --crash-test: build only, and only for the images that take OTA updates (they roll back)
+    crash = subprocess.run(["bash", str(flash), "--crash-test", "--build-only"], env=env, capture_output=True,
+                           text=True, check=True)
+    assert "-DOTA_CRASH_TEST=1" in crash.stdout and "upload" not in crash.stdout.splitlines()
+    assert "-DOTA_CRASH_TEST=1" in subprocess.run(["bash", str(flash), "--stopwatch", "--crash-test", "--build-only"],
+                                                  env=env, capture_output=True, text=True, check=True).stdout
+    for flags in (["--crash-test"], ["--crash-test", "/dev/cu.usbmodem1"]):
+        refused = subprocess.run(["bash", str(flash), *flags], env=env, capture_output=True)
+        assert refused.returncode != 0 and b"needs --build-only" in refused.stderr and not refused.stdout
+    for other in ("--dual-hid", "--ble-hid", "--note4"):
+        refused = subprocess.run(["bash", str(flash), other, "--crash-test", "--build-only"], env=env, capture_output=True)
+        assert refused.returncode != 0 and b"only the standard USB build and --stopwatch" in refused.stderr
+        assert not refused.stdout
     for flags in (["--note4", "--stopwatch"], ["--stopwatch", "--note4"]):
         refused = subprocess.run(["bash", str(flash), *flags, "--build-only"], env=env, capture_output=True)
         assert refused.returncode != 0 and b"different boards" in refused.stderr and not refused.stdout

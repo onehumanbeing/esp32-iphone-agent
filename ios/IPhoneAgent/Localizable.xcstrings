@@ -1741,6 +1741,16 @@
         }
       }
     },
+    "This board's firmware (USB and Bluetooth in one) updates over USB for now: hardware/flash.sh --dual-hid." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这块板子的固件（USB 和蓝牙二合一）目前只能用 USB 线更新：hardware/flash.sh --dual-hid。"
+          }
+        }
+      }
+    },
     "This iPhone has no USB-C port, so the board has to be its Bluetooth mouse, and its firmware is USB only." : {
       "localizations" : {
         "zh-Hans" : {

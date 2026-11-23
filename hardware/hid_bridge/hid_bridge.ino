@@ -576,6 +576,11 @@ String statusJson(bool full, char who) {
 #ifdef HID_TRANSPORT_BLE
   if (hid_ble()) snprintf(s + strlen(s), sizeof s - strlen(s), ",\"hid\":\"%s\"", ble_hid_ready() ? "ok" : "off");
 #endif
+#ifdef HID_DUAL
+  // Required too: a status read returns this same compact object, so without it an app that never saw the full
+  // one took a dual board in USB mode for a USB-only board (no Input switch, wrong setup advice).
+  snprintf(s + strlen(s), sizeof s - strlen(s), ",\"hidm\":\"%s\"", hid_ble() ? "ble" : "usb");
+#endif
   if (who == FROM_CLI)
     snprintf(s + strlen(s), sizeof s - strlen(s), ",\"busy\":%d,\"ip\":\"%s\"", app, net_ip().c_str());
   const size_t required = strlen(s);

@@ -80,8 +80,8 @@ struct BoardStatus: Codable, Equatable {
         return s
     }
 
-    /// A small MTU makes the board notify a reduced object (up, usb, net, ap, ble.mtu); a `status` read returns
-    /// the full one. Newer fields win, missing ones keep their last value.
+    /// A small MTU makes the board notify a reduced object (up, usb, net, ap, hid, hidm, ble.mtu); a `status` read
+    /// returns the same one. Newer fields win, missing ones keep their last value.
     func merged(with n: BoardStatus) -> BoardStatus {
         var m = n
         m.board = n.board ?? board; m.hid = n.hid ?? hid; m.hidm = n.hidm ?? hidm
