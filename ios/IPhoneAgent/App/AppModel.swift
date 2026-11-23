@@ -255,6 +255,11 @@ import UIKit
             self?.feed.mirroring = s.ap == "streaming"
             self?.pointer.absolute = s.abs == 1
             self?.pointer.swipeHome = s.isWirelessHID
+            if let pointer = self?.pointer, pointer.boardInput != s.hidTransport {  // once per change: it is @Published
+                pointer.boardInput = s.hidTransport
+                DebugLog.write("pointer: input over \(s.hidTransport), calibrated over \(pointer.calibratedOver ?? "usb")"
+                               + (pointer.calibrated || pointer.absolute ? "" : ": calibrate again"))
+            }
             let frozen = s.fz == 1
             if frozen != self?.feed.frozen {
                 if frozen, self?.agent.running == true { self?.videoHealth.frozen += 1 }
@@ -294,7 +299,7 @@ import UIKit
             prewarmStream()
         }
         board.onLinkDown = { [weak self] in
-            self?.pointer.boardPace = nil; self?.pointer.flickInOne = nil
+            self?.pointer.boardPace = nil; self?.pointer.flickInOne = nil; self?.pointer.boardInput = nil
             self?.pointer.absolute = false  // the board may come back with other firmware
             self?.pointer.swipeHome = false
             self?.wifiVideo.stop()  // the board stops streaming without BLE

@@ -49,6 +49,7 @@ import UIKit
         var w: Int, h: Int, seen: [String: [[Double]]]?, quality: Double?, aspect: Double?, v: Int?, pace: Int?, ox: Double?, oy: Double?,
             gain: [[Double]]?
         var geometry: ScreenGeometry?  // iPad: orientation and shape it was made in
+        var link: String?  // usb | ble: the link the mouse went over (nil: saved before 2026-11-23, taken as usb)
     }
     static let speed = 10.0  // the board's speed per report (STEP), the probes' and every long move's
 
@@ -83,6 +84,12 @@ import UIKit
     private(set) var pace = 1  // the board's move pacing ("pace") when calibrated; 1 = firmware before it answered
     /// The connected board's pacing; a calibration made under another one no longer fits (iOS accelerates by speed).
     @Published var boardPace: Int?
+    /// The link the calibration was made over: usb | ble (nil: before it was kept, taken as usb).
+    private(set) var calibratedOver: String?
+    /// The link the board's mouse goes over now (BoardStatus.hidTransport). A USB+BLE board switched with `hidmode`
+    /// keeps its calibration file, but iOS moves a Bluetooth pointer other distances: the same moves landed ~85% of
+    /// the way with a USB calibration (iPhone 15, 2026-11-23: span 510 x 1085 over USB, 606 x 1262 over BLE).
+    @Published var boardInput: String?
     /// The board takes `flick` (firmware 0.2.5); nil until tried, reset by a new board connection.
     var flickInOne: Bool?
     var log: (String) -> Void = { print($0) }
@@ -113,7 +120,7 @@ import UIKit
 
     private func load(_ saved: Saved) {
         span = Span(w: saved.w, h: saved.h)
-        (quality, aspect, pace, geometry) = (saved.quality, saved.aspect, saved.pace ?? 1, saved.geometry)
+        (quality, aspect, pace, geometry, calibratedOver) = (saved.quality, saved.aspect, saved.pace ?? 1, saved.geometry, saved.link)
         origin = CGPoint(x: saved.ox ?? 0, y: saved.oy ?? 0)
         gain = (saved.gain ?? []).filter { $0.count == 2 }.map { ($0[0], $0[1]) }
         for axis in ["x", "y"] where saved.v == Self.samplesVersion {
@@ -126,7 +133,7 @@ import UIKit
 
     /// Back to a `snapshot`: the previous calibration, or none (issue #96: a ±49.8% check was kept and used).
     func restore(_ snapshot: Data?) {
-        (span, quality, aspect, pace, origin, gain, geometry) = (nil, nil, nil, 1, .zero, [], nil)
+        (span, quality, aspect, pace, origin, gain, geometry, calibratedOver) = (nil, nil, nil, 1, .zero, [], nil, nil)
         (seen, pos) = (["x": [], "y": []], nil)
         if let snapshot, let saved = try? JSONDecoder().decode(Saved.self, from: snapshot) {
             load(saved)
@@ -155,7 +162,7 @@ import UIKit
     /// stop; then `stillReports` pairs of one-unit moves over `hold`.
     static let relativeEase = [0.7, 0.9, 1.0], stillReports = 4
 
-    var calibrated: Bool { absolute || span != nil && (boardPace ?? pace) == pace }
+    var calibrated: Bool { absolute || span != nil && (boardPace ?? pace) == pace && (boardInput ?? (calibratedOver ?? "usb")) == (calibratedOver ?? "usb") }
 
     /// iPad: the screen turned. Each orientation keeps its own calibration (calibration-portrait.json,
     /// calibration-landscape.json): load the one for `current` if there is one, so turning back and forth calibrates
@@ -165,7 +172,7 @@ import UIKit
         let target = Self.file(for: current, base: baseFile)
         guard target != file || calibrated else { return }  // this orientation has none: nothing to load again
         file = target
-        (span, quality, aspect, pace, origin, gain, geometry) = (nil, nil, nil, 1, .zero, [], nil)
+        (span, quality, aspect, pace, origin, gain, geometry, calibratedOver) = (nil, nil, nil, 1, .zero, [], nil, nil)
         (seen, pos) = (["x": [], "y": []], nil)
         if let data = try? Data(contentsOf: target), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             load(saved)
@@ -277,7 +284,7 @@ import UIKit
     /// (0, 0); the manual calibration fits the offset too when the board's own check click arrives.
     func finishCalibration(x: Double, y: Double, move: Int = Pointer.calibrationMove) {
         (quality, aspect, pace, origin, gain) = (nil, screenAspect(), boardPace ?? pace, .zero, [])
-        geometry = currentGeometry()
+        (geometry, calibratedOver) = (currentGeometry(), boardInput ?? calibratedOver)
         guard let s = Span(w: Double(move) / x, h: Double(move) / y) else {
             log(String(format: "calibration: tap at (%.3f, %.3f) gives no usable span", x, y))
             return
@@ -296,7 +303,7 @@ import UIKit
         }
         span = s
         (quality, aspect, pace) = (max(x.rms, y.rms), screenAspect(), boardPace ?? pace)
-        (origin, gain, geometry) = (CGPoint(x: x.b, y: y.b), [], currentGeometry())
+        (origin, gain, geometry, calibratedOver) = (CGPoint(x: x.b, y: y.b), [], currentGeometry(), boardInput ?? calibratedOver)
         seen = ["x": [], "y": []]
         for p in samples {
             remember("x", (p.ux / Double(s.w) + x.b, p.fx))
@@ -346,7 +353,7 @@ import UIKit
         if Self.iPadPointer, let geometry { file = Self.file(for: geometry, base: baseFile) }
         let saved = Saved(w: span.w, h: span.h, seen: seen.mapValues { $0.map { [$0.0, $0.1] } }, quality: quality,
                           aspect: aspect, v: Self.samplesVersion, pace: pace, ox: origin.x, oy: origin.y,
-                          gain: gain.map { [$0.0, $0.1] }, geometry: geometry)
+                          gain: gain.map { [$0.0, $0.1] }, geometry: geometry, link: calibratedOver)
         try? JSONEncoder().encode(saved).write(to: file)
     }
 

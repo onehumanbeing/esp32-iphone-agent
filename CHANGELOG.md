@@ -4,6 +4,11 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 ## Unreleased (main)
 
+- Firmware: a USB+BLE (`--dual-hid`) board reports its input in the compact status too, so the app shows its Input switch on a small Bluetooth MTU; `--crash-test` builds only, and only for images that take updates.
+- App: Settings › Board › Input is locked while a task or recording runs.
+- App: the pointer calibration remembers whether it was made over USB or Bluetooth; after the board switches, it is redone before the next run (a USB calibration moved the Bluetooth pointer only ~85% of the way).
+- App: when Screen Mirroring stalls before a run starts, the pointer no longer moves to the corner and back every half minute while waiting; the island says "Mirror Again".
+
 ## App 1.0.10 (TestFlight)
 
 - Agent: `collect WHAT max N` that stops on its count saves the result (README) and says where, as a list read to its end does.

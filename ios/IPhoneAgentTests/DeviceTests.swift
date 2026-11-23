@@ -636,6 +636,28 @@ import XCTest
         XCTAssertTrue(again.calibrated)
     }
 
+    /// A USB+BLE board switched with `hidmode`: a calibration over one link doesn't fit the other.
+    func testACalibrationOverAnotherLinkIsDoneAgain() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"w":400,"h":800,"v":3,"pace":3}"#.utf8).write(to: file)  // saved before the link was kept
+        let pointer = Pointer(device: FakeDevice(), calibrationFile: file)
+        pointer.boardPace = 3
+        XCTAssertTrue(pointer.calibrated)  // no status yet
+        pointer.boardInput = "usb"
+        XCTAssertTrue(pointer.calibrated, "an older calibration is a USB one: standard boards keep theirs")
+        pointer.boardInput = "ble"
+        XCTAssertFalse(pointer.calibrated)
+        pointer.finishCalibration(x: 0.5, y: 0.25)
+        XCTAssertTrue(pointer.calibrated)
+        let again = Pointer(device: FakeDevice(), calibrationFile: file)  // kept with the file
+        again.boardPace = 3
+        again.boardInput = "ble"
+        XCTAssertTrue(again.calibrated)
+        again.boardInput = "usb"
+        XCTAssertFalse(again.calibrated, "switched back to USB")
+    }
+
     func testScreenGeometryRoundTripsALandscapeLetterbox() {
         let geometry = ScreenGeometry(screenAspect: 1180.0 / 820, frameAspect: 480.0 / 1040, orientation: 3)
         let rect = geometry.contentRect
