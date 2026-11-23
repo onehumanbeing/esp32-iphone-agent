@@ -17,15 +17,16 @@
 
 ## 构建入口
 
-在仓库根目录执行。两个蓝牙目标均使用相对鼠标，构建时需指定 `--build-only`。绝对鼠标选项 `--abs` 仅适用于 USB。
+在仓库根目录执行。标准 8 MB 板子的默认镜像同时带 USB 和蓝牙 HID，在 App 里切换（[一个镜像，USB HID 或蓝牙 HID](hid-mode-switch.md)）；`--ble-hid` 已弃用。纯蓝牙目标使用相对鼠标，构建时需指定 `--build-only`。已弃用的绝对鼠标选项 `--abs` 构建的是纯 USB 镜像。
 
 | 构建 | 命令 | 输出目录 |
 | --- | --- | --- |
-| 标准 8 MB USB | `hardware/flash.sh --build-only` | `hardware/build/` |
-| 标准 8 MB 蓝牙 HID | `hardware/flash.sh --ble-hid --build-only` | `hardware/build/ble-hid/` |
+| 标准 8 MB，USB 与蓝牙 HID | `hardware/flash.sh --build-only` | `hardware/build/` |
+| 标准 8 MB 纯 USB | `hardware/flash.sh --usb-only --build-only` | `hardware/build/usb-only/` |
+| 标准 8 MB 蓝牙 HID（已弃用） | `hardware/flash.sh --ble-hid --build-only` | `hardware/build/ble-hid/` |
 | Note 4 蓝牙 HID | `hardware/flash.sh --note4 --build-only` | `hardware/build/note4/` |
 
-标准蓝牙构建沿用标准 ESP32-S3 的 8 MB Flash、OPI PSRAM 配置，只用于验证蓝牙能力不依赖 Note 4。它不是所有 ESP32 板型的通用刷机包。部署前仍需匹配芯片、Flash、PSRAM 和分区，保存完整 Flash 备份，并按目标板的有线流程刷写。现有网页刷机和 App 固件更新入口只发行标准 USB 镜像。
+标准蓝牙构建沿用标准 ESP32-S3 的 8 MB Flash、OPI PSRAM 配置，只用于验证蓝牙能力不依赖 Note 4。它不是所有 ESP32 板型的通用刷机包。部署前仍需匹配芯片、Flash、PSRAM 和分区，保存完整 Flash 备份，并按目标板的有线流程刷写。现有网页刷机和 App 固件更新入口只发行标准板子的镜像。
 
 ## 配对与验证
 

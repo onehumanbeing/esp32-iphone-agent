@@ -515,7 +515,8 @@ import XCTest
         XCTAssertFalse(BoardStatus(fw: .init([0, 2, 2]), usb: "off", board: "note4").acceptsUSBRelease)
         XCTAssertFalse(BoardStatus(usb: "ok", hid: "off").acceptsUSBRelease)
         XCTAssertFalse(BoardStatus(usb: "ok", board: "another-board").acceptsUSBRelease)
-        XCTAssertFalse(BoardStatus(usb: "ok", hidm: "usb").acceptsUSBRelease)  // dual board in USB mode: no OTA server
+        XCTAssertFalse(BoardStatus(usb: "ok", hidm: "usb").acceptsUSBRelease)  // the first USB+BLE images: no OTA server
+        XCTAssertFalse(BoardStatus(usb: "ok", hid: "ok", hidm: "ble").acceptsUSBRelease)
         let usb = BoardStatus(usb: "ok")
         XCTAssertTrue(usb.acceptsUSBRelease)
         XCTAssertTrue(usb.inputReady)

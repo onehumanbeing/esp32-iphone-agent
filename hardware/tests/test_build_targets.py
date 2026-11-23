@@ -14,12 +14,14 @@ with tempfile.TemporaryDirectory() as directory:
     cli = Path(directory) / "arduino-cli"
     cli.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
     cli.chmod(0o755)
-    for options in ([], ["--abs"], ["--ble-hid"], ["--note4"], ["--debug", "--note4"], ["--name", "Lab1", "--ble-hid"],
+    for options in ([], ["--dual-hid"], ["--usb-only"], ["--abs"], ["--debug"], ["--ble-hid"], ["--note4"], ["--debug", "--note4"], ["--name", "Lab1", "--ble-hid"],
                     ["--ble-hid", "--note4"], ["--note4", "--ble-hid"], ["--stopwatch"], ["--ble-hid", "--stopwatch"],
                     ["--debug", "--stopwatch"]):
         note4 = "--note4" in options
         stopwatch = "--stopwatch" in options
         ble = note4 or stopwatch or "--ble-hid" in options
+        usb_only = "--usb-only" in options or "--abs" in options
+        dual = not ble and not usb_only  # the default: USB and BLE HID in one image
         size = "16M" if note4 or stopwatch else "8M"
         result = subprocess.run(
             ["bash", str(flash), *options, "--build-only"],
@@ -34,11 +36,16 @@ with tempfile.TemporaryDirectory() as directory:
         assert "-include " in result.stdout and "nimble_cfg.h" in result.stdout
         assert ("-DZECTRIX_NOTE4=1" in result.stdout) == ("--note4" in options)
         assert ("-DM5_STOPWATCH=1" in result.stdout) == stopwatch
-        assert ("-DHID_TRANSPORT_BLE=1" in result.stdout) == ble
+        assert ("-DHID_TRANSPORT_BLE=1" in result.stdout) == (ble or dual)
+        assert ("-DHID_DUAL=1" in result.stdout) == dual
+        deprecated = [o for o in ("--ble-hid", "--abs") if o in options]
+        assert all(f"warning: {o} is deprecated" in result.stderr for o in deprecated)
+        assert ("deprecated" in result.stderr) == bool(deprecated)
         assert ("-DBOARD_NAME=Lab1" in result.stdout) == ("--name" in options)
         assert ("-DABS_POINTER=1" in result.stdout) == ("--abs" in options)
         assert ("-DDEBUG_SERIAL=1" in result.stdout) == ("--debug" in options)
-        output = "build/note4" if note4 else "build/stopwatch" if stopwatch else "build/ble-hid" if ble else "build"
+        output = ("build/note4" if note4 else "build/stopwatch" if stopwatch else "build/ble-hid" if ble
+                  else "build/usb-only" if usb_only else "build")
         assert arguments[arguments.index("--output-dir") + 1] == output
     for target in ("--ble-hid", "--note4", "--stopwatch"):
         for flags in (["--abs", target], [target, "--abs"]):
@@ -46,28 +53,24 @@ with tempfile.TemporaryDirectory() as directory:
                                      env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]})
             assert refused.returncode != 0 and b"--abs requires USB HID" in refused.stderr and not refused.stdout
     env = {**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]}
-    # --dual-hid: one standard 8 MB image with both transports; flashed like the USB build, never mixed
-    dual = subprocess.run(["bash", str(flash), "--dual-hid", "--build-only"], env=env, capture_output=True,
-                          text=True, check=True)
-    args = dual.stdout.splitlines()
-    assert "-DHID_DUAL=1" in dual.stdout and "-DHID_TRANSPORT_BLE=1" in dual.stdout
-    assert "FlashSize=8M,PSRAM=opi,PartitionScheme=default_8MB" in args[2]
-    assert args[args.index("--output-dir") + 1] == "build/dual-hid"
-    for other in ("--ble-hid", "--note4", "--stopwatch", "--abs"):
+    # --dual-hid is the default now; it still refuses another target
+    for other in ("--ble-hid", "--note4", "--stopwatch", "--abs", "--usb-only"):
         refused = subprocess.run(["bash", str(flash), "--dual-hid", other, "--build-only"], env=env, capture_output=True)
-        assert refused.returncode != 0 and b"--dual-hid is its own target" in refused.stderr and not refused.stdout
+        assert refused.returncode != 0 and b"--dual-hid is the default image" in refused.stderr and not refused.stdout
+    for other in ("--ble-hid", "--note4", "--stopwatch"):
+        refused = subprocess.run(["bash", str(flash), "--usb-only", other, "--build-only"], env=env, capture_output=True)
+        assert refused.returncode != 0 and b"--usb-only cannot be combined" in refused.stderr and not refused.stdout
     # --crash-test: build only, and only for the images that take OTA updates (they roll back)
-    crash = subprocess.run(["bash", str(flash), "--crash-test", "--build-only"], env=env, capture_output=True,
-                           text=True, check=True)
-    assert "-DOTA_CRASH_TEST=1" in crash.stdout and "upload" not in crash.stdout.splitlines()
-    assert "-DOTA_CRASH_TEST=1" in subprocess.run(["bash", str(flash), "--stopwatch", "--crash-test", "--build-only"],
-                                                  env=env, capture_output=True, text=True, check=True).stdout
+    for flags in ([], ["--usb-only"], ["--stopwatch"]):
+        crash = subprocess.run(["bash", str(flash), *flags, "--crash-test", "--build-only"], env=env,
+                               capture_output=True, text=True, check=True)
+        assert "-DOTA_CRASH_TEST=1" in crash.stdout and "upload" not in crash.stdout.splitlines()
     for flags in (["--crash-test"], ["--crash-test", "/dev/cu.usbmodem1"]):
         refused = subprocess.run(["bash", str(flash), *flags], env=env, capture_output=True)
         assert refused.returncode != 0 and b"needs --build-only" in refused.stderr and not refused.stdout
-    for other in ("--dual-hid", "--ble-hid", "--note4"):
+    for other in ("--ble-hid", "--note4"):
         refused = subprocess.run(["bash", str(flash), other, "--crash-test", "--build-only"], env=env, capture_output=True)
-        assert refused.returncode != 0 and b"only the standard USB build and --stopwatch" in refused.stderr
+        assert refused.returncode != 0 and b"take no OTA updates" in refused.stderr
         assert not refused.stdout
     for flags in (["--note4", "--stopwatch"], ["--stopwatch", "--note4"]):
         refused = subprocess.run(["bash", str(flash), *flags, "--build-only"], env=env, capture_output=True)
@@ -116,11 +119,13 @@ if "--built-images" in sys.argv:
                 assert data[288:304] == target.ljust(16, b"\0"), path
             assert is_usb_app(data) == (directory == "" and suffix == "bin"), path
     print("Target marker and USB OTA checks passed for all nine images across three targets")
-    dual = hardware / "build/dual-hid/hid_bridge.ino.bin"
-    if dual.exists():  # flash.sh --dual-hid --build-only
-        data = dual.read_bytes()
-        assert data[288:304] == b"ESPA:dual-8m".ljust(16, b"\0") and not is_usb_app(data), dual
-        print("Dual-HID image carries its own marker and is refused by the USB OTA channel")
+    # The default image is the USB+BLE one (it takes `hidmode usb|ble`), on the USB board's channel; --usb-only is too
+    assert b"hidmode [usb|ble]" in (hardware / "build/hid_bridge.ino.bin").read_bytes()
+    usb_only = hardware / "build/usb-only/hid_bridge.ino.bin"
+    if usb_only.exists():  # flash.sh --usb-only --build-only
+        data = usb_only.read_bytes()
+        assert is_usb_app(data) and b"hidmode [usb|ble]" not in data, usb_only
+        print("The default image carries USB and BLE HID; both it and --usb-only take the USB OTA channel")
     stopwatch = hardware / "build/stopwatch/hid_bridge.ino.bin"
     if stopwatch.exists():  # flash.sh --stopwatch --build-only
         data = stopwatch.read_bytes()

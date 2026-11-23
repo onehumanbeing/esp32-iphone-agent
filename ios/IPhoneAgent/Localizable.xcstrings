@@ -1741,12 +1741,12 @@
         }
       }
     },
-    "This board's firmware (USB and Bluetooth in one) updates over USB for now: hardware/flash.sh --dual-hid." : {
+    "This board's firmware (USB and Bluetooth in one) is too old to update here: flash it once over USB with hardware/flash.sh." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这块板子的固件（USB 和蓝牙二合一）目前只能用 USB 线更新：hardware/flash.sh --dual-hid。"
+            "value" : "这块板子的固件（USB 和蓝牙二合一）版本太旧，无法在这里更新：请先用 USB 线刷一次 hardware/flash.sh。"
           }
         }
       }

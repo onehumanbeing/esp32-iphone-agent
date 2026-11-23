@@ -47,7 +47,7 @@ struct BoardStatus: Codable, Equatable {
     var udp: UDP?
     var own: Int?      // LAN lock (LanAuth): 1 = on a home network with an owner, only it may mirror; nil = no lock
     var ui: Int?       // 1: the board has a screen that shows the run (`ui` lines, StopWatchUI); nil: no screen
-    var ota: Int?      // 1: a StopWatch that takes its own release channel (the listener starts on `ota on`)
+    var ota: Int?      // 1: the OTA listener starts on `ota on` (a StopWatch, a USB+BLE board); in every status
 
     var isWirelessHID: Bool { hid != nil }
     /// Mouse and keyboard go over Bluetooth now: a Bluetooth board, or a --dual-hid one switched to it.
@@ -59,9 +59,16 @@ struct BoardStatus: Codable, Equatable {
     var inputReady: Bool { inputState == "ok" }
     var needsWirelessPointer: Bool { isWirelessHID && !inputReady }
     var needsUSBHost: Bool { !isWirelessHID && inputState == "off" }
-    // The signed feed ships only standard USB images; wait for positive identification. A --dual-hid board in USB
-    // mode (hidm) runs no OTA server: offering it the USB release would ask on every connection and always fail.
-    var acceptsUSBRelease: Bool { board == nil && hid == nil && hidm == nil && usb != nil }
+    // The signed feed ships only standard USB images; wait for positive identification. A USB+BLE board (hidm) takes
+    // them in either mode once it reports ota 1: the first USB+BLE images ran no OTA server, and offering them the
+    // release would ask on every connection and always fail.
+    var acceptsUSBRelease: Bool {
+        guard board == nil, usb != nil else { return false }
+        if hidm != nil { return ota == 1 }
+        return hid == nil
+    }
+    /// The board's OTA listener has to be started with `ota on` before the image goes over Wi-Fi (ota.h ota_open).
+    var otaOnRequest: Bool { ota == 1 }
     /// The release channel this board takes (Firmware.usbTarget or its own, as its image's marker); nil: none.
     var releaseTarget: String? {
         if acceptsUSBRelease { return Firmware.usbTarget }

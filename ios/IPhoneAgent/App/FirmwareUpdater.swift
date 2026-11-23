@@ -80,9 +80,9 @@ struct FirmwareReminder {
     var blocker: String? {
         if !app.board.connected { return String(localized: "Connect the board first.") }
         guard updatable else {
-            // A --dual-hid board is a USB board too, but its image has no OTA server yet (docs/hid-mode-switch.md).
+            // The first USB+BLE images ran no OTA server (no ota 1 in their status): one update over the wire.
             if app.board.status?.hidm != nil {
-                return String(localized: "This board's firmware (USB and Bluetooth in one) updates over USB for now: hardware/flash.sh --dual-hid.")
+                return String(localized: "This board's firmware (USB and Bluetooth in one) is too old to update here: flash it once over USB with hardware/flash.sh.")
             }
             return String(localized: "Firmware updates in this app are for the USB board only.")
         }
@@ -200,15 +200,16 @@ struct FirmwareReminder {
     /// Up to three tries; each one waits for the board (it may be reconnecting) and starts the image over.
     private func send(_ image: Data, _ release: FirmwareRelease, from before: FirmwareVersion) async throws {
         var lastError: Error = Firmware.Failure(String(localized: "The board isn't connected."))
+        // Read now, while connected: a retry may find the board between connections. A StopWatch or a USB+BLE
+        // board listens only once asked (ota.h); the USB-only board always does.
+        let onRequest = app.board.status?.otaOnRequest ?? (target.map { $0 != Firmware.usbTarget } ?? false)
         for n in 1...Self.attempts {
             attempt = n
             phase = .sending
             progress = 0
             guard let (ip, token) = await boardAddress(within: 20) else { continue }
             do {
-                // Other boards than the USB one (a StopWatch) listen only once asked: their RAM can't hold the
-                // update task all the time (ota.h)
-                if let target, target != Firmware.usbTarget { try await app.board.commands.send("ota on", timeout: 5) }
+                if onRequest { try await app.board.commands.send("ota on", timeout: 5) }
                 let started = now()
                 DebugLog.write("firmware: try \(n): sending \(image.count) bytes to \(ip) (BLE \(app.board.connected ? "up" : "down"))")
                 try await Firmware.push(image, md5: release.md5, host: ip, token: token,

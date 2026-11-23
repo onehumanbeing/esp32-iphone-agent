@@ -25,5 +25,7 @@ check-hid:
 	../build/tests/test_board_usb
 	$(CXX) -std=c++11 -Wall -Wextra -g -fsanitize=address,undefined -DHID_TRANSPORT_BLE=1 -o ../build/tests/test_board_ble test_board_support.cpp ../hid_bridge/board_support.cpp
 	../build/tests/test_board_ble
+	$(CXX) -std=c++11 -Wall -Wextra -g -fsanitize=address,undefined -DHID_DUAL=1 -DHID_TRANSPORT_BLE=1 -o ../build/tests/test_board_dual test_board_support.cpp ../hid_bridge/board_support.cpp
+	../build/tests/test_board_dual
 	$(CXX) -std=c++11 -Wall -Wextra -g -fsanitize=address,undefined -DHID_TRANSPORT_BLE=1 -DM5_STOPWATCH=1 -o ../build/tests/test_board_stopwatch test_board_support.cpp ../hid_bridge/board_support.cpp
 	../build/tests/test_board_stopwatch

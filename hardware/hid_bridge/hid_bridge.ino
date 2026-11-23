@@ -450,7 +450,7 @@ String board(const String &line, const String &id, char who) {
     return "ok";
   }
   if (cmd == "result") return recentReply(arg, who);
-#ifdef M5_STOPWATCH
+#if defined(M5_STOPWATCH) || defined(HID_DUAL)
   if (cmd == "ota") {  // the app's Update Board: start the Wi-Fi listener now (ota.h, ota_open)
     if (arg != "on") return "err usage: ota on";
     const char *why = ota_open();
@@ -685,6 +685,8 @@ void setup() {
 #ifndef HID_TRANSPORT_BLE
   // The signed release channel only ships images for the standard USB board.
   if (board_supports_usb_release() && !ota_begin()) board_log("ota: failed to start");
+#elif defined(HID_DUAL)
+  ota_log_slots();  // its listener starts on `ota on` (ota_open), in either mode: BLE mode has less RAM to spare
 #endif
   arb_init(&arb);
   cli_begin();

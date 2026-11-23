@@ -1,11 +1,11 @@
 # One image, USB HID or BLE HID
 
-`hardware/flash.sh --dual-hid` builds one image for the standard 8 MB board that carries both the USB HID and the
-BLE HID input. The mode is chosen in the app and kept on the board, so images differ only by hardware (flash,
+`hardware/flash.sh` builds one image for the standard 8 MB board that carries both the USB HID and the BLE HID
+input (`--dual-hid` still works and builds the same; `--usb-only` is the USB HID image from before, a fallback). The mode is chosen in the app and kept on the board, so images differ only by hardware (flash,
 PSRAM, partitions, board peripherals), not by how the mouse reaches the phone.
 
 ```bash
-hardware/flash.sh --dual-hid               # flashed over USB like the standard build; starts in USB mode
+hardware/flash.sh                          # flashed over USB; a board that never chose starts in USB mode
 uv run hardware/tools/hidmode.py [usb|ble] # show or switch over USB serial (board on the Mac), works in both modes
 harness/hid.sh "hidmode ble"               # the same through the Debug app over BLE
 ```
@@ -31,9 +31,13 @@ AssistiveTouch › Devices › Bluetooth Devices; for USB, plug it into the phon
   first boot after a switch the board sends a Service Changed indication to every phone that connects.
 - Over BLE, Home is the swipe from the home bar (iOS ignores AC Home there), and homing pushes up fewer reports so
   iPadOS does not open Notification Center (the app tunes the count per iPad: `Pointer.homeUp`, `HomeTuning`).
-- The image is marked `ESPA:dual-8m`: the USB OTA channel refuses it, and it does not run the OTA server yet.
-  Update it over the wire. For the same reason `flash.sh --crash-test` (the OTA rollback check) refuses
-  `--dual-hid`: run `harness/fw.sh --crash-test` on a board with the standard build.
+- **Updates**: the image is marked `ESPA:usb-8m`, the standard board's release channel, so the USB-only boards
+  already out there take it as their next update and come up in USB mode (no `hid` key in NVS). In both modes its
+  OTA listener starts only on `ota on` (as the StopWatch's: BLE mode has less internal RAM to spare), and the
+  status carries `"ota":1`, which tells the app to send it first (`BoardStatus.otaOnRequest`). The first USB+BLE
+  images (marked `ESPA:dual-8m`, no `ota` in their status) ran no listener: flash those once over the wire.
+- The OTA server takes any `usb-8m` image, the `--usb-only` one too: pushed to a board in BLE mode, that one comes
+  up with no Bluetooth mouse. The release channel ships only the default image.
 
 ## Checked on
 
@@ -41,4 +45,5 @@ iPhone 15 and iPad Air M3, a XIAO ESP32-S3 and a two-port ESP32-S3 board (2026-1
 from the app link and over serial, the Bluetooth pointer reconnecting after a switch without pairing again, the
 app reconnecting without unpairing, calibration and runs in both modes, the USB state following the cable.
 
-Not covered yet: Note 4 (its own image), OTA for this image, a release channel per hardware.
+Not covered yet: Note 4 (its own image). OTA for this image (2026-11-23) is built and unit-tested, not yet
+checked on a board: `harness/fw.sh` and `harness/fw.sh --crash-test` in both modes.

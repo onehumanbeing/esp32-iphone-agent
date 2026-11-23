@@ -19,7 +19,9 @@ extern const char firmware_target[16]
 #elif defined(ZECTRIX_NOTE4)
     "ESPA:note4-ble";
 #elif defined(HID_DUAL)
-    "ESPA:dual-8m";  // no release channel takes it yet
+    // The standard board's own channel: the default image since USB and BLE HID share it, and the USB-only
+    // boards already out there take it as their next update (docs/hid-mode-switch.md).
+    "ESPA:usb-8m";
 #elif defined(HID_TRANSPORT_BLE)
     "ESPA:ble-8m";
 #else
@@ -66,6 +68,8 @@ const char *board_status_fields() {
   return ",\"board\":\"stopwatch\",\"ui\":1,\"ota\":1";  // ui: it takes `ui <json>` and sends `btn` lines; ota: `ota on`
 #elif defined(ZECTRIX_NOTE4)
   return ",\"board\":\"note4\"";
+#elif defined(HID_DUAL)
+  return ",\"ota\":1";  // its OTA listener starts on `ota on` (ota.h); earlier USB+BLE images had none
 #else
   return "";
 #endif
