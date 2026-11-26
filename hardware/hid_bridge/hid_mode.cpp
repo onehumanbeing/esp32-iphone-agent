@@ -1,6 +1,7 @@
 #ifdef HID_DUAL
 #include "hid_mode.h"
 #include <Preferences.h>
+#include "src/hid/ptr_mode.h"
 
 static bool bleMode, changed;
 
@@ -18,9 +19,9 @@ void hid_mode_load() {
   // BLE mode: the report map the phone last read. Another one (`ptrmode` switched it, here or in USB mode) is
   // announced with Service Changed, as a `hidmode` switch is, so the phone reads it again.
   if (bleMode) {
-    uint8_t last = p.isKey("blemap") ? p.getUChar("blemap") : 0xff, now = abs ? 1 : 0;  // isKey: no NVS error log
-    if (last != 0xff && last != now) changed = true;
-    if (last != now) p.putUChar("blemap", now);
+    int last = p.isKey("blemap") ? p.getUChar("blemap") : -1;  // isKey: no NVS error log
+    if (ptr_mode_map_changed(last, abs)) changed = true;
+    if (last != (abs ? 1 : 0)) p.putUChar("blemap", abs ? 1 : 0);
   }
   p.end();
 }

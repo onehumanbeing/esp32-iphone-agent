@@ -5,6 +5,7 @@
 #include "USBHIDKeyboard.h"
 #include "USBHIDConsumerControl.h"
 #include "abs_mouse.h"
+#include "src/hid/ptr_mode.h"
 #include <new>
 #include <nvs.h>
 #include <nvs_flash.h>
@@ -25,15 +26,14 @@
 // relative report map, and keeps it (hid_mode_load saves the choice, so this is decided once).
 static bool absAtBoot() {
   nvs_handle_t h;
-  uint8_t on = 1, ble = 0, gen = 0;
-  if (nvs_flash_init() != ESP_OK || nvs_open("hid", NVS_READONLY, &h) != ESP_OK) return true;  // never chose: absolute
-  if (nvs_get_u8(h, "abs", &on) != ESP_OK) {  // Preferences::putBool stores a u8
-    nvs_get_u8(h, "ble", &ble);
-    nvs_get_u8(h, "gen", &gen);
-    on = !(ble && !gen);
-  }
+  uint8_t on = 1, ble = 0, g = 0;
+  // no "hid" namespace: a new board (or one whose NVS was erased) that never chose: absolute
+  if (nvs_flash_init() != ESP_OK || nvs_open("hid", NVS_READONLY, &h) != ESP_OK) return ptr_mode_abs_at_boot(false, 0, 0, 0);
+  bool saved = nvs_get_u8(h, "abs", &on) == ESP_OK;  // Preferences::putBool stores a u8
+  nvs_get_u8(h, "ble", &ble);
+  bool gen = nvs_get_u8(h, "gen", &g) == ESP_OK;  // this firmware has run: not a board from before
   nvs_close(h);
-  return on;
+  return ptr_mode_abs_at_boot(saved, on, ble, gen);
 }
 alignas(USBHIDMouse) static uint8_t relStore[sizeof(USBHIDMouse)];
 alignas(AbsMouse) static uint8_t absStore[sizeof(AbsMouse)];
