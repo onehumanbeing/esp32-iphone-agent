@@ -410,6 +410,22 @@ import XCTest
         XCTAssertEqual(board.status?.inputReady, true)
     }
 
+    /// iOS caches a peripheral's name: reflashed with another --name, the board was "ESP32 Agent 6AD5" in Settings ›
+    /// Board while it advertised "Manina02 6AD5" (2026-11-26). The name in the board's full status wins, and a
+    /// compact status (no name) keeps it.
+    func testTheBoardsOwnNameBeatsTheCachedOne() throws {
+        let kept = UserDefaults.standard.string(forKey: BoardName.key)
+        defer { UserDefaults.standard.set(kept, forKey: BoardName.key) }
+        let board = BoardLink(mock: true)
+        board.mockConnect(name: "ESP32 Agent 6AD5", net: NetConfig(mode: "ap"))
+        board.updateStatus(try XCTUnwrap(BoardStatus.decode(Data(#"{"fw":"0.2.8","usb":"ok","name":"Manina02 6AD5"}"#.utf8))))
+        XCTAssertEqual(board.name, "Manina02 6AD5")
+        XCTAssertEqual(BoardName.current, "Manina02", "what Screen Mirroring lists")
+        board.updateStatus(try XCTUnwrap(BoardStatus.decode(Data(#"{"fw":"0.2.8","usb":"ok","ap":"idle"}"#.utf8))))
+        XCTAssertEqual(board.name, "Manina02 6AD5")
+        XCTAssertEqual(board.status?.name, "Manina02 6AD5")
+    }
+
     func testWirelessPairingIsSeparateFromTheControlConnection() throws {
         let board = BoardLink(mock: true)
         let full = try XCTUnwrap(BoardStatus.decode(Data(#"{"board":"esp32s3","usb":"ok","hid":"off","ap":"streaming"}"#.utf8)))

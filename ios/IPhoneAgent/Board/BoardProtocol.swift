@@ -49,6 +49,7 @@ struct BoardStatus: Codable, Equatable {
     var own: Int?      // LAN lock (LanAuth): 1 = on a home network with an owner, only it may mirror; nil = no lock
     var ui: Int?       // 1: the board has a screen that shows the run (`ui` lines, StopWatchUI); nil: no screen
     var ota: Int?      // 1: the OTA listener starts on `ota on` (a StopWatch, a USB+BLE board); in every status
+    var name: String?  // its Bluetooth name ("Manina02 6AD5"), full status only; nil: older firmware
 
     var isWirelessHID: Bool { hid != nil }
     /// Mouse and keyboard go over Bluetooth now: a Bluetooth board, or a --dual-hid one switched to it.
@@ -106,6 +107,7 @@ struct BoardStatus: Codable, Equatable {
         let a = ble ?? BLE(), b = n.ble ?? BLE()
         m.ble = BLE(mtu: b.mtu ?? a.mtu, phy: b.phy ?? a.phy, kbps: b.kbps ?? a.kbps, drop: b.drop ?? a.drop)
         m.udp = n.udp ?? udp
+        m.name = n.name ?? name
         // own is not carried over either (in every status): a board flashed back to older firmware has no lock
         return m
     }

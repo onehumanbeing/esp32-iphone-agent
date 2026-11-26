@@ -600,6 +600,10 @@ String statusJson(bool full, char who) {
   len = strlen(s);
 #endif
   snprintf(s + len - 1, sizeof s - len + 1, ",\"owner\":\"%s\"}", owner);
+  // The Bluetooth name (the AirPlay name plus the suffix): iOS caches a peripheral's name, so after a reflash with
+  // another --name the app showed the old one until iOS read it again. Letters, digits and spaces only (flash.sh).
+  len = strlen(s);
+  snprintf(s + len - 1, sizeof s - len + 1, ",\"name\":\"%s %s\"}", receiverName.c_str(), board_suffix().c_str());
   // AirPlay audio: packets, sound segments, a segment going on, sender volume (dB), records lost to the app
   airplay_audio_stats au = airplay_audio();
   len = strlen(s);
