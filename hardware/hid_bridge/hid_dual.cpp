@@ -19,12 +19,19 @@
 // same image without the absolute mouse calibrated at once). So the descriptor is either the standard build's or
 // the --abs build's, and `ptrmode` restarts the board. NVS is read with the IDF calls: Arduino's initArduino()
 // opens it only later (its nvs_flash_init() then finds it open, and goes on as before).
+// The same choice is the Bluetooth mouse's in BLE mode (ble_hid_use_absolute): `ptrmode` is one setting for both.
 // A board that never chose (no "abs" key) gets the absolute mouse: taps land where aimed with no calibration.
+// Except a board that ran BLE mode on firmware from before (BLE mode saved, no "gen"): its phone paired with the
+// relative report map, and keeps it (hid_mode_load saves the choice, so this is decided once).
 static bool absAtBoot() {
   nvs_handle_t h;
-  uint8_t on = 1;
+  uint8_t on = 1, ble = 0, gen = 0;
   if (nvs_flash_init() != ESP_OK || nvs_open("hid", NVS_READONLY, &h) != ESP_OK) return true;  // never chose: absolute
-  nvs_get_u8(h, "abs", &on);  // Preferences::putBool stores a u8; unchanged when the key is missing
+  if (nvs_get_u8(h, "abs", &on) != ESP_OK) {  // Preferences::putBool stores a u8
+    nvs_get_u8(h, "ble", &ble);
+    nvs_get_u8(h, "gen", &gen);
+    on = !(ble && !gen);
+  }
   nvs_close(h);
   return on;
 }
@@ -52,6 +59,7 @@ void hid_dual_begin() {
   if (absDev) absDev->begin();
   usbKeyboardDev.begin();
   usbConsumerDev.begin();
+  ble_hid_use_absolute(absDev != nullptr);  // before ble_begin(): the Bluetooth mouse is the same kind
   if (hid_ble()) return;
   usbMouse = relDev;  // nullptr with the absolute mouse: the calls below go to absDev
   usbKeyboard = &usbKeyboardDev;
@@ -59,29 +67,36 @@ void hid_dual_begin() {
 }
 
 static bool usbInput() { return usbKeyboard != nullptr; }  // USB mode
-bool hid_abs() { return usbInput() && absDev; }
+bool hid_abs() { return absDev != nullptr; }  // either mode: the USB mouse and the Bluetooth one are the same kind
+bool hid_abs_boot() { return absDev != nullptr; }  // hid_mode_load: before hid_dual_begin
 
-bool hid_set_abs(bool on) { return usbInput() && hid_abs_save(on); }
+bool hid_set_abs(bool on) { return hid_abs_save(on); }
 
 void DualMouse::move(int8_t x, int8_t y, int8_t wheel, int8_t pan) {
-  if (hid_abs()) absDev->move(x, y, wheel, pan);  // emulated: `home`, `move` and the scroll wheel still work
+  if (usbInput() && absDev) absDev->move(x, y, wheel, pan);  // emulated: `home`, `move` and the scroll wheel still work
   else if (usbMouse) usbMouse->move(x, y, wheel, pan);
   else bleMouse.move(x, y, wheel, pan);
 }
 void DualMouse::press(uint8_t b) {
-  if (hid_abs()) absDev->press(b);
+  if (usbInput() && absDev) absDev->press(b);
   else if (usbMouse) usbMouse->press(b);
   else bleMouse.press(b);
 }
 void DualMouse::release(uint8_t b) {
-  if (hid_abs()) absDev->release(b);
+  if (usbInput() && absDev) absDev->release(b);
   else if (usbMouse) usbMouse->release(b);
   else bleMouse.release(b);
 }
-// Only while hid_abs() (the `abs` command checks it)
-void DualMouse::moveTo(long x, long y) { if (absDev) absDev->moveTo(x, y); }
-void DualMouse::glideTo(long x, long y, int step, int ms) { if (absDev) absDev->glideTo(x, y, step, ms); }
-bool DualMouse::held() const { return absDev && absDev->held(); }
+// Only while hid_abs() (the `abs` command checks it): the USB absolute mouse, or the Bluetooth one in BLE mode
+void DualMouse::moveTo(long x, long y) {
+  if (usbInput()) { if (absDev) absDev->moveTo(x, y); }
+  else bleMouse.moveTo(x, y);
+}
+void DualMouse::glideTo(long x, long y, int step, int ms) {
+  if (usbInput()) { if (absDev) absDev->glideTo(x, y, step, ms); }
+  else bleMouse.glideTo(x, y, step, ms);
+}
+bool DualMouse::held() const { return usbInput() ? absDev && absDev->held() : bleMouse.held(); }
 
 size_t DualKeyboard::press(uint8_t k) {
   if (usbKeyboard) return usbKeyboard->press(k);

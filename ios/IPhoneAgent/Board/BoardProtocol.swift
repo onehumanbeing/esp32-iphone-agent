@@ -28,12 +28,12 @@ struct BoardStatus: Codable, Equatable {
     var rst: String?
     var heap: Int?
     var psram: Int?
-    var abs: Int?      // 1: an absolute mouse (flash.sh --abs); in every status, so missing means a relative one
+    var abs: Int?      // 1: an absolute mouse (ptrmode abs, either mode, or flash.sh --abs); in every status, so missing means a relative one
     var usb: String?   // ok | asleep | off
     var board: String? // Board model; absent on stock USB firmware.
     var hid: String?   // BLE HID on this connection: ok once paired and subscribed.
     var hidm: String?  // usb | ble: the input this --dual-hid board uses now, switched with `hidmode`; nil: fixed
-    var ptr: String?   // rel | abs: a USB+BLE board in USB mode, switched with `ptrmode`; in every status, so not carried
+    var ptr: String?   // rel | abs: a USB+BLE board (either mode), switched with `ptrmode`; in every status, so not carried
     var net: String?   // ap | sta | none
     var ip: String?
     var sta: Int?
@@ -97,7 +97,7 @@ struct BoardStatus: Codable, Equatable {
         m.tchunk = n.tchunk ?? tchunk
         m.up = n.up ?? up; m.rst = n.rst ?? rst; m.heap = n.heap ?? heap; m.psram = n.psram ?? psram
         // abs is not carried over (m.abs stays n.abs): a board flashed back to the relative mouse must not keep it
-        // nor ptr: a USB+BLE board switched to Bluetooth has no pointer to choose
+        // nor ptr (in every status of a USB+BLE board; none on other boards)
         m.usb = n.usb ?? usb; m.net = n.net ?? net; m.ip = n.ip ?? ip; m.sta = n.sta ?? sta; m.ap = n.ap ?? ap
         m.src = n.src ?? src
         m.ui = n.ui ?? ui

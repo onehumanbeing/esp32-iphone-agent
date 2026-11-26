@@ -4,7 +4,7 @@
 //
 // HID commands (unchanged from the old TCP protocol, the board answers "ok" or "err <why>"):
 //   ping | pace | home | move <dx> <dy> [speed] | press | release | click
-//   abs <x> <y> [step] (the absolute mouse: `ptrmode abs` on the default image in USB mode, or a flash.sh --abs
+//   abs <x> <y> [step] (the absolute mouse: `ptrmode abs` on the default image, either mode, or a flash.sh --abs
 //   build; 0-32767 across the screen; `home` and `move` still work)
 //   scroll <v> <h> | type <ascii text> | key <combo, e.g. cmd+h, enter>
 //   homescreen (the consumer-control Home key, "AC Home": iOS goes to the Home Screen, like a keyboard's home key)
@@ -83,7 +83,7 @@ const uint16_t AC_HOME = 0x0223;  // HID consumer page: AC Home
 #if ABS_POINTER
 static bool absPointer() { return true; }
 #elif defined(HID_DUAL)
-static bool absPointer() { return hid_abs(); }  // `ptrmode abs`, USB mode only
+static bool absPointer() { return hid_abs(); }  // `ptrmode abs`, either mode
 #else
 static bool absPointer() { return false; }
 #endif
@@ -538,11 +538,10 @@ String board(const String &line, const String &id, char who) {
     restartAt = (millis() + 500) | 1;  // after the reply has gone out (BLE and serial)
     return "ok " + arg + ", restarting";
   }
-  // `ptrmode` shows the USB pointer; `ptrmode abs|rel` keeps it and restarts the board into it, as `hidmode`
-  // does (only one of the two mice can be in the USB descriptor, hid_dual.cpp); the same one answers at once.
-  // The absolute mouse needs AssistiveTouch on, as the relative one; USB mode only.
+  // `ptrmode` shows the pointer; `ptrmode abs|rel` keeps it and restarts the board into it, as `hidmode` does
+  // (only one of the two mice can be in the USB descriptor, hid_dual.cpp; the Bluetooth report map is fixed at
+  // boot too); the same one answers at once. One setting for both modes. Both need AssistiveTouch on.
   if (cmd == "ptrmode") {
-    if (hid_ble()) return "err the absolute mouse is USB only (hidmode usb)";
     if (!arg.length()) return String("ok ") + (hid_abs() ? "abs" : "rel");
     if (arg != "abs" && arg != "rel") return "err usage: ptrmode [abs|rel]";
     if ((arg == "abs") == hid_abs()) return "ok " + arg;
@@ -560,7 +559,7 @@ String board(const String &line, const String &id, char who) {
 }
 
 // "abs":1 in the full and the short status while the pointer is the absolute mouse: the app sends `abs` and skips
-// calibration. "ptr" (the default image in USB mode): the pointer can be switched with `ptrmode`.
+// calibration. "ptr" (the default image, either mode): the pointer can be switched with `ptrmode`.
 static const char *absField() { return absPointer() ? "\"abs\":1," : ""; }
 
 String statusJson(bool full, char who) {
@@ -596,12 +595,9 @@ String statusJson(bool full, char who) {
   }
 #endif
 #ifdef HID_DUAL
-  snprintf(s + len - 1, sizeof s - len + 1, ",\"hidm\":\"%s\"}", hid_ble() ? "ble" : "usb");
+  snprintf(s + len - 1, sizeof s - len + 1, ",\"hidm\":\"%s\",\"ptr\":\"%s\"}", hid_ble() ? "ble" : "usb",
+           hid_abs() ? "abs" : "rel");
   len = strlen(s);
-  if (!hid_ble()) {
-    snprintf(s + len - 1, sizeof s - len + 1, ",\"ptr\":\"%s\"}", hid_abs() ? "abs" : "rel");
-    len = strlen(s);
-  }
 #endif
   snprintf(s + len - 1, sizeof s - len + 1, ",\"owner\":\"%s\"}", owner);
   // AirPlay audio: packets, sound segments, a segment going on, sender volume (dB), records lost to the app
@@ -625,8 +621,8 @@ String statusJson(bool full, char who) {
 #ifdef HID_DUAL
   // Required too: a status read returns this same compact object, so without it an app that never saw the full
   // one took a dual board in USB mode for a USB-only board (no Input switch, wrong setup advice).
-  snprintf(s + strlen(s), sizeof s - strlen(s), ",\"hidm\":\"%s\"", hid_ble() ? "ble" : "usb");
-  if (!hid_ble()) snprintf(s + strlen(s), sizeof s - strlen(s), ",\"ptr\":\"%s\"", hid_abs() ? "abs" : "rel");
+  snprintf(s + strlen(s), sizeof s - strlen(s), ",\"hidm\":\"%s\",\"ptr\":\"%s\"", hid_ble() ? "ble" : "usb",
+           hid_abs() ? "abs" : "rel");
 #endif
   if (who == FROM_CLI)
     snprintf(s + strlen(s), sizeof s - strlen(s), ",\"busy\":%d,\"ip\":\"%s\"", app, net_ip().c_str());

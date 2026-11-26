@@ -179,6 +179,8 @@ import UIKit
     /// Relative mouse: where the drag's moves end (shares of the stroke), each shorter than the last, so it slows to a
     /// stop; then `stillReports` pairs of one-unit moves over `hold`.
     static let relativeEase = [0.7, 0.9, 1.0], stillReports = 4
+    /// The absolute mouse's still move (of 32767): about one pixel of a tall iPad screen (2360 px), as `move 0 1`.
+    static let absoluteStill = 16
 
     var calibrated: Bool { absolute || span != nil && (boardPace ?? pace) == pace && (boardInput ?? (calibratedOver ?? "usb")) == (calibratedOver ?? "usb") }
 
@@ -822,7 +824,7 @@ import UIKit
                                  step: hold && points.count == 2 ? Self.dragStep : nil, held: true)
                 from = p
             }
-            if hold && !absolute { try await restStill() } else if hold { try await Task.sleep(nanoseconds: UInt64(Self.hold * 1e9)) }
+            if hold && (!absolute || swipeHome) { try await restStill() } else if hold { try await Task.sleep(nanoseconds: UInt64(Self.hold * 1e9)) }
         } catch {
             _ = try? await device.send("release")
             throw error
@@ -835,14 +837,18 @@ import UIKit
     /// length). One-unit moves there and back tell it the finger stands still.
     /// Bounded by time, at least one pair: each move waits for the board's answer, and 4 pairs took 1.8 s instead of
     /// `hold` (2026-11-19, 14 swipes of one run).
+    /// The absolute mouse over Bluetooth too: a raw drag released right after its glide scrolled on (iPad Air M3,
+    /// 2026-11-26); there the pair is `abs` one `absoluteStill` step down and back, at the drag's end. Over USB the
+    /// absolute mouse rests silently, as checked (2026-11-18).
     private func restStill() async throws {
         let gap = Self.hold / Double(Self.stillReports * 2)
         let deadline = Date().addingTimeInterval(Self.hold * 2)
+        let at = absolute ? pos : nil
         for pair in 0..<Self.stillReports {
             if pair > 0, Date() >= deadline { break }
-            try await device.send("move 0 1")
+            try await device.send(at.map { "abs \($0.0) \(min($0.1 + Self.absoluteStill, Self.absoluteSpan.h))" } ?? "move 0 1")
             try await Task.sleep(nanoseconds: UInt64(gap * 1e9))
-            try await device.send("move 0 -1")
+            try await device.send(at.map { "abs \($0.0) \($0.1)" } ?? "move 0 -1")
             try await Task.sleep(nanoseconds: UInt64(gap * 1e9))
         }
     }

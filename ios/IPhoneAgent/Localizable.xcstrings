@@ -14913,6 +14913,16 @@
         }
       }
     },
+    "The board restarts and reconnects in a few seconds. Start Screen Mirroring again afterwards. If the pointer does not follow, forget the board in Settings › Bluetooth and pair it again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开发板会重启，几秒后重新连接。之后请重新开启屏幕镜像。如果指针不跟着动，请在“设置 › 蓝牙”里忽略这块开发板，再重新配对。"
+          }
+        }
+      }
+    },
     "The board restarts and reconnects in a few seconds. Start Screen Mirroring again afterwards." : {
       "localizations" : {
         "zh-Hans" : {

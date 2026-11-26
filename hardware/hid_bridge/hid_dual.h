@@ -7,11 +7,10 @@
 #include "ble_hid.h"
 
 void hid_dual_begin();  // after hid_mode_load(), before USB.begin()
-// USB mode: the pointer is the absolute mouse instead of the relative one (`ptrmode`, status "abs":1). Chosen at
-// boot: only one of the two is in the USB descriptor (hid_dual.cpp).
+// The pointer is the absolute mouse instead of the relative one (`ptrmode`, status "abs":1), in both modes: the USB
+// descriptor has one of the two (hid_dual.cpp), the Bluetooth report map the same kind. Chosen at boot.
 bool hid_abs();
-// Keeps the USB pointer for the next boot. false in BLE mode (no absolute mouse in the Bluetooth report map) or
-// when NVS fails.
+// Keeps the pointer for the next boot (both modes). false when NVS fails.
 bool hid_set_abs(bool on);
 
 class DualMouse {

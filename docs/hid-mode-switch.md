@@ -10,7 +10,7 @@ uv run hardware/tools/hidmode.py [usb|ble] # show or switch over USB serial (boa
 harness/hid.sh "hidmode ble"               # the same through the Debug app over BLE
 ```
 
-In the app: **Settings › Board › Input** (shown for a board that reports `hidm`), and in USB mode **Pointer**:
+In the app: **Settings › Board › Input** (shown for a board that reports `hidm`), and **Pointer** (both modes):
 absolute (the default: taps land where they are aimed, no calibration; the mouse of the former `flash.sh --abs`)
 or relative (calibrated, as before). Switching restarts the board;
 Screen Mirroring has to be started again. The switch is locked while a task or a recording runs. For Bluetooth, pair the board once in Settings › Accessibility › Touch ›
@@ -29,15 +29,21 @@ AssistiveTouch › Devices › Bluetooth Devices; for USB, plug it into the phon
   stay in the USB descriptor but nothing is sent on them: with `CDCOnBoot=cdc` the core runs `USB.begin()` in
   `app_main()` before `setup()`, and TinyUSB refuses an interface added later, so which interfaces exist cannot
   depend on a mode read from NVS (created in `setup()`, they never reached the phone).
-- **Pointer** (USB mode): `ptrmode` answers `ok rel` or `ok abs`; `ptrmode abs|rel` saves it in NVS and restarts
-  the board like `hidmode` (the same mode answers at once). A board that never chose (no `abs` key in NVS) runs the
-  absolute mouse. Only one of the two mice is in the USB descriptor: with
+- **Pointer** (both modes, one setting): `ptrmode` answers `ok rel` or `ok abs`; `ptrmode abs|rel` saves it in NVS
+  and restarts the board like `hidmode` (the same mode answers at once). A board that never chose (no `abs` key in
+  NVS) runs the absolute mouse, except one that ran BLE mode on firmware from before (BLE saved, no `gen` key): its
+  phone paired with the relative report map, so it keeps the relative mouse until `ptrmode abs`. The choice is then
+  saved (`abs`, `gen`). Only one of the two mice is in the USB descriptor: with
   both, iOS took no click from the relative one (iPhone 15, 2026-11-23: it moved, calibration failed on its
   clicks). The descriptor is fixed before `setup()`, so a static constructor picks the mouse from NVS, read with
   the IDF calls before Arduino opens NVS (`hid_dual.cpp`); either way it is the standard build's descriptor or the
-  `--abs` build's. The status carries `ptr` (USB mode only, also in the compact status) and `abs: 1` with the
-  absolute mouse, which is what the app's absolute pointer already reads. Not in BLE mode: the Bluetooth report
-  map has no absolute mouse, and changing it would make every phone pair again.
+  `--abs` build's. In BLE mode the report map's mouse (report ID 1) is the same kind: the relative one, or the USB
+  absolute mouse's report (3 buttons, X and Y 0-32767, wheel), with `move`, `home` and `flick` emulated on it as on
+  USB, and a press timed out after 5 s released where the pointer is. The status carries `ptr` (both modes, also in
+  the compact status) and `abs: 1` with the absolute mouse, which is what the app's absolute pointer already reads.
+  iOS keeps the report map it read when it paired: the first BLE boot with another map than the last one
+  (`blemap`) sends Service Changed, as after a `hidmode` switch; if the pointer still does not follow, forget the
+  board in Settings › Bluetooth and pair it again.
 - The HID service is registered after the app's services, so the app's handles are the same in both modes. On the
   first boot after a switch the board sends a Service Changed indication to every phone that connects.
 - Over BLE, Home is the swipe from the home bar (iOS ignores AC Home there), and homing pushes up fewer reports so
@@ -62,6 +68,12 @@ app reconnecting without unpairing, calibration and runs in both modes, the USB 
 
 The pointer setting (2026-11-23, iPhone 15 over USB): the relative mouse calibrated as before, and a Notes task
 ran with the absolute mouse with no calibration.
+
+The Bluetooth absolute mouse (2026-11-26, iPad Air M3, an experiment image with the same report map, paired anew):
+the pointer at four spots and the same spot every time, click, drag, Home swipe, long press, after a power cycle
+with no new pairing, and an app task with no calibration. A raw drag released right after the glide scrolled on a
+little (inertia); the app's drags rest with small still moves before the lift (Pointer.restStill). Not yet: an
+iPhone over Bluetooth with it, and whether Service Changed alone is enough after a `ptrmode` switch.
 
 Not covered yet: Note 4 (its own image). OTA for this image (2026-11-23) is built and unit-tested, not yet
 checked on a board: `harness/fw.sh` and `harness/fw.sh --crash-test` in both modes.

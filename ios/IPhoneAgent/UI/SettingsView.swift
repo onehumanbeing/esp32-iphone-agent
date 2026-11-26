@@ -271,8 +271,8 @@ extension BoardSettingsView {
                 Text("Bluetooth").tag("ble")
             }
             .disabled(switching || !board.connected || app.firmware.taskRunning)
-            if mode == "usb", let ptr = board.status?.ptr {
-                // USB only: the Bluetooth report map has no absolute mouse (docs/hid-mode-switch.md)
+            if let ptr = board.status?.ptr {
+                // One setting for both inputs (docs/hid-mode-switch.md)
                 Picker("Pointer", selection: Binding(get: { pointerSwitch ?? ptr }, set: { if $0 != ptr { pointerAsk = $0 } })) {
                     Text("Absolute").tag("abs")  // the board's default
                     Text("Relative").tag("rel")
@@ -293,7 +293,7 @@ extension BoardSettingsView {
                 Text(mode == "ble"
                      ? "The board is a Bluetooth mouse and keyboard: pair it once in Settings › Accessibility › Touch › AssistiveTouch › Devices › Bluetooth Devices. Its USB-C port only powers it."
                      : "The board is this \(DeviceKind.name)'s USB mouse and keyboard: plug it into its USB-C port.")
-                if mode == "usb", board.status?.ptr != nil {
+                if board.status?.ptr != nil {
                     Text("Absolute: taps land where they are aimed, with no calibration. Relative: the pointer is calibrated and aimed. Both need AssistiveTouch on.")
                 }
             }
@@ -312,7 +312,11 @@ extension BoardSettingsView {
             Button("Switch") { if let target = pointerAsk { switchPointer(to: target) } }
             Button("Cancel", role: .cancel) { pointerAsk = nil }
         } message: {
-            Text("The board restarts and reconnects in a few seconds. Start Screen Mirroring again afterwards.")
+            // Bluetooth: iOS keeps the mouse it read when it paired; the board tells it of the new one, which may
+            // not be enough (docs/hid-mode-switch.md)
+            Text(mode == "ble"
+                 ? "The board restarts and reconnects in a few seconds. Start Screen Mirroring again afterwards. If the pointer does not follow, forget the board in Settings › Bluetooth and pair it again."
+                 : "The board restarts and reconnects in a few seconds. Start Screen Mirroring again afterwards.")
         }
         .onValueChange(of: board.status?.hidm) { _, now in
             if let target = inputSwitch, now == target { inputSwitch = nil }

@@ -334,8 +334,9 @@ import XCTest
         XCTAssertNil(try XCTUnwrap(BoardStatus.decode(Data(#"{"usb":"ok"}"#.utf8))).hidm, "single-mode firmware")
     }
 
-    /// A USB+BLE board in USB mode reports its pointer (ptr), and abs 1 with the absolute mouse; neither is carried:
-    /// switched to Bluetooth there is no pointer to choose, and the relative mouse must calibrate again.
+    /// A USB+BLE board reports its pointer (ptr), and abs 1 with the absolute mouse; neither is carried: a board
+    /// whose status has none (older firmware in Bluetooth mode) has no pointer to choose, and the relative mouse
+    /// must calibrate again.
     func testDualHIDBoardReportsItsPointerMode() throws {
         let abs = try XCTUnwrap(BoardStatus.decode(Data(#"{"abs":1,"hidm":"usb","ptr":"abs","usb":"ok"}"#.utf8)))
         XCTAssertEqual(abs.ptr, "abs")
@@ -344,7 +345,7 @@ import XCTest
         XCTAssertEqual(abs.merged(with: rel).ptr, "rel")
         XCTAssertNil(abs.merged(with: rel).abs)
         let ble = try XCTUnwrap(BoardStatus.decode(Data(#"{"hidm":"ble","hid":"ok","usb":"ok"}"#.utf8)))
-        XCTAssertNil(rel.merged(with: ble).ptr, "Bluetooth mode: no pointer to choose")
+        XCTAssertNil(rel.merged(with: ble).ptr, "older firmware in Bluetooth mode: no pointer to choose")
     }
 
     /// Lightning up to the 14 Pro (iPhone15,3); USB-C from the iPhone 15 (iPhone15,4), the 16e included.
@@ -916,6 +917,27 @@ import XCTest
         // slow first fifth, faster middle, slow last fifth: the list stops where the finger stops
         XCTAssertEqual(Array(device.sent.suffix(5)),
                        ["press", "abs 16384 20971 90", "abs 16384 15073 160", "abs 16384 13107 90", "release"])
+    }
+
+    /// Over Bluetooth the absolute mouse rests with still moves at the drag's end (a silent rest let the list glide
+    /// on after the lift, iPad 2026-11-26): `abs` one step down and back, then release, at the same spot.
+    func testABluetoothAbsoluteDragRestsWithStillMovesBeforeTheLift() async throws {
+        let device = FakeDevice()
+        let pointer = pointer(device)
+        pointer.absolute = true
+        pointer.swipeHome = true  // a wireless board
+        try await pointer.swipe(0.5, 0.7, 0.5, 0.4, hold: true)
+        let end = Array(device.sent.drop { $0 != "abs 16384 13107 90" })
+        XCTAssertEqual(end.first, "abs 16384 13107 90")
+        XCTAssertEqual(end.last, "release")
+        let rest = end.dropFirst().dropLast()
+        XCTAssertFalse(rest.isEmpty)
+        XCTAssertTrue(rest.count.isMultiple(of: 2))
+        for (i, c) in rest.enumerated() { XCTAssertEqual(c, i.isMultiple(of: 2) ? "abs 16384 13123" : "abs 16384 13107") }
+        XCTAssertFalse(device.sent.contains { $0.hasPrefix("move") })
+        let ble = try XCTUnwrap(BoardStatus.decode(Data(#"{"fw":"0.2.8","abs":1,"usb":"ok","hid":"ok","hidm":"ble","ptr":"abs"}"#.utf8)))
+        XCTAssertEqual(ble.ptr, "abs")
+        XCTAssertEqual(ble.abs, 1)
     }
 
     func testAbsolutePointerGoesHomeWithAFlickNotTheHomeKey() async throws {
