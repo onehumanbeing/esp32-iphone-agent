@@ -973,6 +973,24 @@ import XCTest
         XCTAssertEqual(Array(device.sent.suffix(3)), ["press", "abs 26214 32734 2000", "release"])
     }
 
+    /// The absolute mouse lands where it is aimed: no wiggle to find the pointer after a tap, for the touch check or
+    /// an aimed tap, even with the relative mouse's calibration still on file (its span would size the nudge).
+    func testAbsolutePointerNeverWigglesToFindThePointer() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"w":606,"h":1262,"v":4,"pace":1,"link":"usb"}"#.utf8).write(to: file)
+        let device = FakeDevice()
+        let pointer = Pointer(device: device, calibrationFile: file, screen: FakeScreen())
+        pointer.absolute = true
+        try await pointer.tap(0.5, 0.25, aim: true)
+        let landed = await pointer.landing(0.5, 0.25)
+        let seen = await pointer.pointerSeen(near: CGPoint(x: 0.5, y: 0.25))
+        XCTAssertNil(landed)
+        XCTAssertNil(seen, "can't tell, not \"the pointer is missing\"")
+        XCTAssertFalse(device.sent.contains { $0.hasPrefix("move") || $0 == "home" }, "\(device.sent)")
+        XCTAssertEqual(device.sent, ["release", "abs 16384 8192", "click"])
+    }
+
     func testAPointerFlashedBackToRelativeStopsSendingAbs() async throws {
         let device = RelativeBoard()
         let pointer = pointer(device)

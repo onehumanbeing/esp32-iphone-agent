@@ -467,8 +467,10 @@ import UIKit
 
     /// Whether the pointer shows on screen at all: wiggled twice and looked for near `p`, then anywhere (TouchCheck).
     /// nil = no live screen or calibration, or the board did not answer.
+    /// The absolute mouse: nil too. Its wiggle is an emulated move sized by the relative mouse's calibration (when
+    /// one is kept), so the search looked for the wrong shift and could report a pointer that works as missing.
     func pointerSeen(near p: CGPoint) async -> Bool? {
-        guard let screen, screen.live, span != nil else { return nil }
+        guard !absolute, let screen, screen.live, span != nil else { return nil }
         do {
             for _ in 0..<2 { if try await measure(p.x, p.y, model: false) != nil { return true } }
         } catch { return nil }
@@ -509,8 +511,10 @@ import UIKit
 
     /// Wiggle the pointer and find it on screen, near the target first, then anywhere. model: ask the vision
     /// model when the pixels don't show it (~20 s, rarely right); a tap's aim never waits for that.
+    /// Never with the absolute mouse: it lands where it is aimed (no position to find or learn), and the nudge is
+    /// sized by the relative mouse's span, so the search would only cost a wiggle and a few hundred ms per look.
     private func measure(_ x: Double, _ y: Double, model: Bool = true) async throws -> CGPoint? {
-        guard let screen, let span else { return nil }
+        guard !absolute, let screen, let span else { return nil }
         // iPad: the target is on the screen, the search on the frame (letterboxed, maybe); nil geometry on iPhone
         let geometry = currentGeometry(), rect = geometry?.contentRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         let near = geometry?.framePoint(fromScreen: CGPoint(x: x, y: y)) ?? CGPoint(x: x, y: y)
@@ -743,7 +747,7 @@ import UIKit
 
     func tap(_ x: Double, _ y: Double, aim: Bool = false) async throws {
         lastTapAt = CGPoint(x: x, y: y)
-        if recalibration.tap() { try await recalibrate() }
+        if !absolute, recalibration.tap() { try await recalibrate() }
         let from = pos  // where the tracked pointer was, for a tap that set off something else (another app in front)
         try await point(x, y, aim: aim)
         log(String(format: "tap (%.3f, %.3f): pointer from %@ to %@", x, y, from.map { "\($0.0) \($0.1)" } ?? "unknown",
