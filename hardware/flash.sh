@@ -4,7 +4,9 @@
 #   --debug       log commands and the AirPlay handshake on USB serial
 #   --sta         test build: join the Wi-Fi in hid_bridge/secrets.h instead of opening a hotspot
 #   --build-only  compile only (prints flash/RAM usage)
-#   --name NAME   the board's name in Screen Mirroring and Bluetooth (one word; default ESP32 Agent)
+#   --name NAME   the board's name in Screen Mirroring and Bluetooth (one word; default ESP32 Agent). The board keeps
+#                 it in NVS, so a later image built without a name (an OTA update, a rollback) shows it too;
+#                 flashing over the wire without --name goes back to the default
 #   --no-audio    mirroring only: do not advertise AirPlay audio (keeps audio on the iPhone speaker)
 #   --ap-tune     A/B build: hotspot on a 20 MHz channel with 300 TU beacons (more airtime for BLE)
 #   --crash-test  an image that aborts at boot (9.9.9), to check the rollback after an OTA update: build only, and
@@ -29,12 +31,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 FQBN="esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc,FlashSize=8M,PSRAM=opi,PartitionScheme=default_8MB"
 ports() { for p in /dev/cu.usbmodem* /dev/ttyACM*; do [[ -e $p ]] && echo "$p"; done; return 0; }
-PORT="" DEFS="" BUILD_ONLY=0 OUTPUT=build NOTE4=0 STOPWATCH=0 BLE_HID=0 DUAL=0 USB_ONLY=0 ABS=0 CRASH=0 NAME_NEXT=0
+PORT="" DEFS="" NAMED=0 BUILD_ONLY=0 OUTPUT=build NOTE4=0 STOPWATCH=0 BLE_HID=0 DUAL=0 USB_ONLY=0 ABS=0 CRASH=0 NAME_NEXT=0
 DEPRECATED=""
 for a in "$@"; do
   if (( NAME_NEXT )); then
     [[ $a =~ ^[A-Za-z0-9]+$ ]] || { echo "--name takes one word of letters and digits"; exit 1; }
-    DEFS+=" -DBOARD_NAME=$a"; NAME_NEXT=0; continue
+    DEFS+=" -DBOARD_NAME=$a"; NAME_NEXT=0 NAMED=1; continue
   fi
   case $a in
     --note4) NOTE4=1; BLE_HID=1 ;;
@@ -108,6 +110,9 @@ if (( BLE_HID && !BUILD_ONLY )); then
   echo "BLE HID targets require --build-only. Verify the backup and target partition before flashing." >&2
   exit 1
 fi
+# Flashed here without --name: the default name, and the one an earlier --name left in NVS is dropped. A build-only
+# image (OTA updates, releases) keeps whatever name the board has.
+if (( !NAMED && !BUILD_ONLY )); then DEFS+=" -DBOARD_NAME_RESET=1"; fi
 [[ $PWD != *" "* ]] || { echo "the -include path below cannot contain spaces: $PWD"; exit 1; }
 DEFS+=" -include $PWD/hid_bridge/nimble_cfg.h"
 FLAGS=(--build-property "compiler.cpp.extra_flags=$DEFS" --build-property "compiler.c.extra_flags=$DEFS")

@@ -39,6 +39,7 @@
 #include "diag.h"
 #include "board_support.h"
 #include "hid_mode.h"
+#include <Preferences.h>
 #ifdef HID_TRANSPORT_BLE
 #include "ble_hid.h"
 #endif
@@ -95,6 +96,27 @@ static int homeReportMs() { return hid_ble() ? 4 : 2; }
 static int homeUpReports() { return hid_ble() ? 10 : HOME_REPORTS; }
 static uint32_t restartAt;  // `hidmode`: restart once the reply is out (0: none)
 static String receiverName = BOARD_NAME_TEXT;
+
+// The name a board was flashed with (`flash.sh --name`) is kept in NVS ("board"/"name"), so an image built
+// without one keeps it after a restart: an OTA update to a release image, or a rollback to the image before.
+// An image with a name of its own takes it and keeps it; flash.sh without --name over the wire
+// (BOARD_NAME_RESET) goes back to the default; any other image without a name uses the kept one.
+static String boardName() {
+  Preferences p;
+  if (!p.begin("board", false)) return BOARD_NAME_TEXT;
+#if defined(BOARD_NAME)
+  if (!p.isKey("name") || p.getString("name") != BOARD_NAME_TEXT) p.putString("name", BOARD_NAME_TEXT);
+  String name = BOARD_NAME_TEXT;
+#elif BOARD_NAME_RESET
+  if (p.isKey("name")) p.remove("name");
+  String name = BOARD_NAME_TEXT;
+#else
+  String name = p.isKey("name") ? p.getString("name") : String();  // isKey: a missing key logs an NVS error
+  if (!name.length()) name = BOARD_NAME_TEXT;
+#endif
+  p.end();
+  return name;
+}
 
 void movePaced(long dx, long dy, int step = STEP) {
   pace_t p;
@@ -703,6 +725,7 @@ void setup() {
   esp_task_wdt_reconfigure(&wdt);
   esp_task_wdt_add(NULL);
   readCrash();
+  receiverName = boardName();
 
   net_begin();
   if (!video_begin()) board_log("video: no PSRAM for the GOP buffer");
@@ -716,11 +739,11 @@ void setup() {
   arb_init(&arb);
   cli_begin();
   if (!cli_tcp_begin()) board_log("cli: Wi-Fi link failed to start");
-  ble_begin(String(BOARD_NAME_TEXT " ") + board_suffix());
+  ble_begin(receiverName + " " + board_suffix());
   startAirplay();
   xTaskCreatePinnedToCore(statusTask, "status", 4096, NULL, 1, NULL, 1);
 #ifdef M5_STOPWATCH
-  stopwatch_ui_start((String(BOARD_NAME_TEXT " ") + board_suffix()).c_str());
+  stopwatch_ui_start((receiverName + " " + board_suffix()).c_str());
 #endif
   board_log("boot %s fw %s: free internal heap %u (largest %u), PSRAM %u, reset %s\n", receiverName.c_str(), FW_VERSION,
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),

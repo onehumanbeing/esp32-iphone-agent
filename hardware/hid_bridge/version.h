@@ -9,7 +9,8 @@
 #endif
 
 // The name the board shows in Screen Mirroring and Bluetooth (plus " 1A2B" there). A release build may set its
-// own: flash.sh --name NAME (one word). The hotspot keeps its ESP32Agent-1A2B name: phones have it saved.
+// own: flash.sh --name NAME (one word), kept in NVS for images without one (hid_bridge.ino, boardName). The
+// hotspot keeps its ESP32Agent-1A2B name: phones have it saved.
 #define BOARD_NAME_STR2(x) #x
 #define BOARD_NAME_STR(x) BOARD_NAME_STR2(x)
 #ifdef BOARD_NAME

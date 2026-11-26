@@ -42,6 +42,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert all(f"warning: {o} is deprecated" in result.stderr for o in deprecated)
         assert ("deprecated" in result.stderr) == bool(deprecated)
         assert ("-DBOARD_NAME=Lab1" in result.stdout) == ("--name" in options)
+        assert "BOARD_NAME_RESET" not in result.stdout  # a build-only image keeps the name the board has
         assert ("-DABS_POINTER=1" in result.stdout) == ("--abs" in options)
         assert ("-DDEBUG_SERIAL=1" in result.stdout) == ("--debug" in options)
         output = ("build/note4" if note4 else "build/stopwatch" if stopwatch else "build/ble-hid" if ble
