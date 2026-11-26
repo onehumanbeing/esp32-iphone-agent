@@ -946,7 +946,23 @@ import XCTest
         pointer.absolute = true
         try await pointer.goHome()
         XCTAssertFalse(device.sent.contains("homescreen"))
-        XCTAssertEqual(Array(device.sent.suffix(3)), ["press", "abs 16384 4915 2000", "release"])  // a flick, not a glide
+        // from just above the home bar down into the bottom edge, then a flick, not a glide
+        XCTAssertEqual(Array(device.sent.suffix(5)), ["abs 16384 32603", "abs 16384 32767", "press", "abs 16384 4915 2000", "release"])
+    }
+
+    /// iPad: the absolute home swipe rests at the top before the lift, never one `flick` (that opened the App
+    /// Switcher every time, 2026-11-27).
+    func testAbsoluteHomeSwipeOnIPadRestsBeforeTheLift() async throws {
+        DeviceKind.isPad = true
+        defer { DeviceKind.isPad = false }
+        let device = FakeDevice()
+        let pointer = pointer(device)
+        pointer.absolute = true
+        let start = Date()
+        try await pointer.homeSwipe()
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), Pointer.absoluteHomeLift)
+        XCTAssertEqual(Array(device.sent.suffix(3)), ["press", "abs 16384 4915 2000", "release"])
+        XCTAssertFalse(device.sent.contains { $0.hasPrefix("flick") })
     }
 
     /// iOS ignores a Home key over Bluetooth HID (2026-11-19): a wireless board goes Home with the flick only.

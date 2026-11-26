@@ -172,6 +172,10 @@ import UIKit
     static let absoluteSpan = Span(w: Int(32767), h: Int(32767))
     /// Per report for a flick (home, back): ~0.1 s for the whole stroke. The board's default glide is for lists.
     static let flickStep = 2000
+    /// iPad, absolute mouse: the finger stays this long at the top of the home swipe before the lift. Released at
+    /// once (one `flick` on the board) it opened the App Switcher every time; with only the reply's round trip
+    /// before the `release` it went Home, but not always (iPad Air M3, landscape, USB, 2026-11-27).
+    static let absoluteHomeLift = 0.06
     /// A list drag (`hold`): the finger starts slowly, then glides a little slower than the firmware's own pace (245),
     /// and rests before lifting. 2026-11-17: fast drags jerked the page (a header pulled down a lot) and stopped at
     /// a different place each time. `easeShare` of the first segment goes at `easeStep`.
@@ -924,11 +928,15 @@ import UIKit
     func homeSwipe(full: Bool = false) async throws {
         defer { pos = nil }  // edge clamping or a cancelled stroke invalidates the tracked position
         try Task.checkCancellation()
-        try await point(0.5, absolute ? 0.999 : 0.995)
+        try await point(0.5, 0.995)
         if absolute {
+            // Down into the bottom edge, as the relative mouse pushes past it below: parked at 0.999 with no move
+            // into the edge, the press there sometimes did not start the home swipe (iPad, 2026-11-27).
+            try await point(0.5, 1)
             do {
                 try await device.send("press")
                 try await moveTo(dx(0.5), dy(0.15), rehome: false, flick: true)
+                if Self.iPadPointer { try await Task.sleep(nanoseconds: UInt64(Self.absoluteHomeLift * 1e9)) }
             } catch {
                 _ = try? await device.send("release")
                 throw error
