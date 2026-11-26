@@ -4,6 +4,9 @@ import XCTest
 
 /// Port of server/tests/test_agent.py.
 @MainActor final class AgentTests: XCTestCase {
+    override func setUp() { super.setUp(); WaitFor.plainMost = 0.6 }  // the fake screen never changes by itself
+    override func tearDown() { WaitFor.plainMost = 15; super.tearDown() }
+
     func testWirelessPointerLossPausesWithWorkingScreenAndControlLink() async throws {
         let phone = FakeGestures(), screen = FakeScreen()
         let agent = AgentLoop(phone: phone, screen: screen, actor: nil, planner: nil, trace: nil)
@@ -213,8 +216,15 @@ import XCTest
         }
     }
 
-    func testParseRequiresADoLine() {
+    func testParseRequiresADoLine() throws {
         XCTAssertThrowsError(try Actions.parseActions("THINK: I am not sure what to do."))
+        // 2026-11-23: Qwen's "tap 发送" without quotes made the whole reply off-format, and it was asked again (5 s)
+        let bare = try Actions.parseActions("THINK: send it.\n\nDO: type 七点之前到就行。\nDO: tap 发送")
+        XCTAssertEqual(bare.first?["text"]?.str, "七点之前到就行。")
+        XCTAssertEqual(try Actions.parseCommand("tap 发送")["text"]?.str, "发送")
+        XCTAssertEqual(try Actions.parseCommand("tap 100 200")["x"]?.int, 100)
+        let kept = try Actions.parseActions("DO: tap 100 200\nDO: frobnicate now")
+        XCTAssertEqual(kept.count, 1, "the good line before an odd one stays")
     }
 
     func testParsePlanWithAndWithoutLanguages() {
@@ -417,6 +427,23 @@ import XCTest
         XCTAssertEqual(again.steps.last?["changed"], .bool(true))
     }
 
+    func testATapTwiceIsOneAimAndASecondClickInPlace() async throws {
+        XCTAssertEqual(try Actions.parseCommand("tap 348 395 twice")["count"], .int(2))
+        XCTAssertEqual(try Actions.parseCommand("tap 350 750 hold")["hold"], .bool(true))
+        XCTAssertNil(try Actions.parseCommand("tap 350 750")["hold"])
+        XCTAssertEqual(try Actions.parseCommand("swipe 100 500 100 800 hold")["hold"], .bool(true))
+        XCTAssertEqual(try Actions.parseCommand("switch")["action"], .str("switch"))
+        XCTAssertNil(try Actions.parseCommand("tap 348 395")["count"])
+        for reply in ["THINK: wave\nDO: tap 480 20 twice", "THINK: build\nDO: tap 348 395\nDO: tap 348 395"] {
+            let phone = FakeGestures(), screen = FakeScreen()
+            screen.frame = Self.jpeg()
+            let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in reply }, planner: nil, trace: nil)
+            _ = try await agent.step()
+            XCTAssertEqual(Array(phone.calls.prefix(2)), ["tap", "click"], reply)  // the second is not aimed again
+            XCTAssertEqual(phone.aims.first, false, reply)
+        }
+    }
+
     func testATapThatChangedNothingIsPressedOnceMoreWithThePointerChecked() async throws {
         let phone = FakeGestures(), screen = FakeScreen()
         screen.frame = Self.jpeg()  // the same before and after
@@ -428,6 +455,18 @@ import XCTest
         XCTAssertEqual(agent.steps.last?["again"], .bool(true))
         XCTAssertEqual(agent.steps.last?["changed"], .bool(false))
         XCTAssertNil(Actions.key(agent.steps.last!)["again"])
+    }
+
+    /// 2026-11-23, iPhone X: no frame came after a tap (video stuck); the blind second press hit WeChat's 发送 key.
+    func testNoSecondPressWhenNoFrameCameSinceTheTap() async throws {
+        let phone = FakeGestures(), screen = FakeScreen()
+        screen.frame = Self.jpeg()
+        screen.updated = 1  // a real feed whose last frame is from before the tap
+        let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: WeChat\nDO: tap 500 500" },
+                              planner: nil, trace: nil)
+        _ = try await agent.step()
+        XCTAssertEqual(phone.taps.count, 1)
+        XCTAssertNil(agent.steps.last?["again"])
     }
 
     func testASecondPressThatWorksReadsAsChanged() async throws {
@@ -628,6 +667,9 @@ import XCTest
 /// iPad: the model's frame coordinates become screen coordinates, a rotation drops a look, and an action whose frame
 /// never came is "effect unknown". An iPhone (no geometry, never behind) is covered by every other AgentLoop test.
 @MainActor final class IPadAgentTests: XCTestCase {
+    override func setUp() { super.setUp(); WaitFor.plainMost = 0.6 }  // the fake screen never changes by itself
+    override func tearDown() { WaitFor.plainMost = 15; super.tearDown() }
+
     func testLandscapeLetterboxCoordinatesConvertBeforeTap() async throws {
         let phone = FakeGestures(), screen = FakeScreen()
         screen.geometry = ScreenGeometry(screenAspect: 2, frameAspect: 0.5, orientation: 3)
@@ -742,6 +784,10 @@ import XCTest
         taps.append(CGPoint(x: x, y: y))
         onTap?()
     }
+    func clickAgain() async throws { calls.append("click") }
+    func longPress(_ x: Double, _ y: Double) async throws { calls.append("longpress") }
+    func pressDrag(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) async throws { calls.append("pressdrag") }
+    func switchApp() async throws { calls.append("switch") }
     func swipe(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, hold: Bool) async throws { calls.append("swipe") }
     func drag(_ points: [CGPoint], hold: Bool) async throws { calls.append("drag") }
     var typeNote: String?

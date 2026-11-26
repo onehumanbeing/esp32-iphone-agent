@@ -94,6 +94,7 @@ import XCTest
     func testAHeldBackActionIsNoMoveForNoProgress() async {
         let screen = FakeScreen(), phone = FakeGestures()
         screen.frame = AgentTests.jpeg()
+        screen.updated = 1  // no frame after any action: an unknown result, which StillRepeat never counts
         phone.pointerVisible = true
         let model = FakeModel { _ in "THINK: try\nDO: tap 500 500" }
         let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil)
@@ -215,6 +216,8 @@ final class DefectGuardTests: XCTestCase {
         XCTAssertTrue(DoneGuard.premature(done, after: [g("tap", 5, 5, changed: false)], earlierRuns: true))
         XCTAssertFalse(DoneGuard.premature(done, after: [g("tap", 5, 5, changed: true)], earlierRuns: true))
         XCTAssertFalse(DoneGuard.premature(done, after: [["action": .str("resumed")]], earlierRuns: true))
+        let autoOpen: JObject = ["action": .str("open"), "app": .str("微信"), "auto": .bool(true), "changed": .bool(true)]
+        XCTAssertTrue(DoneGuard.premature(done, after: [autoOpen], earlierRuns: true), "the app's own open is not the run's doing")
         let asked: JObject = ["action": .str(RepeatGuard.action), "reason": .str(DoneGuard.reason)]
         XCTAssertFalse(DoneGuard.premature(done, after: [asked], earlierRuns: true), "the second done stands")
     }
@@ -301,6 +304,61 @@ final class DefectGuardTests: XCTestCase {
         XCTAssertFalse(Actions.isEnter(["action": .str("key"), "combo": .str("cmd+enter")]))
     }
 
+    private func screen(_ texts: String...) -> [DemoAnalysis.Line] { texts.map { .init(text: $0, x: 400, y: 600) } }
+
+    /// 2026-11-23 (Wiki #1007): a real send with part of the text missing is held once, then asked, never sent.
+    func testARealSendWithPartOfTheTextIsAskedNeverSent() {
+        var g = SendGuard()
+        g.typed("我们晚上七点见", missing: "七点见", at: 2)
+        guard case .hold(let why) = g.send(step: 3, lines: nil, again: "tap it again") else { return XCTFail() }
+        XCTAssertTrue(why.contains("七点见"), why)
+        guard case .ask(let reason) = g.send(step: 4, lines: screen("我们晚上"), again: "tap it again") else { return XCTFail("sent half") }
+        XCTAssertTrue(reason.hasPrefix("send:"), reason)
+        g.went(step: 5)  // the user said yes
+        g.typed("好的", missing: nil, at: 6)
+        XCTAssertEqual(g.send(step: 7, lines: screen("好的"), again: "tap it again"), .go, "typed in full: sent at once")
+    }
+
+    /// The guard must not stop a normal run: each of these goes out at once or after the old single hold.
+    func testANormalSendIsNeverAsked() {
+        var g = SendGuard()
+        g.typed("我们晚上七点见", missing: "", at: 2)  // the typer was unsure, the field shows it all
+        XCTAssertEqual(g.send(step: 3, lines: screen("我们晚上七点见"), again: "tap it again"), .go, "the screen overrules the typer")
+        g.typed("好的👍，明天见!", missing: nil, at: 4)  // OCR drops emoji and punctuation, misreads 见 as 贝
+        XCTAssertEqual(g.send(step: 5, lines: screen("好的 明天贝"), again: "tap it again"), .go)
+        g.typed("hello there", missing: nil, at: 6)  // Latin text is not read back
+        XCTAssertEqual(g.send(step: 7, lines: screen("helo"), again: "key enter again"), .go)
+        g.typed("西岸", missing: "岸", at: 8)  // a search typed part way, a result tapped, never entered
+        XCTAssertEqual(g.send(step: 20, lines: screen("回复"), again: "tap it again").isHold, true, "old: the soft hold only")
+        XCTAssertEqual(g.send(step: 21, lines: screen("回复"), again: "tap it again"), .go)
+        for (i, step) in [30, 34, 38].enumerated() {  // one reply to three chats
+            g.typed("收到", missing: nil, at: step)
+            let first = g.send(step: step + 1, lines: screen("收到"), again: "tap it again")
+            if i == 0 { XCTAssertEqual(first, .go) } else {
+                XCTAssertTrue(first.isHold, "the same text: held once")
+                XCTAssertEqual(g.send(step: step + 2, lines: screen("收到"), again: "tap it again"), .go, "then sent, never asked")
+            }
+        }
+    }
+
+    func testChineseNotOnScreenIsHeldThenAsked() {
+        var g = SendGuard()
+        g.typed("明天见", missing: nil, at: 2)
+        XCTAssertTrue(g.send(step: 3, lines: screen("mingtianjian"), again: "key enter again").isHold)
+        guard case .ask = g.send(step: 4, lines: screen("mingtianjian"), again: "key enter again") else { return XCTFail() }
+        g.cleared()
+        g.typed("明天见", missing: nil, at: 5)
+        XCTAssertEqual(g.send(step: 6, lines: nil, again: "key enter again"), .go, "typed in this round: not known, not held")
+    }
+
+    func testEnterSendsOnlyWithASendKeyLowOnTheScreen() {
+        XCTAssertTrue(SendGuard.sendShown([.init(text: "发送", x: 900, y: 960)]))
+        XCTAssertFalse(SendGuard.sendShown([.init(text: "搜索", x: 900, y: 960)]), "a search field: Enter is not a send")
+        XCTAssertFalse(SendGuard.sendShown([.init(text: "回复", x: 900, y: 700)]), "a comment list's reply links")
+        XCTAssertFalse(SendGuard.sendShown([.init(text: "Send", x: 500, y: 120)]), "a title up top is not the key")
+        XCTAssertEqual(SendGuard.seen("今天我们晚上七点", in: [.init(text: "我们晚上七点", x: 400, y: 600)]), 0.75)
+    }
+
     func testPersonalHotspotIsTheBridgeOnItsSubnet() {
         XCTAssertTrue(Hotspot.sharing([("en0", "192.168.4.2"), ("bridge100", "172.20.10.1")]))
         XCTAssertFalse(Hotspot.sharing([("en0", "172.20.10.3")]), "joined to another iPhone's hotspot: not sharing")
@@ -314,6 +372,26 @@ final class DefectGuardTests: XCTestCase {
         XCTAssertTrue(AppNames.schemeURLs("设置").isEmpty, "no public scheme: the old way")
         XCTAssertTrue(AppNames.schemeURLs("SkyTrip").isEmpty, "unknown app: the old way")
         XCTAssertTrue(AppNames.schemes.keys.allSatisfy { en in AppNames.table.contains { $0[1] == en } }, "every scheme has a table row")
+    }
+
+    /// A music app the table does not know was opened as Apple Music (its name ends in 音乐). A plain-noun system name counts only on its own; the longer name goes to the usual search.
+    func testAPlainNounInsideALongerNameIsNotTheSystemApp() {
+        for task in ["打开汽水音乐播放热歌", "打开墨迹天气看明天", "在某某地图里搜咖啡", "Open Deezr Music and play jazz"] {
+            XCTAssertNil(AppNames.only(in: task), "an app the table does not know: the usual search, \(task)")
+        }
+        XCTAssertEqual(AppNames.only(in: "打开网易云音乐听歌"), "网易云音乐")
+        XCTAssertEqual(AppNames.only(in: "用QQ音乐放一首歌"), "QQ音乐")
+        XCTAssertEqual(AppNames.only(in: "打开腾讯视频看电视剧"), "腾讯视频")
+        XCTAssertEqual(AppNames.only(in: "open Spotify Music"), "Spotify")
+        XCTAssertEqual(AppNames.only(in: "打开音乐播放周杰伦"), "音乐")
+        XCTAssertEqual(AppNames.only(in: "播放音乐"), "音乐")
+        XCTAssertEqual(AppNames.only(in: "在地图里搜咖啡"), "地图")
+        XCTAssertEqual(AppNames.only(in: "音乐里放一首歌"), "音乐", "the start of the task")
+        XCTAssertEqual(AppNames.only(in: "打开 Music 放一首歌"), "Music", "a Chinese word before the space")
+        XCTAssertEqual(AppNames.only(in: "Open Music and play jazz"), "Music")
+        XCTAssertEqual(AppNames.only(in: "open Apple Music"), "Music", "the same row: Apple Music")
+        XCTAssertEqual(AppNames.only(in: "打开天气看明天"), "天气")
+        XCTAssertEqual(AppNames.only(in: "设个闹钟"), "闹钟", "not a plain-noun name: unchanged")
     }
 
     func testTheOneAppATaskNames() {

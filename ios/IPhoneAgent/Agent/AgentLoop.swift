@@ -4,6 +4,14 @@ import Foundation
 @MainActor protocol Gestures: AnyObject {
     var device: HIDDevice { get }
     func tap(_ x: Double, _ y: Double, aim: Bool) async throws
+    /// One more click where the pointer is, for a second tap at the same spot: no move, no aim.
+    func clickAgain() async throws
+    /// Press at (x, y), hold about a second, lift: a long press.
+    func longPress(_ x: Double, _ y: Double) async throws
+    /// Press, stand still a moment, then move while pressed: picks the thing up (an icon, a list row, a text handle).
+    func pressDrag(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) async throws
+    /// The app used before this one, in front (the home bar flicked sideways).
+    func switchApp() async throws
     func swipe(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, hold: Bool) async throws
     func drag(_ points: [CGPoint], hold: Bool) async throws
     /// nil: all of it went in; else what did not (Pointer.type).
@@ -235,6 +243,10 @@ extension Gestures {
     var seenLines = SeenLines(), recordAudits = 0  // RecordAudit
     var readPastStart = false  // the last screen read: its dated items all before the goal's dates
     var treeWait = FramePrep.treeWait  // a look waits this long for the on-device tree (tests on a slow runner: longer)
+    /// Trees late in a row this run. A slow phone (iPhone X: OCR 3.4-7 s) never has it in time: each look waited
+    /// 1.2 s for nothing and the OCR held the CPU (2026-11-23, 6 of 6 looks late); from `FramePrep.lateLimit` on, none is built.
+    var treesLate = 0
+    var wantsTree: Bool { screenTree && !serverTree && treesLate < FramePrep.lateLimit }
     var listRead = false, backChecked = false  // the list read past the goal's dates; a scroll back up was refused once
     /// Who answered the last request (servedModel, e.g. "handsy-jev" when Jev took the step).
     var lastServed: String?
@@ -257,11 +269,14 @@ extension Gestures {
             recorder.task?.cancel(); recorder = RecorderState()
             notebook = Notebook(); learned = []; lookedUp = []; fileView = nil; viewedSinceWrite = []; resultWritten = false; autoResult = nil; handedBack = false; handBackRounds = 0; guided = []; listRead = false; backChecked = false
             filesSince = Date(); resultsAtStart = MemoryFiles.open().results(); assistiveHits = []; liveNotes = LiveNotes()
+            runFolder = nil; foldersAtStart = []  // a new task gets its own folder, not the last run's
+            StepWaits.movingSteps = 0  // the last run's moving screen says nothing about this one
             limitCheck = nil; limitFrame = nil; limitLines = []; limitHit = nil
             metrics?.runStarted()
         }
         StepReport.shared.clear()
         UITree.ocrCache.clear()  // a new run never reuses the last run's OCR
+        InputSource.shared.reset()  // the user may have switched keyboards between runs
         recalled = memory?.recall(chatContext.isEmpty ? task : task + "\n" + chatContext) ?? []
         tools = ToolStore.shared.active
         DebugLog.write("tools: " + (tools.isEmpty ? "none" : tools.map(\.id).joined(separator: ", ")))  // the system prompt is not in the trace
@@ -367,6 +382,7 @@ extension Gestures {
         defer { if shown != nil { onRecover?(nil) } }
         while true {
             try Task.checkCancellation()
+            try screen.checkAvailability()
             guard now() < deadline else { throw BlindError(reason: Recovery.reason(shown?.part ?? .board, lan: shown?.lan ?? false)) }
             var state = link?() ?? Recovery.Link(connected: phone?.device.connected ?? true, sta: nil,
                                         ap: screen.live ? "streaming" : nil, frameAt: screen.live ? now() : 0)
@@ -444,7 +460,7 @@ extension Gestures {
             var frame = screen.frame
             let frameAt = screen.capturedAt, started = now(), requestLinks = phone?.device.links
             let requestGeometry = screen.geometry
-            let wantTree = role == "actor" && screenTree && !serverTree
+            let wantTree = role == "actor" && wantsTree
             // the frame prepared for this look when the screen has not changed since: its image and tree are
             // (being) built, a newer copy of the same screen would start them over (2026-11-18: 14 of 21 looks)
             if let now = frame, let prepared = framePrep.frame, prepared != now {
@@ -460,8 +476,11 @@ extension Gestures {
                     tree = ready.tree
                     lookClock.imageMs = ready.imageMs
                     lookClock.treeMs = ready.treeMs
-                    if ready.treeLate { DebugLog.write(String(format: "tree late: not built within %.1f s, the look goes without it", treeWait)) }
-                    else if let tree { DebugLog.write("step " + tree.timingLine) }
+                    if ready.treeLate {
+                        treesLate += 1
+                        DebugLog.write(String(format: "tree late: not built within %.1f s, the look goes without it", treeWait)
+                                       + (wantsTree ? "" : "; no tree for the rest of the run (late \(treesLate) times in a row)"))
+                    } else if let tree { treesLate = 0; DebugLog.write("step " + tree.timingLine) }
                 }
             }
             if sent == nil {
@@ -584,6 +603,10 @@ extension Gestures {
         var failures = 0, stalls = 0, rounds = 0
         var cutOffs = 0  // of this streak's failures: model answers that timed out or were cut off
         var scripting = replay.current != nil  // a saved intent's steps first (ScriptRunner), then the model
+        // the task's app guide is read from the server (up to 5 s) while the app opens, not after it (2026-11-25:
+        // the wait from the line's lease to the first model call was 23 s for one run in ten)
+        let guiding = Task { @MainActor in await self.guideAtStart() }
+        defer { guiding.cancel() }
         do {
             if startsOnHome, !scripting, !steps.contains(where: { Actions.gestures.contains($0["action"]?.str ?? "") || $0["action"]?.str == "resumed" }),
                let app = AppNames.only(in: task) {
@@ -596,7 +619,7 @@ extension Gestures {
                 runFolder = RunFolder.from(steps) ?? LiveNotes.newFolder(resultName ?? task, since: filesSince, files: MemoryFiles.open(since: filesSince))
             }
             if let runFolder { liveNotes.use(runFolder, files: MemoryFiles.open()) }
-            await guideAtStart()
+            await guiding.value
             while true {
                 try await holdForPower()
                 rounds += 1
@@ -801,9 +824,13 @@ extension Gestures {
 
     /// The actor asked before a risky step. True = the run is over (stopped).
     /// Unattended never approves one on its own: no answer, or "don't ask", becomes a skip.
-    func confirm(_ reason: String) async throws -> Bool {
+    /// `always`: asked in every ask mode (the send guard: no setting lets a broken message go out unseen).
+    func confirm(_ reason: String, always: Bool = false) async throws -> Bool {
         let mode = askMode ?? .current
-        let asks = onConfirm != nil && (mode.asks(reason) || (inventory.needed && mode != .never))
+        // The batch check holds deletes and changes, not a message the task asked to send (2026-11-23: "清空输入框"
+        // in the task made the send of "好的，明天见！" wait for an answer nobody saw)
+        let batch = inventory.needed && mode != .never && AskMode.kind(reason) != .send
+        let asks = onConfirm != nil && (always || mode.asks(reason) || batch)
         if !asks {
             if policy.unattended {
                 record(nil, ["action": .str("skipped"), "confirmed_by": .str("policy"),
@@ -985,9 +1012,12 @@ extension Gestures {
                 if timing.leadMs == 0 { timing.lead(replied: StepWaits.replied, decided: decided, gating: gating, at: started) }
                 // after a tap in the same round the pointer moved again unseen: find it before pressing
                 let earlierTap = acts[..<i].contains { $0.act["action"]?.str == "tap" }
+                // the same spot as the tap just before: the pointer is already there, so the second tap is one more
+                // click (a game's choose-then-confirm); aiming again moved it off (Kingdom Rush, 2026-11-26)
+                let again = name == "tap" && i > 0 && Self.sameSpot(acts[i - 1].act, act)
                 // and what the model aimed at may have moved: an answer row reflows as tiles leave it, and the
                 // later taps hit gaps or other words (2026-11-06, Duolingo: right answers undone). Look again then.
-                if earlierTap, name == "tap", let x = act["x"]?.double, let y = act["y"]?.double {
+                if earlierTap, !again, name == "tap", let x = act["x"]?.double, let y = act["y"]?.double {
                     let checked = now()
                     timing.frameMs += await settle(ignoring: spots, busy: await still())
                     let (frame, at, mask) = (screen?.frame, CGPoint(x: x / 1000, y: y / 1000), spots)
@@ -1005,20 +1035,31 @@ extension Gestures {
                     return false
                 }
                 if name == "swipe" { SwipeClamp.apply(&act, limit: SwipeClamp.limit / max(1, scrollGain)) }
+                // the screen the model saw shows the field as typed: nothing typed or cleared earlier in this round
+                let fresh = !acts[..<i].contains { ["type", "clear", "say"].contains($0.act["action"]?.str ?? "") }
+                let check: TapCheck
                 if name == "tap" {
-                    switch await checkTap(&act, shot: planned.shot ?? seen, earlierTap: earlierTap) {
-                    case .send: break
-                    case .held(let why):
-                        act["result"] = .str(why)
-                        record(planned.shot, act)
-                        return false
-                    case .ask(let why):  // the code's own check: a tap that pays or cannot be undone
-                        act["result"] = .str("not sent: the user is asked first (\(why))")
-                        record(planned.shot, act)
-                        return try await confirm(why)
-                    }
+                    check = await checkTap(&act, shot: planned.shot ?? seen, earlierTap: earlierTap, fresh: fresh)
+                } else if Actions.isEnter(act) {
+                    check = await sendCheck(act, on: planned.shot ?? seen, fresh: fresh)
+                } else {
+                    check = .send
                 }
-                if let note = try await perform(act, aim: earlierTap) { act[note.field] = .str(note.value) }
+                switch check {
+                case .send: break
+                case .held(let why):
+                    act["result"] = .str(why)
+                    record(planned.shot, act)
+                    return false
+                case .ask(let why), .askAlways(let why):  // the code's own check: a tap that pays or cannot be undone, a send
+                    act["result"] = .str("not sent: the user is asked first (\(why))")
+                    record(planned.shot, act)
+                    return try await confirm(why, always: check == .askAlways(why))
+                }
+                if again {
+                    try await phone?.clickAgain()
+                    act["result"] = .str("clicked again at the same spot")
+                } else if let note = try await perform(act, aim: earlierTap) { act[note.field] = .str(note.value) }
                 lastActed = now()
                 let s = lastActed - started
                 timing.hidMs += s * 1000
@@ -1037,6 +1078,7 @@ extension Gestures {
                 }
                 if !(try await tapChanged(seen, &spots, quiet: await still(), confirmed: confirmed)) {
                     verdict(false)
+                    confirmStill(quiet: await still())
                     return false  // skip the rest; the actor looks again
                 }
             }
@@ -1068,6 +1110,7 @@ extension Gestures {
             let needsLanding = !big && target != nil && !Self.changedNearTarget(near)
             if !needsLanding {
                 verdict(small)
+                confirmStill(quiet: busy, final: false)  // before the speculative prompt is built from the steps
                 prepareFrame(early)
                 startSpeculative()
                 let rest = now()
@@ -1079,6 +1122,7 @@ extension Gestures {
                     verdict(await Vision.off { Vision.changed(seen, later, ignore: mask, quiet: busy) })
                     prepareFrame(later)
                 }
+                confirmStill(quiet: busy)  // the rest of the wait is done: a frame that came in it counts now
                 try await timed("follow cache") { try await followCache(seen: seen) }
                 timed("checkpoint") { saveCheckpoint() }
                 return false
@@ -1106,6 +1150,7 @@ extension Gestures {
             pageFrames = steps.last?["action"]?.str == "swipe" ? Array((pageFrames + [now]).suffix(NoteCheck.pageScreens)) : [now]
         }
         verdict(changed)
+        confirmStill(quiet: moving)
         if screen?.frame != frame { prepareFrame(screen?.frame) }
         try await timed("follow cache") { try await followCache(seen: seen) }
         timed("checkpoint") { saveCheckpoint() }

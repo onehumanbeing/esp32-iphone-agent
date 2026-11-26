@@ -14,6 +14,24 @@ extension AgentLoop {
     /// The previous round changed nothing on screen, so a tap may have landed off target.
     var missed: Bool { lastSent?["changed"] == .bool(false) }
 
+    /// Twice in a row a tap that changed the screen was undone at once (back): the taps open the wrong thing, so the
+    /// next one finds the pointer before it presses (aim, ~2 s; it also feeds Recalibration). Taps that land far
+    /// off can open a wrong page every time; the screen changes, so no landing is ever checked and nothing recalibrates.
+    var backedOut: Bool {
+        let sent = steps.filter { $0["action"]?.str != "plan" && $0["action"]?.str != RepeatGuard.action }.suffix(4)
+        guard sent.count == 4 else { return false }
+        let a = Array(sent)
+        return stride(from: 0, to: 4, by: 2).allSatisfy { a[$0]["action"]?.str == "tap" && a[$0]["changed"] == .bool(true)
+            && a[$0 + 1]["action"]?.str == "back" }
+    }
+
+    /// Two taps at one spot (within 5 units), both by coordinates.
+    static func sameSpot(_ a: JObject, _ b: JObject) -> Bool {
+        guard a["action"]?.str == "tap", b["action"]?.str == "tap", let ax = a["x"]?.double, let ay = a["y"]?.double,
+              let bx = b["x"]?.double, let by = b["y"]?.double else { return false }
+        return abs(ax - bx) <= 5 && abs(ay - by) <= 5
+    }
+
     /// A tap where the last one went: that one didn't do what was meant even if the screen moved (Duolingo's
     /// animated mascot read three misses just above the "water" tile as changed, 2026-11-06).
     func retaps(_ a: JObject) -> Bool {
@@ -26,12 +44,15 @@ extension AgentLoop {
     /// What an action did, the way a terminal shows a command's result.
     static func effect(_ s: JObject) -> String {
         guard let changed = s["changed"]?.bool else { return s["stale"] == .bool(true) ? staleEffect : "" }  // stale: iPad
-        var out = changed ? " -> screen changed" : " -> screen did NOT change"
+        // no frame came after it (confirmStill): unknown, not "did NOT change", which sent models into a repeat
+        var out = changed ? " -> screen changed" : s["noframe"] == .bool(true) ? staleEffect : " -> screen did NOT change"
         let app = s["app"]?.str ?? ""
         switch s["opened"]?.str.flatMap(OpenResult.init(rawValue:)) {
         case .opened?: out += "; \(app) is open"
         case .notFound?: out += "; Spotlight lists no app named \(app)"
-            + " (the search is still on screen): open it by the name this \(DeviceKind.name) shows, in its language"
+            + " (the search is still on screen): open it by the name this \(DeviceKind.name) shows, in its language."
+            + " A row under Suggestions is a web search and opens the browser, never the app: with no app row"
+            + " for it, the app is not installed"
         case .notOpened?: out += "; \(app) did not open (Spotlight stayed up after tapping its row and Return):"
             + " if Spotlight still lists it, tap its icon there"
         case .already?: out += "; \(app) is already open (this screen is one of its pages), so nothing was sent:"
@@ -71,6 +92,20 @@ extension AgentLoop {
         }
     }
 
+    static let typedWhole = "typed and read back: the field holds all of it (a long text shows only its end there, the start scrolled out of view); go on (do not clear it or type it again)"
+
+    /// The last gesture typed a text and read it back whole, and this `type` is part of it: the model saw only the end
+    /// of a long text in its field and typed that end again, on top (2026-11-23, three runs in a row: "订好了，七点之前
+    /// 到就行。", "七点之前到就行。"). Not typed; the model is told the field already holds it.
+    static func typedAlready(_ text: String, after steps: [JObject]) -> String? {
+        guard let last = steps.last(where: { Actions.gestures.contains($0["action"]?.str ?? "") }),
+              last["action"]?.str == "type", last["result"]?.str == typedWhole, let whole = last["text"]?.str else { return nil }
+        let part = HanTyper.core(text)
+        guard !part.isEmpty, HanTyper.core(whole).contains(part) else { return nil }
+        return "not typed: the field already holds \"\(text)\" (the last type put all of \"\(whole.suffix(40))\" in and read "
+            + "it back; a long text shows only its end in the field). Go on to the next step of the goal, e.g. send"
+    }
+
     /// What `open` found, or what `type` could not type: a field for the step (nil for every other action).
     @discardableResult
     func perform(_ action: JObject, aim: Bool = false) async throws -> (field: String, value: String)? {
@@ -80,16 +115,26 @@ extension AgentLoop {
         let a = try geometry.map { try PadGeometry.toScreen(action, $0) } ?? action
         func p(_ k: String) -> Double { (a[k]?.double ?? 0) / 1000 }
         switch a["action"]?.str {
-        case "tap": try await phone.tap(p("x"), p("y"), aim: aim || a["precise"]?.bool ?? false || missed || retaps(a))
+        case "tap" where a["hold"]?.bool == true:
+            try await phone.longPress(p("x"), p("y"))
+        case "tap":
+            try await phone.tap(p("x"), p("y"), aim: aim || a["precise"]?.bool ?? false || missed || retaps(a) || backedOut)
+            if a["count"]?.double == 2 { try await phone.clickAgain() }
+        case "swipe" where a["hold"]?.bool == true: try await phone.pressDrag(p("x1"), p("y1"), p("x2"), p("y2"))
+        case "switch": try await phone.switchApp()
         case "swipe": try await phone.swipe(p("x1"), p("y1"), p("x2"), p("y2"), hold: true)
         case "path": try await phone.drag(points(a).map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }, hold: true)
         case "circle": try await phone.drag(circle(p("x"), p("y"), p("r"), aspect: geometry?.screenAspect ?? screen?.aspect ?? 9 / 19.5), hold: true)
         case "type":
             let text = a["text"]?.str ?? ""
+            if let note = Self.typedAlready(text, after: steps) {
+                DebugLog.write("type: \"\(text)\" is part of the text the last type put in the field whole; not typed again")
+                return ("result", note)
+            }
             if Scripts.needsPaste(text) {  // the board can't type it
                 let note = try await pasteInstead(text)
                 typeStats.pasted(note, pinyin: false)
-                sendGuard.typed(text, missing: note == nil ? nil : text)
+                sendGuard.typed(text, missing: note == nil ? nil : text, at: steps.count + 1)
                 return note.map { ("typed", $0) } ?? ("result", "pasted (the board cannot type this script)")
             }
             // the text carried on the clipboard since the start (ClipboardCarry): pasted first, pinyin only when the
@@ -98,6 +143,11 @@ extension AgentLoop {
                 return ("result", "typed: pasted from the clipboard, which held this text; read back: the field holds all of it")
             }
             let stop = try await phone.typeStop(text)
+            // no Pinyin input source on the phone: only the user can add or pick it (InputSource), told once a run
+            if stop?.noPinyin == true, !InputSource.shared.noticed {
+                InputSource.shared.noticed = true
+                onNotice?(String(localized: "Chinese can't be typed: the iPhone's keyboard isn't Pinyin. Add Chinese (Simplified) Pinyin – QWERTY in Settings > General > Keyboard > Keyboards and switch to it."), .trouble)
+            }
             // the pinyin keyboard did not offer a word (2026-11-20: 西 not read among xi's candidates, 上海 typed and
             // 西岸艺术中心 not): the text carried on the clipboard since the start is pasted when it is this text
             // (ClipboardCarry); never a hop back to this app. Otherwise the model types the rest itself.
@@ -109,11 +159,13 @@ extension AgentLoop {
                     return pasted
                 }
                 typeStats.pasted("not pasted", pinyin: true)
-                sendGuard.typed(text, missing: rest)
+                sendGuard.typed(text, missing: rest, at: steps.count + 1)
                 return ("typed", SendGuard.listedHint + stop.note + "; type the rest yourself, in shorter pieces")
             }
-            sendGuard.typed(text, missing: stop.flatMap { SendGuard.missing($0.note) })
+            sendGuard.typed(text, missing: stop.flatMap { SendGuard.missing($0.note) }, at: steps.count + 1)
+            // read back whole: the model is told so, or it cleared and retyped a right field for minutes (2026-11-23)
             return stop.map { ("typed", SendGuard.listedHint + $0.note) }
+                ?? (HanTyper.isHan(text) ? ("result", Self.typedWhole) : nil)
         case "say":  // the Live Speech field: typed, then return speaks it (never the clipboard: it asks first)
             // part of it not typed: not spoken either, half a sentence would go into the call
             if let missed = try await phone.type(a["text"]?.str ?? "") { return ("typed", missed + "; not said: \(SendGuard.clearHint) and say it again") }
@@ -173,8 +225,11 @@ extension AgentLoop {
         }
         // a page with no back arrow (an app's home: a city or a title up there) is left alone
         if let after, let image = Vision.image(after) {
+            // only the top-left corner is read (the whole frame's OCR was 1-3 s of a back that took 5.4 s at the
+            // median, 2026-11-25); a line that starts in it is kept whole
             let size = CGSize(width: image.width, height: image.height)
-            let words = await UITreeOCR.lines(image).filter { line in
+            let corner = image.cropping(to: CGRect(x: 0, y: 0, width: size.width * 0.6, height: size.height * 0.13)) ?? image
+            let words = await UITreeOCR.lines(corner).filter { line in
                 line.box.count == 4 && Double(line.box[0]) < 0.15 * size.width  // below the status bar's clock, above 12%
                     && Double(line.box[1] + line.box[3]) / 2 > 0.055 * size.height && Double(line.box[1] + line.box[3]) / 2 < 0.12 * size.height
             }.map(\.text)
@@ -341,12 +396,28 @@ enum IslandGuard {
 /// Held once each, with the reason for the model; the same Enter again goes through (a search run twice is
 /// legitimate). A `clear` or a complete `type` starts over.
 /// A tap on a send button (发送 / Send, label under the tap) is held the same way (2026-11-22: a DM went out garbled
-/// through the Send button, which no check saw); nothing is asked before a send.
+/// through the Send button, which no check saw).
+/// A real send (that button, or Enter while a 发送 / Send key or button shows low on the screen) is a hard gate
+/// (`send`, 2026-11-23, Wiki #1007: half-typed and garbled messages kept going out after the one hold): held once,
+/// then the user is asked, only on hard evidence: the typer said part is missing and the screen does not show it,
+/// or Chinese text whose characters are mostly not on the screen (pinyin letters went in). Built not to stop a
+/// normal run: the screen overrules the typer when it shows the text; an OCR slip (emoji, punctuation, one wrong
+/// character) is not evidence; text typed over `recentType` steps ago (a search never entered) and the same text
+/// sent again (one reply to several chats) only get the old single hold. Enter in a search field stays soft.
 struct SendGuard {
     private(set) var missing: String?  // what the last `type` did not get into the field
     private(set) var pending: String?  // the last complete `type`, not yet entered
     private(set) var sent: [String: Int] = [:]  // text -> the step that entered it
-    private var heldIncomplete = false, heldRepeat: String?
+    private var heldIncomplete = false, heldRepeat: String?, heldUnseen = false
+    private(set) var typedAt: Int?  // the step of the last `type`
+    static let recentType = 6  // steps: a send this long after the type is not about that text any more
+
+    enum Verdict: Equatable {
+        case go
+        case hold(String)  // the model's note: not sent, why, what to do
+        case ask(String)   // the user decides (a confirm reason, "send: ...")
+        var isHold: Bool { if case .hold = self { return true } else { return false } }
+    }
     /// How to empty a field the agent typed into: its own `clear` action (keyboard deletes). A 清空 / Clear button on
     /// screen stops the run at the pay guard (2026-11-20: tapped to undo half a typed name, the user had to stop it).
     static let clearHint = "empty the field with the clear action (never a 清空 / Clear button on screen)"
@@ -363,8 +434,9 @@ struct SendGuard {
         return rest
     }
 
-    mutating func typed(_ text: String, missing: String?) {
+    mutating func typed(_ text: String, missing: String?, at step: Int? = nil) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        typedAt = step
         if let missing {
             self.missing = missing.isEmpty ? text : missing
             pending = nil
@@ -376,7 +448,7 @@ struct SendGuard {
     }
 
     mutating func cleared() {
-        (missing, pending, heldIncomplete) = (nil, nil, false)
+        (missing, pending, heldIncomplete, heldUnseen) = (nil, nil, false, false)
     }
 
     /// Labels of a button that sends what was typed: the whole label, as PayGuard reads it.
@@ -399,8 +471,66 @@ struct SendGuard {
             return "not sent: \"\(text)\" was already entered at step \(at). If it is on screen, the goal may be done;"
                 + " \(again) only to enter it a second time"
         }
-        if let text = pending { sent[text] = step }
-        (pending, missing, heldIncomplete, heldRepeat) = (nil, nil, false, nil)
+        went(step: step)
         return nil
     }
+
+    /// Before a real send at `step`. `lines`: the screen the model saw, when it shows the field as typed (nil: typed
+    /// in this same round, after that screen was taken, or not read).
+    mutating func send(step: Int, lines: [DemoAnalysis.Line]?, again: String) -> Verdict {
+        if let at = typedAt, step - at > Self.recentType {  // an old type: the soft hold, never asked
+            return enter(step: step, again: again).map { .hold($0) } ?? .go
+        }
+        if let missing {
+            if let lines, Self.seen(missing, in: lines) >= 0.8 {  // the field shows it: the typer's note was wrong
+                went(step: step)
+                return .go
+            }
+            if !heldIncomplete {
+                heldIncomplete = true
+                return .hold("not sent: the field holds only part of the text (not typed: \"\(missing)\"). "
+                    + Self.listedHint + "Else type the rest first, or \(Self.clearHint) and type it all again")
+            }
+            return .ask("send: the field holds only part of the message (not typed: \"\(missing)\")")
+        }
+        if let text = pending, let lines, HanTyper.isHan(text), Self.seen(text, in: lines) < 0.5 {
+            if !heldUnseen {
+                heldUnseen = true
+                return .hold("not sent: \"\(text)\" is not seen in the field (the keyboard may have typed letters or"
+                    + " other words). Look at the field: \(Self.clearHint) and type it again if it is wrong; \(again) if it is right")
+            }
+            return .ask("send: the typed message \"\(text)\" is not seen in the field")
+        }
+        // the same text again: held once (a reply sent twice), then sent (one reply to several chats)
+        return enter(step: step, again: again).map { .hold($0) } ?? .go
+    }
+
+    /// How much of `text` the screen shows, 0-1: Chinese by its characters (any order: an OCR slip on one character,
+    /// a wrapped line), other text whole; emoji, punctuation and spaces are left out (OCR drops them).
+    static func seen(_ text: String, in lines: [DemoAnalysis.Line]) -> Double {
+        func core(_ s: String) -> [Character] {
+            Scripts.fold(s).filter { $0.isLetter || $0.isNumber }
+        }
+        let want = core(text), screen = core(lines.map(\.text).joined())
+        guard !want.isEmpty else { return 1 }
+        let han = want.filter { HanTyper.isHan(String($0)) }
+        if han.isEmpty { return String(screen).contains(String(want)) ? 1 : 0 }
+        let there = Set(screen)
+        return Double(han.filter { there.contains($0) }.count) / Double(han.count)
+    }
+
+    /// The send went out (or the user said yes to it): what was typed counts as sent, the holds start over.
+    mutating func went(step: Int) {
+        if let text = pending { sent[text] = step }
+        (pending, missing, heldIncomplete, heldRepeat, heldUnseen) = (nil, nil, false, nil, false)
+    }
+
+    /// Whether Enter sends: a 发送 / Send key or button reads in the lower half of the screen (the keyboard's return
+    /// key, or the app's button next to the field). A search field's key reads 搜索 / Search / 前往; 回复 / Reply
+    /// do not count here (a comment list shows one under every comment).
+    static let enterSendWords: Set<String> = ["发送", "发布", "send", "post"]
+    static func sendShown(_ lines: [DemoAnalysis.Line]) -> Bool {
+        lines.contains { $0.y >= 500 && enterSendWords.contains($0.text.trimmingCharacters(in: .whitespaces).lowercased()) }
+    }
+
 }

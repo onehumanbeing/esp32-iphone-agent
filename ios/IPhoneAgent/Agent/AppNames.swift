@@ -7,7 +7,12 @@ import Foundation
 enum AppNames {
     /// One app per row: its Chinese (zh-Hans) system name, its English name, then other names people use. The hand
     /// rows first, then the apps only the collected scheme list knows (AppSchemes.swift).
-    static let table: [[String]] = own + collected.map(\.names).filter { app in !own.contains { same(app, $0) } }
+    /// Each name is folded once: comparing rows pairwise folded the same names millions of times and held the main
+    /// thread 2.5 s at a run's start on an iPhone X (2026-11-23). `warm()` builds these off the main thread.
+    static let table: [[String]] = {
+        let mine = Set(own.joined().map(norm))
+        return own + collected.map(\.names).filter { app in !app.contains { mine.contains(norm($0)) } }
+    }()
 
     private static let own: [[String]] = [
         ["时钟", "Clock", "闹钟", "计时器", "秒表", "Alarm", "Alarms", "Timer", "Stopwatch"],
@@ -41,7 +46,7 @@ enum AppNames {
         ["支付宝", "Alipay"],
         ["淘宝", "Taobao"],
         ["微博", "Weibo"],
-        ["小红书", "Xiaohongshu", "RED"],
+        ["小红书", "rednote", "Xiaohongshu", "RED"],
         ["哔哩哔哩", "bilibili", "B站"],
         ["高德地图", "Amap", "高德"],
         ["美团外卖", "Meituan Waimai", "Meituan Delivery"],  // before 美团: the longer name wins (named)
@@ -112,15 +117,22 @@ enum AppNames {
     /// no Spotlight; only from the front (iOS opens a URL only for the app in front), else the old way. A scheme
     /// that is wrong or whose app is not installed makes `open` return false, and the old way follows.
     /// The hand list first (widely documented), then the collected list's (AppSchemes.swift) for the same app.
-    static let schemes: [String: [String]] = Dictionary(table.map { row in
+    static let schemes: [String: [String]] = {
+      var byName: [String: [Int]] = [:]  // folded name -> the collected apps with it, in order
+      for (i, app) in collected.enumerated() {
+          for name in Set(app.names.map(norm)) { byName[name, default: []].append(i) }
+      }
+      return Dictionary(table.map { row in
         var list = seed[row[1]] ?? []
-        for app in collected where same(app.names, row) {
+        let mine = Set(row.flatMap { byName[norm($0)] ?? [] }).sorted()
+        for app in mine.map({ collected[$0] }) {
             for scheme in app.schemes where !list.contains(where: { $0.caseInsensitiveCompare(scheme) == .orderedSame }) {
                 list.append(scheme)
             }
         }
         return (row[1], list)
-    }.filter { !$0.1.isEmpty }, uniquingKeysWith: { first, _ in first })
+      }.filter { !$0.1.isEmpty }, uniquingKeysWith: { first, _ in first })
+    }()
 
     private static let seed: [String: [String]] = [
         "WeChat": ["weixin://"], "Alipay": ["alipay://"], "Taobao": ["taobao://"], "Weibo": ["sinaweibo://"],
@@ -131,10 +143,8 @@ enum AppNames {
         "Books": ["ibooks://"], "Podcasts": ["podcasts://"], "App Store": ["itms-apps://"],
     ]
 
-    /// Two rows are the same app when they share a name.
-    private static func same(_ a: [String], _ b: [String]) -> Bool {
-        a.contains { x in b.contains { norm($0) == norm(x) } }
-    }
+    /// Builds the tables off the main thread (at launch), so a run's first lookup finds them ready.
+    static func warm() { Task.detached(priority: .utility) { _ = schemes; _ = rowIndex } }
 
     /// The scheme URLs for `name`'s app (any of its names); empty when none is known.
     static func schemeURLs(_ name: String) -> [URL] {
@@ -177,7 +187,7 @@ enum AppNames {
                 }
                 return task.contains(name)
             }
-            if let hit, !found.contains(where: { $0.row == i }) { found.append((i, hit)) }
+            if let hit, !found.contains(where: { $0.row == i }), standsAlone(hit, in: task) { found.append((i, hit)) }
         }
         // a name inside a longer one is that app's, not another: 美团外卖 is not 美团 (2026-11-17)
         let all = found
@@ -186,11 +196,56 @@ enum AppNames {
         return found.count == 1 ? found[0].name : nil
     }
 
-    /// The table's row for `name` (any of its names, localized ones included).
-    private static func row(_ name: String) -> [String]? {
-        let want = norm(name)
-        return table.first { row in (row + (localized[row[1]].map { Array($0.values) } ?? [])).contains { norm($0) == want } }
+    /// System apps named with a plain noun, which other apps' names end in: 网易云音乐, QQ音乐, 墨迹天气, 腾讯视频,
+    /// QQ Music, Google Maps. A task naming a music app not in the table matched 音乐 and opened Apple Music, then
+    /// ended with a wrong "done" there.
+    static let generic: Set<String> = ["音乐", "Music", "地图", "Maps", "天气", "Weather", "视频", "Videos", "文件", "Files",
+                                       "邮件", "Mail", "信息", "Messages", "短信", "相机", "Camera", "照片", "Photos",
+                                       "相册", "日历", "Calendar", "时钟", "Clock", "电话", "Phone", "计算器", "Calculator",
+                                       "翻译", "Translate", "钱包", "Wallet", "健康", "Health", "图书", "Books", "播客",
+                                       "Podcasts", "股市", "Stocks"]
+    /// What may come right before a plain-noun name that means the system app itself: a verb or preposition
+    /// (打开音乐, 在地图里, 发短信, 播放音乐, 设个闹钟 …, "open Maps", "in Music").
+    static let leadIn: Set<Character> = Set("开在用去到进入从回上发给和跟与把让帮叫打找看听玩查搜点启动个的设定建写记存拍放过使")
+    static let leadWords: Set<String> = ["open", "in", "on", "use", "using", "launch", "start", "to", "into", "from", "the",
+                                         "my", "with", "via", "go", "check", "and", "then", "apple", "iphone", "ios"]
+
+    /// A plain-noun name counts only where it is not the end of a longer name: what stands right before it is the
+    /// start, punctuation, a space after a lead-in word, or a lead-in character. Other names always count.
+    static func standsAlone(_ name: String, in task: String) -> Bool {
+        guard generic.contains(name) else { return true }
+        var from = task.startIndex
+        while let r = task.range(of: name, options: .caseInsensitive, range: from..<task.endIndex) {
+            from = r.upperBound
+            guard r.lowerBound > task.startIndex else { return true }
+            let before = task[task.index(before: r.lowerBound)]
+            if name.allSatisfy(\.isASCII) {
+                if before.isLetter || before.isNumber { continue }  // inside a word: the regex already refuses it
+                let word = task[..<r.lowerBound].trimmingCharacters(in: .whitespaces).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).last
+                if before.isWhitespace, let word, word.allSatisfy(\.isASCII), !leadWords.contains(word.lowercased()) {
+                    continue  // "QQ Music", "Google Maps"
+                }
+                return true
+            }
+            if before.isLetter || before.isNumber, !leadIn.contains(before) { continue }  // 网易云音乐, QQ音乐
+            return true
+        }
+        return false
     }
+
+    /// The table's row for `name` (any of its names, localized ones included).
+    private static func row(_ name: String) -> [String]? { rowIndex[norm(name)].map { table[$0] } }
+
+    /// Folded name (localized ones included) -> its first row in `table`.
+    private static let rowIndex: [String: Int] = {
+        var index: [String: Int] = [:]
+        for (i, row) in table.enumerated() {
+            for name in row + (localized[row[1]].map { Array($0.values) } ?? []) where index[norm(name)] == nil {
+                index[norm(name)] = i
+            }
+        }
+        return index
+    }()
 
     /// The names the app's Home Screen label can have here (Chinese, English, the device language's), for reading
     /// Spotlight's results: on a Japanese iPhone "Notes" typed lists the app as メモ. Empty when the table does not

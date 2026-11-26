@@ -87,6 +87,8 @@ import XCTest
     }
 
     func testTheActorsDoneIsCheckedByThePlanner() async throws {
+        Checkpoints.doneCheck = true  // off by default since 2026-11-23; the check itself still works
+        defer { Checkpoints.doneCheck = false }
         let actor = FakeModel { _ in "THINK: found\nDO: done the address" }
         let planner = FakeModel { _ in "THINK: rating missing but not shown\nDO: done address 29 Essex St; no rating shown" }
         let a = agent(actor: actor, planner: planner)
@@ -99,6 +101,8 @@ import XCTest
     }
 
     func testThePlannerCanOverruleADone() async throws {
+        Checkpoints.doneCheck = true  // off by default since 2026-11-23; the check itself still works
+        defer { Checkpoints.doneCheck = false }
         let actor = FakeModel { _ in "THINK: done\nDO: done ok" }, planner = FakeModel { _ in "THINK: not yet\nDO: tap 10 20" }
         let a = agent(actor: actor, planner: planner)
         a.checkpoints.used(at: 0)
@@ -163,8 +167,10 @@ import XCTest
         let free = try await settings.recordingClient()
         XCTAssertNil(free, "Manina AI Free: not this install (the server never said recording)")
         guard settings.provider == .handsyTrial else { return }  // a build without the free line
+        let offered = Trial.keysOffered
+        Trial.keysOffered = true  // keys exist only in the store build
         Trial.shared.setKey("hsk_test_" + String(repeating: "k", count: 43))
-        defer { Trial.shared.setKey("") }
+        defer { Trial.shared.setKey(""); Trial.keysOffered = offered }
         let paid = try await settings.recordingClient()
         XCTAssertEqual(paid?.model, Trial.recordingModel, "a Manina AI key pays for recordings")
         XCTAssertEqual(try Trial.shared.recordingHeaders()["Authorization"], "Bearer hsk_test_" + String(repeating: "k", count: 43))
