@@ -19,11 +19,12 @@
 // same image without the absolute mouse calibrated at once). So the descriptor is either the standard build's or
 // the --abs build's, and `ptrmode` restarts the board. NVS is read with the IDF calls: Arduino's initArduino()
 // opens it only later (its nvs_flash_init() then finds it open, and goes on as before).
+// A board that never chose (no "abs" key) gets the absolute mouse: taps land where aimed with no calibration.
 static bool absAtBoot() {
   nvs_handle_t h;
-  uint8_t on = 0;
-  if (nvs_flash_init() != ESP_OK || nvs_open("hid", NVS_READONLY, &h) != ESP_OK) return false;  // never chose: relative
-  nvs_get_u8(h, "abs", &on);  // Preferences::putBool stores a u8
+  uint8_t on = 1;
+  if (nvs_flash_init() != ESP_OK || nvs_open("hid", NVS_READONLY, &h) != ESP_OK) return true;  // never chose: absolute
+  nvs_get_u8(h, "abs", &on);  // Preferences::putBool stores a u8; unchanged when the key is missing
   nvs_close(h);
   return on;
 }

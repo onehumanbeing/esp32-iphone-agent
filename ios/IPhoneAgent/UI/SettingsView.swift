@@ -274,8 +274,8 @@ extension BoardSettingsView {
             if mode == "usb", let ptr = board.status?.ptr {
                 // USB only: the Bluetooth report map has no absolute mouse (docs/hid-mode-switch.md)
                 Picker("Pointer", selection: Binding(get: { pointerSwitch ?? ptr }, set: { if $0 != ptr { pointerAsk = $0 } })) {
+                    Text("Absolute").tag("abs")  // the board's default
                     Text("Relative").tag("rel")
-                    Text("Absolute").tag("abs")
                 }
                 .disabled(switching || !board.connected || app.firmware.taskRunning || app.calibrator.busy)
             }

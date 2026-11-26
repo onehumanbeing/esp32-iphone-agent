@@ -5,14 +5,14 @@ input (`--dual-hid` still works and builds the same; `--usb-only` is the USB HID
 PSRAM, partitions, board peripherals), not by how the mouse reaches the phone.
 
 ```bash
-hardware/flash.sh                          # flashed over USB; a board that never chose starts in USB mode
+hardware/flash.sh                          # flashed over USB; a board that never chose starts in USB mode, absolute pointer
 uv run hardware/tools/hidmode.py [usb|ble] # show or switch over USB serial (board on the Mac), works in both modes
 harness/hid.sh "hidmode ble"               # the same through the Debug app over BLE
 ```
 
 In the app: **Settings › Board › Input** (shown for a board that reports `hidm`), and in USB mode **Pointer**:
-relative (calibrated, as always) or absolute (taps land where they are aimed, no calibration; the mouse of the
-former `flash.sh --abs`). Switching restarts the board;
+absolute (the default: taps land where they are aimed, no calibration; the mouse of the former `flash.sh --abs`)
+or relative (calibrated, as before). Switching restarts the board;
 Screen Mirroring has to be started again. The switch is locked while a task or a recording runs. For Bluetooth, pair the board once in Settings › Accessibility › Touch ›
 AssistiveTouch › Devices › Bluetooth Devices; for USB, plug it into the phone's USB-C port.
 
@@ -30,7 +30,8 @@ AssistiveTouch › Devices › Bluetooth Devices; for USB, plug it into the phon
   `app_main()` before `setup()`, and TinyUSB refuses an interface added later, so which interfaces exist cannot
   depend on a mode read from NVS (created in `setup()`, they never reached the phone).
 - **Pointer** (USB mode): `ptrmode` answers `ok rel` or `ok abs`; `ptrmode abs|rel` saves it in NVS and restarts
-  the board like `hidmode` (the same mode answers at once). Only one of the two mice is in the USB descriptor: with
+  the board like `hidmode` (the same mode answers at once). A board that never chose (no `abs` key in NVS) runs the
+  absolute mouse. Only one of the two mice is in the USB descriptor: with
   both, iOS took no click from the relative one (iPhone 15, 2026-11-23: it moved, calibration failed on its
   clicks). The descriptor is fixed before `setup()`, so a static constructor picks the mouse from NVS, read with
   the IDF calls before Arduino opens NVS (`hid_dual.cpp`); either way it is the standard build's descriptor or the
@@ -42,10 +43,14 @@ AssistiveTouch › Devices › Bluetooth Devices; for USB, plug it into the phon
 - Over BLE, Home is the swipe from the home bar (iOS ignores AC Home there), and homing pushes up fewer reports so
   iPadOS does not open Notification Center (the app tunes the count per iPad: `Pointer.homeUp`, `HomeTuning`).
 - **Updates**: the image is marked `ESPA:usb-8m`, the standard board's release channel, so the USB-only boards
-  already out there take it as their next update and come up in USB mode (no `hid` key in NVS). In both modes its
+  already out there take it as their next update and come up in USB mode with the absolute pointer (no `hid` or
+  `abs` key in NVS). In both modes its
   OTA listener starts only on `ota on` (as the StopWatch's: BLE mode has less internal RAM to spare), and the
   status carries `"ota":1`, which tells the app to send it first (`BoardStatus.otaOnRequest`). The first USB+BLE
   images (marked `ESPA:dual-8m`, no `ota` in their status) ran no listener: flash those once over the wire.
+- The name from `flash.sh --name` is kept in NVS (`board`/`name`), so the release image (built without one) keeps
+  showing it after an update, as does any image the board rolls back to. Flashing over the wire without `--name`
+  goes back to the default name.
 - The OTA server takes any `usb-8m` image, the `--usb-only` one too: pushed to a board in BLE mode, that one comes
   up with no Bluetooth mouse. The release channel ships only the default image.
 

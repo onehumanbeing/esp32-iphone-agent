@@ -13,7 +13,7 @@ bool hid_ble();               // this boot's mode; fixed until the next restart
 bool hid_mode_changed();      // this boot is the first one after `hidmode` switched it, until the phone was told
 void hid_mode_told();         // the Service Changed indication went out: later reconnects in this boot skip it
 bool hid_mode_save(bool ble);  // takes effect at the next boot
-// The USB pointer: relative (calibrated) or absolute (screen fractions, flash.sh --abs before), read at boot by
+// The USB pointer: absolute (screen fractions, flash.sh --abs before; the default) or relative (calibrated), read at boot by
 // hid_dual.cpp (before NVS is otherwise open), so it takes effect at the next boot too.
 bool hid_abs_save(bool on);
 #elif defined(HID_TRANSPORT_BLE)
