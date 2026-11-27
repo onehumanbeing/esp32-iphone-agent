@@ -59,6 +59,35 @@ enum ThirdTapGuard {
         + "likely not what you think; choose another element, scroll, go back, or ask for help."
 }
 
+/// The same tap again and again while the screen changes each time, so neither guard above sees a repeat: a dialog
+/// the tap brings up and the next tap (outside it) closes, over a page that animates. 2026-11-28, a mini-program's
+/// guide: 9 taps on 开始使用, each bringing up its consent dialog (拒绝/同意) and the next closing it. Held once
+/// every `after` taps on one spot; the model's next answer stands, so a stepper's + tapped on purpose goes on.
+enum SameTapGuard {
+    static let after = 3  // the new tap would be the fourth on that spot
+
+    static func repeated(_ acts: [JObject], after steps: [JObject]) -> JObject? {
+        guard let new = RepeatGuard.first(acts), new["action"]?.str == "tap" else { return nil }
+        var same = 0
+        for step in steps.reversed() {
+            let name = step["action"]?.str ?? ""
+            if name == RepeatGuard.action {
+                if step["reason"]?.str == reason { break }  // counted again from the last hold
+                continue
+            }
+            guard step["plan"] == nil, Actions.gestures.contains(name) else { continue }
+            guard NoProgress.same([new], [step]) else { break }
+            same += 1
+        }
+        return same >= after ? new : nil
+    }
+
+    static let reason = "Not done: the same tap a fourth time in a row. The screen changes each time, but you are going "
+        + "around in a circle (a dialog that comes back, an animation). If a dialog asks to agree to terms, a privacy "
+        + "policy or a permission, do not tap around it: use confirm with what it asks, and the user decides. "
+        + "Otherwise choose another element, scroll, go back, or ask for help."
+}
+
 enum CommitGuard {
     static let near = 40.0  // the 0–1000 grid: the same button
 
@@ -422,6 +451,9 @@ extension AgentLoop {
         } else if ThirdTapGuard.repeated(acts.map(\.act), progress: progress) != nil {
             DebugLog.write("third tap guard: the same tap a third time on a much unchanged screen; asking once more")
             reason = ThirdTapGuard.reason
+        } else if SameTapGuard.repeated(acts.map(\.act), after: steps) != nil {
+            DebugLog.write("same tap guard: the same tap a fourth time in a row while the screen changes; asking once more")
+            reason = SameTapGuard.reason
         } else if CommitGuard.repeated(acts.map(\.act), after: steps) != nil {
             DebugLog.write("commit guard: a tap on the confirmed step's spot again; asking once more")
             reason = CommitGuard.reason

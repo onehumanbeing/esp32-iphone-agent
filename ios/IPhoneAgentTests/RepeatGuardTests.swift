@@ -157,6 +157,24 @@ import XCTest
                        "neither repeat was sent")
     }
 
+    func testSameTapGuardHoldsTheFourthTapOnOneSpotEvenWhenTheScreenChanges() {
+        func tap(_ x: Int, _ y: Int) -> JObject { ["action": .str("tap"), "x": .int(x), "y": .int(y), "changed": .bool(true)] }
+        let start = tap(500, 865), wait: JObject = ["action": .str("wait")]
+        XCTAssertNil(SameTapGuard.repeated([start], after: [tap(500, 865), tap(498, 866)]), "third tap")
+        XCTAssertNotNil(SameTapGuard.repeated([start], after: [tap(500, 865), tap(486, 866), wait, tap(498, 865)]),
+                        "the consent loop: fourth tap, a wait between does not break it")
+        XCTAssertNil(SameTapGuard.repeated([start], after: [tap(500, 865), tap(200, 300), tap(498, 865), tap(500, 865)]),
+                     "another spot between")
+        let held: JObject = ["action": .str(RepeatGuard.action), "reason": .str(SameTapGuard.reason)]
+        XCTAssertNil(SameTapGuard.repeated([start], after: [tap(500, 865), tap(500, 865), tap(500, 865), held]),
+                     "the answer after the hold stands")
+        XCTAssertNotNil(SameTapGuard.repeated([start], after: [held, tap(500, 865), tap(500, 865), tap(500, 865)]),
+                        "held again after three more")
+        let swipe: JObject = ["action": .str("swipe"), "x1": .int(500), "y1": .int(700), "x2": .int(500), "y2": .int(400)]
+        XCTAssertNil(SameTapGuard.repeated([swipe], after: [swipe, swipe, swipe]), "taps only")
+        XCTAssertTrue(SameTapGuard.reason.contains("confirm"), "a consent dialog goes to the user")
+    }
+
     func testScrollGuardHoldsTheFourthScrollInARowOnce() {
         let swipe: JObject = ["action": .str("swipe"), "x1": .int(500), "y1": .int(700), "x2": .int(500), "y2": .int(400)]
         let tap: JObject = ["action": .str("tap"), "x": .int(1), "y": .int(1)]
