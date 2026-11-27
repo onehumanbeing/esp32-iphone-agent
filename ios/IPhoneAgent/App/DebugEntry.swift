@@ -261,6 +261,12 @@ extension AppModel {
         if args.contains("-calibrate") { debugCommand("calibrate") }
         if args.contains("-manualcal") { debugCommand("manualcal") }  // "Tap the pointer yourself" on the board
         if args.contains("-stop") { debugCommand("stop") }
+        // harness/answer.sh: the run's question (confirm or help) answered as a tap on Yes / No / Stop would, the app
+        // left in the background (a debug URL brings it to the front, over the screen the question is about)
+        if let word = value(after: "-answer"), let choice = ["yes": AgentLoop.HelpChoice.resume, "no": .skip, "stop": .stop][word] {
+            say(helpWait == nil ? "debug: answer \(word): no question waiting" : "debug: answer \(word)")
+            answerHelp(choice)
+        }
         if args.contains("-pause") || args.contains("-continue") {  // harness/ctl.sh: hold the run while the Mac looks into a step
             if !agent.running { DebugLog.write("run: not running") }
             args.contains("-pause") ? pause() : unpause()
