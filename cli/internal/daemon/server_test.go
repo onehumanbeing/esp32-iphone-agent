@@ -183,3 +183,25 @@ func TestBoardWithSlotsTaken(t *testing.T) {
 		t.Fatalf("info: %+v", r)
 	}
 }
+
+type emptyTransport struct{}
+
+func (emptyTransport) Scan(context.Context, time.Duration) ([]ble.Found, error) { return nil, nil }
+func (emptyTransport) Connect(context.Context, ble.Found) (proto.Link, error) {
+	panic("nothing to connect to")
+}
+
+// A board whose two slots are both held by links with a job advertises nothing: a computer paired with it before
+// is told that may be why, a first-time one only that no board is near.
+func TestNothingFoundMentionsFullSlotsOnlyAfterPairing(t *testing.T) {
+	c, s := start(t, emptyTransport{})
+	if r, _ := call(t, c, Request{Cmd: "info"}); r.Status != "error" || strings.Contains(r.Error, "slots") {
+		t.Fatalf("unpaired: %+v", r)
+	}
+	if err := s.Config.SetKey([]byte{0x1c, 0x29, 0x04, 0x3e, 0x21, 0xd9}, make([]byte, 16), "Manina04"); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := call(t, c, Request{Cmd: "info"}); r.Status != "error" || !strings.Contains(r.Error, "both of its Bluetooth slots may be held") {
+		t.Fatalf("paired: %+v", r)
+	}
+}

@@ -273,6 +273,19 @@ func matches(f ble.Found, sel string) bool {
 	return f.Suffix() == sel || len(sel) == 12 && sel[8:] == f.Suffix()
 }
 
+// slotsFull: a board with both Bluetooth slots held by links that do a job (the iPhone, and a CLI on another
+// computer or another session here) advertises nothing, so from here it looks the same as no board at all.
+const slotsFull = " If it was found before: both of its Bluetooth slots may be held (the iPhone, and a CLI on another " +
+	"computer or another session); it advertises nothing then. Close the other CLI, or wait for it to finish."
+
+// maybeFull: slotsFull for a computer paired with a board before (a first-time user just has none nearby).
+func (s *Server) maybeFull() string {
+	if s.Config == nil || len(s.Config.Boards) == 0 {
+		return ""
+	}
+	return slotsFull
+}
+
 // pick chooses the board to connect to: the one matching sel, else the only one, else the only paired one.
 func (s *Server) pick(ctx context.Context, sel string, wantPaired bool) (ble.Found, error) {
 	found, err := s.scan(ctx)
@@ -294,9 +307,9 @@ func (s *Server) pick(ctx context.Context, sel string, wantPaired bool) (ble.Fou
 	case len(cand) == 0 && len(taken) > 0:
 		return ble.Found{}, fmt.Errorf("board %s is %s", taken[0].Suffix(), slotsTaken)
 	case len(cand) == 0 && sel != "":
-		return ble.Found{}, fmt.Errorf("board %s not found (is it plugged into the iPhone and near this computer?)", sel)
+		return ble.Found{}, fmt.Errorf("board %s not found (is it plugged into the iPhone and near this computer?)%s", sel, s.maybeFull())
 	case len(cand) == 0:
-		return ble.Found{}, errors.New("board not found: no \"ESP32 Agent\" nearby (plugged into the iPhone? firmware with CLI support?)")
+		return ble.Found{}, errors.New("board not found: no \"ESP32 Agent\" nearby (plugged into the iPhone? firmware with CLI support?)" + s.maybeFull())
 	case len(cand) == 1:
 		return cand[0], nil
 	case wantPaired && len(paired) == 1:
