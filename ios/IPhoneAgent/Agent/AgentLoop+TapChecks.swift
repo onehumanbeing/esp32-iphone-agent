@@ -32,22 +32,26 @@ extension AgentLoop {
             return IntentLearner.label(at: x, y, in: lines)
         }
         if let band = tapBand, band.shot == shot, band.y == y { return IntentLearner.label(at: x, y, in: band.lines) }
-        let lines = await Self.bandLines(shot, around: y)
+        let started = now()
+        let lines = await Self.bandLines(shot, around: x, y)
         tapBand = (shot, y, lines)
+        DebugLog.write(String(format: "tap checks: read the band around the tap in %.0f ms", (now() - started) * 1000))
         return IntentLearner.label(at: x, y, in: lines)
     }
 
-    /// The lines of a band of `frame` around `y` (0-1000), in the whole frame's units.
-    nonisolated static func bandLines(_ frame: Data, around y: Int, half: Int = 80) async -> [DemoAnalysis.Line] {
+    /// The lines of a box of `frame` around (x, y) (0-1000: half the width, a sixth of the height), in the whole
+    /// frame's units. A band of the full width still took 661 ms on the 13 Pro (2026-11-28).
+    nonisolated static func bandLines(_ frame: Data, around x: Int, _ y: Int, halfW: Int = 250, halfH: Int = 80) async
+        -> [DemoAnalysis.Line] {
         guard let image = Vision.image(frame) else { return [] }
         let w = Double(image.width), h = Double(image.height)
-        let top = max(0, Int(Double(y - half) / 1000 * h)), bottom = min(image.height, Int(Double(y + half) / 1000 * h))
-        guard bottom > top, let band = image.cropping(to: CGRect(x: 0, y: top, width: image.width, height: bottom - top)) else {
-            return []
-        }
-        return await UITreeOCR.lines(band, whole: true).filter { $0.box.count == 4 }.map { line in
+        let left = max(0, Int(Double(x - halfW) / 1000 * w)), right = min(image.width, Int(Double(x + halfW) / 1000 * w))
+        let top = max(0, Int(Double(y - halfH) / 1000 * h)), bottom = min(image.height, Int(Double(y + halfH) / 1000 * h))
+        guard right > left, bottom > top,
+              let box = image.cropping(to: CGRect(x: left, y: top, width: right - left, height: bottom - top)) else { return [] }
+        return await UITreeOCR.lines(box, whole: true).filter { $0.box.count == 4 }.map { line in
             let b = line.box.map(Double.init)
-            return DemoAnalysis.Line(text: line.text, x: Int((b[0] + b[2]) / 2 / w * 1000),
+            return DemoAnalysis.Line(text: line.text, x: Int((Double(left) + (b[0] + b[2]) / 2) / w * 1000),
                                      y: Int((Double(top) + (b[1] + b[3]) / 2) / h * 1000))
         }
     }
