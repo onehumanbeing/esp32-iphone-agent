@@ -57,40 +57,49 @@ struct RunResultEntity: TransientAppEntity {
 struct RunIntentForResultIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Run Intent and Get Result"
     static let description = IntentDescription(
-        "Runs one of your saved intents and waits until it ends. Gives back its answer and whether it was done, failed or needs you. Screen Mirroring must be on.")
+        "Runs one of your saved intents and gives back its answer and whether it was done, failed or needs you. Shortcuts waits about 25 seconds: a longer run comes back as Still Running, and Get Run Result can wait for it again. Screen Mirroring must be on.")
 
     @Parameter(title: "Intent") var intent: SavedIntentEntity
     /// Fills the intent's [blanks] in turn, one line each; an intent without blanks gets it as an extra line.
     @Parameter(title: "Input", inputOptions: String.IntentInputOptions(multiline: true)) var input: String?
-    @Parameter(title: "Wait Up To (minutes)", default: 10) var minutes: Int
 
     init() {}
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Run \(\.$intent) with \(\.$input)") { \.$minutes }
+        Summary("Run \(\.$intent) with \(\.$input)")
     }
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<RunResultEntity> {
-        let out = await AppModel.shared.runForShortcut(intent.id, input: input, wait: Double(max(minutes, 1)) * 60)
+        var shown: Progress?  // Shortcuts shows it while the run goes
+        if #available(iOS 17, *) { shown = progress }
+        let out = await AppModel.shared.runForShortcut(intent.id, input: input, progress: shown)
         return .result(value: RunResultEntity(out))
     }
 }
 
+@available(iOS 17, *)
+extension RunIntentForResultIntent: ProgressReportingIntent {}
+
 /// Reads a run's result later: the newest run, or the one with this ID (from Run Intent and Get Result).
 struct GetRunResultIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Run Result"
-    static let description = IntentDescription("Gives back the answer and status of the newest run, or of the run with this ID.")
+    static let description = IntentDescription("Gives back the answer and status of the newest run, or of the run with this ID. With Wait Until It Ends, a run still going is waited for up to about 25 seconds; repeat it for a longer run.")
 
     @Parameter(title: "Run ID") var run: String?
+    /// A run still going: wait for it (as long as Shortcuts lets an action run), so a Repeat can wait for a long one.
+    @Parameter(title: "Wait Until It Ends", default: false) var wait: Bool
 
     init() {}
 
-    static var parameterSummary: some ParameterSummary { Summary("Get the result of \(\.$run)") }
+    static var parameterSummary: some ParameterSummary { Summary("Get the result of \(\.$run)") { \.$wait } }
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<RunResultEntity> {
         let id = run?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if wait, let current = AppModel.shared.shortcutResult(id?.isEmpty == false ? id : nil), current.status == .running {
+            await AppModel.shared.waitForShortcut(current.run)
+        }
         let none = ShortcutOutcome(status: .notStarted, answer: String(localized: "That run isn't on this iPhone any more."))
         return .result(value: RunResultEntity(AppModel.shared.shortcutResult(id?.isEmpty == false ? id : nil) ?? none))
     }

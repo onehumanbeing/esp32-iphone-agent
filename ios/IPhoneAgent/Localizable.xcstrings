@@ -15722,6 +15722,36 @@
           }
         }
       }
+    },
+    "Wait Until It Ends" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等到结束"
+          }
+        }
+      }
+    },
+    "Runs one of your saved intents and gives back its answer and whether it was done, failed or needs you. Shortcuts waits about 25 seconds: a longer run comes back as Still Running, and Get Run Result can wait for it again. Screen Mirroring must be on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行一个已保存的意图，返回答案，以及完成、失败还是需要你。快捷指令最多等约 25 秒：更长的运行会返回“仍在运行”，可再用“获取运行结果”继续等。需要先打开屏幕镜像。"
+          }
+        }
+      }
+    },
+    "Gives back the answer and status of the newest run, or of the run with this ID. With Wait Until It Ends, a run still going is waited for up to about 25 seconds; repeat it for a longer run." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回最近一次运行（或指定 ID 的运行）的答案和状态。打开“等到结束”时，仍在进行的运行最多再等约 25 秒；更长的运行可重复此操作。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

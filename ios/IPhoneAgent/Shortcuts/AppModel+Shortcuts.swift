@@ -3,9 +3,27 @@ import Foundation
 /// Shortcuts actions that wait for a run's result (ShortcutActions): start a saved intent, wait for it to end or to
 /// need the user, and read it back.
 extension AppModel {
-    /// Starts the saved intent with the action's input and waits up to `wait` seconds for it to end.
+    /// Shortcuts cancels an action after about 30 s (measured 29 s on the 13 Pro, 2026-11-28, with progress reported
+    /// or not): an action waits less than that and hands back Still Running instead of failing with "timeout".
+    nonisolated static let shortcutWait: Double = 25
+
+    /// Waits until run `id` ends, needs the user, or `shortcutWait` passes.
+    func waitForShortcut(_ id: String, progress: Progress? = nil) async {
+        let started = Date(), deadline = started.addingTimeInterval(Self.shortcutWait)
+        progress?.totalUnitCount = Int64(Self.shortcutWait)
+        while (agent.running || startingAgent) && runID == id && help == nil && Date() < deadline {
+            if Task.isCancelled {  // Shortcuts gave up on the action; the run goes on
+                DebugLog.write(String(format: "shortcut: run \(id): the action was cancelled after %.0f s", Date().timeIntervalSince(started)))
+                break
+            }
+            progress?.completedUnitCount = Int64(Date().timeIntervalSince(started))
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+    }
+
+    /// Starts the saved intent with the action's input and waits for it (`waitForShortcut`).
     /// A question (help / confirm) ends the wait at once as needsYou: the run itself keeps waiting for the user.
-    func runForShortcut(_ id: UUID, input: String?, wait: Double) async -> ShortcutOutcome {
+    func runForShortcut(_ id: UUID, input: String?, progress: Progress? = nil) async -> ShortcutOutcome {
         guard let saved = intents.item(id) else {
             return ShortcutOutcome(status: .notStarted, answer: String(localized: "That intent isn't on this iPhone any more."))
         }
@@ -20,11 +38,8 @@ extension AppModel {
         let line = await runFromIntent(task, intent: saved)
         guard agent.running else { return ShortcutOutcome(status: .notStarted, answer: line, task: task) }
         let id = runID
-        DebugLog.write("shortcut: run \(id) started, waits up to \(Int(wait)) s")
-        let deadline = Date().addingTimeInterval(wait)
-        while (agent.running || startingAgent) && runID == id && help == nil && Date() < deadline {
-            try? await Task.sleep(nanoseconds: 500_000_000)
-        }
+        DebugLog.write("shortcut: run \(id) started")
+        await waitForShortcut(id, progress: progress)
         let out = shortcutResult(id) ?? ShortcutOutcome(status: .running, answer: "", run: id, task: task)
         DebugLog.write("shortcut: run \(id) \(out.status.rawValue)")
         return out
