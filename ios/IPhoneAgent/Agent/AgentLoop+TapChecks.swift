@@ -20,6 +20,38 @@ extension AgentLoop {
         return lines
     }
 
+    /// The text under a tap (PayGuard, inventory, send): from the look's lines when they are read, else from a read
+    /// of a band around the tap only (2026-11-28: the whole screen took 1.1 s before a tap; the label is within
+    /// `IntentLearner.reach` of the tap). Kept for the tap's other checks.
+    func tapLabel(_ x: Int, _ y: Int, on shot: Data) async -> String? {
+        if let read = readLines(for: shot) { return IntentLearner.label(at: x, y, in: read) }
+        if let tree = await framePrep.lateTree(for: shot, within: 0.3) {
+            let lines = DemoAnalysis.texts(of: tree, limit: 200)
+            shotLines = (shot, lines)
+            DebugLog.write("tap checks: the late tree of the look read the screen")
+            return IntentLearner.label(at: x, y, in: lines)
+        }
+        if let band = tapBand, band.shot == shot, band.y == y { return IntentLearner.label(at: x, y, in: band.lines) }
+        let lines = await Self.bandLines(shot, around: y)
+        tapBand = (shot, y, lines)
+        return IntentLearner.label(at: x, y, in: lines)
+    }
+
+    /// The lines of a band of `frame` around `y` (0-1000), in the whole frame's units.
+    nonisolated static func bandLines(_ frame: Data, around y: Int, half: Int = 80) async -> [DemoAnalysis.Line] {
+        guard let image = Vision.image(frame) else { return [] }
+        let w = Double(image.width), h = Double(image.height)
+        let top = max(0, Int(Double(y - half) / 1000 * h)), bottom = min(image.height, Int(Double(y + half) / 1000 * h))
+        guard bottom > top, let band = image.cropping(to: CGRect(x: 0, y: top, width: image.width, height: bottom - top)) else {
+            return []
+        }
+        return await UITreeOCR.lines(band, whole: true).filter { $0.box.count == 4 }.map { line in
+            let b = line.box.map(Double.init)
+            return DemoAnalysis.Line(text: line.text, x: Int((b[0] + b[2]) / 2 / w * 1000),
+                                     y: Int((Double(top) + (b[1] + b[3]) / 2) / h * 1000))
+        }
+    }
+
     /// The lines of `shot` only when they are already read (the look's tree, or kept): Enter never waits for a read.
     func readLines(for shot: Data) -> [DemoAnalysis.Line]? {
         if shot == limitFrame, !limitLines.isEmpty { return limitLines }
@@ -34,14 +66,15 @@ extension AgentLoop {
     /// already read; none read = not known as a send, the soft hold in perform as before. Never a new read for Enter.
     func sendCheck(_ act: JObject, on shot: Data?, fresh: Bool) async -> TapCheck {
         var lines: [DemoAnalysis.Line] = []
-        if let shot { lines = act["action"]?.str == "tap" ? await lookLines(for: shot) : readLines(for: shot) ?? [] }
         let again: String
         if act["action"]?.str == "tap" {
             var under: String?
-            if let x = act["x"]?.int, let y = act["y"]?.int { under = IntentLearner.label(at: x, y, in: lines) }
+            if let x = act["x"]?.int, let y = act["y"]?.int, let shot { under = await tapLabel(x, y, on: shot) }
             guard SendGuard.isSend(under) || SendGuard.isSend(act["text"]?.str) else { return .send }
+            if let shot { lines = await lookLines(for: shot) }  // a send: the whole screen shows what the field holds
             again = "tap it again"
-        } else if Actions.isEnter(act), SendGuard.sendShown(lines) {
+        } else if Actions.isEnter(act), let read = shot.flatMap({ readLines(for: $0) }), SendGuard.sendShown(read) {
+            lines = read
             again = "key enter again"
         } else {
             return .send  // not a send: Enter in a search field stays with the soft hold in perform

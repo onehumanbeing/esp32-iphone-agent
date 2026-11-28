@@ -15692,6 +15692,36 @@
           }
         }
       }
+    },
+    "Payments" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "付款"
+          }
+        }
+      }
+    },
+    "Payments & Sending" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "付款和发送"
+          }
+        }
+      }
+    },
+    "Irreversible Only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅不可撤销的"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

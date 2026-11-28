@@ -67,11 +67,20 @@ struct SettingsView: View {
                         }
                     }
                     .tint(.primary)
-                    Picker(selection: $askMode) {
-                        ForEach(AskMode.allCases) { Text($0.title).tag($0) }
+                    // a Picker row wraps its long choice under the label (2026-11-28): the row shows a short one
+                    Menu {
+                        Picker(selection: $askMode) {
+                            ForEach(AskMode.allCases) { Text($0.title).tag($0) }
+                        } label: { EmptyView() }
                     } label: {
-                        SettingsLabel(title: "Ask me first", symbol: "checkmark.shield.fill", color: .orange)
+                        HStack {
+                            SettingsLabel(title: "Ask me first", symbol: "checkmark.shield.fill", color: .orange)
+                            Spacer()
+                            Text(askMode.short).foregroundStyle(.secondary).lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
                     }
+                    .tint(.primary)
                 } header: {
                     Text("Runs")
                 } footer: {

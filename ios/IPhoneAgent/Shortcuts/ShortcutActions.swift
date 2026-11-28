@@ -46,9 +46,10 @@ struct RunResultEntity: TransientAppEntity {
         seconds = out.seconds
     }
 
+    /// Shown by the next action (Show Content, a notification): the answer first, the status under it.
     var displayRepresentation: DisplayRepresentation {
-        let title = ShortcutOutcome.Status.caseDisplayRepresentations[status]?.title ?? "\(status.rawValue)"
-        return DisplayRepresentation(title: title, subtitle: "\(answer)")
+        let state = ShortcutOutcome.Status.caseDisplayRepresentations[status]?.title ?? "\(status.rawValue)"
+        return answer.isEmpty ? DisplayRepresentation(title: state) : DisplayRepresentation(title: "\(answer)", subtitle: state)
     }
 }
 
@@ -70,9 +71,9 @@ struct RunIntentForResultIntent: LiveActivityIntent {
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<RunResultEntity> & ProvidesDialog {
+    func perform() async throws -> some IntentResult & ReturnsValue<RunResultEntity> {
         let out = await AppModel.shared.runForShortcut(intent.id, input: input, wait: Double(max(minutes, 1)) * 60)
-        return .result(value: RunResultEntity(out), dialog: "\(ShortcutText.line(out))")
+        return .result(value: RunResultEntity(out))
     }
 }
 
@@ -88,26 +89,9 @@ struct GetRunResultIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Get the result of \(\.$run)") }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<RunResultEntity> & ProvidesDialog {
+    func perform() async throws -> some IntentResult & ReturnsValue<RunResultEntity> {
         let id = run?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let out = AppModel.shared.shortcutResult(id?.isEmpty == false ? id : nil) else {
-            let none = ShortcutOutcome(status: .notStarted, answer: String(localized: "That run isn't on this iPhone any more."))
-            return .result(value: RunResultEntity(none), dialog: "\(none.answer)")
-        }
-        return .result(value: RunResultEntity(out), dialog: "\(ShortcutText.line(out))")
-    }
-}
-
-enum ShortcutText {
-    /// What Shortcuts shows when the action runs on its own.
-    static func line(_ out: ShortcutOutcome) -> String {
-        switch out.status {
-        case .done: return out.answer.isEmpty ? String(localized: "Done.") : out.answer
-        case .failed: return String(localized: "Not finished: \(out.answer)")
-        case .needsYou: return String(localized: "Needs you: \(out.answer)")
-        case .stopped: return String(localized: "Stopped.")
-        case .running: return String(localized: "Still running. Get Run Result can read it later.")
-        case .notStarted: return out.answer
-        }
+        let none = ShortcutOutcome(status: .notStarted, answer: String(localized: "That run isn't on this iPhone any more."))
+        return .result(value: RunResultEntity(AppModel.shared.shortcutResult(id?.isEmpty == false ? id : nil) ?? none))
     }
 }

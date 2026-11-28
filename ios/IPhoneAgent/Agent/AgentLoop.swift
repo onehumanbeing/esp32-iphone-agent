@@ -245,6 +245,7 @@ extension Gestures {
     var lastTreeTexts: [String]?, lastTreeFrame: Data?, screenDiff: String?
     var lookTree: UITree?, lookFrame: Data?  // the actor's last look and its frame: its OCR, read once (lookLines)
     var shotLines: (shot: Data, lines: [DemoAnalysis.Line])?
+    var tapBand: (shot: Data, y: Int, lines: [DemoAnalysis.Line])?  // the band read around a tap (tapLabel)
     var seenLines = SeenLines(), recordAudits = 0  // RecordAudit
     var readPastStart = false  // the last screen read: its dated items all before the goal's dates
     var treeWait = FramePrep.treeWait  // a look waits this long for the on-device tree (tests on a slow runner: longer)
