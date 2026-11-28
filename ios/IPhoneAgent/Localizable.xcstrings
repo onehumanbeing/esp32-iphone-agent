@@ -15662,6 +15662,36 @@
           }
         }
       }
+    },
+    "Silent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静音"
+          }
+        }
+      }
+    },
+    "With Sound" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有声音"
+          }
+        }
+      }
+    },
+    "Banners, Focus and Scheduled Summary for this app are set there." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本 App 的横幅、专注模式和定时摘要在那里设置。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
