@@ -74,6 +74,13 @@ import Foundation
         return ready
     }
 
+    /// The tree of `jpeg` that came too late for its look but went on building: by the tap checks (after the model
+    /// answered) it is usually there. nil when it is another frame, was never started, or is still not built in `wait`.
+    func lateTree(for jpeg: Data, within wait: Double) async -> UITree? {
+        guard Self.token(for: jpeg) == token, let treeTask else { return nil }
+        return await Self.value(of: treeTask, within: wait)?.0
+    }
+
     /// `task`'s value, or nil when it is not there within `seconds` (the task itself goes on).
     nonisolated static func value<T: Sendable>(of task: Task<T, Never>, within seconds: Double) async -> T? {
         let once = Vision.Once()

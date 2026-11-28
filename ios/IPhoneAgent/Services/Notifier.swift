@@ -67,6 +67,8 @@ import UserNotifications
         }
         Task { [center] in  // why one may not show: off, summary, focus (only time-sensitive ones pass a Focus)
             let s = await center.notificationSettings()
+            let shown = await center.deliveredNotifications().map(\.request.identifier)
+            DebugLog.write("notify: in Notification Center now: \(shown.isEmpty ? "none" : shown.joined(separator: ", "))")
             DebugLog.write("notify: auth \(s.authorizationStatus.rawValue) alert \(s.alertSetting.rawValue) "
                            + "summary \(s.scheduledDeliverySetting.rawValue) time-sensitive \(s.timeSensitiveSetting.rawValue)")
         }

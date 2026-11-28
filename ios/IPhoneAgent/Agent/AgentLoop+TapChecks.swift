@@ -8,6 +8,13 @@ extension AgentLoop {
     /// every tap, 4 s with the app in the background).
     func lookLines(for shot: Data) async -> [DemoAnalysis.Line] {
         if let read = readLines(for: shot) { return read }
+        // 2026-11-28: a look without its tree (late) made PayGuard read the frame again, 1.1 s before the tap
+        if let tree = await framePrep.lateTree(for: shot, within: 0.3) {
+            let lines = DemoAnalysis.texts(of: tree, limit: 200)
+            shotLines = (shot, lines)
+            DebugLog.write("tap checks: the late tree of the look read the screen")
+            return lines
+        }
         let lines = await Self.screenLines(shot)
         shotLines = (shot, lines)
         return lines
