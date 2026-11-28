@@ -57,7 +57,7 @@ struct RunResultEntity: TransientAppEntity {
 struct RunIntentForResultIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Run Intent and Get Result"
     static let description = IntentDescription(
-        "Runs one of your saved intents and gives back its answer and whether it was done, failed or needs you. Shortcuts waits about 25 seconds: a longer run comes back as Still Running, and Get Run Result can wait for it again. Screen Mirroring must be on.")
+        "Runs one of your saved intents and gives back its answer and whether it was done, failed or needs you. Shortcuts waits about 20 seconds: a longer run comes back as Still Running, and Get Run Result can wait for it again. Screen Mirroring must be on.")
 
     @Parameter(title: "Intent") var intent: SavedIntentEntity
     /// Fills the intent's [blanks] in turn, one line each; an intent without blanks gets it as an extra line.
@@ -84,7 +84,7 @@ extension RunIntentForResultIntent: ProgressReportingIntent {}
 /// Reads a run's result later: the newest run, or the one with this ID (from Run Intent and Get Result).
 struct GetRunResultIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Run Result"
-    static let description = IntentDescription("Gives back the answer and status of the newest run, or of the run with this ID. With Wait Until It Ends, a run still going is waited for up to about 25 seconds; repeat it for a longer run.")
+    static let description = IntentDescription("Gives back the answer and status of the newest run, or of the run with this ID. With Wait Until It Ends, a run still going is waited for up to about 20 seconds; repeat it for a longer run.")
 
     @Parameter(title: "Run ID") var run: String?
     /// A run still going: wait for it (as long as Shortcuts lets an action run), so a Repeat can wait for a long one.
