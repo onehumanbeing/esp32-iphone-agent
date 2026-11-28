@@ -152,7 +152,7 @@ enum Actions {
     /// The answer says the agent itself could not do the goal (not a fact it found, like "this item can't be returned").
     static func couldNot(_ answer: String) -> Bool {
         let a = answer.lowercased()
-        return ["我无法", "无法完成", "未能完成", "没能完成", "没法完成", "不能完成", "无法打开", "打不开", "无法继续",
+        return ["我无法", "无法完成", "未能完成", "没能完成", "没法完成", "不能完成", "无法打开", "打不开", "无法继续", "未能继续", "没能继续",
                 "i couldn't", "i could not", "i was unable", "i'm unable", "i am unable", "unable to complete",
                 "could not complete", "couldn't complete"].contains { a.contains($0) }
     }

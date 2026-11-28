@@ -191,6 +191,8 @@ import XCTest
         let fact = try Actions.parseActions("THINK: read it\nDO: done 这件商品不支持七天无理由退货")
         XCTAssertEqual(fact[0]["action"]?.str, "done")
         XCTAssertEqual(try Actions.parseActions("DO: done I couldn't open the app")[0]["action"]?.str, "fail")
+        // 2026-11-28: "未能继续" slipped through as a done
+        XCTAssertEqual(try Actions.parseActions("DO: done 已保存草稿。返回无法退出，未能继续处理剩下的项目")[0]["action"]?.str, "fail")
     }
 
     func testAMultiLineDoneAnswerKeepsItsLines() throws {
