@@ -51,14 +51,10 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Button { UIApplication.shared.open(URL(string: UIApplication.openNotificationSettingsURLString)!) } label: {
-                        HStack {
-                            SettingsLabel(title: "Notifications", symbol: "bell.badge.fill", color: .red)
-                            Spacer()
-                            Image(systemName: "arrow.up.forward.app").foregroundStyle(.tertiary)
-                        }
+                    NavigationLink { NotificationSettingsView(settings: settings) } label: {
+                        row("Notifications", "bell.badge.fill", .red, value: settings.runEndNotifications
+                            ? (settings.runEndSound ? String(localized: "With Sound") : String(localized: "Silent")) : String(localized: "Off"))
                     }
-                    .tint(.primary)
                     NavigationLink { MemoryView(store: MemoryStore.shared) } label: {
                         row("Memory", "brain.head.profile", .teal, value: "\(MemoryStore.shared.entries.count)")
                     }
@@ -81,7 +77,6 @@ struct SettingsView: View {
                 } footer: {
                     Text("Ask me first: the agent always stops and asks you in a notification before a step that can't be undone, such as deleting for good, approving a request, a phone call or accepting terms. It also asks before paying, and with the widest choice before sending a message. Every run keeps a low-frame-rate video of the mirrored screen for the review.")
                 }
-                NotificationSection(settings: settings)
                 Section {
                     Toggle(isOn: $settings.restoreKeyboardAfterRun) {
                         SettingsLabel(title: "Restore on-screen keyboard after runs", symbol: "keyboard", color: .blue)
