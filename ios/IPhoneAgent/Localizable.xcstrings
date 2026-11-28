@@ -15422,6 +15422,246 @@
           }
         }
       }
+    },
+    "Answer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "答案"
+          }
+        }
+      }
+    },
+    "Done." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成。"
+          }
+        }
+      }
+    },
+    "Fill the parts in [brackets] with Input, one line each." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用“输入”填写 [方括号] 里的内容，每行一项。"
+          }
+        }
+      }
+    },
+    "Get Run Result" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取运行结果"
+          }
+        }
+      }
+    },
+    "Get the result of ${run}" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取 ${run} 的结果"
+          }
+        }
+      }
+    },
+    "Gives back the answer and status of the newest run, or of the run with this ID." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回最近一次运行（或指定 ID 的运行）的答案和状态。"
+          }
+        }
+      }
+    },
+    "Needs You" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要你"
+          }
+        }
+      }
+    },
+    "Needs you: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要你：%@"
+          }
+        }
+      }
+    },
+    "Not Started" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未开始"
+          }
+        }
+      }
+    },
+    "Run ID" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行 ID"
+          }
+        }
+      }
+    },
+    "Run Intent and Get Result" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行意图并获取结果"
+          }
+        }
+      }
+    },
+    "Run Result" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行结果"
+          }
+        }
+      }
+    },
+    "Run Status" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行状态"
+          }
+        }
+      }
+    },
+    "Runs one of your saved intents and waits until it ends. Gives back its answer and whether it was done, failed or needs you. Screen Mirroring must be on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行一个已保存的意图并等它结束，返回答案，以及完成、失败还是需要你。需要先打开屏幕镜像。"
+          }
+        }
+      }
+    },
+    "Seconds" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秒数"
+          }
+        }
+      }
+    },
+    "Sound" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "声音"
+          }
+        }
+      }
+    },
+    "Still Running" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍在运行"
+          }
+        }
+      }
+    },
+    "Still running. Get Run Result can read it later." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍在运行。稍后可用“获取运行结果”读取。"
+          }
+        }
+      }
+    },
+    "Stopped." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已停止。"
+          }
+        }
+      }
+    },
+    "Run ${intent} with ${input}" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行 ${intent}，输入 ${input}"
+          }
+        }
+      }
+    },
+    "Wait Up To (minutes)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最多等待（分钟）"
+          }
+        }
+      }
+    },
+    "When a run ends" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行结束时"
+          }
+        }
+      }
+    },
+    "When a run ends: a notification with the answer when it is done, or why it did not finish. Questions during a run always notify with a sound, so a run never waits for you unseen." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行结束时：完成时通知你答案，没完成时告诉你原因。运行中的提问总是带声音通知，不会让任务默默等你。"
+          }
+        }
+      }
+    },
+    "iPhone Notification Settings" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 通知设置"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

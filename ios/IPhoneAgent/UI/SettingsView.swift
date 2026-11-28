@@ -81,6 +81,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Ask me first: the agent always stops and asks you in a notification before a step that can't be undone, such as deleting for good, approving a request, a phone call or accepting terms. It also asks before paying, and with the widest choice before sending a message. Every run keeps a low-frame-rate video of the mirrored screen for the review.")
                 }
+                NotificationSection(settings: settings)
                 Section {
                     Toggle(isOn: $settings.restoreKeyboardAfterRun) {
                         SettingsLabel(title: "Restore on-screen keyboard after runs", symbol: "keyboard", color: .blue)

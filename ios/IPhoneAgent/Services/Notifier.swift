@@ -51,13 +51,18 @@ import UserNotifications
     }
 
     func post(_ kind: Kind, title: String, body: String, run: String) {
+        let ends = kind == .done || kind == .failed  // Settings > Notifications: on, sound off by default
+        let defaults = UserDefaults.standard
+        if ends, defaults.object(forKey: Settings.runEndNotificationsKey) as? Bool == false {
+            return DebugLog.write("notify: \(kind.rawValue) off in Settings")
+        }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.categoryIdentifier = kind.rawValue
         content.userInfo = ["run": run]
         let urgent: Set<Kind> = [.help, .confirm, .mirroring, .board, .wifi, .locked, .power]  // the run waits for the user
-        content.sound = urgent.contains(kind) ? .default : nil
+        content.sound = urgent.contains(kind) || (ends && defaults.bool(forKey: Settings.runEndSoundKey)) ? .default : nil
         content.interruptionLevel = urgent.contains(kind) ? .timeSensitive : .active
         center.removeDeliveredNotifications(withIdentifiers: [Kind.help.rawValue, Kind.confirm.rawValue, Kind.takeover.rawValue])
         let level = "\(kind.rawValue) \(content.interruptionLevel == .timeSensitive ? "time-sensitive" : "active")"

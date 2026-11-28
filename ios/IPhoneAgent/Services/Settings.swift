@@ -67,6 +67,10 @@ import UIKit
     @Published var learnFromRuns: Bool { didSet { defaults.set(learnFromRuns, forKey: "learnFromRuns") } }
     /// Henry 2026-11-13: the island waits between runs with intents and New Task (LiveActivityController.standby).
     @Published var standbyIsland: Bool { didSet { defaults.set(standbyIsland, forKey: "standbyIsland") } }
+    /// Henry 2026-11-28: a notification when a run is done or not finished (on), its sound off by default (Notifier).
+    @Published var runEndNotifications: Bool { didSet { defaults.set(runEndNotifications, forKey: Self.runEndNotificationsKey) } }
+    @Published var runEndSound: Bool { didSet { defaults.set(runEndSound, forKey: Self.runEndSoundKey) } }
+    nonisolated static let runEndNotificationsKey = "runEndNotifications", runEndSoundKey = "runEndSound"
     /// Keep going when nobody answers, and recover a dropped link instead of ending the run. Off by default.
     @Published var unattendedMode: Bool { didSet { defaults.set(unattendedMode, forKey: "unattendedMode") } }
     /// Start the next model look while the screen is still settling; cancelled if the screen moves. On by default
@@ -98,6 +102,8 @@ import UIKit
         learnFromRuns = defaults.object(forKey: "learnFromRuns") as? Bool ?? true
         standbyIsland = defaults.bool(forKey: "standbyIsland")
         unattendedMode = defaults.bool(forKey: "unattendedMode")
+        runEndNotifications = defaults.object(forKey: Self.runEndNotificationsKey) as? Bool ?? true
+        runEndSound = defaults.bool(forKey: Self.runEndSoundKey)
         speculativeLook = defaults.object(forKey: "speculativeLook") as? Bool ?? true
         acceptedDisclaimer = defaults.bool(forKey: "acceptedDisclaimer")
         provider = defaults.string(forKey: "modelProvider").flatMap(ModelProvider.init(rawValue:))
