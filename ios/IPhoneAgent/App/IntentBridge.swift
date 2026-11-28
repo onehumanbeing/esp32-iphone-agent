@@ -114,7 +114,7 @@ extension AppModel {
     }
 
     /// Checks what a run needs before starting it from outside the app (no screen to fix things on).
-    private func runFromIntent(_ task: String, intent: SavedTask?, unattended: Bool = false) async -> String {
+    func runFromIntent(_ task: String, intent: SavedTask?, unattended: Bool = false) async -> String {
         let task = task.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !task.isEmpty else { return String(localized: "The task is empty.") }
         if agent.running {  // Henry 2026-11-13: words said while a run goes join it
