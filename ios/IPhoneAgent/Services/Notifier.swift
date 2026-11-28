@@ -60,7 +60,16 @@ import UserNotifications
         content.sound = urgent.contains(kind) ? .default : nil
         content.interruptionLevel = urgent.contains(kind) ? .timeSensitive : .active
         center.removeDeliveredNotifications(withIdentifiers: [Kind.help.rawValue, Kind.confirm.rawValue, Kind.takeover.rawValue])
-        center.add(UNNotificationRequest(identifier: kind.rawValue, content: content, trigger: nil))
+        let level = "\(kind.rawValue) \(content.interruptionLevel == .timeSensitive ? "time-sensitive" : "active")"
+        center.add(UNNotificationRequest(identifier: kind.rawValue, content: content, trigger: nil)) { error in
+            DebugLog.write("notify: \(level)"
+                           + (error.map { " failed: \($0.localizedDescription)" } ?? ""))
+        }
+        Task { [center] in  // why one may not show: off, summary, focus (only time-sensitive ones pass a Focus)
+            let s = await center.notificationSettings()
+            DebugLog.write("notify: auth \(s.authorizationStatus.rawValue) alert \(s.alertSetting.rawValue) "
+                           + "summary \(s.scheduledDeliverySetting.rawValue) time-sensitive \(s.timeSensitiveSetting.rawValue)")
+        }
     }
 
     func clearHelp() {

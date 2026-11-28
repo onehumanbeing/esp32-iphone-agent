@@ -3,7 +3,7 @@ import Foundation
 /// What a Shortcuts action gets back from a run: a status it can branch on and the answer it can pass on.
 /// Pure logic; the waiting lives in AppModel+Shortcuts, the actions in ShortcutActions.
 struct ShortcutOutcome: Equatable {
-    enum Status: String, CaseIterable { case done, failed, needsYou, stopped, running, notStarted }
+    enum Status: String, CaseIterable, Sendable { case done, failed, needsYou, stopped, running, notStarted }
     var status: Status
     /// The done step's answer; for anything else, why it ended or what it waits for.
     var answer: String
