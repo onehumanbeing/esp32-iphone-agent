@@ -516,7 +516,10 @@ enum TypeStop {
             }
             DebugLog.write("type: fast, came out as \(kind.rawValue) (\(newLetters) new letters, read \"\(String(now.suffix(40)))\"): not Pinyin; deleted \(keys), ctrl+space")
             try await toggle()
-            return try await fast(text, from: before, tried: tried + [kind])
+            // read again, not `before`: ctrl+space swaps the on-screen keyboard, and the old read against the new
+            // keys took a 9-key layout's labels (123 ABC DEF) for typed digits, so Pinyin, reached, was given up
+            // (2026-11-29, test phone, Zhuyin → Pinyin 10-key)
+            return try await fast(text, from: nil, tried: tried + [kind])
         }
         // what the keys put there, not what OCR saw grow: a sentence over two lines read short, 17 of 29 were
         // deleted and the careful way typed it all after the rest (2026-11-23, sent with its first half twice).
