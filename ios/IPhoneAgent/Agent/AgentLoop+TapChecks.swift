@@ -69,14 +69,28 @@ extension AgentLoop {
     }
 
     func checkTap(_ act: inout JObject, shot: Data?, earlierTap: Bool, fresh: Bool) async -> TapCheck {
-        if let unplaced = await placeTextTap(&act, settleFirst: earlierTap) { return .held(unplaced) }
+        // Each check's time, logged when they took over 1 s together (1.3-2 s per tap on an -O build, 2026-11-28):
+        // which one to make cheaper.
+        var times: [(String, Double)] = [], mark = now()
+        func lap(_ name: String) { let t = now(); times.append((name, t - mark)); mark = t }
+        defer {
+            let total = times.reduce(0) { $0 + $1.1 }
+            if total > 1 {
+                DebugLog.write("step: tap checks " + times.map { String(format: "%@ %.0f ms", $0.0, $0.1 * 1000) }.joined(separator: ", "))
+            }
+        }
+        let unplaced = await placeTextTap(&act, settleFirst: earlierTap); lap("place")
+        if let unplaced { return .held(unplaced) }
         if let off = OffScreen.reason(act, image: OffScreen.modelSize(shot)) {  // y 1108 tapped the home bar's edge (2026-11-13)
             DebugLog.write("step: tap not sent, \(off)")
             return .held(off)
         }
-        if let ask = await payGuardReason(act, on: shot) { return .ask(ask) }
-        if case let check = await sendCheck(act, on: shot, fresh: fresh), check != .send { return check }
-        if let held = await inventoryHold(act, on: shot) { return .held(held) }
+        let ask = await payGuardReason(act, on: shot); lap("pay")
+        if let ask { return .ask(ask) }
+        let check = await sendCheck(act, on: shot, fresh: fresh); lap("send")
+        if check != .send { return check }
+        let held = await inventoryHold(act, on: shot); lap("inventory")
+        if let held { return .held(held) }
         if let x = act["x"]?.double, let y = act["y"]?.double, let held = AssistiveTouchGuard.held(x, y, hits: assistiveHits) {
             DebugLog.write("step: tap not sent, on the AssistiveTouch button")
             return .held(held)
