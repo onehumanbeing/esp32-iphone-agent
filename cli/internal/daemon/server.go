@@ -226,6 +226,8 @@ type deviceInfo struct {
 const slotsTaken = "near, but not taking a CLI link: both of its Bluetooth slots are held (the phone, and often " +
 	"macOS keeping it as a keyboard). On this Mac: System Settings > Bluetooth > the board > Forget This Device, then try again"
 
+var errSlotsTaken = errors.New(slotsTaken)
+
 func (s *Server) devices(ctx context.Context) Response {
 	list := []deviceInfo{}
 	seen := map[string]bool{}
@@ -305,7 +307,7 @@ func (s *Server) pick(ctx context.Context, sel string, wantPaired bool) (ble.Fou
 	}
 	switch {
 	case len(cand) == 0 && len(taken) > 0:
-		return ble.Found{}, fmt.Errorf("board %s is %s", taken[0].Suffix(), slotsTaken)
+		return ble.Found{}, fmt.Errorf("board %s is %w", taken[0].Suffix(), errSlotsTaken)
 	case len(cand) == 0 && sel != "":
 		return ble.Found{}, fmt.Errorf("board %s not found (is it plugged into the iPhone and near this computer?)%s", sel, s.maybeFull())
 	case len(cand) == 0:
@@ -365,10 +367,36 @@ func (s *Server) conn(ctx context.Context, sel string) (*Conn, error) {
 		return nil, ErrAppBusy
 	}
 	f, err := s.pick(ctx, sel, true)
+	// Our own link that just failed (a session that did not answer) can stay up on the board for its 15 s grace,
+	// macOS keeping it: the board then shows only the app's identity and we looked shut out by ourselves
+	// (2026-11-28). A board this daemon was connected to is scanned again until the grace is over.
+	for deadline := time.Now().Add(ownLinkGrace); errors.Is(err, errSlotsTaken) && s.hadConn(sel) && time.Now().Before(deadline); {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+		f, err = s.pick(ctx, sel, true)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return s.open(ctx, f, sel, nil)
+}
+
+// ownLinkGrace: the board's grace for a link with no job (ble_slots.h, 15 s), plus a margin.
+const ownLinkGrace = 20 * time.Second
+
+// hadConn: this daemon has been connected to the board sel ("" = any) since it started.
+func (s *Server) hadConn(sel string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id := range s.conns {
+		if sel == "" || strings.EqualFold(id, sel) || len(sel) == 4 && strings.EqualFold(id[8:], sel) {
+			return true
+		}
+	}
+	return false
 }
 
 // open connects to f and starts a session. l: an already open link (after PAIR).

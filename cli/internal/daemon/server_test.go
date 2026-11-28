@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -203,5 +205,55 @@ func TestNothingFoundMentionsFullSlotsOnlyAfterPairing(t *testing.T) {
 	}
 	if r, _ := call(t, c, Request{Cmd: "info"}); r.Status != "error" || !strings.Contains(r.Error, "both of its Bluetooth slots may be held") {
 		t.Fatalf("paired: %+v", r)
+	}
+}
+
+// heldTransport: the fake board, but its next `held` scans show only the app's identity (our own dead link still
+// holding the CLI slot during the board's grace).
+type heldTransport struct {
+	fakeTransport
+	mu   sync.Mutex
+	held int
+}
+
+func (h *heldTransport) Scan(ctx context.Context, d time.Duration) ([]ble.Found, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.held > 0 {
+		h.held--
+		return []ble.Found{{Name: "ESP32 Agent 6AD5", Addr: "app", AppOnly: true}}, nil
+	}
+	return h.fakeTransport.Scan(ctx, d)
+}
+
+// A board this daemon was just connected to, whose slot our own failed link still holds, is waited for
+// (scanned again) instead of reported as taken at once.
+func TestOwnDeadLinkIsWaitedOutNotReportedAsTaken(t *testing.T) {
+	b := fakeBoard()
+	b.Handle = func(string) string { return "ok" }
+	tr := &heldTransport{fakeTransport: fakeTransport{b}}
+	c, s := start(t, tr)
+	if r, _ := call(t, c, Request{Cmd: "pair"}); r.Status != "ok" {
+		t.Fatalf("pair: %+v", r)
+	}
+	if r, _ := call(t, c, Request{Cmd: "info"}); r.Status != "ok" {
+		t.Fatalf("info: %+v", r)
+	}
+	s.mu.Lock()
+	cc := s.conns["246f28aa6ad5"]
+	s.mu.Unlock()
+	cc.mu.Lock()
+	sess := cc.sess
+	cc.mu.Unlock()
+	cc.detach(sess, errors.New("did not answer"))
+	tr.mu.Lock()
+	tr.held = 2
+	tr.mu.Unlock()
+	began := time.Now()
+	if r, _ := call(t, c, Request{Cmd: "info"}); r.Status != "ok" {
+		t.Fatalf("info after our own link failed: %+v", r)
+	}
+	if time.Since(began) < 3*time.Second {
+		t.Fatalf("connected without waiting (%v): the held scans were skipped", time.Since(began))
 	}
 }
