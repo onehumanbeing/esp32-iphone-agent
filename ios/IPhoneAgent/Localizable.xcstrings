@@ -2435,6 +2435,16 @@
         }
       }
     },
+    "The screen picture froze. In Control Center, stop Screen Mirroring and choose %@ again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕画面卡住了。请在控制中心停止屏幕镜像，再重新选择 %@。"
+          }
+        }
+      }
+    },
     "The software keyboard state could not be verified." : {
       "localizations" : {
         "zh-Hans" : {

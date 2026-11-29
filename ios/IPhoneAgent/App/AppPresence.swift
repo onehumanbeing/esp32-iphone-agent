@@ -279,6 +279,7 @@ extension AppModel {
             guard motionAt > 0, now() - motionAt > 4, let vage = board.status?.vage, vage > 0 else { return false }
             return Double(vage) / 1000 > now() - motionAt + 1
         }
+        func frozenFeed() -> Bool { feed.frozen && now() - feed.updated > 5 }  // a stream in step on the tail still gets units
         func hasFrame() -> Bool {
             feed.frame != nil && !feed.broken
                 && boundary.accepts(capturedAt: feed.capturedAt, backgroundEnteredAt: backgroundEnteredAt)
@@ -297,7 +298,7 @@ extension AppModel {
                                       board.status?.vage.map { String(format: "%.1f s", Double($0) / 1000) } ?? "?",
                                       board.status?.heap.map { "\($0 / 1024)" } ?? "?"))
             }
-            guard now() < startupDeadline else { throw DeviceError(message: Recovery.reason(.frames)) }
+            guard now() < startupDeadline else { throw DeviceError(message: frozenFeed() ? Recovery.frozenReason : Recovery.reason(.frames)) }
             try Task.checkCancellation()
             guard appIsBackgrounded else { throw onScreenError() }
             if board.connected, Recovery.noVideo(ap: board.status?.ap, gop: board.status?.gop, fps: board.status?.fps,
@@ -323,7 +324,9 @@ extension AppModel {
                     return source
                 }
             }
-            let stalled = airplayStalled() || feed.undecodable
+            // the board's GOP is full and nothing newer comes: only a new keyframe (mirroring restarted) helps, so the
+            // user is asked at once, not after 5 minutes of "no fresh screen image" (2026-11-30, twice on the 13 Pro)
+            let stalled = airplayStalled() || feed.undecodable || frozenFeed()
             // Once per start, before asking the user to restart Screen Mirroring: reopen the board's stream,
             // which resends from its last keyframe; often enough without the user.
             if stalled && !streamRestarted && !snapMode && board.connected {
@@ -358,7 +361,7 @@ extension AppModel {
                 waiting = s.part != .frames  // board, hotspot or mirroring down
                 if s != recovering { recover(s) }
                 homeHint = s.line
-            case .giveUp(let reason): throw DeviceError(message: reason)
+            case .giveUp(let reason): throw DeviceError(message: frozenFeed() ? Recovery.frozenReason : reason)
             }
             let poll = Self.startupPoll(waiting: waiting)
             if stage != shownStage || poll != shownPoll {
