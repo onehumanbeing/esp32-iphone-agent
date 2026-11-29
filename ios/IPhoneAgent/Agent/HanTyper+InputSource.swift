@@ -98,6 +98,15 @@ extension HanTyper {
         }
     }
 
+    /// One of the text's characters is newly on screen: the Pinyin keyboard committed part of it. Not the ones OCR
+    /// makes out of a stroke (一 二 丨: 2026-11-30, 13 Pro on English, a "一" read among the key rows "wetyu一pasd" took
+    /// the keyboard for Pinyin, ctrl+space was skipped and "11yue 30ri xingqiyi" went into Notes as done).
+    static func hanCame(_ text: String, in now: String, was: String) -> Bool {
+        text.contains { c in
+            isHan(String(c)) && !"一二丨".contains(c) && count(String(c), in: now) > count(String(c), in: was)
+        }
+    }
+
     /// The screen's words without the software keyboard's key labels: in the lower part of the screen, a word of
     /// one or two letters, "123", or letters that all sit on one key row in order (wtyup, xcvhbjnkm).
     static func withoutKeys(_ seen: Seen) -> Seen {

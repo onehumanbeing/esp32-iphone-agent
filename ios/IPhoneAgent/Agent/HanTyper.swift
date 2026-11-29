@@ -551,8 +551,7 @@ enum TypeStop {
             }
             // the keyboard is Pinyin (known this run, or the text's characters came up too): a run not committed, not
             // English; no ctrl+space, and only what grew goes (all the keys would eat what the field held before)
-            let hanCame = text.contains { Self.isHan(String($0)) && Self.count(String($0), in: now) > Self.count(String($0), in: was) }
-            if source?.state == .pinyin || hanCame {
+            if source?.state == .pinyin || Self.hanCame(text, in: now, was: was) {
                 let gone = try await eraseGrown(keys: keys, grew: grew, before: before)
                 DebugLog.write("type: fast, pinyin left as letters on the Pinyin keyboard (read \"\(String(now.suffix(40)))\"); deleted \(gone), typing it the careful way")
                 return .redo
