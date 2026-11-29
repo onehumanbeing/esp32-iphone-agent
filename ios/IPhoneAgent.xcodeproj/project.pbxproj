@@ -399,6 +399,7 @@
 		F47F05F4508BC273797FDB51 /* ShortcutRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6ED04F49775D79BE02B297 /* ShortcutRun.swift */; };
 		9E37AA2D7BEFBAD4C9B2E027 /* ShortcutRunTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89B3353C4587F43DE81646C2 /* ShortcutRunTests.swift */; };
 		765CAC88776CE735A8696A88 /* PointerHelp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7B066F45DD1D2F01D98E17 /* PointerHelp.swift */; };
+		4ED0E83CEE4632E79AB5E0FE /* PointerQuestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76E18009F99E03993C1D283B /* PointerQuestion.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -845,6 +846,7 @@
 		BB6ED04F49775D79BE02B297 /* ShortcutRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ShortcutRun.swift"; sourceTree = "<group>"; };
 		89B3353C4587F43DE81646C2 /* ShortcutRunTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ShortcutRunTests.swift"; sourceTree = "<group>"; };
 		4D7B066F45DD1D2F01D98E17 /* PointerHelp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointerHelp.swift; sourceTree = "<group>"; };
+		76E18009F99E03993C1D283B /* PointerQuestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointerQuestion.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -1091,6 +1093,7 @@
 			isa = PBXGroup;
 			children = (
 				4D7B066F45DD1D2F01D98E17 /* PointerHelp.swift */,
+				76E18009F99E03993C1D283B /* PointerQuestion.swift */,
 				7B509E3BFF4B0B902C52A6A4 /* NotificationSettingsView.swift */,
 				E948F0EBC262C7ABF8E413E5 /* AboutView.swift */,
 				55E12AC1F4CB0EEE97D0424C /* AIConsentView.swift */,
@@ -1691,6 +1694,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				765CAC88776CE735A8696A88 /* PointerHelp.swift in Sources */,
+				4ED0E83CEE4632E79AB5E0FE /* PointerQuestion.swift in Sources */,
 				2BAE53AE6B144BA15B00E438 /* NotificationSettingsView.swift in Sources */,
 				8F0294E6A5173F669FAB5BF9 /* AppModel+Shortcuts.swift in Sources */,
 				D966A736EC9297F3FE042EAB /* ShortcutActions.swift in Sources */,

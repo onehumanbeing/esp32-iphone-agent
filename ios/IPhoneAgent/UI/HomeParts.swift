@@ -60,6 +60,12 @@ struct HelpPanel: View {
     private var stillRepeat: Bool { reason == StillRepeat.reason }  // a stall too
     /// Model rounds failed in a row: "3 errors in a row" said nothing to users (2026-11-20); the agent words it.
     private var erring: Bool { reason.hasSuffix(AgentLoop.errorsReason) }
+    @State private var sawDot: Bool?  // PointerQuestion's answer while the TouchCheck holds the run
+    private var cause: TouchCheck.Cause {
+        TouchCheck.cause(assistiveTouch: UIAccessibility.isAssistiveTouchRunning, status: app.board.status)
+    }
+    /// The TouchCheck stop asks first when its cause is a guess (PointerHelp.asks).
+    private var asksDot: Bool { touchless && sawDot == nil && cause.guess }
 
     var body: some View {
         Section {
@@ -71,8 +77,18 @@ struct HelpPanel: View {
                 } else if erring, let words = app.agent.helpMessage {  // already in the user's language
                     Text(verbatim: words).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                if asksDot {
+                    PointerQuestion { seen in
+                        sawDot = seen
+                        app.calibrator.userSeesPointer(seen)
+                    }
+                }
                 HStack(spacing: Space.s) {
-                    if app.takingOver {
+                    if touchless && sawDot == true && !app.takingOver {
+                        Button { stopAndCalibrate() } label: { Label("Stop and Calibrate", systemImage: "scope") }
+                            .buttonStyle(BigButton())
+                        Button("Keep Going") { app.answerHelp(.resume) }.buttonStyle(BigButton.tinted)
+                    } else if app.takingOver {
                         Button { app.answerHelp(.resume) } label: { Label("Continue", systemImage: "play.fill") }
                             .buttonStyle(BigButton())
                         Button("Skip Step") { app.answerHelp(.skip) }.buttonStyle(BigButton.tinted)
@@ -94,6 +110,17 @@ struct HelpPanel: View {
         } header: {
             Text("Needs your help")
         }
+        .onValueChange(of: app.help) { sawDot = nil }
+    }
+
+    /// The user sees the pointer: the taps land in the wrong place. End the run, then calibrate once it has ended.
+    private func stopAndCalibrate() {
+        app.answerHelp(.stop)
+        Task {
+            for _ in 0..<50 where app.agent.running { try? await Task.sleep(for: .milliseconds(200)) }
+            guard !app.agent.running else { return }  // still ending: Calibrate on Home does it
+            app.calibrator.calibrate(why: String(localized: "you can see the pointer"))
+        }
     }
 
     private var title: Text {
@@ -108,9 +135,13 @@ struct HelpPanel: View {
 
     private var detail: LocalizedStringKey? {
         if app.takingOver { return "Do the step yourself, then tap Continue." }
+        if touchless && sawDot == true {
+            return "The pointer is there, so my taps are landing in the wrong place. Stop and calibrate again, or keep going."
+        }
+        if asksDot { return nil }
         if touchless {  // the panel shows with the app in front: AssistiveTouch's state can be read
             let why = TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
-                                           wireless: app.board.status?.isWirelessHID == true)
+                                           status: app.board.status)
             return "\(why) Then tap Keep Going."
         }
         if repeating { return "\(NoProgress.advice) Then tap Keep Going." }

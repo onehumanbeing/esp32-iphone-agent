@@ -53,9 +53,51 @@ struct TouchCheck {
     /// The step's reason (trace, help panel, free-line run end as `stall`).
     static let reason = "gestures do not reach the iPhone: the pointer was not seen and taps changed nothing"
 
-    /// Bluetooth: the board says a mouse host is connected, but its pointer never shows on this iPhone. That host is
-    /// most likely another device the board was paired with (a Mac, an iPad: issue #199), so AssistiveTouch advice
-    /// missed it (2026-11-29, a user on X: Mouse ready, no pointer, calibration and runs failing).
+    /// Why the pointer is not on this iPhone: first what the board itself reports (sure), then AssistiveTouch, then
+    /// the guesses. 2026-11-29: the user's board was paired only with his iPhone, so "another device" alone missed
+    /// a board set to USB input but powered from a power bank, and a Bluetooth mouse iOS never connected.
+    enum Cause: Equatable {
+        case usbNotOnPhone       // input is USB, the board's USB sees no host: a charger or power bank only powers it
+        case bluetoothNotPaired  // input is Bluetooth, iOS has not connected the board's mouse (status hid not ok)
+        case assistiveTouchOff   // iOS draws no pointer at all
+        case otherHost           // Bluetooth looks fine: another paired device (a Mac, an iPad: issue #199) or a stale pairing
+        case usb                 // USB looks fine: AssistiveTouch, the cable
+
+        /// Pairing the board again is the fix.
+        var pairs: Bool { self == .bluetoothNotPaired || self == .otherHost }
+        /// Nothing the board or iOS reports explains it: ask the user if they see the pointer (PointerQuestion).
+        var guess: Bool { self == .otherHost || self == .usb }
+    }
+
+    /// `assistiveTouch`: UIAccessibility's answer, nil when it can't be trusted (the app in the background).
+    static func cause(assistiveTouch: Bool?, status: BoardStatus?) -> Cause {
+        if let s = status {
+            if s.hidTransport == "usb" && s.usb == "off" { return .usbNotOnPhone }
+            if s.bleInput && s.hid != "ok" { return .bluetoothNotPaired }
+        }
+        if assistiveTouch == false { return .assistiveTouchOff }
+        return status?.bleInput == true ? .otherHost : .usb
+    }
+
+    /// What to check when the pointer is not seen, for people.
+    static func diagnosis(assistiveTouch: Bool?, status: BoardStatus?) -> String {
+        switch cause(assistiveTouch: assistiveTouch, status: status) {
+        case .usbNotOnPhone: usbNotOnPhone
+        case .bluetoothNotPaired: bluetoothNotPaired
+        case .assistiveTouchOff: assistiveTouchOff
+        case .otherHost: otherHostAdvice
+        case .usb: advice
+        }
+    }
+
+    static var usbNotOnPhone: String {
+        String(localized: "The board's mouse is set to USB, but its USB port isn't connected to an iPhone: a power bank or charger only powers it. Plug the board into this iPhone, or switch the board to Bluetooth.")
+    }
+
+    static var bluetoothNotPaired: String {
+        String(localized: "The app reaches the board, but iOS hasn't connected its Bluetooth mouse: in Settings › Bluetooth, \(BoardName.current) isn't Connected. Pair it again.")
+    }
+
     static var otherHostAdvice: String {
         String(localized: "The board's Bluetooth mouse may be connected to another device, such as a Mac or iPad. Turn Bluetooth off there, or forget \(BoardName.current) there. Then on this iPhone, forget \(BoardName.current) in Settings › Bluetooth and pair it again.")
     }
@@ -63,13 +105,6 @@ struct TouchCheck {
     /// iOS draws no pointer at all while AssistiveTouch is off.
     static var assistiveTouchOff: String {
         String(localized: "AssistiveTouch is off, so iOS shows no pointer. Turn it on: Settings › Accessibility › Touch › AssistiveTouch.")
-    }
-
-    /// What to check when the pointer is not seen. `assistiveTouch`: UIAccessibility's answer, nil when it can't be
-    /// trusted (the app in the background); off says so, on over Bluetooth points at another paired device.
-    static func diagnosis(assistiveTouch: Bool?, wireless: Bool) -> String {
-        if assistiveTouch == false { return assistiveTouchOff }
-        return wireless ? otherHostAdvice : advice
     }
 
     /// What to check, for people (USB).

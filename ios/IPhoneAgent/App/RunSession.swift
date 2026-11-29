@@ -127,6 +127,13 @@ extension AppModel {
             blocked(String(localized: "Pair the Bluetooth pointer on this iPhone in AssistiveTouch settings."))
             return
         }
+        // iOS draws no pointer for any mouse while AssistiveTouch is off, and with this app in front the answer is
+        // sure (Henry 2026-11-29: with it off, Start went on to WeChat and nothing could tap).
+        if board.connected && UIApplication.shared.applicationState == .active && !UIAccessibility.isAssistiveTouchRunning {
+            Analytics.capture("run_blocked", ["reason": "assistive_touch_off"])
+            blocked(TouchCheck.assistiveTouchOff)
+            return
+        }
         // Screen Recording: the system asks to share the screen now, while the app is in front (it cannot later).
         // Whatever ends the start without a running agent stops the sharing again.
         defer { if onDeviceCapture && !agent.running { finishScreen() } }
@@ -189,7 +196,7 @@ extension AppModel {
         if await proofLook.value == .unseen {
             Analytics.capture("run_blocked", ["reason": "pointer_unseen"])
             blocked(TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
-                                         wireless: board.status?.isWirelessHID == true))
+                                         status: board.status))
             return
         }
         // free line: the lease from now on, beside the stream, leaving the app and the first frame (Henry 2026-11-27:
@@ -636,7 +643,7 @@ extension AppModel {
             calibrator.proof.record(.unseen, link: board.commands.links)
         }
         let assistiveTouch = UIApplication.shared.applicationState == .active ? UIAccessibility.isAssistiveTouchRunning : nil
-        let worded = [TouchCheck.reason: TouchCheck.diagnosis(assistiveTouch: assistiveTouch, wireless: board.status?.isWirelessHID == true),
+        let worded = [TouchCheck.reason: TouchCheck.diagnosis(assistiveTouch: assistiveTouch, status: board.status),
                       NoProgress.reason: NoProgress.advice]
         let shown = worded[reason] ?? agent.helpMessage ?? help ?? ""  // the panel words it from the reason
         let line = confirm ? String(localized: "OK to do this? \(shown)") : String(localized: "Needs your help: \(shown)")

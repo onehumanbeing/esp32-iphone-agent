@@ -11,8 +11,15 @@ struct PointerHelp: View {
     @ObservedObject var board: BoardLink
     let busy: Bool  // a run starting or going: no look, no panel
     @State private var assistiveTouch = UIAccessibility.isAssistiveTouchRunning
+    @State private var switching = false
+    @State private var error: String?
+    @State private var sawDot: Bool?  // PointerQuestion's answer for this red verdict
 
-    private var wireless: Bool { board.status?.isWirelessHID == true }
+    /// Ask "Can you see this gray dot?" first when the cause is a guess (the board reports nothing wrong); a cause the
+    /// board or iOS reports (USB on a power bank, Bluetooth mouse not connected, AssistiveTouch off) is said at once.
+    private var asks: Bool { sawDot == nil && cause.guess }
+
+    private var cause: TouchCheck.Cause { TouchCheck.cause(assistiveTouch: assistiveTouch, status: board.status) }
     /// What the look needs; a change (a new link, mirroring back, a new calibration) looks again.
     private var lookKey: String {
         "\(board.connected) \(board.status?.ap ?? "") \(board.commands.links) \(calibrator.hasValidCalibration) \(busy)"
@@ -23,17 +30,11 @@ struct PointerHelp: View {
             if calibrator.pointerMissing && !busy {
                 panel
             } else if !assistiveTouch && board.connected && !busy {
-                Label(TouchCheck.assistiveTouchOff, systemImage: "hand.point.up.left")
-                    .font(.caption).foregroundStyle(Palette.warning)
-                    .multilineTextAlignment(.leading).padding(.horizontal, Space.l)
+                AssistiveTouchOffCard().padding(.horizontal, Space.l)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.assistiveTouchStatusDidChangeNotification)) { _ in
-            assistiveTouch = UIAccessibility.isAssistiveTouchRunning
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            assistiveTouch = UIAccessibility.isAssistiveTouchRunning  // back from Settings
-        }
+        .readsAssistiveTouch($assistiveTouch)
+        .onValueChange(of: calibrator.pointerMissing) { _, red in if red { sawDot = nil } }  // a new red verdict asks again
         .task(id: lookKey) {
             guard board.connected, board.status?.ap == "streaming", calibrator.hasValidCalibration, !busy else { return }
             try? await Task.sleep(for: .seconds(1.5))  // the stream's first frames after mirroring or a reconnect
@@ -47,17 +48,23 @@ struct PointerHelp: View {
             VStack(alignment: .leading, spacing: Space.s) {
                 Label("I can't see the pointer on this iPhone", systemImage: "cursorarrow.slash")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Color.red)
-                if !assistiveTouch {
-                    Text(TouchCheck.assistiveTouchOff)
-                } else if wireless {
+                if asks {
+                    PointerQuestion { seen in
+                        sawDot = seen
+                        calibrator.userSeesPointer(seen)
+                    }
+                } else {
+                switch cause {
+                case .otherHost:
                     Text("The board's Bluetooth mouse may be connected to another device, such as a Mac or iPad.")
                     step(1, "Turn Bluetooth off on that Mac or iPad, or forget \(BoardName.current) there.")
                     step(2, "On this iPhone, open Settings › Bluetooth, tap (i) next to \(BoardName.current) and choose Forget This Device.")
                     step(3, "Unplug the board's power for 5 seconds, then plug it back in.")
                     step(4, "Tap Pair Again and pair it under AssistiveTouch › Devices › Bluetooth Devices.")
-                } else {
-                    Text(TouchCheck.advice)
+                default:
+                    Text(TouchCheck.diagnosis(assistiveTouch: assistiveTouch, status: board.status))
                 }
+                if let error { Text(error).foregroundStyle(.red) }
                 HStack(spacing: Space.s) {
                     Button {
                         Task { await calibrator.prove() }
@@ -65,19 +72,72 @@ struct PointerHelp: View {
                         if calibrator.proving { ProgressView().controlSize(.mini) } else { Text("Check Again") }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(calibrator.proving)
-                    if wireless && assistiveTouch {
+                    .disabled(calibrator.proving || switching)
+                    if cause.pairs {
                         Button("Pair Again") { app.setupPage = .act }.buttonStyle(.bordered)
+                    } else if cause == .usbNotOnPhone && board.status?.hidm != nil {  // a --dual-hid board can switch
+                        Button("Switch the Board to Bluetooth") { switchToBluetooth() }
+                            .buttonStyle(.bordered).disabled(switching)
                     }
                 }
                 .controlSize(.small).buttonBorderShape(.capsule).padding(.top, Space.xs)
+                }
             }
             .font(.footnote)
         }
         .padding(.horizontal, Space.l)
     }
 
+    /// USB input on a power bank: the board becomes a Bluetooth mouse (it restarts), then pairs on the setup page.
+    private func switchToBluetooth() {
+        switching = true
+        error = nil
+        Task {
+            do {
+                try await BluetoothSteps.switchInput(to: "ble", on: board)
+                app.setupPage = .act
+            } catch {
+                self.error = String(localized: "The board did not switch: \(error.localizedDescription)")
+            }
+            switching = false
+        }
+    }
+
     private func step(_ n: Int, _ text: LocalizedStringKey) -> some View {
         Label { Text(text) } icon: { Image(systemName: "\(n).circle") }
+    }
+}
+
+/// AssistiveTouch is off: iOS shows no pointer for the board's mouse. A warning-tinted card (Henry 2026-11-29: the
+/// orange caption under the chips looked broken), the Settings path and a way there.
+struct AssistiveTouchOffCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            Label("AssistiveTouch is off", systemImage: "hand.point.up.left.fill")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.warning)
+            Text("iOS shows no pointer without it. Turn it on: Settings › Accessibility › Touch › AssistiveTouch.")
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            .buttonStyle(.borderedProminent).tint(Palette.warning)
+            .controlSize(.small).buttonBorderShape(.capsule).padding(.top, Space.xs)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Space.m)
+        .background(Palette.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+extension View {
+    /// Keeps `value` on UIAccessibility.isAssistiveTouchRunning: on its change and when the app comes back (Settings).
+    func readsAssistiveTouch(_ value: Binding<Bool>) -> some View {
+        self
+            .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.assistiveTouchStatusDidChangeNotification)) { _ in
+                value.wrappedValue = UIAccessibility.isAssistiveTouchRunning
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                value.wrappedValue = UIAccessibility.isAssistiveTouchRunning
+            }
     }
 }

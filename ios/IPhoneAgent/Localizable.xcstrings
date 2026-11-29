@@ -161,6 +161,16 @@
         }
       }
     },
+    "An example: the pointer, a small gray dot, and the AssistiveTouch button" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "示例：指针（一个灰色小圆点）和辅助触控按钮"
+          }
+        }
+      }
+    },
     "Any OpenAI-compatible vision model" : {
       "localizations" : {
         "zh-Hans" : {
@@ -217,6 +227,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "让智能体在这台手机上完成一个任务，比如“打开设置并进入无线局域网”。"
+          }
+        }
+      }
+    },
+    "AssistiveTouch is off" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "辅助触控已关闭"
           }
         }
       }
@@ -287,6 +307,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你能看到指针吗？"
+          }
+        }
+      }
+    },
+    "Can you see this gray dot on your screen?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你能在屏幕上看到这个灰色小圆点吗？"
           }
         }
       }
@@ -569,6 +599,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "很好，开发板的指针已经到这台 iPhone 上了。"
+          }
+        }
+      }
+    },
+    "I Don't" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看不到"
+          }
+        }
+      }
+    },
+    "I See It" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看得到"
           }
         }
       }
@@ -1525,6 +1575,16 @@
         }
       }
     },
+    "Stop and Calibrate" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止并校准"
+          }
+        }
+      }
+    },
     "Stuck after a long session? Restart Screen Mirroring." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1705,6 +1765,16 @@
         }
       }
     },
+    "The app reaches the board, but iOS hasn't connected its Bluetooth mouse: in Settings › Bluetooth, %@ isn't Connected. Pair it again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App 连得上板子，但 iOS 没有连上它的蓝牙鼠标：设置 › 蓝牙 里 %@ 不是「已连接」。请重新配对。"
+          }
+        }
+      }
+    },
     "The board is on another network now: start Screen Mirroring again. In Control Center tap Screen Mirroring, tap Stop Mirroring if it still shows %@, then pick %@." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1741,6 +1811,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "板子重启为蓝牙鼠标"
+          }
+        }
+      }
+    },
+    "The board's mouse is set to USB, but its USB port isn't connected to an iPhone: a power bank or charger only powers it. Plug the board into this iPhone, or switch the board to Bluetooth." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子的鼠标设成了 USB，但它的 USB 口没有接到 iPhone 上：充电宝或充电头只给它供电。请把板子插到这台 iPhone 上，或把板子切换成蓝牙。"
           }
         }
       }
@@ -1811,6 +1891,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "运行结束时模型会检查一张截图；如果恢复了键盘，会再检查一张。轻柔回到主屏幕：运行开始时上滑回主屏幕的速度为开发板最高速度的一半。Intent 从运行中学习：Intent 保存的步骤没走通、由 AI 完成任务时，用这次运行的步骤替换它们；在结束的运行上点「不对」会撤销。"
+          }
+        }
+      }
+    },
+    "The pointer is there, so my taps are landing in the wrong place. Stop and calibrate again, or keep going." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针在，说明我的点击落错了位置。停下来重新校准，或者继续。"
           }
         }
       }
@@ -2937,6 +3027,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "板子已响应，但尚未收到新的屏幕画面。请保持屏幕镜像连接后重试。"
+          }
+        }
+      }
+    },
+    "iOS shows no pointer without it. Turn it on: Settings › Accessibility › Touch › AssistiveTouch." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有它 iOS 不会显示指针。请打开：设置 › 辅助功能 › 触控 › 辅助触控。"
           }
         }
       }
@@ -8760,6 +8860,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "眨眼"
+          }
+        }
+      }
+    },
+    "you can see the pointer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你能看到指针"
           }
         }
       }

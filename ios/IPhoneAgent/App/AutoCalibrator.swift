@@ -272,7 +272,7 @@ import UIKit
     /// then one PointerProof look decides whether the chip turns red (only when sure).
     private func missing() async {
         failed(TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
-                                    wireless: app.board.status?.isWirelessHID == true))
+                                    status: app.board.status))
         proof.record(await app.pointer.proveVisible(), link: app.board.commands.links)
     }
 
@@ -292,6 +292,17 @@ import UIKit
         return verdict
     }
 
+    /// The user's answer to PointerQuestion. Yes: the pointer is on the iPhone, so a red verdict was the frames'
+    /// mistake; it is cleared (Start isn't held back) and, outside a run, calibration runs again (the position is
+    /// what's off). No: nothing changes here; the asking view shows TouchCheck.Cause's steps.
+    func userSeesPointer(_ seen: Bool) {
+        app.say("pointer question: the user " + (seen ? "sees" : "doesn't see") + " the pointer")
+        Analytics.capture("pointer_question", ["seen": seen])
+        guard seen else { return }
+        proof = PointerProof()
+        if !app.agent.running && !busy { calibrate(why: String(localized: "you can see the pointer")) }
+    }
+
     /// Pair Again on the board: closes it and opens the pointer setup page (pairing steps, Calibrate).
     func pairAgain() {
         cancel()
@@ -299,7 +310,7 @@ import UIKit
     }
 
     private var noTapsText: String {  // no probe tap arrived: AssistiveTouch, else another device has the mouse
-        TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning, wireless: app.board.status?.isWirelessHID == true)
+        TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning, status: app.board.status)
     }
 
     /// error: the check's miss, nil when no check could be made (the calibration is kept, unchecked).
@@ -423,7 +434,7 @@ import UIKit
                 // board whose mouse was on another device, 11 of 11 times since Nov)
                 app.say("calibration: the board's click didn't arrive; nothing kept")
                 return failed(TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
-                                                   wireless: app.board.status?.isWirelessHID == true))
+                                                   status: app.board.status))
             }
             app.say(String(format: "calibration: board click %d %d landed (%.3f, %.3f)", ux, uy, q.x, q.y))
             let samples: [(ux: Double, uy: Double, fx: Double, fy: Double)] = [

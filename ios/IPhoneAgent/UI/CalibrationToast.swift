@@ -32,6 +32,13 @@ struct CalibrationOverlay: View {
 struct CalibrationBoard: View {
     @ObservedObject var calibrator: AutoCalibrator
     @ObservedObject var probe: TouchProbe
+    @State private var sawDot: Bool?  // PointerQuestion's answer for this failure
+    /// A failed calibration asks "Can you see this gray dot?" when its cause is a guess (PointerHelp.asks).
+    private var asksDot: Bool {
+        guard sawDot == nil else { return false }
+        let cause = TouchCheck.cause(assistiveTouch: UIAccessibility.isAssistiveTouchRunning, status: calibrator.app.board.status)
+        return cause.guess
+    }
 
     var body: some View {
         ZStack {
@@ -54,7 +61,7 @@ struct CalibrationBoard: View {
             }
         }
         .environment(\.colorScheme, .light)
-        .onValueChange(of: calibrator.phase) { _, p in if p == .failed { Haptics.stop() } }
+        .onValueChange(of: calibrator.phase) { _, p in if p == .failed { Haptics.stop(); sawDot = nil } }
     }
 
     private var card: some View {
@@ -68,12 +75,19 @@ struct CalibrationBoard: View {
                         Text(verbatim: problem).font(.footnote).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if asksDot {
+                        PointerQuestion(compact: true) { seen in
+                            sawDot = seen
+                            calibrator.userSeesPointer(seen)  // Yes calibrates again
+                        }
+                    }
                     HStack(spacing: Space.s) {
                         Button("Try Again") { calibrator.calibrate() }
                             .buttonStyle(.borderedProminent).area("retry", probe)
                         // No "Tap the pointer yourself" (Henry 2026-11-29): none of 151 user taps since Nov made a checked
-                        // calibration. Over Bluetooth, a missing pointer is most likely paired elsewhere: Pair Again.
-                        if calibrator.app.board.status?.isWirelessHID == true && UIAccessibility.isAssistiveTouchRunning {
+                        // calibration. A Bluetooth mouse iOS hasn't connected, or one paired elsewhere: Pair Again.
+                        if TouchCheck.cause(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
+                                            status: calibrator.app.board.status).pairs {
                             Button("Pair Again") { calibrator.pairAgain() }
                                 .buttonStyle(.bordered).area("pair", probe)
                         }
