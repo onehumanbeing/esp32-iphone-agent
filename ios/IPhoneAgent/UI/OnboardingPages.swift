@@ -466,6 +466,9 @@ struct ActPage: View {
                          detail: wait == .calibrate ? "Ready. Tap Calibrate below."
                              : pointer.quality.map { q -> LocalizedStringKey in "Accuracy \(CalibrationText.percent(q))" })
             }
+            if touchOn && mouse && !calibrated && !calibrator.busy && !MockMode.on {
+                PointerSeeCheck(app: app, board: board, calibrator: calibrator, pointer: pointer)
+            }
             if calibrator.pointerMissing { PointerHelp(app: app, calibrator: calibrator, board: board, busy: false) }
             else if stuck, let hint { Label(hint, systemImage: "lightbulb").font(.footnote).foregroundStyle(Palette.warning) }
             if !calibrated {

@@ -386,6 +386,15 @@ struct BoardSettingsView: View {
                     ValueRow(title: "Mirroring", value: s.ap ?? "–")
                 }
             }
+            if board.connected {
+                Section {
+                    NavigationLink { PointerSeeCheckPage(app: app, board: board) } label: {
+                        Label("Can You See the Pointer?", systemImage: "cursorarrow.motionlines")
+                    }
+                } footer: {
+                    Text("The board circles its pointer so you can check that it reaches this iPhone.")
+                }
+            }
             if let mode = board.status?.hidm, board.connected || inputSwitch != nil { inputSection(mode) }
             if bluetoothSteps { Section { BluetoothSteps(board: board) } }
             if board.pairedID == nil || !board.connected {

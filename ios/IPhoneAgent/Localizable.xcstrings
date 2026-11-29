@@ -271,6 +271,26 @@
         }
       }
     },
+    "Can You See the Pointer?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "能看到指针吗？"
+          }
+        }
+      }
+    },
+    "Can you see the pointer?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你能看到指针吗？"
+          }
+        }
+      }
+    },
     "Can't edit this file" : {
       "localizations" : {
         "zh-Hans" : {
@@ -543,6 +563,16 @@
         }
       }
     },
+    "Great, the board's pointer reaches this iPhone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "很好，开发板的指针已经到这台 iPhone 上了。"
+          }
+        }
+      }
+    },
     "I can't see the pointer on this iPhone" : {
       "localizations" : {
         "zh-Hans" : {
@@ -581,6 +611,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "我通过一块小小的 ESP32 板子看这台 iPhone 的屏幕并点按。"
+          }
+        }
+      }
+    },
+    "I'm circling the pointer around me. Do you see a round gray dot moving?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我正带着指针绕着我转圈。你能看到一个灰色小圆点在动吗？"
+          }
+        }
+      }
+    },
+    "I'm moving the pointer in small circles. Do you see a round gray dot moving anywhere on the screen?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我正让指针小幅度转圈。屏幕上任何地方能看到一个灰色小圆点在动吗？"
           }
         }
       }
@@ -865,6 +915,16 @@
         }
       }
     },
+    "No dot" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看不到"
+          }
+        }
+      }
+    },
     "No intents in this file." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1047,6 +1107,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "画面卡住了？在控制中心点“屏幕镜像”›“停止镜像”，再重新选择 %@。"
+          }
+        }
+      }
+    },
+    "Pointer Check" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针检查"
           }
         }
       }
@@ -1491,6 +1561,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "点“停止镜像”"
+          }
+        }
+      }
+    },
+    "The board circles its pointer so you can check that it reaches this iPhone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开发板会让指针转圈，看看它有没有到这台 iPhone 上。"
           }
         }
       }
@@ -2247,6 +2327,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "有"
+          }
+        }
+      }
+    },
+    "Yes, I see it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "能看到"
           }
         }
       }
