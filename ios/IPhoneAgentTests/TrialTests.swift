@@ -601,4 +601,17 @@ import XCTest
         report.finished(Metrics.Step())
         XCTAssertFalse((report.take(at: 201)[StepReport.header] ?? "").contains("far="), "a new run starts at 0")
     }
+
+    /// #1395: a confirm waiting on the free line is asked again, and 10 minutes before the 90-minute end.
+    func testWaitingAskIsRemindedAndWarnsBeforeTheFreeRunEnds() {
+        let now = Date()
+        let own = AppModel.reminders(title: "t", body: "b", leaseEnds: nil, now: now)
+        XCTAssertEqual(own.map(\.after), [120, 600, 1800])
+        let free = AppModel.reminders(title: "t", body: "b", leaseEnds: now.addingTimeInterval(Trial.runLimit - 60), now: now)
+        XCTAssertEqual(free.map(\.after), [120, 600, 1800, Trial.runLimit - 660])
+        XCTAssertEqual(free.last?.title, String(localized: "Free run ends in 10 minutes"))
+        let late = AppModel.reminders(title: "t", body: "b", leaseEnds: now.addingTimeInterval(900), now: now)
+        XCTAssertEqual(late.map(\.after), [120, 300, 600])  // nothing past the end
+        XCTAssertTrue(AppModel.reminders(title: "t", body: "b", leaseEnds: now.addingTimeInterval(30), now: now).isEmpty)
+    }
 }

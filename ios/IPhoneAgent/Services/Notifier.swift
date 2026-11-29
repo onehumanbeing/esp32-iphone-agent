@@ -80,8 +80,28 @@ import UserNotifications
     }
 
     func clearHelp() {
-        center.removeDeliveredNotifications(withIdentifiers: [Kind.help.rawValue, Kind.confirm.rawValue, Kind.takeover.rawValue])
+        center.removeDeliveredNotifications(withIdentifiers: [Kind.help.rawValue, Kind.confirm.rawValue, Kind.takeover.rawValue]
+                                            + Self.reminderIDs)
+        center.removePendingNotificationRequests(withIdentifiers: Self.reminderIDs)
     }
+
+    /// While the run waits for the user, the same ask again after each delay (seconds): one banner was easy to miss,
+    /// and a confirm at midnight held a free run for its whole 90 minutes (#1395). Scheduled with iOS, so they come
+    /// with the app in the background too; an answer or the run's end clears them (clearHelp).
+    func remind(_ asks: [(after: TimeInterval, title: String, body: String)], kind: Kind, run: String) {
+        center.removePendingNotificationRequests(withIdentifiers: Self.reminderIDs)
+        for (i, ask) in asks.prefix(Self.reminderIDs.count).enumerated() where ask.after > 0 {
+            let content = UNMutableNotificationContent()
+            (content.title, content.body, content.categoryIdentifier) = (ask.title, ask.body, kind.rawValue)
+            content.userInfo = ["run": run]
+            content.sound = .default
+            content.interruptionLevel = .timeSensitive
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: ask.after, repeats: false)
+            center.add(UNNotificationRequest(identifier: Self.reminderIDs[i], content: content, trigger: trigger))
+        }
+        DebugLog.write("notify: \(kind.rawValue) reminders at " + asks.map { "\(Int($0.after)) s" }.joined(separator: ", "))
+    }
+    private static let reminderIDs = (0..<6).map { "remind-\($0)" }
 
     /// The link is back: the "start mirroring / check the board / join Wi-Fi" asks are stale.
     func clearLinkAsks() {

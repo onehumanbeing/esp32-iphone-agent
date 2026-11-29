@@ -241,6 +241,11 @@ import UIKit
     /// The hints over Home that the line's wait may replace: its own, and the start's "Preparing the run…".
     private static var ownHints: [String] { [TrialError.waiting(0).localizedDescription, String(localized: "Preparing the run…")] }
     private var claimedAt = Date()
+    /// The free line's longest run: the gateway ends a lease after 5400 s (lease_time_exhausted). Continue goes on
+    /// under a new one.
+    nonisolated static let runLimit: TimeInterval = 90 * 60
+    /// When this run's free-line lease runs out (nil: no lease, a key run).
+    var leaseEnds: Date? { lease == nil ? nil : claimedAt.addingTimeInterval(Self.runLimit) }
     private var holding = false, heldEnd: RunEnd?, holds = 0  // hold(): the ended run's line, kept for one more call
     private var leaseLost = false  // the server ended our lease (idle, time, admin): the run did not end itself
     private var lostReason: String?  // its reason, from the keep-alive
@@ -271,7 +276,11 @@ import UIKit
                 // The server ended this lease (idle, paused, time): final. Stop asking every 10 s, and the run's
                 // next model call fails at once (headers).
                 if failure.hasPrefix("lease_") || failure == "admin_paused" {
-                    await MainActor.run { if self?.lease?.id == id { self?.leaseLost = true; self?.lostReason = failure } }
+                    await MainActor.run {
+                        guard let self, self.lease?.id == id else { return }
+                        (self.leaseLost, self.lostReason) = (true, failure)
+                        self.app?.freeLineEndedWhileWaiting(failure)
+                    }
                     return
                 }
             }

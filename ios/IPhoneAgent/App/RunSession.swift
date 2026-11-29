@@ -640,14 +640,40 @@ extension AppModel {
         let shown = worded[reason] ?? agent.helpMessage ?? help ?? ""  // the panel words it from the reason
         let line = confirm ? String(localized: "OK to do this? \(shown)") : String(localized: "Needs your help: \(shown)")
         live.update(mood: runMood ?? .failure, step: moveCount, line: line, phase: .help, status: confirm ? .confirm : .help)
-        if confirm {
-            notifier.post(.confirm, title: String(localized: "OK to go on?"),
-                          body: String(localized: "\(shown) Press and hold for Continue, Skip or Stop."), run: runID)
-        } else {
-            notifier.post(.help, title: String(localized: "Needs your help"),
-                          body: String(localized: "\(shown) Press and hold for Take Over, Skip or Stop."), run: runID)
-        }
+        let kind: Notifier.Kind = confirm ? .confirm : .help
+        let title = confirm ? String(localized: "OK to go on?") : String(localized: "Needs your help")
+        let body = confirm ? String(localized: "\(shown) Press and hold for Continue, Skip or Stop.")
+                           : String(localized: "\(shown) Press and hold for Take Over, Skip or Stop.")
+        notifier.post(kind, title: title, body: body, run: runID)
+        notifier.remind(Self.reminders(title: title, body: body, leaseEnds: Trial.shared.leaseEnds), kind: kind, run: runID)
         return await withCheckedContinuation { helpWait = $0 }
+    }
+
+    /// The ask again at 2, 10 and 30 minutes, and on the free line 10 minutes before its 90-minute end (#1395).
+    nonisolated static func reminders(title: String, body: String, leaseEnds: Date?, now: Date = Date())
+        -> [(after: TimeInterval, title: String, body: String)] {
+        var out = [120.0, 600, 1800].map { (after: $0, title: title, body: body) }
+        if let leaseEnds {
+            let left = leaseEnds.timeIntervalSince(now)
+            out = out.filter { $0.after < left - 60 }  // past the end the run is paused anyway
+            let warn = left - 600
+            if warn > 0 {
+                out.append((warn, String(localized: "Free run ends in 10 minutes"),
+                            String(localized: "It's waiting for you: \(body) A free run stops after 90 minutes; Continue goes on after that.")))
+            }
+        }
+        return out.sorted { $0.after < $1.after }
+    }
+
+    /// The free line ended this run's lease (90 minutes, or idle) while it waits for the user: say so now, not when
+    /// they come back to a run that looks like it's still waiting (#1395).
+    func freeLineEndedWhileWaiting(_ reason: String) {
+        guard helpWait != nil else { return }
+        say("free line ended the lease while waiting for the user: \(reason)")
+        notifier.clearHelp()
+        let message = LLMError.leaseEnded(reason).message
+        live.update(mood: .idle, step: moveCount, line: message, phase: .help, status: board.commands.uiConfirm ? .confirm : .help)
+        notifier.post(board.commands.uiConfirm ? .confirm : .help, title: String(localized: "Free run paused"), body: message, run: runID)
     }
 
     func answerHelp(_ choice: AgentLoop.HelpChoice) {

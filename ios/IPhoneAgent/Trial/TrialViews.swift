@@ -41,7 +41,7 @@ struct TrialPanel: View {
                 Button { Task { _ = await trial.refresh() } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless).accessibilityLabel("Check again")
             }
-            Text("Free to try with limited capacity: a few runs per phone. When it's busy, try again in a minute or add your own model.")
+            Text("Free to try with limited capacity: a few runs per phone, each up to 90 minutes. When it's busy, try again in a minute or add your own model.")
                 .font(.footnote).foregroundStyle(.secondary)
             if Trial.keysOffered { keyField }
             #if HANDSY_STORE

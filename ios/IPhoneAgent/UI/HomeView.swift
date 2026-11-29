@@ -419,6 +419,10 @@ struct HomeView: View {
                         Label(blocker.text, systemImage: "exclamationmark.circle").font(.footnote)
                     }
                     .tint(Palette.warning)
+                } else if app.settings.provider == .handsyTrial && !Trial.shared.keyed {
+                    // Henry 2026-11-30 (#1395): a run waiting on a confirm met the 90-minute end and the user never knew
+                    Label("Free line: each task runs up to 90 minutes.", systemImage: "clock")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }
