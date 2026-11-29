@@ -17,6 +17,7 @@
 #include <esp_heap_caps.h>
 #include <esp_random.h>
 #include <NimBLEDevice.h>
+#include <Preferences.h>
 #include "nimble/nimble/host/include/host/ble_hs.h"
 #include "netcfg.h"
 #include "cli_link.h"
@@ -158,12 +159,68 @@ static int slotFor(int h) {
 }
 
 #ifdef HID_TRANSPORT_BLE
+// The phones: bonded centrals that used the app (subscribed to its replies or status). Only they may be the keyboard
+// target. macOS bonds to the board as a keyboard too and reconnects on its own: as the target it counted as a job,
+// so it held a slot for good, the CLI could not link and the iPhone's app was refused (#199). Kept in NVS, so after a
+// reboot the phone is the target before its app opens. With none recorded yet (a board updated from an older build),
+// any bonded central may be the target, as before; the phone's first app link records it.
+static NimBLEAddress phones[8];
+static int phoneCount;
+
+static bool isPhone(const NimBLEAddress &a) {
+  for (int i = 0; i < phoneCount; i++)
+    if (phones[i] == a) return true;
+  return false;
+}
+
+static void savePhones() {
+  ble_addr_t raw[8];
+  for (int i = 0; i < phoneCount; i++) raw[i] = *phones[i].getBase();
+  Preferences p;
+  p.begin("blephone", false);
+  if (phoneCount) p.putBytes("a", raw, phoneCount * sizeof *raw);
+  else p.remove("a");  // putBytes writes nothing for zero bytes
+  p.end();
+}
+
+static void loadPhones() {
+  ble_addr_t raw[8];
+  Preferences p;
+  p.begin("blephone", true);
+  size_t n = p.getBytesLength("a") / sizeof *raw;
+  if (n > 8 || p.getBytes("a", raw, n * sizeof *raw) != n * sizeof *raw) n = 0;
+  p.end();
+  for (phoneCount = 0; phoneCount < int(n); phoneCount++) phones[phoneCount] = NimBLEAddress(raw[phoneCount]);
+}
+
 bool ble_hid_trusted(int handle) {
   ble_gap_conn_desc link;
   if (handle < 0 || ble_gap_conn_find(handle, &link) != 0 || link.our_ota_addr.type != BLE_ADDR_PUBLIC ||
       !link.sec_state.bonded || !link.sec_state.encrypted) return false;
+  if (phoneCount && !isPhone(NimBLEAddress(link.peer_id_addr))) return false;
   for (const auto &phone : trustedPhone) if (phone.load() == handle) return true;
   return false;
+}
+
+// Records the slot's central as a phone once its app subscription and its encryption are both in (either may come
+// first). A central that is no phone loses the target to it: dropped, the target passes on in onDisconnect.
+static void notePhone(int slot) {
+  int h = peers[slot];
+  ble_gap_conn_desc d;
+  if (h < 0 || !(subscribed[slot][CH_REPLY] || subscribed[slot][CH_STATUS]) || ble_gap_conn_find(h, &d) != 0 ||
+      d.our_ota_addr.type != BLE_ADDR_PUBLIC || !d.sec_state.bonded || !d.sec_state.encrypted) return;
+  NimBLEAddress a(d.peer_id_addr);
+  if (isPhone(a)) return;
+  if (phoneCount == 8) memmove(phones, phones + 1, --phoneCount * sizeof *phones);  // the oldest goes
+  phones[phoneCount++] = a;
+  savePhones();
+  board_log("ble: conn %d: the app's phone (%d known), the keyboard target from now on", h, phoneCount);
+  int owner = BleHidTarget::peer(ble_hid_session());
+  if (owner >= 0 && owner != h && !ble_hid_trusted(owner)) {
+    board_log("ble: conn %d: keyboard target that is no phone, dropped", owner);
+    server->disconnect(owner);
+  }
+  ble_hid_claim(h, hidSubscribed[slot]);
 }
 
 void ble_hid_subscribe(uint16_t handle, bool on) {
@@ -228,6 +285,10 @@ class ServerCb : public NimBLEServerCallbacks {
       for (int c = 0; c < CH_COUNT; c++) subscribed[i][c] = false;
       peers[i] = -1;
       cli_reset(i);
+#ifdef HID_TRANSPORT_BLE
+      for (int j = 0; j < MAX_PEERS; j++)  // the target passes to a phone still subscribed to it
+        if (peers[j] >= 0 && hidSubscribed[j]) ble_hid_claim(peers[j], true);
+#endif
     }
     BLE_LOG("disconnect conn %u, reason 0x%x\n", ci.getConnHandle(), reason);
     advertise();
@@ -264,6 +325,7 @@ class ServerCb : public NimBLEServerCallbacks {
     int slot = hid_ble() ? slotFor(ci.getConnHandle()) : -1;
     if (slot >= 0) {
       trustedPhone[slot] = ci.getConnHandle();
+      notePhone(slot);
       ble_hid_claim(ci.getConnHandle(), hidSubscribed[slot]);
     }
 #endif
@@ -304,6 +366,9 @@ class CharCb : public NimBLECharacteristicCallbacks {
   void onSubscribe(NimBLECharacteristic *c, NimBLEConnInfo &ci, uint16_t sub) override {
     int i = indexOf(c), p = sub & 1 ? slotFor(ci.getConnHandle()) : slotOf(ci.getConnHandle());
     if (i >= 0 && p >= 0) subscribed[p][i] = sub & 1;
+#ifdef HID_TRANSPORT_BLE
+    if (hid_ble() && p >= 0 && (sub & 1) && (i == CH_REPLY || i == CH_STATUS)) notePhone(p);
+#endif
     BLE_LOG("conn %u: %s %s\n", ci.getConnHandle(), sub & 1 ? "subscribed" : "unsubscribed",
             i == CH_REPLY ? "reply" : i == CH_STATUS ? "status" : i == CH_VIDEO ? "video" : "cli");
   }
@@ -398,7 +463,7 @@ static PeerLink peerLink(int i) {
   bool job = cli_known(i) ||
              (encrypted(h) && (subscribed[i][CH_REPLY] || subscribed[i][CH_STATUS] || subscribed[i][CH_VIDEO]));
 #ifdef HID_TRANSPORT_BLE
-  job = job || (hid_ble() && BleHidTarget::peer(ble_hid_session()) == h);
+  job = job || (hid_ble() && BleHidTarget::peer(ble_hid_session()) == h && ble_hid_trusted(h));  // a phone's keyboard
 #endif
   bool fresh = millis() - connAt[i] <= PLAIN_GRACE_MS || (!encrypted(h) && ble_pair_window_open());
   return {true, viaCli(h), job, fresh};
@@ -550,6 +615,9 @@ void ble_begin(const String &name) {
 #endif
 
   for (int i = 0; i < NimBLEDevice::getNumBonds() && knownCount < 8; i++) known[knownCount++] = NimBLEDevice::getBondedAddress(i);
+#ifdef HID_TRANSPORT_BLE
+  loadPhones();
+#endif
 
   server = NimBLEDevice::createServer();
   server->setCallbacks(new ServerCb());
@@ -738,6 +806,8 @@ void ble_unpair() {
   for (int i = 0; i < 100 && ctrlPending > 0; i++) vTaskDelay(pdMS_TO_TICKS(10));  // let the `ok` go out
 #ifdef HID_TRANSPORT_BLE
   for (auto &phone : trustedPhone) phone = -1;
+  phoneCount = 0;
+  savePhones();
 #endif
   NimBLEDevice::deleteAllBonds();  // unpairs each bond (also drops it from the controller's resolving list)
   ble_store_clear();               // and any CCCD/peer records left in NVS
