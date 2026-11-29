@@ -591,4 +591,22 @@ final class VideoDiagTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(BoardStatus.decode(Data(#"{"hidm":"usb","usb":"ok"}"#.utf8))).hidTransport, "usb")
         XCTAssertEqual(try XCTUnwrap(BoardStatus.decode(Data(#"{"hidm":"ble","hid":"ok"}"#.utf8))).hidTransport, "ble")
     }
+
+    func testBusySpotLearnsOnlyARepeatingSmallSpot() {
+        var spot = BusySpot()
+        let banner = CGRect(x: 0.05, y: 0.3, width: 0.9, height: 0.15)
+        XCTAssertNil(spot.repeating([banner]))  // the first two changes there still count
+        XCTAssertNil(spot.repeating([banner.offsetBy(dx: 0.01, dy: 0)]))
+        XCTAssertEqual(spot.repeating([banner])?.contains(banner), true)
+        var other = BusySpot()  // different places each time: a page loading, nothing set aside
+        XCTAssertNil(other.repeating([CGRect(x: 0, y: 0.1, width: 0.2, height: 0.1)]))
+        XCTAssertNil(other.repeating([CGRect(x: 0, y: 0.5, width: 0.2, height: 0.1)]))
+        XCTAssertNil(other.repeating([CGRect(x: 0.6, y: 0.8, width: 0.2, height: 0.1)]))
+        var big = BusySpot()  // a big change in between resets the count
+        XCTAssertNil(big.repeating([banner])); XCTAssertNil(big.repeating(nil))
+        XCTAssertNil(big.repeating([banner])); XCTAssertNil(big.repeating([banner]))
+        var wide = BusySpot()  // a spot over a fifth of the screen is never set aside
+        let video = CGRect(x: 0, y: 0.2, width: 1, height: 0.3)
+        for _ in 0..<4 { XCTAssertNil(wide.repeating([video])) }
+    }
 }
