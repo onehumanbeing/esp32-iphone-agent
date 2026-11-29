@@ -46,6 +46,20 @@ import UIKit
             self.init(w: Int(w.rounded(.toNearestOrEven)), h: Int(h.rounded(.toNearestOrEven)))
         }
     }
+    /// A span a real screen can have. The reports' 20 calibrations in Nov 2026: sides 297...~2500, long/short side
+    /// 2.0...2.7 on iPhones; the junk ones were 29096 x 78292 (its first move reset a user's board), 66667 x 66667,
+    /// 5268 x 802 and 3498 x 374. Sides up to ~5x the largest real one; the long/short ratio within 0.5...1.6x the
+    /// screen's (the pointer's units are the same both ways). A span outside is not used, saved or moved by: the
+    /// calibration fails and the previous one stays.
+    static let spanSides = 100...12000
+    nonisolated static func plausible(_ s: Span, aspect: Double?) -> Bool {
+        guard spanSides ~= s.w, spanSides ~= s.h else { return false }
+        let ratio = Double(max(s.w, s.h)) / Double(min(s.w, s.h))
+        guard let aspect, aspect.isFinite, aspect > 0 else { return ratio < 4 }
+        let screen = max(aspect, 1 / aspect)
+        return (0.5 * screen...1.6 * screen) ~= ratio
+    }
+
     private struct Saved: Codable {
         var w: Int, h: Int, seen: [String: [[Double]]]?, quality: Double?, aspect: Double?, v: Int?, pace: Int?, ox: Double?, oy: Double?,
             gain: [[Double]]?
@@ -130,7 +144,9 @@ import UIKit
     }
 
     private func load(_ saved: Saved) {
-        calibratedSpan = Span(w: saved.w, h: saved.h)
+        let span = Span(w: saved.w, h: saved.h)
+        // a junk span saved by an older build: calibrate again rather than move by it
+        calibratedSpan = Self.plausible(span, aspect: saved.aspect) ? span : nil
         (quality, aspect, pace, geometry) = (saved.quality, saved.aspect, saved.pace ?? 1, saved.geometry)
         origin = CGPoint(x: saved.ox ?? 0, y: saved.oy ?? 0)
         gain = (saved.gain ?? []).filter { $0.count == 2 }.map { ($0[0], $0[1]) }
@@ -240,6 +256,10 @@ import UIKit
             let (u1, x1, y1) = found[0], (u2, x2, y2) = found[1]
             fit = Span(w: Double(u2 - u1) / (x2 - x1), h: Double(u2 - u1) / (y2 - y1))
         }
+        if let f = fit, !Self.plausible(f, aspect: screenAspect()) {
+            log("calibration: span \(f.w) x \(f.h) is no real screen's; kept the previous calibration")
+            return false
+        }
         guard let s = fit else {
             log(found.count < 2 ? "calibration: pointer not found on screen, waiting for a tap"
                                 : "calibration: the pointer did not move between the probes, waiting for a tap")
@@ -303,7 +323,7 @@ import UIKit
     func finishCalibration(x: Double, y: Double, move: Int = Pointer.calibrationMove) {
         (quality, aspect, pace, origin, gain) = (nil, screenAspect(), boardPace ?? pace, .zero, [])
         geometry = currentGeometry()
-        guard let s = Span(w: Double(move) / x, h: Double(move) / y) else {
+        guard let s = Span(w: Double(move) / x, h: Double(move) / y), Self.plausible(s, aspect: aspect) else {
             log(String(format: "calibration: tap at (%.3f, %.3f) gives no usable span", x, y))
             return
         }
@@ -315,7 +335,7 @@ import UIKit
     /// Touch-probe result: per-axis lines landed = a * units + b fitted from taps the app caught itself.
     /// The span is 1/a and the origin b; every probe becomes a landing sample, so `fix` corrects what is left.
     func applyProbe(x: ProbeFit.Line, y: ProbeFit.Line, samples: [(ux: Double, uy: Double, fx: Double, fy: Double)]) {
-        guard let s = Span(w: 1 / x.a, h: 1 / y.a) else {
+        guard let s = Span(w: 1 / x.a, h: 1 / y.a), Self.plausible(s, aspect: screenAspect()) else {
             log(String(format: "calibration: touch probe slopes %.5f / %.5f give no usable span", x.a, y.a))
             return
         }
