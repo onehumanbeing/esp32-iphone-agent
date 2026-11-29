@@ -59,14 +59,13 @@ import XCTest
 
     /// The pointer setup page names the first missing thing, in the order the user fixes them.
     func testPointerPageWaitsForTheFirstMissingThing() {
-        func wait(_ at: Bool, _ mouse: Bool, _ mirror: Bool, calibrated: Bool = false, busy: Bool = false) -> ActPage.Wait {
-            ActPage.wait(assistiveTouch: at, mouse: mouse, mirroring: mirror, calibrated: calibrated, busy: busy)
+        func wait(_ mouse: Bool, _ mirror: Bool, calibrated: Bool = false, busy: Bool = false) -> ActPage.Wait {
+            ActPage.wait(mouse: mouse, mirroring: mirror, calibrated: calibrated, busy: busy)
         }
-        XCTAssertEqual(wait(false, true, true), .assistiveTouch)
-        XCTAssertEqual(wait(true, false, true), .mouse)
-        XCTAssertEqual(wait(true, true, false), .mirroring)
-        XCTAssertEqual(wait(true, true, true), .calibrate, "all ready: tap Calibrate")
-        XCTAssertEqual(wait(true, true, true, busy: true), .none, "calibrating: nothing to wait for")
-        XCTAssertEqual(wait(false, false, false, calibrated: true), .none)
+        XCTAssertEqual(wait(false, true), .mouse)
+        XCTAssertEqual(wait(true, false), .mirroring)
+        XCTAssertEqual(wait(true, true), .calibrate, "all ready: tap Calibrate (AssistiveTouch's API is no gate, iOS 27)")
+        XCTAssertEqual(wait(true, true, busy: true), .none, "calibrating: nothing to wait for")
+        XCTAssertEqual(wait(false, false, calibrated: true), .none)
     }
 }
