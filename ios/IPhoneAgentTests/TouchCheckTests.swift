@@ -103,7 +103,8 @@ import XCTest
                        "a Bluetooth-only board")
         XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: status(hidm: "ble", usb: "off")), .otherHost,
                        "USB off means nothing while the input is Bluetooth")
-        XCTAssertEqual(TouchCheck.cause(assistiveTouch: false, status: ble), .assistiveTouchOff)
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: false, status: ble), .otherHost,
+                       "UIAccessibility's false is never trusted: it says off with AssistiveTouch on (iOS 27)")
         XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: ble), .otherHost)
         XCTAssertEqual(TouchCheck.cause(assistiveTouch: nil, status: ble), .otherHost)
         XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: usb), .usb)
@@ -112,7 +113,7 @@ import XCTest
         XCTAssertFalse(TouchCheck.Cause.usbNotOnPhone.pairs)
         XCTAssertEqual([TouchCheck.Cause.usbNotOnPhone, .bluetoothNotPaired, .assistiveTouchOff, .otherHost, .usb].filter(\.guess),
                        [.otherHost, .usb], "only a cause nothing reports asks the user if they see the pointer")
-        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: false, status: ble), TouchCheck.assistiveTouchOff)
+        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: false, status: ble), TouchCheck.otherHostAdvice)
         XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: true, status: usb), TouchCheck.advice)
     }
 
