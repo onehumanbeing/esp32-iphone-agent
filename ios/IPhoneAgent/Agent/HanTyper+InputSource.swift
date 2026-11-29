@@ -16,8 +16,11 @@ import Foundation
     var state = State.unknown
     /// The user was told this run (one notice).
     var noticed = false
+    /// No on-screen keyboard was seen in this run even on a second look (the board types as a hardware keyboard,
+    /// iOS then hides it): later types read once, not twice with a wait between (~2 s per type, 2026-11-29).
+    var noKeyboard = false
 
-    func reset() { (state, noticed) = (.unknown, false) }
+    func reset() { (state, noticed, noKeyboard) = (.unknown, false, false) }
 }
 
 extension HanTyper {

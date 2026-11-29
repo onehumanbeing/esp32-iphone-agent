@@ -151,10 +151,21 @@ extension AgentLoop {
     /// Shorter quiet window before a speculative look. Initial estimates, under the normal settle.
     static let earlyQuiet = 0.25, earlyLeast = 0.15
 
-    var canSpeculate: Bool {
-        speculate && !inventory.needed && FrameMode.current != .snap && !StepWaits.moving && !roundDroppedByPause
-            && !JevGate.hold && steering.isEmpty && !connectionChanged(since: acceptedLookLinks)
-            && checkpointReason == nil
+    var canSpeculate: Bool { speculateBlocker == nil }
+
+    /// Why no look-ahead starts this round (nil: it may). Logged per round: 2026-11-29, 34 of 612 rounds used one and
+    /// the log did not say why the other 474 never tried.
+    var speculateBlocker: String? {
+        if !speculate { return "off in Settings" }
+        if inventory.needed { return "inventory" }
+        if FrameMode.current == .snap { return "snap frames" }
+        if StepWaits.moving { return "screen moving" }
+        if roundDroppedByPause { return "paused" }
+        if JevGate.hold { return "model looks next" }
+        if !steering.isEmpty { return "steering" }
+        if connectionChanged(since: acceptedLookLinks) { return "connection changed" }
+        if checkpointReason != nil { return "checkpoint" }
+        return nil
     }
 
     /// Whether a look-ahead started now, from the early frame, would stand. 2026-11-27: 201 of the day's Hy calls
@@ -168,9 +179,20 @@ extension AgentLoop {
             DebugLog.write("look-ahead skipped: the screen was still moving at the early settle")
             return false
         }
-        guard frameSince(lastActed) else {
-            DebugLog.write("look-ahead skipped: no frame from after the action yet")
-            return false
+        guard frameSince(lastActed) else { return false }  // awaitFrameSinceAction logged it
+        return true
+    }
+
+    /// Waits up to `most` s for a frame captured after the last action. 2026-11-29: 27 look-aheads were skipped for
+    /// want of one, at ~4 fps the next frame is usually a few hundred ms away.
+    func awaitFrameSinceAction(most: Double = 0.5) async -> Bool {
+        let started = now()
+        while !frameSince(lastActed) {
+            if now() - started >= most || Task.isCancelled {
+                DebugLog.write("look-ahead skipped: no frame from after the action yet")
+                return false
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
         }
         return true
     }

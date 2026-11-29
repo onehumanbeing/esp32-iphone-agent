@@ -104,15 +104,25 @@ extension ScreenSource {
         try? await Task.sleep(nanoseconds: UInt64(least * 1e9))
         var still = frame, moved = changed, checked = changed  // moved: the last change that counts
         let masked = !spots.isEmpty || !busy.isEmpty
+        var busy = busy, spot = BusySpot()
         while !Task.isCancelled && now() - (masked ? moved : changed) < quiet + lag && now() - started < most {
             try? await Task.sleep(nanoseconds: 100_000_000)
             guard masked, changed > checked else { continue }
             checked = changed
-            let (a, b) = (still, frame)
-            if await Task.detached(priority: .userInitiated, operation: { Vision.changed(a, b, ignore: spots, busy: busy) }).value {
-                still = b
-                moved = checked
+            let (a, b, mask) = (still, frame, busy)
+            let (moving, rects) = await Task.detached(priority: .userInitiated, operation: {
+                let moving = Vision.changed(a, b, ignore: spots, busy: mask)
+                return (moving, moving ? Vision.changeRects(a, b, ignore: spots, busy: mask) : nil)
+            }).value
+            guard moving else { continue }
+            still = b
+            if let learned = spot.repeating(rects) {  // the same small spot again and again: a banner, not the result
+                busy.append(learned)
+                DebugLog.write(String(format: "settle: set aside a spot that keeps changing (%.2f,%.2f %.2fx%.2f)",
+                                      learned.minX, learned.minY, learned.width, learned.height))
+                continue
             }
+            moved = checked
         }
         let stood = !Task.isCancelled && now() - started < most
         if stood { StepWaits.movingSteps = 0 }  // it stood still
@@ -149,6 +159,27 @@ extension ScreenSource {
 }
 
 /// The phone's screen, mirrored over AirPlay to the board and forwarded over BLE, as JPEG frames.
+/// A settle wait's memory of where the screen changed (VideoFeed.settled). 2026-11-29: a carousel banner or an
+/// animated badge kept every wait at its cap, the rest of the screen long still. The third change in the same small
+/// spot sets the spot aside for the rest of that wait; the first two still count, so a result that lands there and
+/// loads in two steps is waited for. A change too big to place (nil) is the screen itself moving: no spot is learned.
+/// A tiny spot (a text caret) goes aside at its second change: 2026-11-29, a caret blinking every 0.5 s in Notes kept
+/// 30 of one A/B's waits at their cap and the look-ahead off, and a 1 s cap only sees it change twice.
+struct BusySpot {
+    private var seen: [CGRect] = []
+    static let repeats = 3, tinyRepeats = 2, tiny = 0.005
+
+    mutating func repeating(_ rects: [CGRect]?) -> CGRect? {
+        guard let rects, let first = rects.first else { seen = []; return nil }
+        let box = rects.dropFirst().reduce(first) { $0.union($1) }
+        let same = seen.filter { $0.intersects(box) }
+        seen.append(box)
+        guard same.count + 1 >= (box.width * box.height < Self.tiny ? Self.tinyRepeats : Self.repeats) else { return nil }
+        let spot = same.reduce(box) { $0.union($1) }
+        return spot.width * spot.height <= 0.2 ? spot : nil
+    }
+}
+
 @MainActor final class VideoFeed: ObservableObject, ScreenSource {
     @Published private(set) var frame: Data?
     @Published private(set) var size = CGSize.zero

@@ -1109,9 +1109,11 @@ extension Gestures {
         timing.motionMs = (await quiet?.value.s ?? 0) * 1000
         MainLag.shared.phase = "after gestures: frame and verdict"
         let moving = await still()
+        if let why = speculateBlocker { DebugLog.write("look-ahead off this round: \(why)") }
         if canSpeculate, let screen {
             let earlyStarted = now()
             let stood = await screen.settled(quiet: Self.earlyQuiet, least: Self.earlyLeast, most: 1.5, ignoring: spots, busy: moving)
+            _ = await awaitFrameSinceAction()  // the early frame must be from after the action
             timing.frameMs += (now() - earlyStarted) * 1000
             let early = screen.frame
             let mask = spots
@@ -1131,6 +1133,8 @@ extension Gestures {
                 near = false
             }
             let needsLanding = !big && target != nil && !Self.changedNearTarget(near)
+            if !needsLanding { DebugLog.write("look-ahead: early settle \(stood ? "stood" : "moving")") }
+            if needsLanding { DebugLog.write("look-ahead off this round: the tap needs its landing checked") }
             if !needsLanding, lookAheadStands(stood: stood) {
                 verdict(small)
                 confirmStill(quiet: busy, final: false)  // before the speculative prompt is built from the steps
