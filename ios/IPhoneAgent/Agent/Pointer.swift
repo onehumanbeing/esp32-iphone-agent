@@ -932,6 +932,7 @@ import UIKit
         }, key: { [self] in try await key($0) }, type: { [self] query in
             // letters straight to the board: the keyboard check before them read the screen twice, 5.3 s for
             // "rednote" (2026-11-26), and the opener handles letters left composing on the pinyin keyboard itself
+            // (space for the candidate bar, or at once when Pinyin is known: pinyinKnown)
             if query.allSatisfy(\.isASCII) { _ = try await device.send("type \(query)") } else { _ = try await type(query) }
         }, look: { [weak self] in
             guard let screen = self?.screen, screen.live else { return nil }
@@ -945,6 +946,10 @@ import UIKit
            searchButton: { [weak self] in try await self?.tapSearchButton() ?? false },  // no clipboard: pasting into Spotlight asks for permission, a box the board can rarely reach (Henry 2026-11-12)
            readBoxes: { jpeg in await ocr.lines(jpeg) }, tapAt: { [self] p in try await tap(p.x, p.y, aim: true) })
         opener.glance = { [weak self] in self?.screen?.live == true ? self?.screen?.frame : nil }
+        // the letters, not the Han name through HanTyper: its reads cost 1-3 s (13 s on an iPhone X) and a Han query
+        // gets no Return on the Top Hit, only the slower tap; the opener reads the results after the space anyway
+        opener.pinyinKnown = { InputSource.shared.state == .pinyin }
+        opener.pinyinSeen = { if InputSource.shared.state == .unknown { InputSource.shared.state = .pinyin } }
         opener.freshAfter = { [weak self] delay in
             guard let self, let screen, screen.live else { return nil }
             return await screen.fresh(since: now() + delay, timeout: delay + 1.5)
