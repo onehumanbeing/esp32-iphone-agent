@@ -6,6 +6,32 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
 
+## App 1.0.13 · firmware 0.2.10 (TestFlight)
+
+**Shortcuts can run your saved intents, and you can see for yourself that the board's pointer reaches the phone.**
+
+- Shortcuts: two new actions. "Run Intent and Get Result" runs a saved intent and passes the answer, the status (done / failed / needs you / stopped / still running / not started) and the run ID to the next action; inputs fill the intent's blanks line by line. A long run returns "still running" first; "Get Run Result" with "Wait until it ends" waits for it. A question during the run returns "needs you" at once. Screen mirroring has to be on.
+- Can you see the pointer?: in setup and Settings › Board, Manina sits on a gray card and the board circles the pointer around it; answer "Yes, I see it" or "No dot", and a no gets the most likely cause and its fix.
+- Check-up (Settings › Check-up): board, firmware, power, Bluetooth mouse, screen mirroring, the pointer on screen and the AI model, one by one. Problems come first, each with one line and a fix button; what is fine folds into one line. "Send Report" sends the results and the app log. It runs by itself after a failed start or calibration, and the home screen says what to fix.
+- Settings › Notifications: run-finished notifications can be turned off, with sound off by default; questions during a run keep their sound.
+- Reminders while a run waits for your answer: again after 2, 10 and 30 minutes, also with the app in the background.
+- The Pointer chip turns green only when the pointer is actually seen on the phone's screen; chips are green or yellow only.
+- Pointer help leads with the likely cause: a USB board on a power bank or charger, iOS not connected to the Bluetooth mouse, the board paired with another device, each with steps and "Pair Again".
+- Calibration hints are a card with the cause first and buttons with icons.
+- AssistiveTouch: iOS 27 can report it off while it is on; the app no longer sends you to turn it on or holds a run on it.
+- Faster steps: the check before a tap takes about 0.3 s (was 1 s); a blinking cursor or a small area that keeps moving no longer slows the wait. Opening apps is faster: Home at full speed, one read per frame, faster Spotlight reads on English iPhones.
+- Free line: each task runs up to 60 minutes, shown under the Start button; a run waiting for you is reminded 10 minutes before the end, and one that ends while waiting says it paused, with Continue to go on.
+- A frozen picture asks you to restart screen mirroring at once (was after 5 minutes), and a give-up says the picture froze.
+- Missing notifications are explained: iOS hides them while screen mirroring is on (Settings › Notifications › Screen Sharing › Allow Notifications), and Sleep or other Focus modes hold them.
+- A new task removes the previous task's Live Activity from the Lock Screen at once.
+- A consent dialog that keeps coming back is stopped after the third time; dialogs asking to accept terms or permissions are left to you. A done whose answer says it could not go on counts as a fail.
+- Fixed: iOS 16 (iPhone 8) crash on the home screen when the help and run sections appeared or went away.
+- Fixed: Home-button iPhones over Bluetooth go Home through the AssistiveTouch menu; a swipe up opened Control Center before.
+- Fixed: Chinese iPhones open apps from Spotlight's Top Hit with Return; Settings rows and web suggestions are no longer tapped as apps. 9-key and full pinyin: uncommitted pinyin in Spotlight is committed before Return, and Spotlight still on screen no longer counts as the app opened.
+- Fixed: Chinese typed while the input source is English no longer leaves the pinyin letters in the field as typed; a stray character read among the keyboard's keys no longer passes for the Pinyin keyboard.
+- Fixed: the 123 / ABC labels of the keyboard after switching to Pinyin are no longer taken as typed digits; an app whose name ends with a system app's name no longer opens the system app; impossible calibration sizes are not used, and old ones are dropped at launch.
+- Firmware 0.2.10: long pointer moves no longer restart the board; new USB / Bluetooth identity "Manina AI board" by Manina AI (303A:841F), so the site's flasher tells a running board from one in download mode; only the iPhone running the app can be the board's Bluetooth keyboard target, so a Mac paired before no longer locks the app out.
+
 ## App 1.0.12 · firmware 0.2.9 (TestFlight)
 
 **Opening apps by name works: 10 apps and a mini-program out of 10, median about 8 s each, on an iPhone 13 Pro.**
