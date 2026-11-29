@@ -5,7 +5,9 @@ import UIKit
 /// A phone whose keyboards ctrl+space steps through, each doing its own thing with the board's keys (Chinese typing
 /// failed on a keyboard that is not system Pinyin).
 @MainActor private final class FakeKeyboards {
-    enum Method { case pinyin, letters, zhuyin, digits, wubi }
+    /// `nineKey`: system Pinyin's 9-key layout. iOS composes the board's (hardware) letters as full pinyin there too,
+    /// not as key digits (a user's iOS 27 phone, "beiwang lu" in Spotlight); its on-screen keys may still be read.
+    enum Method { case pinyin, nineKey, letters, zhuyin, digits, wubi }
     var cycle: [Method]
     var at = 0
     var field = "", composing = ""
@@ -36,7 +38,7 @@ import UIKit
         sent.append("type \(s)")
         for ch in s {
             switch method {
-            case .pinyin: if ch.isLetter || ch == "'" { composing.append(ch) } else { field.append(ch) }
+            case .pinyin, .nineKey: if ch.isLetter || ch == "'" { composing.append(ch) } else { field.append(ch) }
             case .letters: field.append(ch)
             case .zhuyin: field.append(Self.zhuyin[ch] ?? ch)
             case .digits: field.append(Self.pad[ch] ?? ch)
@@ -50,7 +52,7 @@ import UIKit
     func key(_ k: String) {
         sent.append("key \(k)")
         switch (k, method) {
-        case ("space", .pinyin): field += composing.isEmpty ? " " : words[composing] ?? "阿"; composing = ""
+        case ("space", .pinyin), ("space", .nineKey): field += composing.isEmpty ? " " : words[composing] ?? "阿"; composing = ""
         case ("space", .wubi): if !composing.isEmpty { field.append("了"); composing = "" }
         case ("space", .letters), ("space", .digits): field += " "
         case ("backspace", _): if composing.isEmpty { _ = field.popLast() } else { _ = composing.popLast() }
@@ -61,6 +63,11 @@ import UIKit
     var seen: HanTyper.Seen {
         var words: [(text: String, box: [Int])] = [("聊天", [300, 60, 420, 100])]
         if !fieldHidden { words.append((field + composing, [20, 1300, 700, 1340])) }
+        if method == .nineKey {  // its on-screen keys, when iOS shows them
+            for (i, k) in ["123", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"].enumerated() {
+                words.append((k, [20 + 160 * (i % 3), 1380 + 50 * (i / 3), 120 + 160 * (i % 3), 1420 + 50 * (i / 3)]))
+            }
+        }
         if association, method == .pinyin, HanTyper.isHan(field) {
             for (i, w) in ["的", "了", "是", "吗"].enumerated() { words.append((w, [20 + 80 * i, 1420, 80 + 80 * i, 1460])) }
         }
@@ -117,7 +124,19 @@ import UIKit
         XCTAssertEqual(ime.field, "明天见")
     }
 
-    func testNineKeyDigitsAndWubiCharactersAreSwitched() async throws {
+    /// The 9-key Pinyin layout is system Pinyin for the board's keys: typed in one go, no ctrl+space, Pinyin kept.
+    func testNineKeyPinyinTakesTheBoardsLettersAsPinyin() async throws {
+        let ime = FakeKeyboards([.nineKey, .letters], knowing: "备忘录")
+        let source = InputSource()
+        let stop = try await ime.typer(source).attempt("备忘录")
+        XCTAssertNil(stop)
+        XCTAssertEqual(ime.field, "备忘录", "\(ime.sent)")
+        XCTAssertFalse(ime.sent.contains("toggle"), "\(ime.sent)")
+        XCTAssertEqual(source.state, .pinyin)
+    }
+
+    /// A layout that turns the keys into digits (not 9-key Pinyin: see FakeKeyboards.Method) and Wubi.
+    func testDigitsAndWubiCharactersAreSwitched() async throws {
         for method in [FakeKeyboards.Method.digits, .wubi] {
             let ime = FakeKeyboards([method, .pinyin], knowing: "你好明天")
             let stop = try await ime.typer(InputSource()).attempt("你好明天")
