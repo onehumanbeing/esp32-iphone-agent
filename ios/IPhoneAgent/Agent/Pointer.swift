@@ -499,7 +499,12 @@ import UIKit
     /// PointerProof's look: the pointer nudged and back, searched for on the whole mirrored screen. nil: can't tell.
     func proveVisible() async -> PointerProof.Verdict? {
         guard let screen, screen.live, !absolute, span != nil else { return nil }
-        let seen = await pointerSeen(near: CGPoint(x: 0.5, y: 0.5))  // where it is is not the question
+        // A pointer at rest fades out, and on a still screen the 12-unit nudge only woke it: no new frame came within
+        // 1.2 s, every look said can't tell and the chip stayed yellow (13 Pro, 2026-11-30). Moved to the middle
+        // first, as every tap is (`point`), it shows and the screen moves; then it is looked for there.
+        let middle = CGPoint(x: 0.5, y: 0.5)
+        do { try await point(middle.x, middle.y) } catch { return nil }
+        let seen = await pointerSeen(near: middle)
         return seen.map { $0 ? .seen : .unseen }
     }
 
