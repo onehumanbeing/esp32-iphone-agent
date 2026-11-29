@@ -212,25 +212,28 @@ enum AppNames {
 
     /// A plain-noun name counts only where it is not the end of a longer name: what stands right before it is the
     /// start, punctuation, a space after a lead-in word, or a lead-in character. Other names always count.
+    /// Once the task names a longer one (汽水音乐), a later plain 音乐 is that app's music, not Apple Music
+    /// (2026-11-29: "打开汽水音乐播放音乐" opened Apple Music).
     static func standsAlone(_ name: String, in task: String) -> Bool {
         guard generic.contains(name) else { return true }
-        var from = task.startIndex
+        var from = task.startIndex, alone = false
         while let r = task.range(of: name, options: .caseInsensitive, range: from..<task.endIndex) {
             from = r.upperBound
-            guard r.lowerBound > task.startIndex else { return true }
+            guard r.lowerBound > task.startIndex else { alone = true; continue }
             let before = task[task.index(before: r.lowerBound)]
             if name.allSatisfy(\.isASCII) {
                 if before.isLetter || before.isNumber { continue }  // inside a word: the regex already refuses it
                 let word = task[..<r.lowerBound].trimmingCharacters(in: .whitespaces).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).last
                 if before.isWhitespace, let word, word.allSatisfy(\.isASCII), !leadWords.contains(word.lowercased()) {
-                    continue  // "QQ Music", "Google Maps"
+                    return false  // "QQ Music", "Google Maps"
                 }
-                return true
+                alone = true
+                continue
             }
-            if before.isLetter || before.isNumber, !leadIn.contains(before) { continue }  // 网易云音乐, QQ音乐
-            return true
+            if before.isLetter || before.isNumber, !leadIn.contains(before) { return false }  // 网易云音乐, QQ音乐
+            alone = true
         }
-        return false
+        return alone
     }
 
     /// The table's row for `name` (any of its names, localized ones included).

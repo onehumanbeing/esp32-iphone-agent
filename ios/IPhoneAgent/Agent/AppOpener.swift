@@ -420,8 +420,15 @@ enum OpenRetry {
     static let webHeaders: Set<String> = Set(["Suggestions", "建议", "建議", "候補", "제안", "Vorschläge", "Suggestioni",
                                               "Sugerencias", "Suggestões"].map(Scripts.fold))
     /// Spotlight's header over its Top Hit (the row Return opens), per language (folded).
-    static let topHitHeaders: Set<String> = Set(["Top Hit", "最佳匹配", "最佳搜尋結果", "トップヒット", "상위 히트",
+    /// 最佳搜索结果 is the Simplified Chinese one on iOS 26/27: without it no Chinese iPhone ever took the Return path,
+    /// the open tapped the Top Hit instead, and the tap often did nothing (2026-11-29: 抖音, 学习通, 小红书, 美团, 快手
+    /// listed as the Top Hit, "did not open" each time, 5 of the day's 11 failed opens).
+    static let topHitHeaders: Set<String> = Set(["Top Hit", "最佳匹配", "最佳搜索结果", "最佳搜尋結果", "トップヒット", "상위 히트",
                                                  "Toptreffer", "Meilleur résultat"].map(Scripts.fold))
+    /// Spotlight's header over Settings results, per language (folded). A row of the app under it is the app's own
+    /// page in Settings, not the app: tapping it opened Settings (2026-11-29, 小红书; 学习通 listed there too).
+    static let settingsHeaders: Set<String> = Set(["Settings", "设置", "設定", "Réglages", "Einstellungen", "Ajustes",
+                                                   "Impostazioni", "설정"].map(Scripts.fold))
 
     /// Spotlight's header over its suggestions before any results, per language (folded).
     static let suggestionHeaders: Set<String> = Set(["Siri Suggestions", "Siri 建议", "Siri建议", "Siri 建議", "Siri建議",
@@ -479,6 +486,8 @@ enum OpenRetry {
             guard isLabel(line.text) else { return nil }
             let p = CGPoint(x: Double(line.box[0] + line.box[2]) / 2 / size.width, y: Double(line.box[1] + line.box[3]) / 2 / size.height)
             let over = header(line)
+            // under Settings: the app's page in Settings, not the app (left out: never tapped, never "not installed")
+            if let over, settingsHeaders.contains(Scripts.fold(over)), line.box[0] > margin { return nil }
             return (0.06...0.95).contains(p.y) && (0...1).contains(p.x)
                 ? (p, over.map { webHeaders.contains(Scripts.fold($0)) } ?? false, over) : nil
         }.sorted { $0.at.y < $1.at.y }

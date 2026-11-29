@@ -369,6 +369,54 @@ import XCTest
         XCTAssertTrue(AppOpener.resultSpots([("WeChat", [0, 0, 1, 1])], labels: ["WeChat"], size: .zero).isEmpty)
     }
 
+    /// Spotlight on a Chinese iPhone 27 (2026-11-29, 学习通 typed as xuexitong; 540 x 1168): Top Hit card, then a web
+    /// suggestion, then the app's page under 设置, then the field with its inline completion.
+    static let chineseSpotlight: [(text: String, box: [Int])] = {
+        var lines: [(text: String, box: [Int])] = [
+            ("19:01", [60, 25, 120, 47]), ("最佳搜索结果", [22, 85, 145, 105]), ("学习通", [65, 234, 112, 252]),
+            ("教育", [455, 180, 495, 200]), ("建议", [22, 308, 62, 328]), ("xuexitong", [78, 368, 185, 392]),
+            ("设置", [22, 444, 62, 464]), ("在App中搜索", [366, 444, 492, 464]), ("学习通", [131, 520, 200, 544]),
+            ("App", [131, 550, 168, 570]), ("xuexitong — 学习通", [68, 648, 280, 672]), ("......", [292, 735, 332, 755]),
+        ]
+        for (i, key) in "qwertyuiop".enumerated() {
+            let x = 22 + 53 * i
+            lines.append((String(key), [x, 790, x + 22, 820]))
+        }
+        lines.append(("123", [20, 1015, 60, 1040]))
+        return lines
+    }()
+
+    func testTheChineseTopHitTakesReturnAndTheSettingsRowIsNotTheApp() {
+        let size = CGSize(width: 540, height: 1168)
+        let rows = AppOpener.resultRows(Self.chineseSpotlight, labels: ["学习通"], size: size)
+        XCTAssertTrue(AppOpener.isTopHit(rows), "最佳搜索结果 is the Top Hit header: Return opens it")
+        XCTAssertEqual(AppOpener.resultSpots(Self.chineseSpotlight, labels: ["学习通"], size: size).count, 1,
+                       "the row under 设置 opens Settings: never tapped")
+        XCTAssertFalse(AppOpener.onlyOnTheWeb(Self.chineseSpotlight, labels: ["学习通"], size: size))
+        let noTopHitRead = Self.chineseSpotlight.filter { $0.text != "学习通" || $0.box[1] > 300 }
+        XCTAssertTrue(AppOpener.resultSpots(noTopHitRead, labels: ["学习通"], size: size).isEmpty)
+    }
+
+    func testATapOnASpotlightWebOrSettingsRowIsHeldOnce() {
+        let lines = Self.chineseSpotlight, (w, h) = (540, 1168)
+        func y(_ px: Int) -> Double { Double(px) / Double(h) * 1000 }
+        XCTAssertEqual(SpotlightRowGuard.row(at: 250, y(380), lines: lines, w: w, h: h), .web)
+        XCTAssertEqual(SpotlightRowGuard.row(at: 930, y(380), lines: lines, w: w, h: h), .web, "its arrow too")
+        XCTAssertEqual(SpotlightRowGuard.row(at: 300, y(532), lines: lines, w: w, h: h), .settings)
+        XCTAssertNil(SpotlightRowGuard.row(at: 164, y(180), lines: lines, w: w, h: h), "the Top Hit")
+        XCTAssertNil(SpotlightRowGuard.row(at: 300, y(660), lines: lines, w: w, h: h), "the search field")
+        let notSpotlight = lines.filter { !["最佳搜索结果", "在App中搜索"].contains($0.text) }
+        XCTAssertNil(SpotlightRowGuard.row(at: 250, y(380), lines: notSpotlight, w: w, h: h), "建议 in an app is not Spotlight")
+        let tap: JObject = ["action": .str("tap"), "x": .int(250), "y": .int(Int(y(380)))]
+        let why = SpotlightRowGuard.held(tap, lines: lines, w: w, h: h, steps: [])
+        XCTAssertEqual(why, SpotlightRowGuard.reason(.web))
+        var held = tap
+        held["result"] = .str(why ?? "")
+        XCTAssertNil(SpotlightRowGuard.held(tap, lines: lines, w: w, h: h, steps: [held]), "the second answer goes")
+        let settings: JObject = ["action": .str("tap"), "x": .int(300), "y": .int(Int(y(532)))]
+        XCTAssertNotNil(SpotlightRowGuard.held(settings, lines: lines, w: w, h: h, steps: [held]), "once per kind")
+    }
+
     func testAWebSuggestionIsNotTheApp() {
         // 2026-11-25: 汽水音乐 not installed; Spotlight listed it only under Suggestions (a Chrome search)
         let size = CGSize(width: 1000, height: 2000)

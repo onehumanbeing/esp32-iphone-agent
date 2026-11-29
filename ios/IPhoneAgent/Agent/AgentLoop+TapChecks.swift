@@ -158,6 +158,10 @@ extension AgentLoop {
             DebugLog.write("step: tap not sent, \(held)")
             return .held(held)
         }
+        if let tree = lookTree, let held = SpotlightRowGuard.held(act, lines: tree.lines, w: tree.w, h: tree.h, steps: steps) {
+            DebugLog.write("step: tap not sent, a Spotlight row that is not the app")
+            return .held(held)
+        }
         if let off = IslandGuard.apply(&act, zone: island()) {
             DebugLog.write("step: tap not sent, \(off)")
             return .held(off)
@@ -197,5 +201,64 @@ enum TabBarGuard {
         let label = hit.text
         return "not tapped: \(Int(x)), \(Int(y)) is the tab bar's \"\(label)\", which your THINK does not name; what you "
             + "meant is under the tab bar: scroll the list up a little first, then tap it"
+    }
+}
+
+/// A tap on a Spotlight row that is not an app: a web suggestion (under 建议 / Suggestions: it opens Safari or Baidu)
+/// or an app's page in Settings (under 设置 / Settings). 2026-11-29: 11 runs failed to open an app; in 4 the tap went
+/// to the web suggestion (3 of them Manina's), in one to 小红书 under 设置, which opened Settings. Held once per run
+/// for each kind with what to do instead; the model's next answer stands (a web search on purpose goes through).
+/// Only on Spotlight (its Top Hit, Siri Suggestions or Search in Apps header is on screen) and only from the look's
+/// own lines: nothing is read for it.
+enum SpotlightRowGuard {
+    enum Row: String { case web, settings }
+
+    /// Spotlight's header over "search in apps", per language (folded).
+    static let searchInApps: Set<String> = Set(["Search in Apps", "Search in App", "在App中搜索", "在 App 中搜索",
+                                                "在App中搜尋", "在 App 中搜尋"].map(Scripts.fold))
+
+    /// The section of Spotlight the point (0-1000) is in, when it is a web or a Settings one: the nearest section
+    /// header above it at the left margin (a row's text starts after its icon, further right).
+    nonisolated static func row(at x: Double, _ y: Double, lines: [(text: String, box: [Int])], w: Int, h: Int) -> Row? {
+        guard w > 0, h > 0 else { return nil }
+        let boxed = lines.filter { $0.box.count == 4 }
+        let folded = boxed.map { Scripts.fold($0.text) }
+        guard folded.contains(where: { AppOpener.topHitHeaders.contains($0) || AppOpener.suggestionHeaders.contains($0)
+            || searchInApps.contains($0) }) else { return nil }
+        let margin = (boxed.map { $0.box[0] }.min() ?? 0) + Int(Double(w) * 0.03)
+        let py = y / 1000 * Double(h)
+        // the search field (iOS 26+: at the bottom, over the keyboard when it shows) is the lowest line with a letter above
+        // the keys (five or more read as single letters); a tap on it or below is not a row
+        let keys = boxed.filter { $0.text.count == 1 && $0.text.first?.isLetter == true }
+        let keyTop = keys.count >= 5 ? keys.map { $0.box[1] }.min() ?? h : h
+        if let field = boxed.filter({ $0.text.count > 1 && $0.text.contains(where: \.isLetter) && $0.box[3] <= keyTop }).max(by: { $0.box[1] < $1.box[1] }),
+           Double(field.box[1]) > 0.45 * Double(h), py >= Double(field.box[1]) - 0.01 * Double(h) { return nil }
+        guard let header = boxed.filter({ $0.box[0] <= margin && Double($0.box[3]) <= py })
+            .max(by: { $0.box[3] < $1.box[3] }) else { return nil }
+        let name = Scripts.fold(header.text)
+        if AppOpener.webHeaders.contains(name) { return .web }
+        if AppOpener.settingsHeaders.contains(name) { return .settings }
+        return nil
+    }
+
+    nonisolated static func held(_ act: JObject, lines: [(text: String, box: [Int])], w: Int, h: Int, steps: [JObject]) -> String? {
+        guard let x = act["x"]?.double, let y = act["y"]?.double, let row = row(at: x, y, lines: lines, w: w, h: h) else { return nil }
+        let why = reason(row)
+        guard !steps.contains(where: { $0["result"]?.str == why }) else { return nil }  // once per run: the next one goes
+        return why
+    }
+
+    static func reason(_ row: Row) -> String {
+        switch row {
+        case .web:
+            return "not tapped: this row is under Spotlight's Suggestions (建议), a web search: it opens the browser "
+                + "(Safari, Baidu), not an app. To start an app use open APP, or tap its icon under the Top Hit "
+                + "(最佳搜索结果); an app listed only under Suggestions is not installed. Tap this row again only if "
+                + "the goal is a web search"
+        case .settings:
+            return "not tapped: this row is under Spotlight's Settings (设置): it opens the app's page in Settings, "
+                + "not the app. To start the app use open APP, or tap its icon under the Top Hit (最佳搜索结果). Tap "
+                + "it again only if the goal is that settings page"
+        }
     }
 }

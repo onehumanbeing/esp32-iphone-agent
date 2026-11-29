@@ -456,7 +456,8 @@ final class DefectGuardTests: XCTestCase {
 
     /// A music app the table does not know was opened as Apple Music (its name ends in 音乐). A plain-noun system name counts only on its own; the longer name goes to the usual search.
     func testAPlainNounInsideALongerNameIsNotTheSystemApp() {
-        for task in ["打开汽水音乐播放热歌", "打开墨迹天气看明天", "在某某地图里搜咖啡", "Open Deezr Music and play jazz"] {
+        for task in ["打开汽水音乐播放热歌", "打开墨迹天气看明天", "在某某地图里搜咖啡", "Open Deezr Music and play jazz",
+                     "打开汽水音乐播放音乐", "Open Deezr Music and play music"] {
             XCTAssertNil(AppNames.only(in: task), "an app the table does not know: the usual search, \(task)")
         }
         XCTAssertEqual(AppNames.only(in: "打开网易云音乐听歌"), "网易云音乐")
