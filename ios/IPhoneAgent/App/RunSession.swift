@@ -129,7 +129,7 @@ extension AppModel {
         }
         // No Start block on UIAccessibility.isAssistiveTouchRunning: on the 13 Pro (iOS 27) it says false with
         // AssistiveTouch on and its button on screen, even after a relaunch (2026-11-29). Only the pointer's own
-        // evidence (proofLook below) holds a run back.
+        // evidence may only inform; nothing on its own holds a run back.
         // Screen Recording: the system asks to share the screen now, while the app is in front (it cannot later).
         // Whatever ends the start without a running agent stops the sharing again.
         defer { if onDeviceCapture && !agent.running { finishScreen() } }
@@ -154,9 +154,9 @@ extension AppModel {
         }
         let calibrated = now() - calibrating
         guard !Task.isCancelled else { return }
-        // The pointer seen on this iPhone (PointerProof): free once this link showed it, else one look (~1 s) beside
-        // the line check and the clients. Only a sure "not seen" stops the start; "can't tell" goes on as before.
-        let proofLook = Task { await calibrator.prove() }
+        // No pointer look at Start (2026-11-29, 13 Pro): with the pointer plainly on screen next to Start, two
+        // looks found nothing, said "unseen" and held the run, and the look cost 3.4 s. Home looks on its own
+        // (PointerHelp); during a run TouchCheck still stops when taps change nothing.
         do {
             if settings.provider == .handsyTrial { try await Trial.shared.precheck() }  // free line: open? (lease later)
             let actor = try await settings.client("actor")
@@ -189,12 +189,6 @@ extension AppModel {
             return
         }
         guard !Task.isCancelled else { return }
-        if await proofLook.value == .unseen {
-            Analytics.capture("run_blocked", ["reason": "pointer_unseen"])
-            blocked(TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
-                                         status: board.status))
-            return
-        }
         // free line: the lease from now on, beside the stream, leaving the app and the first frame (Henry 2026-11-27:
         // a start that fails on the way costs a free run, given back at once below; Trial.precheck)
         let lease = StartupLease(claim: settings.provider == .handsyTrial
