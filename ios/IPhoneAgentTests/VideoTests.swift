@@ -594,10 +594,13 @@ final class VideoDiagTests: XCTestCase {
 
     func testBusySpotLearnsOnlyARepeatingSmallSpot() {
         var spot = BusySpot()
-        let banner = CGRect(x: 0.05, y: 0.3, width: 0.9, height: 0.15)
+        let banner = CGRect(x: 0.4, y: 0.3, width: 0.12, height: 0.12)  // a spinner or small ad: at most 2% of the screen
         XCTAssertNil(spot.repeating([banner]))  // the first two changes there still count
         XCTAssertNil(spot.repeating([banner.offsetBy(dx: 0.01, dy: 0)]))
         XCTAssertEqual(spot.repeating([banner])?.contains(banner), true)
+        var toggle = BusySpot()  // a button-size change over 2% (a switch flipped by the run) is never set aside
+        let row = CGRect(x: 0.05, y: 0.3, width: 0.9, height: 0.15)
+        XCTAssertNil(toggle.repeating([row])); XCTAssertNil(toggle.repeating([row])); XCTAssertNil(toggle.repeating([row]))
         var other = BusySpot()  // different places each time: a page loading, nothing set aside
         XCTAssertNil(other.repeating([CGRect(x: 0, y: 0.1, width: 0.2, height: 0.1)]))
         XCTAssertNil(other.repeating([CGRect(x: 0, y: 0.5, width: 0.2, height: 0.1)]))
