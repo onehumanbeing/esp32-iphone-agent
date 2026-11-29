@@ -241,9 +241,9 @@ import UIKit
     /// The hints over Home that the line's wait may replace: its own, and the start's "Preparing the run…".
     private static var ownHints: [String] { [TrialError.waiting(0).localizedDescription, String(localized: "Preparing the run…")] }
     private var claimedAt = Date()
-    /// The free line's longest run: the gateway ends a lease after 5400 s (lease_time_exhausted). Continue goes on
+    /// The free line's longest run: the gateway ends a lease after 3600 s (Henry 2026-11-30; key runs have no lease) (lease_time_exhausted). Continue goes on
     /// under a new one.
-    nonisolated static let runLimit: TimeInterval = 90 * 60
+    nonisolated static let runLimit: TimeInterval = 60 * 60
     /// When this run's free-line lease runs out (nil: no lease, a key run).
     var leaseEnds: Date? { lease == nil ? nil : claimedAt.addingTimeInterval(Self.runLimit) }
     private var holding = false, heldEnd: RunEnd?, holds = 0  // hold(): the ended run's line, kept for one more call

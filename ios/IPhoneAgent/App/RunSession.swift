@@ -649,7 +649,7 @@ extension AppModel {
         return await withCheckedContinuation { helpWait = $0 }
     }
 
-    /// The ask again at 2, 10 and 30 minutes, and on the free line 10 minutes before its 90-minute end (#1395).
+    /// The ask again at 2, 10 and 30 minutes, and on the free line 10 minutes before its 60-minute end (#1395).
     nonisolated static func reminders(title: String, body: String, leaseEnds: Date?, now: Date = Date())
         -> [(after: TimeInterval, title: String, body: String)] {
         var out = [120.0, 600, 1800].map { (after: $0, title: title, body: body) }
@@ -659,13 +659,13 @@ extension AppModel {
             let warn = left - 600
             if warn > 0 {
                 out.append((warn, String(localized: "Free run ends in 10 minutes"),
-                            String(localized: "It's waiting for you: \(body) A free run stops after 90 minutes; Continue goes on after that.")))
+                            String(localized: "It's waiting for you: \(body) A free run stops after 60 minutes; Continue goes on after that.")))
             }
         }
         return out.sorted { $0.after < $1.after }
     }
 
-    /// The free line ended this run's lease (90 minutes, or idle) while it waits for the user: say so now, not when
+    /// The free line ended this run's lease (its time, or idle) while it waits for the user: say so now, not when
     /// they come back to a run that looks like it's still waiting (#1395).
     func freeLineEndedWhileWaiting(_ reason: String) {
         guard helpWait != nil else { return }

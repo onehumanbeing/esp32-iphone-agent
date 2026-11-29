@@ -727,12 +727,12 @@
         }
       }
     },
-    "Free line: each task runs up to 90 minutes." : {
+    "Free line: each task runs up to 60 minutes." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免费线路：每个任务最长 90 分钟。"
+            "value" : "免费线路：每个任务最长 60 分钟。"
           }
         }
       }
@@ -757,12 +757,12 @@
         }
       }
     },
-    "Free to try with limited capacity: a few runs per phone, each up to 90 minutes. When it's busy, try again in a minute or add your own model." : {
+    "Free to try with limited capacity: a few runs per phone, each up to 60 minutes. When it's busy, try again in a minute or add your own model." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "免费试用，名额有限：每台手机可用几次，每次最长 90 分钟。忙碌时过一分钟再试，或添加你自己的模型。"
+            "value" : "免费试用，名额有限：每台手机可用几次，每次最长 60 分钟。忙碌时过一分钟再试，或添加你自己的模型。"
           }
         }
       }
@@ -935,12 +935,12 @@
         }
       }
     },
-    "It's waiting for you: %@ A free run stops after 90 minutes; Continue goes on after that." : {
+    "It's waiting for you: %@ A free run stops after 60 minutes; Continue goes on after that." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "还在等你：%@ 免费任务最长 90 分钟，之后点「继续」可以接着做。"
+            "value" : "还在等你：%@ 免费任务最长 60 分钟，之后点「继续」可以接着做。"
           }
         }
       }
