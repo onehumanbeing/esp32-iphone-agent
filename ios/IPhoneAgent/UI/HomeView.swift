@@ -215,6 +215,7 @@ struct HomeView: View {
                 .padding(.horizontal, Space.xl)
             StatusChips(app: app, board: board, pointer: app.pointer, calibrator: app.calibrator)
             PointerHelp(app: app, calibrator: app.calibrator, board: board, busy: agent.running || app.startingAgent)
+            CheckUpBanner(check: app.healthCheck)
             if !app.refreshingStatus, let error = app.statusRefreshError {
                 Text(verbatim: error).font(.footnote).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).padding(.horizontal, Space.l)

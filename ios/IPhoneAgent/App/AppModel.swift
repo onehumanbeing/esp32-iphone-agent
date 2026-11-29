@@ -141,6 +141,7 @@ import UIKit
     var videoSink: AnyCancellable?
     var videoDir: URL?
     private(set) lazy var calibrator = AutoCalibrator(app: self)
+    private(set) lazy var healthCheck = HealthCheck(app: self)  // Check Up
     let probe = TouchProbe()
     private var lastStatus = ""
     private var lastBoardBoot = 0.0

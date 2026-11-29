@@ -86,6 +86,7 @@ extension AppModel {
         say(text)
         Haptics.failure()
         toast = Toast(text: text)
+        healthCheck.afterTrouble("start held back")
     }
 
     private func prepareAgent(_ task: String, resume: Bool, tappedAt: Double, usedInput: inout Bool) async {
@@ -352,7 +353,7 @@ extension AppModel {
                                            inFront: !appIsBackgrounded)
             var end = RunEnd(reason: cancelled ? .userStop : .startFailed, stage: .startup, firmware: board.status?.fw?.plain)
             end.step = step.rawValue
-            if !cancelled { end.error = kind }
+            if !cancelled { end.error = kind; healthCheck.afterTrouble("start failed: \(kind)") }
             if cancelled { end.by = stopBy ?? "unknown" }
             await lease.settle()  // a claim on its way lands first, so the line gets it back now
             Trial.shared.end(end)  // free line
@@ -629,6 +630,7 @@ extension AppModel {
         help = reason.isEmpty ? String(localized: "I'm stuck on this step.") : reason
         board.commands.uiConfirm = confirm  // the StopWatch: blue skips a confirm, stops otherwise
         runMood = confirm ? .listening : .failure
+        if reason == TouchCheck.reason { healthCheck.afterTrouble("touch check") }
         if reason == TouchCheck.reason {  // a sure probe: the Pointer chip turns red until the pointer is seen again
             calibrator.proof.record(.unseen, link: board.commands.links)
         }
