@@ -12,7 +12,7 @@ struct PointerSeeCheck: View {
     @ObservedObject var pointer: Pointer
     var onSeen: (() -> Void)? = nil
     @State private var assistiveTouch = UIAccessibility.isAssistiveTouchRunning
-    @State private var answer: Bool?
+    @State var answer: Bool?  // internal: tests draw each answer
     @State private var circling = false
     @State private var look = CGPoint.zero
     @State private var cardFrame = CGRect.zero
@@ -26,10 +26,7 @@ struct PointerSeeCheck: View {
             Text("Can you see the pointer?").font(.headline)
             stage
             if answer == false {
-                warning(TouchCheck.diagnosis(assistiveTouch: true, status: board.status))
-                if wireless {
-                    Button("Pair Again") { app.setupPage = .act }.buttonStyle(.bordered).controlSize(.small)
-                }
+                notSeen(TouchCheck.diagnosis(assistiveTouch: true, status: board.status))
             } else if answer == true {
                 Label("Great, the board's pointer reaches this iPhone.", systemImage: "checkmark.circle.fill")
                     .font(.subheadline).foregroundStyle(Palette.ok)
@@ -42,9 +39,7 @@ struct PointerSeeCheck: View {
             if let failed { Text(verbatim: failed).font(.footnote).foregroundStyle(.secondary) }
             buttons
         }
-        .padding(Space.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.surface))
+        .frame(maxWidth: .infinity, alignment: .leading)  // no card of its own (Henry 2026-11-30): the page is the card
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.assistiveTouchStatusDidChangeNotification)) { _ in
             assistiveTouch = UIAccessibility.isAssistiveTouchRunning
         }
@@ -72,25 +67,35 @@ struct PointerSeeCheck: View {
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder private var buttons: some View {
-        if answer == nil {
-            HStack(spacing: Space.s) {
-                Button { reply(true) } label: { Text("Yes, I see it") }.buttonStyle(.borderedProminent)
-                Button { reply(false) } label: { Text("No dot") }.buttonStyle(.bordered)
+    /// One row, each with its icon (Henry 2026-11-30: Check Again and Pair Again on two lines, no icons).
+    private var buttons: some View {
+        HStack(spacing: Space.s) {
+            if answer == nil {
+                Button { reply(true) } label: { Label("Yes, I see it", systemImage: "eye") }.buttonStyle(.borderedProminent)
+                Button { reply(false) } label: { Label("No dot", systemImage: "eye.slash") }.buttonStyle(.bordered)
+                    .disabled(!board.connected)
+            } else {
+                Button { answer = nil; failed = nil } label: { Label("Check Again", systemImage: "arrow.clockwise") }
+                    .buttonStyle(.bordered)
+                if answer == false && wireless {
+                    Button { app.setupPage = .act } label: { Label("Pair Again", systemImage: "link") }
+                        .buttonStyle(.borderedProminent).tint(Palette.warning)
+                }
             }
-            .controlSize(.small).buttonBorderShape(.capsule).disabled(!board.connected)
-        } else {
-            Button { answer = nil; failed = nil } label: { Text("Check Again") }
-                .buttonStyle(.bordered).controlSize(.small).buttonBorderShape(.capsule)
         }
+        .controlSize(.small).buttonBorderShape(.capsule)
+        .disabled(answer == nil && !board.connected)
     }
 
-    private func warning(_ text: String) -> some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.footnote).foregroundStyle(.primary)
-            .padding(Space.m)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.warning.opacity(0.15)))
+    /// "No dot": what is likely wrong, as a plain line with a mark (no tinted box).
+    private func notSeen(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.warning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("The pointer isn't reaching this iPhone").font(.subheadline.weight(.semibold))
+                Text(verbatim: text).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private func reply(_ seen: Bool) {
@@ -144,7 +149,7 @@ struct PointerSeeCheckPage: View {
             PointerSeeCheck(app: app, board: board, calibrator: app.calibrator, pointer: app.pointer)
                 .padding(Space.l)
         }
-        .background(Palette.grouped)
+        .background(Palette.surface)
         .navigationTitle("Pointer Check")
         .navigationBarTitleDisplayMode(.inline)
     }

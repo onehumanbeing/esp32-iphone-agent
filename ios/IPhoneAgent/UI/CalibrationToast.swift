@@ -82,13 +82,13 @@ struct CalibrationBoard: View {
                         }
                     }
                     HStack(spacing: Space.s) {
-                        Button("Try Again") { calibrator.calibrate() }
+                        Button { calibrator.calibrate() } label: { Label("Try Again", systemImage: "arrow.clockwise") }
                             .buttonStyle(.borderedProminent).area("retry", probe)
                         // No "Tap the pointer yourself" (Henry 2026-11-29): none of 151 user taps since Nov made a checked
                         // calibration. A Bluetooth mouse iOS hasn't connected, or one paired elsewhere: Pair Again.
                         if TouchCheck.cause(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
                                             status: calibrator.app.board.status).pairs {
-                            Button("Pair Again") { calibrator.pairAgain() }
+                            Button { calibrator.pairAgain() } label: { Label("Pair Again", systemImage: "link") }
                                 .buttonStyle(.bordered).area("pair", probe)
                         }
                     }

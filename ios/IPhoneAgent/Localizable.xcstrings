@@ -2335,6 +2335,16 @@
         }
       }
     },
+    "The pointer isn't reaching this iPhone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针没有到达这台 iPhone"
+          }
+        }
+      }
+    },
     "The recorded steps missed, so the steps of a run that worked replaced them." : {
       "localizations" : {
         "zh-Hans" : {

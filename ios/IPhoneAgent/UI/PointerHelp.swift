@@ -74,12 +74,12 @@ struct PointerHelp: View {
                     Button {
                         Task { await calibrator.prove() }
                     } label: {
-                        if calibrator.proving { ProgressView().controlSize(.mini) } else { Text("Check Again") }
+                        if calibrator.proving { ProgressView().controlSize(.mini) } else { Label("Check Again", systemImage: "arrow.clockwise") }
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(calibrator.proving || switching)
                     if cause.pairs {
-                        Button("Pair Again") { app.setupPage = .act }.buttonStyle(.bordered)
+                        Button { app.setupPage = .act } label: { Label("Pair Again", systemImage: "link") }.buttonStyle(.bordered)
                     } else if cause == .usbNotOnPhone && board.status?.hidm != nil {  // a --dual-hid board can switch
                         Button("Switch the Board to Bluetooth") { switchToBluetooth() }
                             .buttonStyle(.bordered).disabled(switching)

@@ -30,6 +30,18 @@ struct HealthCheckView: View {
         case .model: "Model Settings"
         }
     }
+
+    static func fixIcon(_ fix: HealthCheck.Fix) -> String {
+        switch fix {
+        case .connect: "antenna.radiowaves.left.and.right"
+        case .updateFirmware: "arrow.down.circle"
+        case .switchToBluetooth: "dot.radiowaves.left.and.right"
+        case .pairAgain: "link"
+        case .mirroring: "rectangle.on.rectangle"
+        case .calibrate: "scope"
+        case .model: "cpu"
+        }
+    }
 }
 
 /// What Check Up shows, from its rows and verdict only (rendered in tests too).
@@ -130,7 +142,7 @@ struct HealthCheckContent: View {
             if first, let verdict, !running {
                 Text(verbatim: verdict.text).font(.footnote).fixedSize(horizontal: false, vertical: true)
                 if let f = verdict.fix {
-                    Button(HealthCheckView.fixTitle(f)) { fix(f) }
+                    Button { fix(f) } label: { Label(HealthCheckView.fixTitle(f), systemImage: HealthCheckView.fixIcon(f)) }
                         .buttonStyle(.borderedProminent).tint(tint)
                         .controlSize(.small).buttonBorderShape(.capsule).padding(.top, Space.xs)
                 }
@@ -173,8 +185,8 @@ struct HealthCheckContent: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
-                Button("Check Again", action: again).buttonStyle(.bordered).disabled(running)
-                Button("Send Report", action: send).buttonStyle(.bordered)
+                Button(action: again) { Label("Check Again", systemImage: "arrow.clockwise") }.buttonStyle(.bordered).disabled(running)
+                Button(action: send) { Label("Send Report", systemImage: "paperplane") }.buttonStyle(.bordered)
                     .disabled(running || reportLine == String(localized: "Sending…"))
             }
             .controlSize(.small).buttonBorderShape(.capsule)
@@ -275,10 +287,12 @@ struct CheckUpBanner: View {
                 Text(verbatim: verdict.text).font(.footnote).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Space.s) {
                     if let fix = verdict.fix {
-                        Button(HealthCheckView.fixTitle(fix)) { check.offered = false; check.apply(fix) }
+                        Button { check.offered = false; check.apply(fix) } label: {
+                            Label(HealthCheckView.fixTitle(fix), systemImage: HealthCheckView.fixIcon(fix))
+                        }
                             .buttonStyle(.borderedProminent)
                     }
-                    Button("Details") { details = true }.buttonStyle(.bordered)
+                    Button { details = true } label: { Label("Details", systemImage: "list.bullet") }.buttonStyle(.bordered)
                 }
                 .controlSize(.small).buttonBorderShape(.capsule)
             }
