@@ -110,7 +110,7 @@ struct HelpPanel: View {
         if app.takingOver { return "Do the step yourself, then tap Continue." }
         if touchless {  // the panel shows with the app in front: AssistiveTouch's state can be read
             let why = TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
-                                           wireless: app.board.status?.isWirelessHID == true)
+                                           status: app.board.status)
             return "\(why) Then tap Keep Going."
         }
         if repeating { return "\(NoProgress.advice) Then tap Keep Going." }

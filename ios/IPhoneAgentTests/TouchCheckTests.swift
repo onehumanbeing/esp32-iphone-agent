@@ -87,13 +87,31 @@ import XCTest
         XCTAssertEqual(end.reason, .stall, "the gateway only takes its own list of reasons")
     }
 
-    /// The diagnosis: AssistiveTouch off says so; on, over Bluetooth, it names another paired device (#199); unknown
-    /// (the app in the background) never claims AssistiveTouch is off.
-    func testDiagnosisFollowsAssistiveTouchAndTheLink() {
-        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: false, wireless: true), TouchCheck.assistiveTouchOff)
-        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: true, wireless: true), TouchCheck.otherHostAdvice)
-        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: nil, wireless: true), TouchCheck.otherHostAdvice)
-        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: true, wireless: false), TouchCheck.advice)
+    /// The cause: what the board reports first (USB input with no host = a power bank; Bluetooth input iOS hasn't
+    /// connected), then AssistiveTouch off, then another paired device (#199). Unknown AssistiveTouch (the app in the
+    /// background) never claims it is off.
+    func testCauseFollowsTheBoardThenAssistiveTouch() {
+        func status(hidm: String?, usb: String? = "ok", hid: String? = "ok") -> BoardStatus {
+            var s = BoardStatus(); s.hidm = hidm; s.usb = usb; s.hid = hid; return s
+        }
+        let ble = status(hidm: "ble"), usb = status(hidm: "usb", hid: nil)
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: status(hidm: "usb", usb: "off", hid: nil)), .usbNotOnPhone)
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: false, status: status(hidm: "usb", usb: "off", hid: nil)), .usbNotOnPhone,
+                       "the board's own report comes first")
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: status(hidm: "ble", hid: "off")), .bluetoothNotPaired)
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: status(hidm: nil, usb: nil, hid: "off")), .bluetoothNotPaired,
+                       "a Bluetooth-only board")
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: status(hidm: "ble", usb: "off")), .otherHost,
+                       "USB off means nothing while the input is Bluetooth")
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: false, status: ble), .assistiveTouchOff)
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: ble), .otherHost)
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: nil, status: ble), .otherHost)
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: usb), .usb)
+        XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: nil), .usb)
+        XCTAssertTrue(TouchCheck.Cause.bluetoothNotPaired.pairs)
+        XCTAssertFalse(TouchCheck.Cause.usbNotOnPhone.pairs)
+        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: false, status: ble), TouchCheck.assistiveTouchOff)
+        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: true, status: usb), TouchCheck.advice)
     }
 
     /// PointerProof: green on a find, red only with fresh frames and mirroring live, can't tell otherwise.

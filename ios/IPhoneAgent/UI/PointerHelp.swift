@@ -11,8 +11,10 @@ struct PointerHelp: View {
     @ObservedObject var board: BoardLink
     let busy: Bool  // a run starting or going: no look, no panel
     @State private var assistiveTouch = UIAccessibility.isAssistiveTouchRunning
+    @State private var switching = false
+    @State private var error: String?
 
-    private var wireless: Bool { board.status?.isWirelessHID == true }
+    private var cause: TouchCheck.Cause { TouchCheck.cause(assistiveTouch: assistiveTouch, status: board.status) }
     /// What the look needs; a change (a new link, mirroring back, a new calibration) looks again.
     private var lookKey: String {
         "\(board.connected) \(board.status?.ap ?? "") \(board.commands.links) \(calibrator.hasValidCalibration) \(busy)"
@@ -47,17 +49,17 @@ struct PointerHelp: View {
             VStack(alignment: .leading, spacing: Space.s) {
                 Label("I can't see the pointer on this iPhone", systemImage: "cursorarrow.slash")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Color.red)
-                if !assistiveTouch {
-                    Text(TouchCheck.assistiveTouchOff)
-                } else if wireless {
+                switch cause {
+                case .otherHost:
                     Text("The board's Bluetooth mouse may be connected to another device, such as a Mac or iPad.")
                     step(1, "Turn Bluetooth off on that Mac or iPad, or forget \(BoardName.current) there.")
                     step(2, "On this iPhone, open Settings › Bluetooth, tap (i) next to \(BoardName.current) and choose Forget This Device.")
                     step(3, "Unplug the board's power for 5 seconds, then plug it back in.")
                     step(4, "Tap Pair Again and pair it under AssistiveTouch › Devices › Bluetooth Devices.")
-                } else {
-                    Text(TouchCheck.advice)
+                default:
+                    Text(TouchCheck.diagnosis(assistiveTouch: assistiveTouch, status: board.status))
                 }
+                if let error { Text(error).foregroundStyle(.red) }
                 HStack(spacing: Space.s) {
                     Button {
                         Task { await calibrator.prove() }
@@ -65,9 +67,12 @@ struct PointerHelp: View {
                         if calibrator.proving { ProgressView().controlSize(.mini) } else { Text("Check Again") }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(calibrator.proving)
-                    if wireless && assistiveTouch {
+                    .disabled(calibrator.proving || switching)
+                    if cause.pairs {
                         Button("Pair Again") { app.setupPage = .act }.buttonStyle(.bordered)
+                    } else if cause == .usbNotOnPhone && board.status?.hidm != nil {  // a --dual-hid board can switch
+                        Button("Switch the Board to Bluetooth") { switchToBluetooth() }
+                            .buttonStyle(.bordered).disabled(switching)
                     }
                 }
                 .controlSize(.small).buttonBorderShape(.capsule).padding(.top, Space.xs)
@@ -75,6 +80,21 @@ struct PointerHelp: View {
             .font(.footnote)
         }
         .padding(.horizontal, Space.l)
+    }
+
+    /// USB input on a power bank: the board becomes a Bluetooth mouse (it restarts), then pairs on the setup page.
+    private func switchToBluetooth() {
+        switching = true
+        error = nil
+        Task {
+            do {
+                try await BluetoothSteps.switchInput(to: "ble", on: board)
+                app.setupPage = .act
+            } catch {
+                self.error = String(localized: "The board did not switch: \(error.localizedDescription)")
+            }
+            switching = false
+        }
     }
 
     private func step(_ n: Int, _ text: LocalizedStringKey) -> some View {

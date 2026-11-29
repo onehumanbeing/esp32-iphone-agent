@@ -1625,6 +1625,16 @@
         }
       }
     },
+    "The app reaches the board, but iOS hasn't connected its Bluetooth mouse: in Settings › Bluetooth, %@ isn't Connected. Pair it again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App 连得上板子，但 iOS 没有连上它的蓝牙鼠标：设置 › 蓝牙 里 %@ 不是「已连接」。请重新配对。"
+          }
+        }
+      }
+    },
     "The board is on another network now: start Screen Mirroring again. In Control Center tap Screen Mirroring, tap Stop Mirroring if it still shows %@, then pick %@." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1661,6 +1671,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "板子重启为蓝牙鼠标"
+          }
+        }
+      }
+    },
+    "The board's mouse is set to USB, but its USB port isn't connected to an iPhone: a power bank or charger only powers it. Plug the board into this iPhone, or switch the board to Bluetooth." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子的鼠标设成了 USB，但它的 USB 口没有接到 iPhone 上：充电宝或充电头只给它供电。请把板子插到这台 iPhone 上，或把板子切换成蓝牙。"
           }
         }
       }

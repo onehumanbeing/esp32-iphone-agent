@@ -72,8 +72,9 @@ struct CalibrationBoard: View {
                         Button("Try Again") { calibrator.calibrate() }
                             .buttonStyle(.borderedProminent).area("retry", probe)
                         // No "Tap the pointer yourself" (Henry 2026-11-29): none of 151 user taps since Nov made a checked
-                        // calibration. Over Bluetooth, a missing pointer is most likely paired elsewhere: Pair Again.
-                        if calibrator.app.board.status?.isWirelessHID == true && UIAccessibility.isAssistiveTouchRunning {
+                        // calibration. A Bluetooth mouse iOS hasn't connected, or one paired elsewhere: Pair Again.
+                        if TouchCheck.cause(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
+                                            status: calibrator.app.board.status).pairs {
                             Button("Pair Again") { calibrator.pairAgain() }
                                 .buttonStyle(.bordered).area("pair", probe)
                         }

@@ -189,7 +189,7 @@ extension AppModel {
         if await proofLook.value == .unseen {
             Analytics.capture("run_blocked", ["reason": "pointer_unseen"])
             blocked(TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
-                                         wireless: board.status?.isWirelessHID == true))
+                                         status: board.status))
             return
         }
         // free line: the lease from now on, beside the stream, leaving the app and the first frame (Henry 2026-11-27:
@@ -636,7 +636,7 @@ extension AppModel {
             calibrator.proof.record(.unseen, link: board.commands.links)
         }
         let assistiveTouch = UIApplication.shared.applicationState == .active ? UIAccessibility.isAssistiveTouchRunning : nil
-        let worded = [TouchCheck.reason: TouchCheck.diagnosis(assistiveTouch: assistiveTouch, wireless: board.status?.isWirelessHID == true),
+        let worded = [TouchCheck.reason: TouchCheck.diagnosis(assistiveTouch: assistiveTouch, status: board.status),
                       NoProgress.reason: NoProgress.advice]
         let shown = worded[reason] ?? agent.helpMessage ?? help ?? ""  // the panel words it from the reason
         let line = confirm ? String(localized: "OK to do this? \(shown)") : String(localized: "Needs your help: \(shown)")

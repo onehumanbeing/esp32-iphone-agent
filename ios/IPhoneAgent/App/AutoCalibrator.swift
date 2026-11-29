@@ -272,7 +272,7 @@ import UIKit
     /// then one PointerProof look decides whether the chip turns red (only when sure).
     private func missing() async {
         failed(TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
-                                    wireless: app.board.status?.isWirelessHID == true))
+                                    status: app.board.status))
         proof.record(await app.pointer.proveVisible(), link: app.board.commands.links)
     }
 
@@ -299,7 +299,7 @@ import UIKit
     }
 
     private var noTapsText: String {  // no probe tap arrived: AssistiveTouch, else another device has the mouse
-        TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning, wireless: app.board.status?.isWirelessHID == true)
+        TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning, status: app.board.status)
     }
 
     /// error: the check's miss, nil when no check could be made (the calibration is kept, unchecked).
@@ -423,7 +423,7 @@ import UIKit
                 // board whose mouse was on another device, 11 of 11 times since Nov)
                 app.say("calibration: the board's click didn't arrive; nothing kept")
                 return failed(TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
-                                                   wireless: app.board.status?.isWirelessHID == true))
+                                                   status: app.board.status))
             }
             app.say(String(format: "calibration: board click %d %d landed (%.3f, %.3f)", ux, uy, q.x, q.y))
             let samples: [(ux: Double, uy: Double, fx: Double, fy: Double)] = [
