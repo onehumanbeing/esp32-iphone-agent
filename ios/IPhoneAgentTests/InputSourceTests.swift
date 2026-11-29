@@ -196,6 +196,9 @@ import UIKit
         XCTAssertFalse(HanTyper.pinyinRun("今天是11月30日 星期一", in: "今天是11月30日星期一wetyuipasdgnzxcvbnm123", was: rows),
                        "the key rows read a little otherwise")
         XCTAssertFalse(HanTyper.pinyinRun("11月30日 星期一", in: rows, was: rows))
+        // a stray 一 in the key rows is not the Pinyin keyboard; 星 or 期 is
+        XCTAssertFalse(HanTyper.hanCame("11月30日 星期一", in: "yue3orixingaiyiaa9wetyu一pasdgnkzxcvnm123", was: rows))
+        XCTAssertTrue(HanTyper.hanCame("11月30日 星期一", in: "11月30日星期yi" + rows, was: rows))
         XCTAssertFalse(HanTyper.showsPinyin("11月30日 星期一", was: rows, now: "11月30日星期一" + rows))
         XCTAssertTrue(HanTyper.showsPinyin("11月30日 星期一", was: rows, now: "yue3orixingaiyiaa9wetuipasdgnkzxcvnmx123"))
         XCTAssertTrue(HanTyper.showsPlainPinyin("11月30日 星期一", in: "yue3orixingaiyiaa9wetuipasdgnkzxcvnmx123", was: rows))
