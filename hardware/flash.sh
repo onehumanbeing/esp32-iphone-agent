@@ -83,6 +83,7 @@ fi
 [[ $PWD != *" "* ]] || { echo "the -include path below cannot contain spaces: $PWD"; exit 1; }
 DEFS+=" -include $PWD/hid_bridge/nimble_cfg.h"
 FLAGS=(--build-property "compiler.cpp.extra_flags=$DEFS" --build-property "compiler.c.extra_flags=$DEFS")
+FLAGS+=(--build-property "compiler.c.elf.extra_flags=-Wl,--wrap=tinyusb_init")  # USB VID/PID and names: usb_id.cpp
 
 arduino-cli compile -b "$FQBN" "${FLAGS[@]}" --output-dir "$OUTPUT" hid_bridge
 (( BUILD_ONLY )) && exit 0
