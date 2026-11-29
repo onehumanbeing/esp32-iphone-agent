@@ -285,6 +285,14 @@ import UIKit
         guard !busy, !proving, app.board.connected, !app.agent.running, !MockMode.on else { return nil }
         proving = true
         defer { proving = false }
+        // Idle on Home the board sends no video (`stream off`), so the look saw no new frame and could never tell
+        // (13 Pro, 2026-11-30: the chip stayed yellow). On for the look, as calibration and the harness's `point` do;
+        // off again unless a run started meanwhile (the start's look leaves it on for the run).
+        let ownsStream = !app.onDeviceCapture && !app.feed.streamOn
+        if ownsStream { try? await app.feed.stream(true) }
+        defer {
+            if ownsStream && !app.startingAgent && !app.agent.running { Task { try? await app.feed.stream(false) } }
+        }
         let verdict = await app.pointer.proveVisible()
         proof.record(verdict, link: link)
         app.say("pointer proof: " + (verdict?.rawValue ?? "can't tell"))
