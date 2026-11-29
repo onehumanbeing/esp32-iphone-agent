@@ -543,6 +543,16 @@
         }
       }
     },
+    "I can't see the pointer on this iPhone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我在这台 iPhone 上看不到指针"
+          }
+        }
+      }
+    },
     "I have a board" : {
       "localizations" : {
         "en" : {
@@ -967,6 +977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开 App 并校准指针。"
+          }
+        }
+      }
+    },
+    "Pair Again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新配对"
           }
         }
       }
@@ -7415,6 +7435,16 @@
         }
       }
     },
+    "Tap Pair Again and pair it under AssistiveTouch › Devices › Bluetooth Devices." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点「重新配对」，在 辅助触控 › 设备 › 蓝牙设备 里重新配对。"
+          }
+        }
+      }
+    },
     "Tap Pair when iOS asks" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7938,6 +7968,16 @@
         }
       }
     },
+    "Unplug the board's power for 5 seconds, then plug it back in." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拔掉板子的电源，等 5 秒再插回去。"
+          }
+        }
+      }
+    },
     "Unsure" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8154,6 +8194,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "agent 应该做什么？"
+          }
+        }
+      }
+    },
+    "Turn Bluetooth off on that Mac or iPad, or forget %@ there." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在那台 Mac 或 iPad 上关掉蓝牙，或在那边忽略 %@。"
           }
         }
       }
@@ -12443,6 +12493,16 @@
         }
       }
     },
+    "On this iPhone, open Settings › Bluetooth, tap (i) next to %@ and choose Forget This Device." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这台 iPhone 上打开 设置 › 蓝牙，点 %@ 旁边的 (i)，选「忽略此设备」。"
+          }
+        }
+      }
+    },
     "On-device speech recognition isn't available for this language." : {
       "localizations" : {
         "zh-Hans" : {
@@ -14093,6 +14153,26 @@
         }
       }
     },
+    "The board's Bluetooth mouse may be connected to another device, such as a Mac or iPad." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子的蓝牙鼠标可能连到了别的设备上（比如 Mac 或 iPad）。"
+          }
+        }
+      }
+    },
+    "The board's Bluetooth mouse may be connected to another device, such as a Mac or iPad. Turn Bluetooth off there, or forget %@ there. Then on this iPhone, forget %@ in Settings › Bluetooth and pair it again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子的蓝牙鼠标可能连到了别的设备上（比如 Mac 或 iPad）。请在那台设备上关掉蓝牙，或在那边忽略 %1$@。然后在这台 iPhone 的 设置 › 蓝牙 里忽略 %2$@，再重新配对。"
+          }
+        }
+      }
+    },
     "The board's USB is asleep. Unlock this iPhone, then try again." : {
       "localizations" : {
         "en" : {
@@ -15359,6 +15439,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "回到这个 App，点下方的“校准”。我会让指针在网格上走一遍，记住它落在哪里，只要几秒钟。"
+          }
+        }
+      }
+    },
+    "AssistiveTouch is off, so iOS shows no pointer. Turn it on: Settings › Accessibility › Touch › AssistiveTouch." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "辅助触控没有打开，iOS 不会显示指针。请打开：设置 › 辅助功能 › 触控 › 辅助触控。"
           }
         }
       }

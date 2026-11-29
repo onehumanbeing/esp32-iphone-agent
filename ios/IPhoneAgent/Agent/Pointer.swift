@@ -156,6 +156,8 @@ import UIKit
 
     /// The board is an absolute mouse (flash.sh --abs): X/Y are screen fractions, so no homing, calibration or aiming.
     @Published var absolute = false
+    /// The last measure had a frame before and a new one after its nudge: a "not found" then means not on screen.
+    private(set) var measureHadFrames = false
     /// A Bluetooth HID board: iOS ignores its Home key, so Home is the swipe up from the home bar.
     var swipeHome = false
     /// iPad with a Bluetooth HID board: how many reports `home` pushes up (HomeTuning), nil for the board's own.
@@ -462,10 +464,23 @@ import UIKit
     /// nil = no live screen or calibration, or the board did not answer.
     func pointerSeen(near p: CGPoint) async -> Bool? {
         guard let screen, screen.live, span != nil else { return nil }
+        var fresh = true
         do {
-            for _ in 0..<2 { if try await measure(p.x, p.y, model: false) != nil { return true } }
+            for _ in 0..<2 {
+                if try await measure(p.x, p.y, model: false) != nil { return true }
+                fresh = fresh && measureHadFrames
+            }
         } catch { return nil }
-        return false
+        // not found anywhere (find falls back to the whole screen); sure only when both looks had new frames
+        return PointerProof.judge(found: false, freshFrames: fresh, mirroring: screen.live, absolute: absolute)
+            .map { $0 == .seen }
+    }
+
+    /// PointerProof's look: the pointer nudged and back, searched for on the whole mirrored screen. nil: can't tell.
+    func proveVisible() async -> PointerProof.Verdict? {
+        guard let screen, screen.live, !absolute, span != nil else { return nil }
+        let seen = await pointerSeen(near: CGPoint(x: 0.5, y: 0.5))  // where it is is not the question
+        return seen.map { $0 ? .seen : .unseen }
     }
 
     /// measure (pixels only), with a reading far from the target taken again: a word tile flying into Duolingo's
@@ -537,6 +552,7 @@ import UIKit
         try await device.send("move \(-sentNudge) 0")
         pos = previousPosition
         let shift = Double(nudge) / Double(span.w) * rect.width
+        measureHadFrames = before != nil && after != nil
         guard let before, let after else {
             log(after == nil ? "pointer: no new frame after the nudge" : "pointer: no frame before the nudge")
             return nil

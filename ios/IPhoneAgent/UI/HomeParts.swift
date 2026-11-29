@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The character takes off before a run: "See you later!" and it shrinks up toward the island while the
 /// board sends the app home at once (a fade under Reduce Motion). Only a problem (board slow, swipe up yourself)
@@ -107,7 +108,11 @@ struct HelpPanel: View {
 
     private var detail: LocalizedStringKey? {
         if app.takingOver { return "Do the step yourself, then tap Continue." }
-        if touchless { return "\(TouchCheck.advice) Then tap Keep Going." }
+        if touchless {  // the panel shows with the app in front: AssistiveTouch's state can be read
+            let why = TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
+                                           wireless: app.board.status?.isWirelessHID == true)
+            return "\(why) Then tap Keep Going."
+        }
         if repeating { return "\(NoProgress.advice) Then tap Keep Going." }
         if stillRepeat { return "Do this step yourself, or let me try another way." }
         if limit { return "A safety limit. If the run is still getting somewhere, keep going." }

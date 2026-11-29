@@ -64,7 +64,7 @@ import XCTest
         XCTAssertEqual(agent.steps.last?["reason"]?.str, LinkCheck.reason)
         XCTAssertEqual(agent.steps.filter { $0["action"]?.str == "tap" }.count, LinkCheck.rounds)
         XCTAssertEqual(screen.checks, 1)
-        XCTAssertEqual(phone.probes, 0, "the link first")
+        XCTAssertEqual(phone.probes, 1, "the pointer check looks after one round; with no fresh frame it can't tell and never stops the run")
         let end = RunEnd(steps: agent.steps, moves: 3, calls: 3, firmware: nil)
         XCTAssertEqual(end.reason, .blindMirroring)
     }

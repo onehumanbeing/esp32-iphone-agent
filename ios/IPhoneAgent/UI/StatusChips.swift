@@ -19,7 +19,10 @@ struct StatusChips: View {
                 chip("Mirroring", "rectangle.on.rectangle", ok: board.connected && board.status?.ap == "streaming", page: .see)
             }
             chip("Mouse", "cursorarrow", ok: board.connected && board.status?.inputReady == true, page: .act)
-            chip(calibrator.busy ? "Calibrating" : "Pointer", "scope", ok: calibrator.hasValidCalibration, busy: calibrator.busy, page: .act)
+            // Mouse is the board's own word; Pointer needs evidence on this iPhone (PointerProof): green once seen,
+            // red when surely not seen, orange until then (checking, or mirroring can't show it yet)
+            chip(calibrator.busy ? "Calibrating" : "Pointer", "scope", ok: calibrator.hasValidCalibration && calibrator.pointerProven,
+                 busy: calibrator.busy || calibrator.proving, bad: calibrator.pointerMissing, page: .act)
             chip(app.settings.provider == .handsyTrial && app.modelOK == false
                  ? (Trial.shared.status == .usedUp ? "Free Runs Used" : "Free Line Busy") : "Model", "brain",  // free line
                  ok: app.modelReady && app.modelOK != false, page: .brain)
@@ -27,9 +30,10 @@ struct StatusChips: View {
         .padding(.horizontal, Space.l)
     }
 
-    private func chip(_ title: LocalizedStringKey, _ symbol: String, ok: Bool, busy: Bool = false,
+    private func chip(_ title: LocalizedStringKey, _ symbol: String, ok: Bool, busy: Bool = false, bad: Bool = false,
                       page: SetupPage?) -> some View {
-        Button {
+        let tint = bad ? Color.red : Palette.warning
+        return Button {
             Haptics.tick()
             if let page { app.setupPage = page }
             else { app.tab = .settings }
@@ -38,16 +42,16 @@ struct StatusChips: View {
                 if busy {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Image(systemName: ok ? "checkmark.circle.fill" : symbol)
-                        .foregroundStyle(ok ? Palette.ok : Palette.warning)
+                    Image(systemName: ok ? "checkmark.circle.fill" : bad ? "xmark.circle.fill" : symbol)
+                        .foregroundStyle(ok ? Palette.ok : tint)
                 }
                 Text(title)
             }
             .font(.footnote.weight(.medium))
-            .foregroundStyle(ok ? Color.primary : Palette.warning)
+            .foregroundStyle(ok ? Color.primary : tint)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Capsule().fill(ok ? Palette.surface : Palette.warning.opacity(0.14)))
+            .background(Capsule().fill(ok ? Palette.surface : tint.opacity(0.14)))
         }
         .buttonStyle(.plain)
         .accessibilityValue(Text(ok ? "Ready" : "Needs setup"))

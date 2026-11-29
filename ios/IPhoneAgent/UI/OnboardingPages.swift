@@ -466,7 +466,8 @@ struct ActPage: View {
                          detail: wait == .calibrate ? "Ready. Tap Calibrate below."
                              : pointer.quality.map { q -> LocalizedStringKey in "Accuracy \(CalibrationText.percent(q))" })
             }
-            if stuck, let hint { Label(hint, systemImage: "lightbulb").font(.footnote).foregroundStyle(Palette.warning) }
+            if calibrator.pointerMissing { PointerHelp(app: app, calibrator: calibrator, board: board, busy: false) }
+            else if stuck, let hint { Label(hint, systemImage: "lightbulb").font(.footnote).foregroundStyle(Palette.warning) }
             if !calibrated {
                 Text("Tip: in AssistiveTouch › Pointer Devices, set Tracking Speed to the middle and turn Pointer Animations off.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)

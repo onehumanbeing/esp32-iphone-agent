@@ -11,11 +11,9 @@ import XCTest
 
     func testPointerRoundsThatChangeNothingAskForOneProbe() {
         var check = TouchCheck()
-        XCTAssertEqual(check.note(step("tap", changed: false), big: false), .wait)
         XCTAssertEqual(check.note(step("key", changed: false), big: false), .wait, "keys go through the keyboard, not the pointer")
-        XCTAssertEqual(check.note(step("swipe", changed: false), big: false), .wait)
         XCTAssertEqual(check.note(step("type", changed: true), big: true), .wait, "a keyboard change says nothing about the pointer")
-        XCTAssertEqual(check.note(step("back", changed: false), big: false), .probe)
+        XCTAssertEqual(check.note(step("tap", changed: false), big: false), .probe, "the first pointer step that changes nothing looks")
         XCTAssertTrue(check.probed(false))
         XCTAssertFalse(check.armed)
         XCTAssertEqual(check.note(step("tap", changed: false), big: false), .wait, "one verdict per run")
@@ -35,12 +33,11 @@ import XCTest
     }
 
     func testASmallChangeOrAFarReadingIsNoSignThePointerWorks() {
-        var check = TouchCheck()
-        XCTAssertEqual(check.note(step("tap", changed: true), big: false), .wait, "e.g. a clock ticking")
-        XCTAssertEqual(check.note(step("tap", changed: false, landed: 900), big: false), .wait,
+        var small = TouchCheck()
+        XCTAssertEqual(small.note(step("tap", changed: true), big: false), .probe, "e.g. a clock ticking")
+        var far = TouchCheck()
+        XCTAssertEqual(far.note(step("tap", changed: false, landed: 900), big: false), .probe,
                        "a reading far off the target may be something else on screen")
-        XCTAssertTrue(check.armed)
-        XCTAssertEqual(check.note(step("tap", changed: true), big: false), .probe)
     }
 
     private func run(visible: Bool?, maxStalls: Int = 12, answers: [AgentLoop.HelpChoice] = [.stop])
@@ -77,15 +74,49 @@ import XCTest
         XCTAssertEqual(phone.probes, 1)
     }
 
-    func testAfterKeepGoingTheCheckIsArmedAgain() async {
-        let (agent, phone, asked) = await run(visible: false, answers: [.resume, .stop])
-        XCTAssertEqual(asked, [TouchCheck.reason, TouchCheck.reason])
-        XCTAssertEqual(agent.steps.filter { $0["action"]?.str == "tap" }.count, 2 * TouchCheck.rounds)
-        XCTAssertEqual(phone.probes, 2)
+    /// One diagnosis per run: after Keep Going the user's call stands (desktop-de / Henry 2026-11-29).
+    func testAfterKeepGoingTheCheckDoesNotStopTheRunAgain() async {
+        let (_, phone, asked) = await run(visible: false, answers: [.resume, .stop])
+        XCTAssertEqual(asked.first, TouchCheck.reason)
+        XCTAssertEqual(asked.filter { $0 == TouchCheck.reason }.count, 1)
+        XCTAssertEqual(phone.probes, 1)
     }
 
     func testTheFreeLineReportsItAsAStall() {
         let end = RunEnd(steps: [["action": .str("fail"), "reason": .str(TouchCheck.reason)]], moves: 3, calls: 3, firmware: nil)
         XCTAssertEqual(end.reason, .stall, "the gateway only takes its own list of reasons")
+    }
+
+    /// The diagnosis: AssistiveTouch off says so; on, over Bluetooth, it names another paired device (#199); unknown
+    /// (the app in the background) never claims AssistiveTouch is off.
+    func testDiagnosisFollowsAssistiveTouchAndTheLink() {
+        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: false, wireless: true), TouchCheck.assistiveTouchOff)
+        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: true, wireless: true), TouchCheck.otherHostAdvice)
+        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: nil, wireless: true), TouchCheck.otherHostAdvice)
+        XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: true, wireless: false), TouchCheck.advice)
+    }
+
+    /// PointerProof: green on a find, red only with fresh frames and mirroring live, can't tell otherwise.
+    func testPointerProofIsRedOnlyWhenSure() {
+        XCTAssertEqual(PointerProof.judge(found: true, freshFrames: false, mirroring: true, absolute: false), .seen)
+        XCTAssertEqual(PointerProof.judge(found: false, freshFrames: true, mirroring: true, absolute: false), .unseen)
+        XCTAssertNil(PointerProof.judge(found: false, freshFrames: false, mirroring: true, absolute: false), "no new frame")
+        XCTAssertNil(PointerProof.judge(found: false, freshFrames: true, mirroring: false, absolute: false), "mirroring off")
+        XCTAssertNil(PointerProof.judge(found: false, freshFrames: true, mirroring: true, absolute: true), "iPad absolute")
+    }
+
+    /// A verdict holds for its link only; a look that can't tell keeps it; only "unseen" holds a run back.
+    func testPointerProofPerLink() {
+        var proof = PointerProof()
+        XCTAssertNil(proof.verdict(on: 1))
+        XCTAssertFalse(proof.blocks(on: 1), "nothing known never blocks")
+        proof.record(.unseen, link: 1)
+        XCTAssertTrue(proof.blocks(on: 1))
+        XCTAssertFalse(proof.blocks(on: 2), "a new link (reconnected, re-paired) starts unknown")
+        proof.record(nil, link: 1)
+        XCTAssertTrue(proof.blocks(on: 1), "can't tell keeps what was known")
+        proof.record(.seen, link: 1)
+        XCTAssertFalse(proof.blocks(on: 1))
+        XCTAssertEqual(proof.verdict(on: 1), .seen)
     }
 }

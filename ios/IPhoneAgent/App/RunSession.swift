@@ -151,6 +151,9 @@ extension AppModel {
         }
         let calibrated = now() - calibrating
         guard !Task.isCancelled else { return }
+        // The pointer seen on this iPhone (PointerProof): free once this link showed it, else one look (~1 s) beside
+        // the line check and the clients. Only a sure "not seen" stops the start; "can't tell" goes on as before.
+        let proofLook = Task { await calibrator.prove() }
         do {
             if settings.provider == .handsyTrial { try await Trial.shared.precheck() }  // free line: open? (lease later)
             let actor = try await settings.client("actor")
@@ -183,6 +186,12 @@ extension AppModel {
             return
         }
         guard !Task.isCancelled else { return }
+        if await proofLook.value == .unseen {
+            Analytics.capture("run_blocked", ["reason": "pointer_unseen"])
+            blocked(TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
+                                         wireless: board.status?.isWirelessHID == true))
+            return
+        }
         // free line: the lease from now on, beside the stream, leaving the app and the first frame (Henry 2026-11-27:
         // a start that fails on the way costs a free run, given back at once below; Trial.precheck)
         let lease = StartupLease(claim: settings.provider == .handsyTrial
@@ -623,7 +632,12 @@ extension AppModel {
         help = reason.isEmpty ? String(localized: "I'm stuck on this step.") : reason
         board.commands.uiConfirm = confirm  // the StopWatch: blue skips a confirm, stops otherwise
         runMood = confirm ? .listening : .failure
-        let worded = [TouchCheck.reason: TouchCheck.advice, NoProgress.reason: NoProgress.advice]
+        if reason == TouchCheck.reason {  // a sure probe: the Pointer chip turns red until the pointer is seen again
+            calibrator.proof.record(.unseen, link: board.commands.links)
+        }
+        let assistiveTouch = UIApplication.shared.applicationState == .active ? UIAccessibility.isAssistiveTouchRunning : nil
+        let worded = [TouchCheck.reason: TouchCheck.diagnosis(assistiveTouch: assistiveTouch, wireless: board.status?.isWirelessHID == true),
+                      NoProgress.reason: NoProgress.advice]
         let shown = worded[reason] ?? agent.helpMessage ?? help ?? ""  // the panel words it from the reason
         let line = confirm ? String(localized: "OK to do this? \(shown)") : String(localized: "Needs your help: \(shown)")
         live.update(mood: runMood ?? .failure, step: moveCount, line: line, phase: .help, status: confirm ? .confirm : .help)

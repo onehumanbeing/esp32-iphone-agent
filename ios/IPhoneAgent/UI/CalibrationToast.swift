@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Lives in the overlay window above every page: the calibration board while it is open, and a small toast
 /// at the top after a successful calibration.
@@ -27,7 +28,7 @@ struct CalibrationOverlay: View {
 
 /// The full-screen calibration board: a white grid (so the dark pointer stands out, for the pixel finder,
 /// the vision model and the user), Back at the top right, and a card at the bottom with progress, or after
-/// a failure the problem, Try Again and "Tap the pointer yourself".
+/// a failure the problem, Try Again and (Bluetooth) Pair Again.
 struct CalibrationBoard: View {
     @ObservedObject var calibrator: AutoCalibrator
     @ObservedObject var probe: TouchProbe
@@ -70,8 +71,12 @@ struct CalibrationBoard: View {
                     HStack(spacing: Space.s) {
                         Button("Try Again") { calibrator.calibrate() }
                             .buttonStyle(.borderedProminent).area("retry", probe)
-                        Button("Tap the pointer yourself") { calibrator.startManual() }
-                            .buttonStyle(.bordered).area("manual", probe)
+                        // No "Tap the pointer yourself" (Henry 2026-11-29): none of 151 user taps since Nov made a checked
+                        // calibration. Over Bluetooth, a missing pointer is most likely paired elsewhere: Pair Again.
+                        if calibrator.app.board.status?.isWirelessHID == true && UIAccessibility.isAssistiveTouchRunning {
+                            Button("Pair Again") { calibrator.pairAgain() }
+                                .buttonStyle(.bordered).area("pair", probe)
+                        }
                     }
                     .controlSize(.small).buttonBorderShape(.capsule).padding(.top, Space.xs)
                 case .needsTap:
