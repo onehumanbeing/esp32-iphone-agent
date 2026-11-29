@@ -871,7 +871,7 @@ import UIKit
             return .opened
         }
         // read and readBoxes are the same OCR: one read per frame (an open read each frame twice, ~1 s each, 2026-11-29)
-        let ocr = OpenOCR(languages: UITreeOCR.languages(for: name))
+        let ocr = OpenOCR(languages: UITreeOCR.languages(for: name), fast: OpenOCR.latin(name))
         var opener = AppOpener(home: { [self] in
             let before = screen?.live == true ? screen?.frame : nil
             // USB: the board's Home key works; over Bluetooth it answers an error, and cmd+h with an app in front did
@@ -1056,19 +1056,31 @@ enum HomeTuning {
 /// One OCR read per frame for an open: AppOpener reads a frame's words and then their boxes.
 final class OpenOCR: @unchecked Sendable {
     private let languages: [String]?
+    /// Vision's fast level: a Latin name on a phone in a Latin language. In the background iOS gives Vision no GPU and
+    /// an accurate read of Spotlight took 1-2 s on the 13 Pro, 3-4 reads per open (2026-11-29).
+    private let fast: Bool
     private let lock = NSLock()
     private var recent: [(Data, Task<([(text: String, box: [Int])], CGSize), Never>)] = []  // the Home frame read in the background stays
 
-    init(languages: [String]?) { self.languages = languages }
+    init(languages: [String]?, fast: Bool = false) { (self.languages, self.fast) = (languages, fast) }
+
+    /// The name and every language the phone reads are in Latin script (no CJK, Cyrillic, Arabic, Thai…).
+    static func latin(_ name: String, device: [String] = UITreeOCR.device) -> Bool {
+        let latinLanguages = ["en", "fr", "de", "es", "it", "pt", "nl", "sv", "da", "nb", "fi", "pl", "cs", "tr", "id", "ms", "vi", "ro", "hu"]
+        return name.unicodeScalars.allSatisfy(\.isASCII)
+            && device.allSatisfy { lang in latinLanguages.contains { lang.lowercased().hasPrefix($0) } }
+    }
 
     func lines(_ jpeg: Data) async -> (lines: [(text: String, box: [Int])], size: CGSize) {
-        let languages = self.languages
+        let (languages, fast) = (self.languages, self.fast)
         let task: Task<([(text: String, box: [Int])], CGSize), Never> = lock.withLock {
             if let hit = recent.first(where: { $0.0 == jpeg }) { return hit.1 }
             let task = Task {
                 guard let image = Vision.image(jpeg) else { return ([(text: String, box: [Int])](), CGSize.zero) }
                 // Chinese names need zh-Hans named (the automatic pick drops small ones), the device's language too
-                let lines = await UITreeOCR.lines(image, languages: languages, whole: true)
+                let started = now()
+                let lines = await UITreeOCR.lines(image, languages: languages, whole: true, fast: fast)
+                DebugLog.write(String(format: "open: read %d lines in %.0f ms%@", lines.count, (now() - started) * 1000, fast ? " (fast)" : ""))
                 return (lines, CGSize(width: image.width, height: image.height))
             }
             recent = Array((recent + [(jpeg, task)]).suffix(4))
