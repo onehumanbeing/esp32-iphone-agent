@@ -71,9 +71,10 @@ extension Pointer {
         var layout = await KeyboardLayout.read(frame)
         // the keyboard often isn't in the frame yet right after a key opened the field (Spotlight's cmd+space):
         // 2026-11-11 two "Google Maps" went into pinyin unseen before the third try saw it. Look once more.
-        if layout == .none {
+        if layout == .none, !InputSource.shared.noKeyboard {
             await screen.settled(quiet: 0.2, least: 0.3, most: 1.0)
             if let later = screen.frame { frame = later; layout = await KeyboardLayout.read(frame) }
+            if layout == .none { InputSource.shared.noKeyboard = true }
         }
         // ctrl+space cycles every keyboard the phone has (English, 拼音, emoji …). Each press is followed until the
         // screen shows a different keyboard; one that shows no change ends it. iddzz 2026-11-12: the second read

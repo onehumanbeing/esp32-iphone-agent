@@ -854,6 +854,8 @@ import UIKit
             log("open \(name): opened by scheme")
             return .opened
         }
+        // read and readBoxes are the same OCR: one read per frame (an open read each frame twice, ~1 s each, 2026-11-29)
+        let ocr = OpenOCR(languages: UITreeOCR.languages(for: name))
         var opener = AppOpener(home: { [self] in
             let before = screen?.live == true ? screen?.frame : nil
             // USB: the board's Home key works; over Bluetooth it answers an error, and cmd+h with an app in front did
@@ -874,7 +876,9 @@ import UIKit
                 log("open: an app in front; flicking up from the home bar")
             }
             var sent = now()
-            try await homeSwipe()
+            // full speed at once: the gentle flick left the app in front on 30-50% of opens, each a 5 s second try
+            // (2026-11-29 suites); the gentle setting is for the flick at a run's start (Henry 2026-11-11)
+            try await homeSwipe(full: true)
             // a big change in the first frames: left (no text read). The first flick often only woke the pointer
             // (2026-11-26: Settings stayed): once more at full speed while the same app is in front
             if let first = await screen.fresh(since: sent, timeout: 1.0), await Vision.off({ Vision.bigChange(before, first) }) { return }
@@ -890,20 +894,15 @@ import UIKit
             if query.allSatisfy(\.isASCII) { _ = try await device.send("type \(query)") } else { _ = try await type(query) }
         }, look: { [weak self] in
             guard let screen = self?.screen, screen.live else { return nil }
-            await screen.settled(quiet: 0.5, least: 1.0, most: 3.0)
+            // least 0.6 s, most 1.2 s: the relooks cover a picture still behind the typing. Spotlight's caret and the
+            // Home Screen's icons never stand still, so each look ran to 3 s, twice per open (2026-11-29 suites)
+            await screen.settled(quiet: 0.4, least: 0.6, most: 1.2)
             return screen.frame
         }, read: { jpeg in
-            guard let image = Vision.image(jpeg) else { return [] }
-            // Chinese names need zh-Hans named (the automatic pick drops small ones), the device's language too
-            let languages = UITreeOCR.languages(for: name)
-            return await UITreeOCR.lines(image, languages: languages, whole: true).map(\.text)  // "App Store" stays one
+            await ocr.lines(jpeg).lines.map(\.text)  // "App Store" stays one
         }, ownAppInFront: { [weak self] in self?.ownAppInFront?() ?? false }, paste: nil,
            searchButton: { [weak self] in try await self?.tapSearchButton() ?? false },  // no clipboard: pasting into Spotlight asks for permission, a box the board can rarely reach (Henry 2026-11-12)
-           readBoxes: { jpeg in
-            guard let image = Vision.image(jpeg) else { return ([], .zero) }
-            let lines = await UITreeOCR.lines(image, languages: UITreeOCR.languages(for: name), whole: true)
-            return (lines, CGSize(width: image.width, height: image.height))
-        }, tapAt: { [self] p in try await tap(p.x, p.y, aim: true) })
+           readBoxes: { jpeg in await ocr.lines(jpeg) }, tapAt: { [self] p in try await tap(p.x, p.y, aim: true) })
         opener.glance = { [weak self] in self?.screen?.live == true ? self?.screen?.frame : nil }
         opener.freshAfter = { [weak self] delay in
             guard let self, let screen, screen.live else { return nil }
@@ -1035,5 +1034,31 @@ enum HomeTuning {
 
     static func store(_ n: Int, landscape: Bool, defaults: UserDefaults = .standard) {
         defaults.set(n, forKey: key(landscape: landscape))
+    }
+}
+
+/// One OCR read per frame for an open: AppOpener reads a frame's words and then their boxes.
+final class OpenOCR: @unchecked Sendable {
+    private let languages: [String]?
+    private let lock = NSLock()
+    private var recent: [(Data, Task<([(text: String, box: [Int])], CGSize), Never>)] = []  // the Home frame read in the background stays
+
+    init(languages: [String]?) { self.languages = languages }
+
+    func lines(_ jpeg: Data) async -> (lines: [(text: String, box: [Int])], size: CGSize) {
+        let languages = self.languages
+        let task: Task<([(text: String, box: [Int])], CGSize), Never> = lock.withLock {
+            if let hit = recent.first(where: { $0.0 == jpeg }) { return hit.1 }
+            let task = Task {
+                guard let image = Vision.image(jpeg) else { return ([(text: String, box: [Int])](), CGSize.zero) }
+                // Chinese names need zh-Hans named (the automatic pick drops small ones), the device's language too
+                let lines = await UITreeOCR.lines(image, languages: languages, whole: true)
+                return (lines, CGSize(width: image.width, height: image.height))
+            }
+            recent = Array((recent + [(jpeg, task)]).suffix(4))
+            return task
+        }
+        let (lines, size) = await task.value
+        return (lines, size)
     }
 }
