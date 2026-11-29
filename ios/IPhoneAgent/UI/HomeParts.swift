@@ -77,6 +77,12 @@ struct HelpPanel: View {
                 } else if erring, let words = app.agent.helpMessage {  // already in the user's language
                     Text(verbatim: words).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                if let since = app.helpSince {
+                    // waited a minute or more, the user comes back: the banner may have been hidden by iOS
+                    TimelineView(.periodic(from: since, by: 15)) { t in
+                        if t.date.timeIntervalSince(since) >= 60 { MirroringNotificationsHint() }
+                    }
+                }
                 if asksDot {
                     PointerQuestion { seen in
                         sawDot = seen
@@ -221,5 +227,20 @@ struct MirrorHintBanner: View {
             .padding(.horizontal, Space.l)
             .transition(.opacity)
         }
+    }
+}
+
+/// While Screen Mirroring is on, iOS hides every notification unless Settings › Notifications › Screen Sharing ›
+/// Allow Notifications is on (off by default), and a run always mirrors: a confirm waited unseen and unheard on the
+/// 13 Pro, delivered but never shown (2026-11-30, #1395). The app can't read that switch, so it says where it is.
+struct MirroringNotificationsHint: View {
+    var body: some View {
+        Label {
+            Text("Didn't get a notification? While Screen Mirroring is on, iOS hides notifications: turn on Settings › Notifications › Screen Sharing › Allow Notifications. A Focus such as Sleep holds them too, unless it allows Time Sensitive notifications.")
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "bell.slash.fill").foregroundStyle(Palette.warning)
+        }
+        .font(.footnote)
     }
 }

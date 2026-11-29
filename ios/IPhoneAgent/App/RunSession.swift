@@ -505,6 +505,7 @@ extension AppModel {
         saveVideoFrame(screen.frame)  // the last screen too, however the run ended
         videoDir = nil
         help = nil
+        helpSince = nil
         board.commands.uiConfirm = false
         board.commands.uiWarn = nil
         takingOver = false
@@ -646,6 +647,7 @@ extension AppModel {
                            : String(localized: "\(shown) Press and hold for Take Over, Skip or Stop.")
         notifier.post(kind, title: title, body: body, run: runID)
         notifier.remind(Self.reminders(title: title, body: body, leaseEnds: Trial.shared.leaseEnds), kind: kind, run: runID)
+        helpSince = Date()
         return await withCheckedContinuation { helpWait = $0 }
     }
 
@@ -681,6 +683,7 @@ extension AppModel {
         board.commands.uiConfirm = false
         resumeAsked = now()  // Continue tapped in this app: the run sends it away before looking again
         helpWait = nil
+        helpSince = nil
         help = nil
         takingOver = false
         notifier.clearHelp()

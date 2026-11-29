@@ -561,6 +561,16 @@
         }
       }
     },
+    "Didn't get a notification? While Screen Mirroring is on, iOS hides notifications: turn on Settings › Notifications › Screen Sharing › Allow Notifications. A Focus such as Sleep holds them too, unless it allows Time Sensitive notifications." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没收到通知？屏幕镜像开着时，iOS 会隐藏通知：请打开 设置 › 通知 › 屏幕共享 › 允许通知。睡眠等专注模式也会拦住通知，除非它允许「时效性通知」。"
+          }
+        }
+      }
+    },
     "Do this step yourself, or let me try another way." : {
       "localizations" : {
         "zh-Hans" : {
@@ -871,6 +881,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "我通过一块小小的 ESP32 板子看这台 iPhone 的屏幕并点按。"
+          }
+        }
+      }
+    },
+    "I'll tell you when a run is done or needs your help, since you won't see this app while I work. Before paying, sending a message or deleting anything I stop and ask you in a notification: press and hold it to answer. While Screen Mirroring is on, iOS hides notifications unless Settings › Notifications › Screen Sharing › Allow Notifications is on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务完成或需要你帮忙时我会通知你，因为我工作时你看不到这个 App。付款、发消息或删除任何东西之前，我会停下来用通知问你：长按通知即可回答。屏幕镜像开着时，iOS 会隐藏通知，除非打开了 设置 › 通知 › 屏幕共享 › 允许通知。"
           }
         }
       }

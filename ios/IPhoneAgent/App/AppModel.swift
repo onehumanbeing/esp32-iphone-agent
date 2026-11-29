@@ -128,6 +128,7 @@ import UIKit
     @Published var mockMirroring = false
     var moodReset: Task<Void, Never>?
     var helpWait: CheckedContinuation<AgentLoop.HelpChoice, Never>?
+    var helpSince: Date?  // when the run began to wait for the user (HelpPanel: the mirroring hint after a minute)
     /// Set by a shortcut's Unattended parameter for the run that is about to start.
     var launchUnattended = false
     /// Set when protected data becomes unavailable. A passcode is never typed; the run waits.

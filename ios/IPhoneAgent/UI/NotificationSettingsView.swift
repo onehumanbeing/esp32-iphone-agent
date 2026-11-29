@@ -8,6 +8,7 @@ struct NotificationSettingsView: View {
 
     var body: some View {
         Form {
+            Section { MirroringNotificationsHint() }
             Section {
                 Toggle(isOn: $settings.runEndNotifications) {
                     SettingsLabel(title: "When a run ends", symbol: "bell.badge.fill", color: .red)
