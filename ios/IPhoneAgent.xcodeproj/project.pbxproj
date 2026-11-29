@@ -391,6 +391,11 @@
 		C7F1E5000000000000000030 /* RunOutputsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7F1E500000000000000002F /* RunOutputsTests.swift */; };
 		C7F1E500000000000000000D /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = C7F1E500000000000000000C /* MarkdownUI */; };
 		FF9B0CBAAC545C5726228EBF /* IPadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 300B39863D33192CC28D993A /* IPadTests.swift */; };
+		2BAE53AE6B144BA15B00E438 /* NotificationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B509E3BFF4B0B902C52A6A4 /* NotificationSettingsView.swift */; };
+		8F0294E6A5173F669FAB5BF9 /* AppModel+Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC3EAEEFDACAD99D033E6C5 /* AppModel+Shortcuts.swift */; };
+		D966A736EC9297F3FE042EAB /* ShortcutActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB7C087A23666E874B37E20E /* ShortcutActions.swift */; };
+		F47F05F4508BC273797FDB51 /* ShortcutRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6ED04F49775D79BE02B297 /* ShortcutRun.swift */; };
+		9E37AA2D7BEFBAD4C9B2E027 /* ShortcutRunTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89B3353C4587F43DE81646C2 /* ShortcutRunTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -829,6 +834,11 @@
 		C7F1E5000000000000000021 /* FilesLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesLayoutTests.swift; sourceTree = "<group>"; };
 		C7F1E500000000000000002F /* RunOutputsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunOutputsTests.swift; sourceTree = "<group>"; };
 		FF15F92532D8740D1186F935 /* DeviceCaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCaps.swift; sourceTree = "<group>"; };
+		7B509E3BFF4B0B902C52A6A4 /* NotificationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NotificationSettingsView.swift"; sourceTree = "<group>"; };
+		EFC3EAEEFDACAD99D033E6C5 /* AppModel+Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Shortcuts.swift"; sourceTree = "<group>"; };
+		BB7C087A23666E874B37E20E /* ShortcutActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ShortcutActions.swift"; sourceTree = "<group>"; };
+		BB6ED04F49775D79BE02B297 /* ShortcutRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ShortcutRun.swift"; sourceTree = "<group>"; };
+		89B3353C4587F43DE81646C2 /* ShortcutRunTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ShortcutRunTests.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -974,6 +984,7 @@
 		3C577534E113D39F4ACCDA56 /* IPhoneAgentTests */ = {
 			isa = PBXGroup;
 			children = (
+				89B3353C4587F43DE81646C2 /* ShortcutRunTests.swift */,
 				DCDFF66F3082E46B88130ABC /* AgentTests.swift */,
 				02CB6633DFB8075249390689 /* AppOpenerTests.swift */,
 				5DAABB20E9733B875E7D123D /* AudioTests.swift */,
@@ -1072,6 +1083,7 @@
 		587F0A7B34E5140D82A4CAAC /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				7B509E3BFF4B0B902C52A6A4 /* NotificationSettingsView.swift */,
 				E948F0EBC262C7ABF8E413E5 /* AboutView.swift */,
 				55E12AC1F4CB0EEE97D0424C /* AIConsentView.swift */,
 				A5AF33659891C2EFF70D356A /* BoardProximityIllustration.swift */,
@@ -1173,6 +1185,7 @@
 		69ABF23BB7D5C10E752A0434 /* IPhoneAgent */ = {
 			isa = PBXGroup;
 			children = (
+				54EACD532A4BFF45A947917C /* Shortcuts */,
 				6EC7C29EBD2DA1A602B0BED2 /* AppShortcuts.strings */,
 				F960AA3F536A5DF20F8E908A /* Assets.xcassets */,
 				5754C9233BF0BA12F8EB78D7 /* Info.plist */,
@@ -1392,6 +1405,16 @@
 			path = Trial;
 			sourceTree = "<group>";
 		};
+		54EACD532A4BFF45A947917C /* Shortcuts */ = {
+			isa = PBXGroup;
+			children = (
+				EFC3EAEEFDACAD99D033E6C5 /* AppModel+Shortcuts.swift */,
+				BB7C087A23666E874B37E20E /* ShortcutActions.swift */,
+				BB6ED04F49775D79BE02B297 /* ShortcutRun.swift */,
+			);
+			path = Shortcuts;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -1574,6 +1597,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9E37AA2D7BEFBAD4C9B2E027 /* ShortcutRunTests.swift in Sources */,
 				7D859BE4F1E945FE96CD8C61 /* AgentTests.swift in Sources */,
 				126D4B31DDEBB83EFB62BBC7 /* AppOpenerTests.swift in Sources */,
 				D8139D919517804094B91D55 /* AudioTests.swift in Sources */,
@@ -1656,6 +1680,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2BAE53AE6B144BA15B00E438 /* NotificationSettingsView.swift in Sources */,
+				8F0294E6A5173F669FAB5BF9 /* AppModel+Shortcuts.swift in Sources */,
+				D966A736EC9297F3FE042EAB /* ShortcutActions.swift in Sources */,
+				F47F05F4508BC273797FDB51 /* ShortcutRun.swift in Sources */,
 				D35EDAC063CFA9E85BB88201 /* AIConsent.swift in Sources */,
 				16394A944A52D59633E95DBE /* AIConsentView.swift in Sources */,
 				0A553429560D1697C678A682 /* AboutView.swift in Sources */,
