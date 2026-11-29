@@ -350,6 +350,85 @@ import XCTest
             .contains("tap its icon there"))
     }
 
+    /// A Chinese phone on the 9-key pinyin layout (iOS 27): "beiwanglu" composes as "beiwang lu", Spotlight already
+    /// lists 备忘录 as the Top Hit and the candidate bar shows it too. Return there committed the letters and searched
+    /// "beiwanglu"; space first puts 备忘录 in, then Return opens the Top Hit. Pinyin is kept for the run.
+    func testPinyinWithTheTopHitAndTheNameInTheCandidateBarGetsSpaceBeforeReturn() async throws {
+        let composing = Data([4]), committed = Data([5])
+        var queue: [Data?] = [home, composing, committed, app]
+        var sent: [String] = [], seen = 0
+        var opener = AppOpener(home: { sent.append("home") }, key: { sent.append("key \($0)") }, type: { sent.append("type \($0)") },
+                               look: { queue.isEmpty ? nil : queue.removeFirst() },
+                               read: { [home, composing, app] in
+                                   $0 == home ? [] : $0 == app ? ["iCloud", "快速笔记"]
+                                       : $0 == composing ? ["beiwang lu", "最佳搜索结果", "备忘录", "备忘录"] : ["备忘录", "最佳搜索结果", "备忘录"] },
+                               same: { $0 == $1 }, pause: { _ in })
+        opener.language = "zh-Hans"
+        opener.big = { _, _ in true }
+        opener.readBoxes = { [composing] frame in
+            let top: [(text: String, box: [Int])] = [("最佳搜索结果", [40, 300, 400, 340]), ("备忘录", [140, 400, 400, 440])]
+            return (frame == composing ? top + [("备忘录", [20, 1270, 240, 1300])] : top, CGSize(width: 1000, height: 2000))
+        }
+        opener.tapAt = { _ in sent.append("tap") }
+        opener.pinyinSeen = { seen += 1 }
+        let result = try await opener.open("备忘录")
+        XCTAssertEqual(result, .opened)
+        XCTAssertEqual(sent, ["home", "key cmd+space", "key cmd+a", "key backspace", "type beiwanglu", "key space", "key enter"])
+        XCTAssertEqual(seen, 1)
+    }
+
+    /// The same phone with the candidate bar not read: Return commits "beiwanglu" and Spotlight lists a PDF and a web
+    /// suggestion, no 备忘录. Spotlight is still up: never "opened" (it was, and the model flailed for 34 steps).
+    func testReturnThatSearchedThePinyinLettersIsNotOpened() async throws {
+        let composing = Data([4]), letters = Data([5])
+        var queue: [Data?] = [home, composing, letters, home, composing, letters]
+        var logs: [String] = [], sent: [String] = []
+        var opener = AppOpener(home: {}, key: { sent.append($0) }, type: { _ in }, look: { queue.isEmpty ? nil : queue.removeFirst() },
+                               read: { [home, composing] in
+                                   $0 == home ? [] : $0 == composing ? ["beiwang lu", "最佳搜索结果", "备忘录"]
+                                       : ["beiwanglu", "最佳搜索结果", "beiwanglu.pdf", "建议", "beiwanglu 是什么"] },
+                               same: { $0 == $1 }, pause: { _ in })
+        opener.language = "zh-Hans"
+        opener.readBoxes = { [composing] frame in
+            (frame == composing ? [("最佳搜索结果", [40, 300, 400, 340]), ("备忘录", [140, 400, 400, 440])]
+                                : [("最佳搜索结果", [40, 300, 400, 340]), ("beiwanglu.pdf", [140, 400, 500, 440])],
+             CGSize(width: 1000, height: 2000))
+        }
+        opener.tapAt = { _ in sent.append("tap") }
+        opener.log = { logs.append($0) }
+        let result = try await opener.open("备忘录")
+        XCTAssertEqual(result, .notOpened)
+        XCTAssertFalse(sent.contains("tap"), "nothing of 备忘录 left to tap: \(sent)")
+        XCTAssertTrue(logs.contains { $0.hasPrefix("open 备忘录 via Spotlight: still up (the name gone") }, "\(logs)")
+        XCTAssertFalse(AgentLoop.effect(["changed": .bool(true), "app": .str("备忘录"), "opened": .str(result.rawValue)]).contains("is open"))
+        // what tells Spotlight from the app that came up, the name not read
+        XCTAssertTrue(AppOpener.stillSpotlight(["beiwang lu", "照片"], typed: "beiwanglu"), "the field still holds the letters")
+        XCTAssertTrue(AppOpener.stillSpotlight(["Siri 建议", "日历"], typed: nil))
+        XCTAssertFalse(AppOpener.stillSpotlight(["iCloud", "快速笔记"], typed: "beiwanglu"))
+        XCTAssertFalse(AppOpener.stillSpotlight(["Calculator"], typed: nil), "an app showing the name it was typed as")
+    }
+
+    /// Pinyin found earlier in the run: the letters are committed with space at once, then Return opens the Top Hit.
+    /// Not known (an English keyboard may be on): no space, as before.
+    func testKnownPinyinCommitsTheLettersWithSpaceAtOnce() async throws {
+        for (known, keys) in [(true, ["space", "enter"]), (false, ["enter"])] {
+            var queue: [Data?] = [home, spotlight, app]
+            var sent: [String] = []
+            var opener = AppOpener(home: {}, key: { sent.append($0) }, type: { sent.append("type \($0)") },
+                                   look: { queue.isEmpty ? nil : queue.removeFirst() },
+                                   read: { [home, app] in $0 == home ? [] : $0 == app ? ["iCloud"] : ["最佳搜索结果", "备忘录"] },
+                                   same: { $0 == $1 }, pause: { _ in })
+            opener.language = "zh-Hans"
+            opener.big = { _, _ in true }
+            opener.readBoxes = { _ in ([("最佳搜索结果", [40, 300, 400, 340]), ("备忘录", [140, 400, 400, 440])], CGSize(width: 1000, height: 2000)) }
+            opener.tapAt = { _ in sent.append("tap") }
+            opener.pinyinKnown = { known }
+            let result = try await opener.open("备忘录")
+            XCTAssertEqual(result, .opened, "known \(known)")
+            XCTAssertEqual(sent.filter { !$0.hasPrefix("type") && !$0.hasPrefix("cmd") && $0 != "backspace" }, keys, "known \(known)")
+        }
+    }
+
     /// An app that shows its own name twice is the app, not Spotlight: nothing of Spotlight's is left on it.
     func testAnAppShowingItsNameTwiceIsOpened() async throws {
         var queue: [Data?] = [home, spotlight, app]
@@ -367,6 +446,54 @@ import XCTest
                                           labels: ["WeChat", "微信"], size: size)
         XCTAssertEqual(spots.map { Double($0.y) }, [0.26, 0.41])
         XCTAssertTrue(AppOpener.resultSpots([("WeChat", [0, 0, 1, 1])], labels: ["WeChat"], size: .zero).isEmpty)
+    }
+
+    /// Spotlight on a Chinese iPhone 27 (2026-11-29, 学习通 typed as xuexitong; 540 x 1168): Top Hit card, then a web
+    /// suggestion, then the app's page under 设置, then the field with its inline completion.
+    static let chineseSpotlight: [(text: String, box: [Int])] = {
+        var lines: [(text: String, box: [Int])] = [
+            ("19:01", [60, 25, 120, 47]), ("最佳搜索结果", [22, 85, 145, 105]), ("学习通", [65, 234, 112, 252]),
+            ("教育", [455, 180, 495, 200]), ("建议", [22, 308, 62, 328]), ("xuexitong", [78, 368, 185, 392]),
+            ("设置", [22, 444, 62, 464]), ("在App中搜索", [366, 444, 492, 464]), ("学习通", [131, 520, 200, 544]),
+            ("App", [131, 550, 168, 570]), ("xuexitong — 学习通", [68, 648, 280, 672]), ("......", [292, 735, 332, 755]),
+        ]
+        for (i, key) in "qwertyuiop".enumerated() {
+            let x = 22 + 53 * i
+            lines.append((String(key), [x, 790, x + 22, 820]))
+        }
+        lines.append(("123", [20, 1015, 60, 1040]))
+        return lines
+    }()
+
+    func testTheChineseTopHitTakesReturnAndTheSettingsRowIsNotTheApp() {
+        let size = CGSize(width: 540, height: 1168)
+        let rows = AppOpener.resultRows(Self.chineseSpotlight, labels: ["学习通"], size: size)
+        XCTAssertTrue(AppOpener.isTopHit(rows), "最佳搜索结果 is the Top Hit header: Return opens it")
+        XCTAssertEqual(AppOpener.resultSpots(Self.chineseSpotlight, labels: ["学习通"], size: size).count, 1,
+                       "the row under 设置 opens Settings: never tapped")
+        XCTAssertFalse(AppOpener.onlyOnTheWeb(Self.chineseSpotlight, labels: ["学习通"], size: size))
+        let noTopHitRead = Self.chineseSpotlight.filter { $0.text != "学习通" || $0.box[1] > 300 }
+        XCTAssertTrue(AppOpener.resultSpots(noTopHitRead, labels: ["学习通"], size: size).isEmpty)
+    }
+
+    func testATapOnASpotlightWebOrSettingsRowIsHeldOnce() {
+        let lines = Self.chineseSpotlight, (w, h) = (540, 1168)
+        func y(_ px: Int) -> Double { Double(px) / Double(h) * 1000 }
+        XCTAssertEqual(SpotlightRowGuard.row(at: 250, y(380), lines: lines, w: w, h: h), .web)
+        XCTAssertEqual(SpotlightRowGuard.row(at: 930, y(380), lines: lines, w: w, h: h), .web, "its arrow too")
+        XCTAssertEqual(SpotlightRowGuard.row(at: 300, y(532), lines: lines, w: w, h: h), .settings)
+        XCTAssertNil(SpotlightRowGuard.row(at: 164, y(180), lines: lines, w: w, h: h), "the Top Hit")
+        XCTAssertNil(SpotlightRowGuard.row(at: 300, y(660), lines: lines, w: w, h: h), "the search field")
+        let notSpotlight = lines.filter { !["最佳搜索结果", "在App中搜索"].contains($0.text) }
+        XCTAssertNil(SpotlightRowGuard.row(at: 250, y(380), lines: notSpotlight, w: w, h: h), "建议 in an app is not Spotlight")
+        let tap: JObject = ["action": .str("tap"), "x": .int(250), "y": .int(Int(y(380)))]
+        let why = SpotlightRowGuard.held(tap, lines: lines, w: w, h: h, steps: [])
+        XCTAssertEqual(why, SpotlightRowGuard.reason(.web))
+        var held = tap
+        held["result"] = .str(why ?? "")
+        XCTAssertNil(SpotlightRowGuard.held(tap, lines: lines, w: w, h: h, steps: [held]), "the second answer goes")
+        let settings: JObject = ["action": .str("tap"), "x": .int(300), "y": .int(Int(y(532)))]
+        XCTAssertNotNil(SpotlightRowGuard.held(settings, lines: lines, w: w, h: h, steps: [held]), "once per kind")
     }
 
     func testAWebSuggestionIsNotTheApp() {

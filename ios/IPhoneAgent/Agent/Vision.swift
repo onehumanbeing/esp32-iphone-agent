@@ -147,6 +147,22 @@ enum Vision {
         return rects.reduce(0) { $0 + $1.width * $1.height } > 0.2 ? [] : rects
     }
 
+    /// Where the screen changed between two frames outside `ignore` and `busy` (fractions, padded), for a settle
+    /// wait to learn a spot that keeps changing on its own (VideoFeed.settled). nil: the change covers more than a
+    /// fifth of the screen (a new screen, a scroll, a full-screen video), so no spot can be set aside.
+    static func changeRects(_ before: Data?, _ after: Data?, ignore: [CGPoint], busy: [CGRect]) -> [CGRect]? {
+        guard let before, let after, let a = image(before), let b = image(after), a.width == b.width,
+              a.height == b.height else { return nil }
+        let w = a.width / 2, h = a.height / 2, pad = 0.02 * Double(w)
+        let found = patches(hits(gray(a, w, h), gray(b, w, h), kept(ignore, busy: busy), quiet: []), w, h)
+            .filter { !$0.isPointer(w) }
+        let rects = found.map {
+            CGRect(x: (Double($0.x0) - pad) / Double(w), y: (Double($0.y0) - pad) / Double(h),
+                   width: (Double($0.w) + 2 * pad) / Double(w), height: (Double($0.h) + 2 * pad) / Double(h))
+        }
+        return rects.reduce(0) { $0 + $1.width * $1.height } > 0.2 ? nil : rects
+    }
+
     /// How far the content moved up from `before` to `after` (fraction of the height; negative = down) when one
     /// vertical shift explains the change far better than none: a scroll. nil for a still screen or a new one.
     static func scroll(_ before: Data?, _ after: Data?) -> Double? {

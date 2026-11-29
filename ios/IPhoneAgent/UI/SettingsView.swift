@@ -23,6 +23,9 @@ struct SettingsView: View {
                             value: board.connected ? "\(board.name) · \(Firmware.version(of: board.status))" : String(localized: "Not connected"))
                     }
                     CalibrationRow(app: app, calibrator: app.calibrator, pointer: app.pointer)
+                    NavigationLink { HealthCheckView(check: app.healthCheck) } label: {
+                        SettingsLabel(title: "Check Up", symbol: "stethoscope", color: .teal)
+                    }
                     Button { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) } label: {
                         HStack {
                             SettingsLabel(title: "Language", symbol: "globe", color: .indigo)
@@ -51,14 +54,10 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Button { UIApplication.shared.open(URL(string: UIApplication.openNotificationSettingsURLString)!) } label: {
-                        HStack {
-                            SettingsLabel(title: "Notifications", symbol: "bell.badge.fill", color: .red)
-                            Spacer()
-                            Image(systemName: "arrow.up.forward.app").foregroundStyle(.tertiary)
-                        }
+                    NavigationLink { NotificationSettingsView(settings: settings) } label: {
+                        row("Notifications", "bell.badge.fill", .red, value: settings.runEndNotifications
+                            ? (settings.runEndSound ? String(localized: "With Sound") : String(localized: "Silent")) : String(localized: "Off"))
                     }
-                    .tint(.primary)
                     NavigationLink { MemoryView(store: MemoryStore.shared) } label: {
                         row("Memory", "brain.head.profile", .teal, value: "\(MemoryStore.shared.entries.count)")
                     }
@@ -71,11 +70,20 @@ struct SettingsView: View {
                         }
                     }
                     .tint(.primary)
-                    Picker(selection: $askMode) {
-                        ForEach(AskMode.allCases) { Text($0.title).tag($0) }
+                    // a Picker row wraps its long choice under the label (2026-11-28): the row shows a short one
+                    Menu {
+                        Picker(selection: $askMode) {
+                            ForEach(AskMode.allCases) { Text($0.title).tag($0) }
+                        } label: { EmptyView() }
                     } label: {
-                        SettingsLabel(title: "Ask me first", symbol: "checkmark.shield.fill", color: .orange)
+                        HStack {
+                            SettingsLabel(title: "Ask me first", symbol: "checkmark.shield.fill", color: .orange)
+                            Spacer()
+                            Text(askMode.short).foregroundStyle(.secondary).lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
                     }
+                    .tint(.primary)
                 } header: {
                     Text("Runs")
                 } footer: {
@@ -379,6 +387,15 @@ struct BoardSettingsView: View {
                 if board.connected, let s = board.status {
                     ValueRow(title: "Mouse", value: s.inputState ?? "–")
                     ValueRow(title: "Mirroring", value: s.ap ?? "–")
+                }
+            }
+            if board.connected {
+                Section {
+                    NavigationLink { PointerSeeCheckPage(app: app, board: board) } label: {
+                        Label("Can You See the Pointer?", systemImage: "cursorarrow.motionlines")
+                    }
+                } footer: {
+                    Text("The board circles its pointer so you can check that it reaches this iPhone.")
                 }
             }
             if let mode = board.status?.hidm, board.connected || inputSwitch != nil { inputSection(mode) }

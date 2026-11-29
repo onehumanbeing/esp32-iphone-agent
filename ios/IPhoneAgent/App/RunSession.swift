@@ -86,6 +86,7 @@ extension AppModel {
         say(text)
         Haptics.failure()
         toast = Toast(text: text)
+        healthCheck.afterTrouble("start held back")
     }
 
     private func prepareAgent(_ task: String, resume: Bool, tappedAt: Double, usedInput: inout Bool) async {
@@ -127,6 +128,9 @@ extension AppModel {
             blocked(String(localized: "Pair the Bluetooth pointer on this iPhone in AssistiveTouch settings."))
             return
         }
+        // No Start block on UIAccessibility.isAssistiveTouchRunning: on the 13 Pro (iOS 27) it says false with
+        // AssistiveTouch on and its button on screen, even after a relaunch (2026-11-29). Only the pointer's own
+        // evidence may only inform; nothing on its own holds a run back.
         // Screen Recording: the system asks to share the screen now, while the app is in front (it cannot later).
         // Whatever ends the start without a running agent stops the sharing again.
         defer { if onDeviceCapture && !agent.running { finishScreen() } }
@@ -151,6 +155,9 @@ extension AppModel {
         }
         let calibrated = now() - calibrating
         guard !Task.isCancelled else { return }
+        // No pointer look at Start (2026-11-29, 13 Pro): with the pointer plainly on screen next to Start, two
+        // looks found nothing, said "unseen" and held the run, and the look cost 3.4 s. Home looks on its own
+        // (PointerHelp); during a run TouchCheck still stops when taps change nothing.
         do {
             if settings.provider == .handsyTrial { try await Trial.shared.precheck() }  // free line: open? (lease later)
             let actor = try await settings.client("actor")
@@ -229,7 +236,17 @@ extension AppModel {
                 while (prewarmJob != nil || !feed.live || feed.broken) && now() < readyBy {
                     try await Task.sleep(nanoseconds: 200_000_000)
                 }
-                mark(feed.live && !feed.broken ? "screen ready" : "no screen after 10 s; going on")
+                if feed.live && !feed.broken {
+                    mark("screen ready")
+                } else {
+                    // Leaving without a decoded screen got going in 16 of 228 starts (user diagnostics 11-01..29): iOS
+                    // cannot start the decoder in the background, so the run waited minutes and failed there. Stay in
+                    // front: snap once, then ask for Screen Mirroring here, where the decoder can still start.
+                    mark("no screen after 10 s; snapping in front")
+                    _ = try? await feed.currentFrame(maxAge: 2, wait: 3)
+                    try await waitForScreenInFront()
+                    mark("screen ready after the snap")
+                }
             }
             phase("screen")
             try Task.checkCancellation()
@@ -336,6 +353,7 @@ extension AppModel {
                                            inFront: !appIsBackgrounded)
             var end = RunEnd(reason: cancelled ? .userStop : .startFailed, stage: .startup, firmware: board.status?.fw?.plain)
             end.step = step.rawValue
+            if !cancelled { end.error = kind; healthCheck.afterTrouble("start failed: \(kind)") }
             if cancelled { end.by = stopBy ?? "unknown" }
             await lease.settle()  // a claim on its way lands first, so the line gets it back now
             Trial.shared.end(end)  // free line
@@ -487,6 +505,7 @@ extension AppModel {
         saveVideoFrame(screen.frame)  // the last screen too, however the run ended
         videoDir = nil
         help = nil
+        helpSince = nil
         board.commands.uiConfirm = false
         board.commands.uiWarn = nil
         takingOver = false
@@ -612,18 +631,51 @@ extension AppModel {
         help = reason.isEmpty ? String(localized: "I'm stuck on this step.") : reason
         board.commands.uiConfirm = confirm  // the StopWatch: blue skips a confirm, stops otherwise
         runMood = confirm ? .listening : .failure
-        let worded = [TouchCheck.reason: TouchCheck.advice, NoProgress.reason: NoProgress.advice]
+        if reason == TouchCheck.reason { healthCheck.afterTrouble("touch check") }
+        if reason == TouchCheck.reason {  // a sure probe: the Pointer chip turns red until the pointer is seen again
+            calibrator.proof.record(.unseen, link: board.commands.links)
+        }
+        let assistiveTouch = UIApplication.shared.applicationState == .active ? UIAccessibility.isAssistiveTouchRunning : nil
+        let worded = [TouchCheck.reason: TouchCheck.diagnosis(assistiveTouch: assistiveTouch, status: board.status),
+                      NoProgress.reason: NoProgress.advice]
         let shown = worded[reason] ?? agent.helpMessage ?? help ?? ""  // the panel words it from the reason
         let line = confirm ? String(localized: "OK to do this? \(shown)") : String(localized: "Needs your help: \(shown)")
         live.update(mood: runMood ?? .failure, step: moveCount, line: line, phase: .help, status: confirm ? .confirm : .help)
-        if confirm {
-            notifier.post(.confirm, title: String(localized: "OK to go on?"),
-                          body: String(localized: "\(shown) Press and hold for Continue, Skip or Stop."), run: runID)
-        } else {
-            notifier.post(.help, title: String(localized: "Needs your help"),
-                          body: String(localized: "\(shown) Press and hold for Take Over, Skip or Stop."), run: runID)
-        }
+        let kind: Notifier.Kind = confirm ? .confirm : .help
+        let title = confirm ? String(localized: "OK to go on?") : String(localized: "Needs your help")
+        let body = confirm ? String(localized: "\(shown) Press and hold for Continue, Skip or Stop.")
+                           : String(localized: "\(shown) Press and hold for Take Over, Skip or Stop.")
+        notifier.post(kind, title: title, body: body, run: runID)
+        notifier.remind(Self.reminders(title: title, body: body, leaseEnds: Trial.shared.leaseEnds), kind: kind, run: runID)
+        helpSince = Date()
         return await withCheckedContinuation { helpWait = $0 }
+    }
+
+    /// The ask again at 2, 10 and 30 minutes, and on the free line 10 minutes before its 60-minute end (#1395).
+    nonisolated static func reminders(title: String, body: String, leaseEnds: Date?, now: Date = Date())
+        -> [(after: TimeInterval, title: String, body: String)] {
+        var out = [120.0, 600, 1800].map { (after: $0, title: title, body: body) }
+        if let leaseEnds {
+            let left = leaseEnds.timeIntervalSince(now)
+            out = out.filter { $0.after < left - 60 }  // past the end the run is paused anyway
+            let warn = left - 600
+            if warn > 0 {
+                out.append((warn, String(localized: "Free run ends in 10 minutes"),
+                            String(localized: "It's waiting for you: \(body) A free run stops after 60 minutes; Continue goes on after that.")))
+            }
+        }
+        return out.sorted { $0.after < $1.after }
+    }
+
+    /// The free line ended this run's lease (its time, or idle) while it waits for the user: say so now, not when
+    /// they come back to a run that looks like it's still waiting (#1395).
+    func freeLineEndedWhileWaiting(_ reason: String) {
+        guard helpWait != nil else { return }
+        say("free line ended the lease while waiting for the user: \(reason)")
+        notifier.clearHelp()
+        let message = LLMError.leaseEnded(reason).message
+        live.update(mood: .idle, step: moveCount, line: message, phase: .help, status: board.commands.uiConfirm ? .confirm : .help)
+        notifier.post(board.commands.uiConfirm ? .confirm : .help, title: String(localized: "Free run paused"), body: message, run: runID)
     }
 
     func answerHelp(_ choice: AgentLoop.HelpChoice) {
@@ -631,6 +683,7 @@ extension AppModel {
         board.commands.uiConfirm = false
         resumeAsked = now()  // Continue tapped in this app: the run sends it away before looking again
         helpWait = nil
+        helpSince = nil
         help = nil
         takingOver = false
         notifier.clearHelp()

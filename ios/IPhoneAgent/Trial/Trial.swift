@@ -241,6 +241,11 @@ import UIKit
     /// The hints over Home that the line's wait may replace: its own, and the start's "Preparing the run…".
     private static var ownHints: [String] { [TrialError.waiting(0).localizedDescription, String(localized: "Preparing the run…")] }
     private var claimedAt = Date()
+    /// The free line's longest run: the gateway ends a lease after 3600 s (Henry 2026-11-30; key runs have no lease) (lease_time_exhausted). Continue goes on
+    /// under a new one.
+    nonisolated static let runLimit: TimeInterval = 60 * 60
+    /// When this run's free-line lease runs out (nil: no lease, a key run).
+    var leaseEnds: Date? { lease == nil ? nil : claimedAt.addingTimeInterval(Self.runLimit) }
     private var holding = false, heldEnd: RunEnd?, holds = 0  // hold(): the ended run's line, kept for one more call
     private var leaseLost = false  // the server ended our lease (idle, time, admin): the run did not end itself
     private var lostReason: String?  // its reason, from the keep-alive
@@ -271,7 +276,11 @@ import UIKit
                 // The server ended this lease (idle, paused, time): final. Stop asking every 10 s, and the run's
                 // next model call fails at once (headers).
                 if failure.hasPrefix("lease_") || failure == "admin_paused" {
-                    await MainActor.run { if self?.lease?.id == id { self?.leaseLost = true; self?.lostReason = failure } }
+                    await MainActor.run {
+                        guard let self, self.lease?.id == id else { return }
+                        (self.leaseLost, self.lostReason) = (true, failure)
+                        self.app?.freeLineEndedWhileWaiting(failure)
+                    }
                     return
                 }
             }
@@ -615,6 +624,9 @@ struct RunEnd: Equatable {
     var planCached: Bool?  // the run started from the intent's saved plan (PlanCache), sent as `plan_cached`
     /// A failed start: the startup step it stopped at (StartupFailure.Step), sent as `step`.
     var step: String?
+    /// A failed start: why, as StartupFailure.kind (on_screen, no_frame, mirroring_off, board_lost, usb_off, ...),
+    /// sent as `error`. With `step` the gateway sees where and why a start failed, not only that it did.
+    var error: String?
     /// The link the mouse and keyboard went over (BoardStatus.hidTransport: usb | ble), sent as `transport`.
     var transport: String?
     /// The longest run of gestures in a row that changed nothing on the screen, sent as `unchanged_max`.
@@ -680,6 +692,7 @@ struct RunEnd: Equatable {
                                    "app_version": Self.appVersion]
         if let firmware { body["fw"] = firmware }
         if let step { body["step"] = step }
+        if let error { body["error"] = error }
         if let planCached { body["plan_cached"] = planCached }
         if let transport { body["transport"] = transport }
         if let unchangedMax { body["unchanged_max"] = min(unchangedMax, 10_000) }

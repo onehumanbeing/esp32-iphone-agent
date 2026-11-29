@@ -71,9 +71,10 @@ extension Pointer {
         var layout = await KeyboardLayout.read(frame)
         // the keyboard often isn't in the frame yet right after a key opened the field (Spotlight's cmd+space):
         // 2026-11-11 two "Google Maps" went into pinyin unseen before the third try saw it. Look once more.
-        if layout == .none {
+        if layout == .none, !InputSource.shared.noKeyboard {
             await screen.settled(quiet: 0.2, least: 0.3, most: 1.0)
             if let later = screen.frame { frame = later; layout = await KeyboardLayout.read(frame) }
+            if layout == .none { InputSource.shared.noKeyboard = true }
         }
         // ctrl+space cycles every keyboard the phone has (English, 拼音, emoji …). Each press is followed until the
         // screen shows a different keyboard; one that shows no change ends it. iddzz 2026-11-12: the second read
@@ -211,7 +212,7 @@ extension Pointer {
     }
 
     func goHome(again: Bool = false) async throws {
-        if AssistiveButton.oldIPhone, try await assistiveHome() { return }
+        if AssistiveButton.viaMenu(noHomeKey: absolute || swipeHome), try await assistiveHome() { return }
         // An absolute mouse (#99): iOS ignored AC Home there, and an animated screen (Weather) looked like it worked.
         // A Bluetooth HID board: iOS ignores AC Home over Bluetooth too (2026-11-19).
         if absolute || swipeHome { return try await homeSwipe() }
@@ -377,6 +378,22 @@ enum AssistiveButton {
     @MainActor static var oldIPhone: Bool {
         ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 17 && UIDevice.current.userInterfaceIdiom == .phone
     }
+    /// An iPhone with a Home button (8, SE): no home bar, so the flick up from the bottom opens Control Center, and
+    /// over Bluetooth the board's Home key does nothing either. Runs on such iPhones went to Control Center instead
+    /// of Home (labels 2026-11-29: 5 runs; an iPhone SE failed 6 starts in a row). Read from the window once (no
+    /// bottom inset = no home bar) and kept: the window is gone in the background.
+    @MainActor static var homeButton: Bool {
+        if let known = homeButtonSeen { return known }
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return false }
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
+        else { return false }
+        homeButtonSeen = window.safeAreaInsets.bottom == 0
+        return homeButtonSeen ?? false
+    }
+    @MainActor private static var homeButtonSeen: Bool?
+    /// Home by the AssistiveTouch menu: iOS 16 and older, or a Home-button iPhone whose board has no Home key that
+    /// works (Bluetooth, an absolute mouse).
+    @MainActor static func viaMenu(noHomeKey: Bool) -> Bool { oldIPhone || (homeButton && noHomeKey) }
     /// Where the button was last seen: it stays put unless the user drags it.
     @MainActor static var lastSpot: CGPoint?
     static let width = 150

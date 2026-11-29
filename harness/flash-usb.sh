@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Flash a board on this Mac's USB, only after its MAC matches the one asked for.
-# StackChan also shows up as ESP32S3_DEV (on 2026-11-07, hid_bridge went into StackChan), so a board is never
-# picked by its name or by "the only port".
+# A board is never picked by its name or by "the only port": firmware before 0x841F showed up as ESP32S3_DEV
+# (303A:1001), and so does StackChan (on 2026-11-07, hid_bridge went into StackChan). Newer firmware is
+# "Manina AI board" (303A:841F); the USB serial (the MAC) works for both.
 # Usage: harness/flash-usb.sh MAC [flash.sh args...]
 #   e.g. harness/flash-usb.sh 1c:29:04:3e:21:d8 --dual-hid --name Manina04   (keeps NVS and BLE bonds)
 # Steps:
@@ -35,7 +36,13 @@ else
 fi
 [[ -n $ROM ]] || { echo "no ROM port found for $WANT (ports: $(ports | tr '\n' ' '))"; exit 1; }
 
-GOT=$("$ESPTOOL" --port "$ROM" --before no-reset --after no-reset read-mac 2>&1 | awk '/^MAC:/ {print tolower($2); exit}')
+# A ROM port that just came up may not answer yet: read again (a failed read must not end the script unsaid).
+GOT=""
+for _ in 1 2 3 4 5; do
+  GOT=$("$ESPTOOL" --port "$ROM" --before no-reset --after no-reset read-mac 2>&1 | awk '/^MAC:/ {print tolower($2); exit}' || true)
+  [[ -n $GOT ]] && break
+  sleep 2
+done
 [[ $GOT == "$WANT" ]] || { echo "MAC on $ROM is '${GOT:-unread}', not $WANT: not flashing"; exit 2; }
 echo "MAC $GOT on $ROM matches: flashing"
 hardware/flash.sh "$ROM" "$@"

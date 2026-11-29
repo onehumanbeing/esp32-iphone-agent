@@ -1,7 +1,8 @@
 import Foundation
 
 /// The phone's input method as Chinese typing found it, kept for the run (`shared`, reset when a run starts).
-/// Chinese typing failed on phones whose active input method was not the system Pinyin one (9-key, Zhuyin, Wubi or stroke, a third-party keyboard). The board is a hardware
+/// Chinese typing failed on phones whose active input method was not the system Pinyin one (Zhuyin, Wubi or stroke, a third-party keyboard;
+/// Pinyin's 9-key layout composes the board's letters as full pinyin, like QWERTY). The board is a hardware
 /// keyboard: iOS gives its keys to the active system input source (a third-party keyboard never gets them, so they
 /// stay plain letters; Zhuyin and Wubi read them as their own key codes), and ctrl+space steps through the
 /// keyboards. A typing that could not reach Pinyin clears what it typed and says so; the next Chinese `type` tries
@@ -16,8 +17,11 @@ import Foundation
     var state = State.unknown
     /// The user was told this run (one notice).
     var noticed = false
+    /// No on-screen keyboard was seen in this run even on a second look (the board types as a hardware keyboard,
+    /// iOS then hides it): later types read once, not twice with a wait between (~2 s per type, 2026-11-29).
+    var noKeyboard = false
 
-    func reset() { (state, noticed) = (.unknown, false) }
+    func reset() { (state, noticed, noKeyboard) = (.unknown, false, false) }
 }
 
 extension HanTyper {
@@ -73,7 +77,34 @@ extension HanTyper {
         let py = Pointer.typeable(text.filter { isHan(String($0)) }).lowercased().filter { $0.isLetter }
         guard !py.isEmpty else { return true }
         let probe = String(py.prefix(4))
-        return now.lowercased().contains(probe) && !was.lowercased().contains(probe)
+        return now.lowercased().contains(probe) && !was.lowercased().contains(probe) || pinyinRun(text, in: now, was: was)
+    }
+
+    /// A run of letters new in `now` holds a piece of the text's pinyin (4 letters, fewer for a short one): the pinyin
+    /// went in as letters even when the read does not show it whole. Digits split it and OCR misreads it (2026-11-30,
+    /// 13 Pro, English keyboard: 11月30日 星期一 read "yue3orixingaiyi", q→a, 0→o), so the start alone never matched and the
+    /// fast way took the letters for a right typing. Runs and pieces already in `was` (the keyboard's key rows) do not count.
+    static func pinyinRun(_ text: String, in now: String, was: String) -> Bool {
+        let py = Array(Pointer.typeable(text.filter { isHan(String($0)) }).lowercased().filter { $0.isASCII && $0.isLetter })
+        let n = min(4, py.count)
+        guard n >= 2 else { return false }
+        let old = was.lowercased(), own = text.lowercased()
+        let runs = now.lowercased().split { !($0.isASCII && $0.isLetter) }.map(String.init)
+            .filter { $0.count >= n && !old.contains($0) && !own.contains($0) }
+        guard !runs.isEmpty else { return false }
+        return (0...(py.count - n)).contains { i in
+            let piece = String(py[i..<i + n])
+            return !old.contains(piece) && runs.contains { $0.contains(piece) }
+        }
+    }
+
+    /// One of the text's characters is newly on screen: the Pinyin keyboard committed part of it. Not the ones OCR
+    /// makes out of a stroke (一 二 丨: 2026-11-30, 13 Pro on English, a "一" read among the key rows "wetyu一pasd" took
+    /// the keyboard for Pinyin, ctrl+space was skipped and "11yue 30ri xingqiyi" went into Notes as done).
+    static func hanCame(_ text: String, in now: String, was: String) -> Bool {
+        text.contains { c in
+            isHan(String(c)) && !"一二丨".contains(c) && count(String(c), in: now) > count(String(c), in: was)
+        }
     }
 
     /// The screen's words without the software keyboard's key labels: in the lower part of the screen, a word of

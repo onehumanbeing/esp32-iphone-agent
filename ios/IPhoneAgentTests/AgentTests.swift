@@ -191,6 +191,8 @@ import XCTest
         let fact = try Actions.parseActions("THINK: read it\nDO: done 这件商品不支持七天无理由退货")
         XCTAssertEqual(fact[0]["action"]?.str, "done")
         XCTAssertEqual(try Actions.parseActions("DO: done I couldn't open the app")[0]["action"]?.str, "fail")
+        // 2026-11-28: "未能继续" slipped through as a done
+        XCTAssertEqual(try Actions.parseActions("DO: done 已保存草稿。返回无法退出，未能继续处理剩下的项目")[0]["action"]?.str, "fail")
     }
 
     func testAMultiLineDoneAnswerKeepsItsLines() throws {
@@ -846,9 +848,11 @@ import XCTest
     func type(_ text: String) async throws -> String? { calls.append("type"); return typeNote }
     var typeRest: String?  // with typeNote: what the typer says may be pasted (HanTyper.Stop.rest)
     var onType: (() -> Void)?  // e.g. the screen changes once pinyin went out
+    var typeUnsure = false  // the fast way typed it and could not read it back (HanTyper.Fast.trusted)
     func typeStop(_ text: String) async throws -> HanTyper.Stop? {
         calls.append("type")
         onType?()
+        if typeUnsure { return HanTyper.Stop(note: HanTyper.trustedNote, unsure: true) }
         return typeNote.map { HanTyper.Stop(note: $0, rest: typeRest) }
     }
     var keys: [String] = []

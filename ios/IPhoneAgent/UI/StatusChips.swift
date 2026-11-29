@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Home's readiness at a glance: board, mirroring, mouse, pointer and model. A problem chip turns orange;
 /// tapping it opens the setup page that fixes it.
@@ -7,6 +8,7 @@ struct StatusChips: View {
     @ObservedObject var board: BoardLink
     @ObservedObject var pointer: Pointer
     @ObservedObject var calibrator: AutoCalibrator
+    @State private var assistiveTouch = UIAccessibility.isAssistiveTouchRunning
 
     var body: some View {
         FlowLayout(spacing: Space.s) {
@@ -19,17 +21,25 @@ struct StatusChips: View {
                 chip("Mirroring", "rectangle.on.rectangle", ok: board.connected && board.status?.ap == "streaming", page: .see)
             }
             chip("Mouse", "cursorarrow", ok: board.connected && board.status?.inputReady == true, page: .act)
-            chip(calibrator.busy ? "Calibrating" : "Pointer", "scope", ok: calibrator.hasValidCalibration, busy: calibrator.busy, page: .act)
+            // Mouse is the board's own word; Pointer needs evidence on this iPhone (PointerProof): green once seen,
+            // red when surely not seen, orange until then (checking, or mirroring can't show it yet)
+            // red, too, while AssistiveTouch is off (iOS draws no pointer then), green again on its own once it's on
+            chip(calibrator.busy ? "Calibrating" : "Pointer", "scope",
+                 ok: calibrator.hasValidCalibration && calibrator.pointerProven,
+                 busy: calibrator.busy || calibrator.proving,
+                 page: .act)
             chip(app.settings.provider == .handsyTrial && app.modelOK == false
                  ? (Trial.shared.status == .usedUp ? "Free Runs Used" : "Free Line Busy") : "Model", "brain",  // free line
                  ok: app.modelReady && app.modelOK != false, page: .brain)
         }
         .padding(.horizontal, Space.l)
+        .readsAssistiveTouch($assistiveTouch)
     }
 
-    private func chip(_ title: LocalizedStringKey, _ symbol: String, ok: Bool, busy: Bool = false,
+    private func chip(_ title: LocalizedStringKey, _ symbol: String, ok: Bool, busy: Bool = false, bad: Bool = false,
                       page: SetupPage?) -> some View {
-        Button {
+        let tint = Palette.warning  // two colors only, green and yellow (Henry 2026-11-29: red too confused people)
+        return Button {
             Haptics.tick()
             if let page { app.setupPage = page }
             else { app.tab = .settings }
@@ -39,15 +49,15 @@ struct StatusChips: View {
                     ProgressView().controlSize(.mini)
                 } else {
                     Image(systemName: ok ? "checkmark.circle.fill" : symbol)
-                        .foregroundStyle(ok ? Palette.ok : Palette.warning)
+                        .foregroundStyle(ok ? Palette.ok : tint)
                 }
                 Text(title)
             }
             .font(.footnote.weight(.medium))
-            .foregroundStyle(ok ? Color.primary : Palette.warning)
+            .foregroundStyle(ok ? Color.primary : tint)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Capsule().fill(ok ? Palette.surface : Palette.warning.opacity(0.14)))
+            .background(Capsule().fill(ok ? Palette.surface : tint.opacity(0.14)))
         }
         .buttonStyle(.plain)
         .accessibilityValue(Text(ok ? "Ready" : "Needs setup"))

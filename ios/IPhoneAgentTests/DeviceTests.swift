@@ -573,8 +573,8 @@ import XCTest
         let previous = pointer.snapshot(), span = pointer.span
         XCTAssertNotNil(previous)
 
-        let bad = ProbeFit.Line(a: 0.003, b: 0, rms: 0.01)
-        pointer.applyProbe(x: bad, y: bad, samples: [])
+        let bad = ProbeFit.Line(a: 0.003, b: 0, rms: 0.01), badY = ProbeFit.Line(a: 0.0015, b: 0, rms: 0.01)  // a real screen's shape
+        pointer.applyProbe(x: bad, y: badY, samples: [])
         pointer.setQuality(0.498)
         XCTAssertNotEqual(pointer.span, span)
         pointer.restore(previous)
@@ -592,7 +592,7 @@ import XCTest
         let pointer = Pointer(device: FakeDevice(), calibrationFile: file)
         let previous = pointer.snapshot()
         XCTAssertNil(previous)
-        pointer.applyProbe(x: ProbeFit.Line(a: 0.003, b: 0, rms: 0.01), y: ProbeFit.Line(a: 0.003, b: 0, rms: 0.01),
+        pointer.applyProbe(x: ProbeFit.Line(a: 0.003, b: 0, rms: 0.01), y: ProbeFit.Line(a: 0.0015, b: 0, rms: 0.01),
                            samples: [])
         pointer.setQuality(0.498)
         XCTAssertTrue(pointer.calibrated)
@@ -1287,6 +1287,20 @@ import XCTest
         XCTAssertEqual(Pointer.turned(portrait, landscape: true), Pointer.Span(w: 1065, h: 430))
         XCTAssertEqual(Pointer.turned(portrait, landscape: false), portrait)
         XCTAssertEqual(Pointer.turned(Pointer.Span(w: 1065, h: 430), landscape: false), portrait)  // calibrated in landscape
+    }
+
+    @MainActor func testAJunkSpanIsNoCalibration() {
+        // 2026-11-29: a recalibration fit 29096 x 78292 and its first move reset the user's board
+        let iPhone = 9 / 19.5, iPad = 0.75
+        for (w, h) in [(297, 367), (680, 1349), (430, 1065), (400, 860)] {
+            XCTAssertTrue(Pointer.plausible(Pointer.Span(w: w, h: h), aspect: iPhone), "\(w) x \(h)")
+        }
+        XCTAssertTrue(Pointer.plausible(Pointer.Span(w: 1065, h: 430), aspect: iPhone), "calibrated in landscape")
+        XCTAssertTrue(Pointer.plausible(Pointer.Span(w: 1500, h: 1100), aspect: iPad))
+        for (w, h) in [(29096, 78292), (66667, 66667), (5268, 802), (3498, 374), (50, 120)] {
+            XCTAssertFalse(Pointer.plausible(Pointer.Span(w: w, h: h), aspect: iPhone), "\(w) x \(h)")
+        }
+        XCTAssertFalse(Pointer.plausible(Pointer.Span(w: 3498, h: 374), aspect: nil))
     }
 
 }

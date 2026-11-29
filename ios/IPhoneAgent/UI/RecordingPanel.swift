@@ -5,7 +5,7 @@ struct RecordingPanel: View {
     @ObservedObject var recorder: DemoRecorder
 
     var body: some View {
-        Section {
+        HeaderSection {
             if recorder.recording, let ends = recorder.countdownEnds {
                 HStack(spacing: Space.s) {
                     Text("Starting in")

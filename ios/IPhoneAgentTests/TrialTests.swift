@@ -209,6 +209,12 @@ import XCTest
         start.step = StartupFailure.Step.firstFrame.rawValue
         XCTAssertEqual(start.json["step"] as? String, "first_frame")
         XCTAssertNil(RunEnd(reason: .done, stage: .running).json["step"])
+        start.error = "no_frame"
+        XCTAssertEqual(start.json["error"] as? String, "no_frame")
+        XCTAssertNil(RunEnd(reason: .done, stage: .running).json["error"])
+        XCTAssertEqual(StartupFailure.kind(DeviceError(message: StartupFailure.inputElsewhere), cancelled: false,
+                                           step: .leaveApp, boardConnected: true, status: nil, mirroring: true,
+                                           inFront: true), "input_elsewhere")
     }
 
     /// 2026-11-13: a failed start says where and why in fixed words, never the error's own text.
@@ -594,5 +600,18 @@ import XCTest
         report.replied(at: 200)
         report.finished(Metrics.Step())
         XCTAssertFalse((report.take(at: 201)[StepReport.header] ?? "").contains("far="), "a new run starts at 0")
+    }
+
+    /// #1395: a confirm waiting on the free line is asked again, and 10 minutes before the 90-minute end.
+    func testWaitingAskIsRemindedAndWarnsBeforeTheFreeRunEnds() {
+        let now = Date()
+        let own = AppModel.reminders(title: "t", body: "b", leaseEnds: nil, now: now)
+        XCTAssertEqual(own.map(\.after), [120, 600, 1800])
+        let free = AppModel.reminders(title: "t", body: "b", leaseEnds: now.addingTimeInterval(Trial.runLimit - 60), now: now)
+        XCTAssertEqual(free.map(\.after), [120, 600, 1800, Trial.runLimit - 660])
+        XCTAssertEqual(free.last?.title, String(localized: "Free run ends in 10 minutes"))
+        let late = AppModel.reminders(title: "t", body: "b", leaseEnds: now.addingTimeInterval(900), now: now)
+        XCTAssertEqual(late.map(\.after), [120, 300, 600])  // nothing past the end
+        XCTAssertTrue(AppModel.reminders(title: "t", body: "b", leaseEnds: now.addingTimeInterval(30), now: now).isEmpty)
     }
 }

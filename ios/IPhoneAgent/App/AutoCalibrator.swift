@@ -35,6 +35,12 @@ import UIKit
     @Published var progress: Progress?  // probe clicks
     /// Why the last run failed, in words for the board (e.g. clicks not reaching the screen).
     @Published var problem: String?
+    /// Whether the board's pointer was seen on this iPhone on this link (PointerProof): the Pointer chip, the start.
+    @Published var proof = PointerProof()
+    @Published private(set) var proving = false
+    /// Surely not seen on this link: the Pointer chip is red, Start is held back, the help says why.
+    var pointerMissing: Bool { proof.blocks(on: app.board.commands.links) }
+    var pointerProven: Bool { proof.verdict(on: app.board.commands.links) == .seen }
     /// The calibration board is up.
     @Published private(set) var boardOpen = false
     /// The small success toast ("Pointer calibrated ±0.6%").
@@ -249,7 +255,7 @@ import UIKit
                 self?.phase = [.homing, .probeA, .probeB][min(i, 2)]
             }
             if Task.isCancelled { return }
-            guard ok else { return failed(diagnosis ?? String(localized: "Pointer not found on screen.")) }
+            guard ok else { return await missing() }
             phase = .verifying
             guard let error = try await app.pointer.verify() else {
                 return failed(diagnosis ?? String(localized: "Check point not found."))
@@ -262,11 +268,57 @@ import UIKit
         }
     }
 
-    private var noTapsText: String {
-        if app.board.status?.isWirelessHID == true {
-            return String(localized: "Check the Bluetooth board pairing and AssistiveTouch settings on this iPhone.")
+    /// The video found no pointer: say what to check (AssistiveTouch off, else over Bluetooth another paired device),
+    /// then one PointerProof look decides whether the chip turns red (only when sure).
+    private func missing() async {
+        failed(TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
+                                    status: app.board.status))
+        proof.record(await app.pointer.proveVisible(), link: app.board.commands.links)
+    }
+
+    /// PointerProof on this link: nothing to do once seen, else one look (about a second). Returns this look's
+    /// answer, nil when it can't tell (never a red from an earlier look: that one may be stale).
+    @discardableResult
+    func prove() async -> PointerProof.Verdict? {
+        let link = app.board.commands.links
+        if proof.verdict(on: link) == .seen { return .seen }
+        guard !busy, !proving, app.board.connected, !app.agent.running, !MockMode.on else { return nil }
+        proving = true
+        defer { proving = false }
+        // Idle on Home the board sends no video (`stream off`), so the look saw no new frame and could never tell
+        // (13 Pro, 2026-11-30: the chip stayed yellow). On for the look, as calibration and the harness's `point` do;
+        // off again unless a run started meanwhile (the start's look leaves it on for the run).
+        let ownsStream = !app.onDeviceCapture && !app.feed.streamOn
+        if ownsStream { try? await app.feed.stream(true) }
+        defer {
+            if ownsStream && !app.startingAgent && !app.agent.running { Task { try? await app.feed.stream(false) } }
         }
-        return String(localized: "Clicks aren't reaching the screen — is AssistiveTouch on and the board plugged into this iPhone?")
+        let verdict = await app.pointer.proveVisible()
+        proof.record(verdict, link: link)
+        app.say("pointer proof: " + (verdict?.rawValue ?? "can't tell"))
+        if let verdict { Analytics.capture("pointer_proof", ["verdict": verdict.rawValue]) }
+        return verdict
+    }
+
+    /// The user's answer to PointerQuestion. Yes: the pointer is on the iPhone, so a red verdict was the frames'
+    /// mistake; it is cleared (Start isn't held back) and, outside a run, calibration runs again (the position is
+    /// what's off). No: nothing changes here; the asking view shows TouchCheck.Cause's steps.
+    func userSeesPointer(_ seen: Bool) {
+        app.say("pointer question: the user " + (seen ? "sees" : "doesn't see") + " the pointer")
+        Analytics.capture("pointer_question", ["seen": seen])
+        guard seen else { return }
+        proof = PointerProof()
+        if !app.agent.running && !busy { calibrate(why: String(localized: "you can see the pointer")) }
+    }
+
+    /// Pair Again on the board: closes it and opens the pointer setup page (pairing steps, Calibrate).
+    func pairAgain() {
+        cancel()
+        app.setupPage = .act
+    }
+
+    private var noTapsText: String {  // no probe tap arrived: AssistiveTouch, else another device has the mouse
+        TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning, status: app.board.status)
     }
 
     /// error: the check's miss, nil when no check could be made (the calibration is kept, unchecked).
@@ -280,6 +332,7 @@ import UIKit
         link = app.board.commands.links
         progress = nil
         problem = nil
+        proof.record(.seen, link: link)  // touch taps arrived, or the video found the pointer
         phase = .done
         if let error {
             Analytics.capture("calibration_done", ["error_pct": (error * 1000).rounded() / 10])
@@ -317,6 +370,7 @@ import UIKit
         problem = why
         phase = .failed
         app.say("calibration failed: \(why)")
+        app.healthCheck.afterTrouble("calibration failed")
     }
 
     // MARK: - manual, on the board
@@ -385,10 +439,11 @@ import UIKit
             try await device.send("click")
             guard let q = await app.probe.tap(since: sent, timeout: Self.tapTimeout) else {
                 _ = try? await device.send("key esc")  // it may have opened the AssistiveTouch menu
-                // clicks don't reach the screen: the user's point alone, as before, unchecked
-                app.say("calibration: the board's click didn't arrive; keeping the one-point calibration, unchecked")
-                pointer.finishCalibration(x: p.x, y: p.y, move: move)
-                return finished(nil)
+                // clicks don't reach the screen: nothing kept (an unchecked one turned the Pointer chip green for a
+                // board whose mouse was on another device, 11 of 11 times since Nov)
+                app.say("calibration: the board's click didn't arrive; nothing kept")
+                return failed(TouchCheck.diagnosis(assistiveTouch: UIAccessibility.isAssistiveTouchRunning,
+                                                   status: app.board.status))
             }
             app.say(String(format: "calibration: board click %d %d landed (%.3f, %.3f)", ux, uy, q.x, q.y))
             let samples: [(ux: Double, uy: Double, fx: Double, fy: Double)] = [
@@ -399,7 +454,9 @@ import UIKit
             try await pointer.point(Self.check.x, Self.check.y)
             sent = now()
             try await device.send("click")
-            guard let c = await app.probe.tap(since: sent, timeout: Self.tapTimeout) else { return finished(nil) }
+            guard let c = await app.probe.tap(since: sent, timeout: Self.tapTimeout) else {
+                return failed(String(localized: "Pointer not found on screen."))  // no check, nothing kept
+            }
             let error = max(abs(c.x - Self.check.x), abs(c.y - Self.check.y))
             app.say(String(format: "calibration: manual check at (%.2f, %.2f) landed (%.3f, %.3f), ±%.1f%%",
                            Self.check.x, Self.check.y, c.x, c.y, error * 100))

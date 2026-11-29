@@ -98,6 +98,9 @@ extension AgentLoop {
     }
 
     static let typedWhole = "typed and read back: the field holds all of it (a long text shows only its end there, the start scrolled out of view); go on (do not clear it or type it again)"
+    /// The fast way typed it but could not read it back (HanTyper.Fast.trusted): 2026-11-30 its pinyin stayed as letters
+    /// in Notes and typedWhole told the model not to touch it.
+    nonisolated static let typedUnsure = HanTyper.trustedNote
 
     /// The last gesture typed a text and read it back whole, and this `type` is part of it: the model saw only the end
     /// of a long text in its field and typed that end again, on top (2026-11-23, three runs in a row: "订好了，七点之前
@@ -154,6 +157,11 @@ extension AgentLoop {
                 return ("result", "typed: pasted from the clipboard, which held this text; read back: the field holds all of it")
             }
             let stop = try await phone.typeStop(text)
+            // typed but not read back: never "the field holds all of it" (typedAlready, RetypeGuard skip it), the model looks
+            if stop?.unsure == true {
+                sendGuard.typed(text, missing: nil, at: steps.count + 1)
+                return ("result", Self.typedUnsure)
+            }
             // no Pinyin input source on the phone: only the user can add or pick it (InputSource), told once a run
             if stop?.noPinyin == true, !InputSource.shared.noticed {
                 InputSource.shared.noticed = true

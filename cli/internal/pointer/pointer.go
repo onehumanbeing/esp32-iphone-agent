@@ -44,6 +44,14 @@ const (
 // CalibrationStops are the distances at which calibration finds the pointer.
 var CalibrationStops = []int{150, 350}
 
+// A high Tracking Speed (or a narrow phone: XS Max, #200) carries 350 units past the right edge, where the pointer
+// sits stuck and the wiggle finds nothing. Like the app's touch probes (TouchCalibration roughStops, Wiki #1177), the
+// stops are halved and tried again, down to ShortestStop, when a stop is missed or lands beyond CalibrationEdge.
+const (
+	ShortestStop    = 30
+	CalibrationEdge = 0.94 // the app's manualEdge
+)
+
 // Device sends one board command; an "err" reply is an error. Links counts (re)connections.
 type Device interface {
 	Send(ctx context.Context, line string) error
@@ -291,36 +299,15 @@ var ErrAimNotFound = errors.New("aim: pointer not found near the target, so the 
 // Calibrate finds the pointer on screen at two known distances from the corner and fits the mapping from both.
 func (p *Pointer) Calibrate(ctx context.Context) error {
 	p.pos = nil
-	if err := p.send(ctx, "home"); err != nil {
+	stops := CalibrationStops
+	found, err := p.probeStops(ctx, stops)
+	for err == nil && !calibrationOK(found, len(stops)) && stops[0]/2 >= ShortestStop && p.screen != nil && p.screen.Live() {
+		stops = []int{stops[0] / 2, stops[1] / 2}
+		p.Log(fmt.Sprintf("calibration: pointer missed or at the screen edge; again with stops %v", stops))
+		found, err = p.probeStops(ctx, stops)
+	}
+	if err != nil {
 		return err
-	}
-	type stop struct {
-		units int
-		x, y  float64
-	}
-	var found []stop
-	for _, units := range CalibrationStops {
-		step := units
-		if len(found) > 0 {
-			step = units - found[len(found)-1].units
-		}
-		if err := p.moveXY(ctx, step, step); err != nil {
-			return err
-		}
-		if p.screen == nil || !p.screen.Live() {
-			break
-		}
-		pt, ok, err := p.findPointer(ctx)
-		if err == nil && !ok { // once more: a frame lost or a late one
-			pt, ok, err = p.findPointer(ctx)
-		}
-		if err != nil {
-			return err
-		}
-		if !ok {
-			break
-		}
-		found = append(found, stop{units, pt.X, pt.Y})
 	}
 	if len(found) < 2 {
 		return ErrNotFound
@@ -350,6 +337,56 @@ func (p *Pointer) Calibrate(ctx context.Context) error {
 	}
 	p.Log(fmt.Sprintf("calibration: span %d x %d, offset %.3f / %.3f", s.W, s.H, o[0], o[1]))
 	return p.save()
+}
+
+type stop struct {
+	units int
+	x, y  float64
+}
+
+// calibrationOK: every stop seen, none stuck at the right or bottom edge.
+func calibrationOK(found []stop, n int) bool {
+	if len(found) < n {
+		return false
+	}
+	for _, f := range found {
+		if math.Max(f.x, f.y) > CalibrationEdge {
+			return false
+		}
+	}
+	return true
+}
+
+// probeStops homes the pointer, moves it to each stop in turn and finds it there; it stops at the first miss.
+func (p *Pointer) probeStops(ctx context.Context, stops []int) ([]stop, error) {
+	if err := p.send(ctx, "home"); err != nil {
+		return nil, err
+	}
+	var found []stop
+	for _, units := range stops {
+		step := units
+		if len(found) > 0 {
+			step = units - found[len(found)-1].units
+		}
+		if err := p.moveXY(ctx, step, step); err != nil {
+			return nil, err
+		}
+		if p.screen == nil || !p.screen.Live() {
+			break
+		}
+		pt, ok, err := p.findPointer(ctx)
+		if err == nil && !ok { // once more: a frame lost or a late one
+			pt, ok, err = p.findPointer(ctx)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			break
+		}
+		found = append(found, stop{units, pt.X, pt.Y})
+	}
+	return found, nil
 }
 
 // findPointer wiggles the pointer and finds it anywhere on screen (the span may still be unknown).
