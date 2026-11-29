@@ -75,7 +75,8 @@ struct TouchCheck {
             if s.hidTransport == "usb" && s.usb == "off" { return .usbNotOnPhone }
             if s.bleInput && s.hid != "ok" { return .bluetoothNotPaired }
         }
-        if assistiveTouch == false { return .assistiveTouchOff }
+        // not `assistiveTouch == false`: UIAccessibility says false with AssistiveTouch on (13 Pro, iOS 27, 2026-11-29);
+        // the advice for the other causes says to check AssistiveTouch
         return status?.bleInput == true ? .otherHost : .usb
     }
 

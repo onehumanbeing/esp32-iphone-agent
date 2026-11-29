@@ -127,13 +127,9 @@ extension AppModel {
             blocked(String(localized: "Pair the Bluetooth pointer on this iPhone in AssistiveTouch settings."))
             return
         }
-        // iOS draws no pointer for any mouse while AssistiveTouch is off, and with this app in front the answer is
-        // sure (Henry 2026-11-29: with it off, Start went on to WeChat and nothing could tap).
-        if board.connected && UIApplication.shared.applicationState == .active && !UIAccessibility.isAssistiveTouchRunning {
-            Analytics.capture("run_blocked", ["reason": "assistive_touch_off"])
-            blocked(TouchCheck.assistiveTouchOff)
-            return
-        }
+        // No Start block on UIAccessibility.isAssistiveTouchRunning: on the 13 Pro (iOS 27) it says false with
+        // AssistiveTouch on and its button on screen, even after a relaunch (2026-11-29). Only the pointer's own
+        // evidence (proofLook below) holds a run back.
         // Screen Recording: the system asks to share the screen now, while the app is in front (it cannot later).
         // Whatever ends the start without a running agent stops the sharing again.
         defer { if onDeviceCapture && !agent.running { finishScreen() } }

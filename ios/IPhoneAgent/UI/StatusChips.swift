@@ -25,8 +25,8 @@ struct StatusChips: View {
             // red when surely not seen, orange until then (checking, or mirroring can't show it yet)
             // red, too, while AssistiveTouch is off (iOS draws no pointer then), green again on its own once it's on
             chip(calibrator.busy ? "Calibrating" : "Pointer", "scope",
-                 ok: assistiveTouch && calibrator.hasValidCalibration && calibrator.pointerProven,
-                 busy: calibrator.busy || calibrator.proving, bad: calibrator.pointerMissing || (!assistiveTouch && board.connected),
+                 ok: calibrator.hasValidCalibration && calibrator.pointerProven,
+                 busy: calibrator.busy || calibrator.proving,
                  page: .act)
             chip(app.settings.provider == .handsyTrial && app.modelOK == false
                  ? (Trial.shared.status == .usedUp ? "Free Runs Used" : "Free Line Busy") : "Model", "brain",  // free line
@@ -38,7 +38,7 @@ struct StatusChips: View {
 
     private func chip(_ title: LocalizedStringKey, _ symbol: String, ok: Bool, busy: Bool = false, bad: Bool = false,
                       page: SetupPage?) -> some View {
-        let tint = bad ? Color.red : Palette.warning
+        let tint = Palette.warning  // two colors only, green and yellow (Henry 2026-11-29: red too confused people)
         return Button {
             Haptics.tick()
             if let page { app.setupPage = page }
@@ -48,7 +48,7 @@ struct StatusChips: View {
                 if busy {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Image(systemName: ok ? "checkmark.circle.fill" : bad ? "xmark.circle.fill" : symbol)
+                    Image(systemName: ok ? "checkmark.circle.fill" : symbol)
                         .foregroundStyle(ok ? Palette.ok : tint)
                 }
                 Text(title)

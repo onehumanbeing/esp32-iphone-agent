@@ -19,16 +19,14 @@ struct PointerSeeCheck: View {
     @State private var failed: String?
 
     private var wireless: Bool { board.status?.isWirelessHID == true }
-    private var ready: Bool { board.connected && assistiveTouch && !calibrator.busy }
+    private var ready: Bool { board.connected && !calibrator.busy }  // not on isAssistiveTouchRunning: false with it on (iOS 27)
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             Text("Can you see the pointer?").font(.headline)
             stage
-            if !assistiveTouch {
-                warning(TouchCheck.assistiveTouchOff)
-            } else if answer == false {
-                warning(TouchCheck.diagnosis(assistiveTouch: true, wireless: wireless))
+            if answer == false {
+                warning(TouchCheck.diagnosis(assistiveTouch: true, status: board.status))
                 if wireless {
                     Button("Pair Again") { app.setupPage = .act }.buttonStyle(.bordered).controlSize(.small)
                 }
@@ -75,12 +73,7 @@ struct PointerSeeCheck: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        if !assistiveTouch {
-            Button {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            } label: { Label("Open Settings", systemImage: "gear") }
-                .buttonStyle(.borderedProminent).controlSize(.small).buttonBorderShape(.capsule)
-        } else if answer == nil {
+        if answer == nil {
             HStack(spacing: Space.s) {
                 Button { reply(true) } label: { Text("Yes, I see it") }.buttonStyle(.borderedProminent)
                 Button { reply(false) } label: { Text("No dot") }.buttonStyle(.bordered)

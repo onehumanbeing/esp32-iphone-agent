@@ -422,7 +422,10 @@ struct ActPage: View {
     private var wireless: Bool { board.status?.isWirelessHID == true || DeviceCaps.hasLightning }  // as ConnectPage: a Lightning iPhone is Bluetooth only
     private var mouse: Bool { MockMode.on || board.status?.inputReady == true }
     private var mirroring: Bool { MockMode.on || app.onDeviceCapture || board.status?.ap == "streaming" }
-    private var touchOn: Bool { MockMode.on || assistiveTouch }
+    @State private var userSawPointer = false
+    /// isAssistiveTouchRunning can say false with AssistiveTouch on (13 Pro, iOS 27, 2026-11-29): the pointer seen
+    /// (the user's answer, a calibration) also counts.
+    private var touchOn: Bool { MockMode.on || assistiveTouch || userSawPointer || calibrated }
     private var calibrated: Bool { calibrator.hasValidCalibration }  // iPad: in this orientation
     private var deviceName: String { board.name.isEmpty ? String(localized: "the board connected in this app") : board.name }
 
@@ -466,8 +469,8 @@ struct ActPage: View {
                          detail: wait == .calibrate ? "Ready. Tap Calibrate below."
                              : pointer.quality.map { q -> LocalizedStringKey in "Accuracy \(CalibrationText.percent(q))" })
             }
-            if touchOn && mouse && !calibrated && !calibrator.busy && !MockMode.on {
-                PointerSeeCheck(app: app, board: board, calibrator: calibrator, pointer: pointer)
+            if mouse && !calibrated && !calibrator.busy && !MockMode.on {
+                PointerSeeCheck(app: app, board: board, calibrator: calibrator, pointer: pointer) { userSawPointer = true }
             }
             if calibrator.pointerMissing { PointerHelp(app: app, calibrator: calibrator, board: board, busy: false) }
             else if stuck, let hint { Label(hint, systemImage: "lightbulb").font(.footnote).foregroundStyle(Palette.warning) }

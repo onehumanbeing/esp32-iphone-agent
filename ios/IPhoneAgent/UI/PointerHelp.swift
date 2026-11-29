@@ -29,8 +29,6 @@ struct PointerHelp: View {
         Group {
             if calibrator.pointerMissing && !busy {
                 panel
-            } else if !assistiveTouch && board.connected && !busy {
-                AssistiveTouchOffCard().padding(.horizontal, Space.l)
             }
         }
         .readsAssistiveTouch($assistiveTouch)
@@ -47,7 +45,7 @@ struct PointerHelp: View {
         Panel {
             VStack(alignment: .leading, spacing: Space.s) {
                 Label("I can't see the pointer on this iPhone", systemImage: "cursorarrow.slash")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.red)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.warning)
                 if asks {
                     PointerQuestion { seen in
                         sawDot = seen

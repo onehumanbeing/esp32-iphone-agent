@@ -41,16 +41,36 @@ struct Shake: GeometryEffect {
     }
 }
 
-/// The line over Home from `AppModel.toast`; it goes away by itself.
+/// The note over Home from `AppModel.toast`; it goes away by itself. The first sentence (the cause) in bold, the rest
+/// (what to do) smaller under it: a long sentence in one capsule was dense and ugly (Henry 2026-11-29).
 struct ToastView: View {
     let text: String
+
+    private var parts: (cause: String, rest: String?) {
+        guard let cut = text.firstIndex(where: { ".。:：".contains($0) }), text.index(after: cut) < text.endIndex else {
+            return (text, nil)
+        }
+        let rest = text[text.index(after: cut)...].trimmingCharacters(in: .whitespaces)
+        return (String(text[...cut]), rest.isEmpty ? nil : rest)
+    }
+
     var body: some View {
-        Label(text, systemImage: "exclamationmark.circle")
-            .font(.footnote.weight(.medium))
-            .padding(.horizontal, Space.m).padding(.vertical, Space.s)
-            .background(.regularMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-            .padding(.horizontal, Space.m)
+        HStack(alignment: .top, spacing: Space.m) {
+            Image(systemName: "exclamationmark.circle.fill").font(.title3).foregroundStyle(Palette.warning)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(verbatim: parts.cause).font(.subheadline.weight(.semibold))
+                if let rest = parts.rest {
+                    Text(verbatim: rest).font(.footnote).foregroundStyle(.secondary).lineLimit(4)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(Space.l)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.warning.opacity(0.35)))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+        .padding(.horizontal, Space.l)
     }
 }
 
