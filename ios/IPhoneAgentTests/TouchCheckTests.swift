@@ -110,6 +110,8 @@ import XCTest
         XCTAssertEqual(TouchCheck.cause(assistiveTouch: true, status: nil), .usb)
         XCTAssertTrue(TouchCheck.Cause.bluetoothNotPaired.pairs)
         XCTAssertFalse(TouchCheck.Cause.usbNotOnPhone.pairs)
+        XCTAssertEqual([TouchCheck.Cause.usbNotOnPhone, .bluetoothNotPaired, .assistiveTouchOff, .otherHost, .usb].filter(\.guess),
+                       [.otherHost, .usb], "only a cause nothing reports asks the user if they see the pointer")
         XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: false, status: ble), TouchCheck.assistiveTouchOff)
         XCTAssertEqual(TouchCheck.diagnosis(assistiveTouch: true, status: usb), TouchCheck.advice)
     }

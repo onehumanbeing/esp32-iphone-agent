@@ -65,6 +65,8 @@ struct TouchCheck {
 
         /// Pairing the board again is the fix.
         var pairs: Bool { self == .bluetoothNotPaired || self == .otherHost }
+        /// Nothing the board or iOS reports explains it: ask the user if they see the pointer (PointerQuestion).
+        var guess: Bool { self == .otherHost || self == .usb }
     }
 
     /// `assistiveTouch`: UIAccessibility's answer, nil when it can't be trusted (the app in the background).

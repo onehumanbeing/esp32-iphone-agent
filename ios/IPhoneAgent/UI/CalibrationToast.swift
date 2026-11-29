@@ -32,6 +32,13 @@ struct CalibrationOverlay: View {
 struct CalibrationBoard: View {
     @ObservedObject var calibrator: AutoCalibrator
     @ObservedObject var probe: TouchProbe
+    @State private var sawDot: Bool?  // PointerQuestion's answer for this failure
+    /// A failed calibration asks "Can you see this gray dot?" when its cause is a guess (PointerHelp.asks).
+    private var asksDot: Bool {
+        guard sawDot == nil else { return false }
+        let cause = TouchCheck.cause(assistiveTouch: UIAccessibility.isAssistiveTouchRunning, status: calibrator.app.board.status)
+        return cause.guess
+    }
 
     var body: some View {
         ZStack {
@@ -54,7 +61,7 @@ struct CalibrationBoard: View {
             }
         }
         .environment(\.colorScheme, .light)
-        .onValueChange(of: calibrator.phase) { _, p in if p == .failed { Haptics.stop() } }
+        .onValueChange(of: calibrator.phase) { _, p in if p == .failed { Haptics.stop(); sawDot = nil } }
     }
 
     private var card: some View {
@@ -67,6 +74,12 @@ struct CalibrationBoard: View {
                     if let problem = calibrator.problem {
                         Text(verbatim: problem).font(.footnote).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if asksDot {
+                        PointerQuestion(compact: true) { seen in
+                            sawDot = seen
+                            calibrator.userSeesPointer(seen)  // Yes calibrates again
+                        }
                     }
                     HStack(spacing: Space.s) {
                         Button("Try Again") { calibrator.calibrate() }

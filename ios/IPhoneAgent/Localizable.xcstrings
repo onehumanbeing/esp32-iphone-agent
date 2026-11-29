@@ -161,6 +161,16 @@
         }
       }
     },
+    "An example: the pointer, a small gray dot, and the AssistiveTouch button" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "示例：指针（一个灰色小圆点）和辅助触控按钮"
+          }
+        }
+      }
+    },
     "Any OpenAI-compatible vision model" : {
       "localizations" : {
         "zh-Hans" : {
@@ -221,6 +231,16 @@
         }
       }
     },
+    "AssistiveTouch is off" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "辅助触控已关闭"
+          }
+        }
+      }
+    },
     "Before acting, the agent can look up what the task names, such as a product, a brand or a place, so a misspelt name or a product that doesn't exist doesn't send it scrolling." : {
       "localizations" : {
         "zh-Hans" : {
@@ -267,6 +287,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打电话给…"
+          }
+        }
+      }
+    },
+    "Can you see this gray dot on your screen?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你能在屏幕上看到这个灰色小圆点吗？"
           }
         }
       }
@@ -539,6 +569,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "获取板子"
+          }
+        }
+      }
+    },
+    "I Don't" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看不到"
+          }
+        }
+      }
+    },
+    "I See It" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "看得到"
           }
         }
       }
@@ -1455,6 +1505,16 @@
         }
       }
     },
+    "Stop and Calibrate" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止并校准"
+          }
+        }
+      }
+    },
     "Stuck after a long session? Restart Screen Mirroring." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1751,6 +1811,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "运行结束时模型会检查一张截图；如果恢复了键盘，会再检查一张。轻柔回到主屏幕：运行开始时上滑回主屏幕的速度为开发板最高速度的一半。Intent 从运行中学习：Intent 保存的步骤没走通、由 AI 完成任务时，用这次运行的步骤替换它们；在结束的运行上点「不对」会撤销。"
+          }
+        }
+      }
+    },
+    "The pointer is there, so my taps are landing in the wrong place. Stop and calibrate again, or keep going." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针在，说明我的点击落错了位置。停下来重新校准，或者继续。"
           }
         }
       }
@@ -2867,6 +2937,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "板子已响应，但尚未收到新的屏幕画面。请保持屏幕镜像连接后重试。"
+          }
+        }
+      }
+    },
+    "iOS shows no pointer without it. Turn it on: Settings › Accessibility › Touch › AssistiveTouch." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有它 iOS 不会显示指针。请打开：设置 › 辅助功能 › 触控 › 辅助触控。"
           }
         }
       }
@@ -8690,6 +8770,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "眨眼"
+          }
+        }
+      }
+    },
+    "you can see the pointer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你能看到指针"
           }
         }
       }

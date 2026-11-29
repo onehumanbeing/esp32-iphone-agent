@@ -292,6 +292,17 @@ import UIKit
         return verdict
     }
 
+    /// The user's answer to PointerQuestion. Yes: the pointer is on the iPhone, so a red verdict was the frames'
+    /// mistake; it is cleared (Start isn't held back) and, outside a run, calibration runs again (the position is
+    /// what's off). No: nothing changes here; the asking view shows TouchCheck.Cause's steps.
+    func userSeesPointer(_ seen: Bool) {
+        app.say("pointer question: the user " + (seen ? "sees" : "doesn't see") + " the pointer")
+        Analytics.capture("pointer_question", ["seen": seen])
+        guard seen else { return }
+        proof = PointerProof()
+        if !app.agent.running && !busy { calibrate(why: String(localized: "you can see the pointer")) }
+    }
+
     /// Pair Again on the board: closes it and opens the pointer setup page (pairing steps, Calibrate).
     func pairAgain() {
         cancel()
