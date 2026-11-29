@@ -669,8 +669,7 @@ void setup() {
   mouse.begin();
   keyboard.begin();
   consumer.begin();
-  USB.productName("HID Bridge");
-  USB.begin();
+  USB.begin();  // already up (CDCOnBoot): its VID/PID and names are set in usb_id.cpp
   esp_task_wdt_config_t wdt = {.timeout_ms = WATCHDOG_MS, .idle_core_mask = 0, .trigger_panic = true};
   esp_task_wdt_reconfigure(&wdt);
   esp_task_wdt_add(NULL);
