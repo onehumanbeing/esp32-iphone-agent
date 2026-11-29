@@ -101,7 +101,7 @@ extension AppModel {
             if try await leaveApp() { return true }
             return try await askUserToLeave()
         }
-        throw DeviceError(message: String(localized: "The board is plugged in by USB, but this iPhone isn't getting its input. Plug it straight into this iPhone (not a computer, hub or charger), tap Allow if iPhone asks about the accessory, then try again."))
+        throw DeviceError(message: StartupFailure.inputElsewhere)
     }
 
     /// Show what to check and wait up to `seconds` for this iPhone to list the board's mouse.
@@ -196,6 +196,34 @@ extension AppModel {
                 startupBoardUnavailable(disconnected: true)
             }
         }
+    }
+
+    /// Still in front with no decoded screen: ask for Screen Mirroring here (Control Center over the app keeps it in
+    /// front, so the decoder can start) and go on once a frame decodes; the stream is reopened once on the way.
+    func waitForScreenInFront() async throws {
+        let began = now()
+        var reopened = false
+        while !(feed.live && !feed.broken) {
+            try Task.checkCancellation()
+            guard now() < startupDeadline else { throw DeviceError(message: Recovery.reason(.frames)) }
+            let stage = Recovery.Stage(part: feed.mirroring ? .frames : .mirroring, ask: true)
+            if stage != recovering {
+                DebugLog.write(String(format: "startup: no screen in front after %.1f s more; %@", now() - began, stage.logLine))
+                recover(stage)
+            }
+            homeHint = stage.line
+            if !reopened, feed.mirroring, now() - began > 3 {
+                reopened = true
+                try await startupBoardCommand {
+                    try await feed.stream(false)
+                    try await feed.stream(true)
+                }
+            }
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        if recovering != nil { recover(nil) }
+        homeHint = nil
+        live.show(.leavingApp, mood: .acting)
     }
 
     /// The app came back on screen during startup. When we had asked the user to fix something (usually by
@@ -526,9 +554,15 @@ enum StartupFailure {
              trialClaim = "trial_claim", agentStart = "agent_start"
     }
 
+    /// The board took the gestures over USB but none reached this iPhone (a computer, hub or charger in between).
+    static var inputElsewhere: String {
+        String(localized: "The board is plugged in by USB, but this iPhone isn't getting its input. Plug it straight into this iPhone (not a computer, hub or charger), tap Allow if iPhone asks about the accessory, then try again.")
+    }
+
     static func kind(_ error: Error, cancelled: Bool, step: Step, boardConnected: Bool, status: BoardStatus?, mirroring: Bool,
                      inFront: Bool) -> String {
         if cancelled || error is CancellationError { return "cancelled" }
+        if (error as? DeviceError)?.message == inputElsewhere { return "input_elsewhere" }
         if let trial = error as? TrialError { return trial.ownText ? "trial_refused" : "busy" }
         if !boardConnected { return "board_lost" }
         if status?.needsUSBHost == true { return "usb_off" }

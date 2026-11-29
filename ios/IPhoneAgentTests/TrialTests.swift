@@ -209,6 +209,12 @@ import XCTest
         start.step = StartupFailure.Step.firstFrame.rawValue
         XCTAssertEqual(start.json["step"] as? String, "first_frame")
         XCTAssertNil(RunEnd(reason: .done, stage: .running).json["step"])
+        start.error = "no_frame"
+        XCTAssertEqual(start.json["error"] as? String, "no_frame")
+        XCTAssertNil(RunEnd(reason: .done, stage: .running).json["error"])
+        XCTAssertEqual(StartupFailure.kind(DeviceError(message: StartupFailure.inputElsewhere), cancelled: false,
+                                           step: .leaveApp, boardConnected: true, status: nil, mirroring: true,
+                                           inFront: true), "input_elsewhere")
     }
 
     /// 2026-11-13: a failed start says where and why in fixed words, never the error's own text.

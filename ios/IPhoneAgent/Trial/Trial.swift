@@ -615,6 +615,9 @@ struct RunEnd: Equatable {
     var planCached: Bool?  // the run started from the intent's saved plan (PlanCache), sent as `plan_cached`
     /// A failed start: the startup step it stopped at (StartupFailure.Step), sent as `step`.
     var step: String?
+    /// A failed start: why, as StartupFailure.kind (on_screen, no_frame, mirroring_off, board_lost, usb_off, ...),
+    /// sent as `error`. With `step` the gateway sees where and why a start failed, not only that it did.
+    var error: String?
     /// The link the mouse and keyboard went over (BoardStatus.hidTransport: usb | ble), sent as `transport`.
     var transport: String?
     /// The longest run of gestures in a row that changed nothing on the screen, sent as `unchanged_max`.
@@ -680,6 +683,7 @@ struct RunEnd: Equatable {
                                    "app_version": Self.appVersion]
         if let firmware { body["fw"] = firmware }
         if let step { body["step"] = step }
+        if let error { body["error"] = error }
         if let planCached { body["plan_cached"] = planCached }
         if let transport { body["transport"] = transport }
         if let unchangedMax { body["unchanged_max"] = min(unchangedMax, 10_000) }

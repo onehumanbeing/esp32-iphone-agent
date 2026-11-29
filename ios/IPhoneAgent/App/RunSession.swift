@@ -229,7 +229,17 @@ extension AppModel {
                 while (prewarmJob != nil || !feed.live || feed.broken) && now() < readyBy {
                     try await Task.sleep(nanoseconds: 200_000_000)
                 }
-                mark(feed.live && !feed.broken ? "screen ready" : "no screen after 10 s; going on")
+                if feed.live && !feed.broken {
+                    mark("screen ready")
+                } else {
+                    // Leaving without a decoded screen got going in 16 of 228 starts (user diagnostics 11-01..29): iOS
+                    // cannot start the decoder in the background, so the run waited minutes and failed there. Stay in
+                    // front: snap once, then ask for Screen Mirroring here, where the decoder can still start.
+                    mark("no screen after 10 s; snapping in front")
+                    _ = try? await feed.currentFrame(maxAge: 2, wait: 3)
+                    try await waitForScreenInFront()
+                    mark("screen ready after the snap")
+                }
             }
             phase("screen")
             try Task.checkCancellation()
@@ -336,6 +346,7 @@ extension AppModel {
                                            inFront: !appIsBackgrounded)
             var end = RunEnd(reason: cancelled ? .userStop : .startFailed, stage: .startup, firmware: board.status?.fw?.plain)
             end.step = step.rawValue
+            if !cancelled { end.error = kind }
             if cancelled { end.by = stopBy ?? "unknown" }
             await lease.settle()  // a claim on its way lands first, so the line gets it back now
             Trial.shared.end(end)  // free line
