@@ -26,7 +26,10 @@ struct PointerHelp: View {
     }
 
     var body: some View {
-        Group {
+        // A VStack with a zero-size anchor, not a Group: an empty Group runs no `.task`, so the pointer look below
+        // never ran once the AssistiveTouch card was gone and the chip stayed yellow (2026-11-29).
+        VStack(spacing: 0) {
+            Color.clear.frame(width: 0, height: 0)
             if calibrator.pointerMissing && !busy {
                 panel
             }
@@ -35,9 +38,13 @@ struct PointerHelp: View {
         .onValueChange(of: calibrator.pointerMissing) { _, red in if red { sawDot = nil } }  // a new red verdict asks again
         .task(id: lookKey) {
             guard board.connected, board.status?.ap == "streaming", calibrator.hasValidCalibration, !busy else { return }
-            try? await Task.sleep(for: .seconds(1.5))  // the stream's first frames after mirroring or a reconnect
-            guard !Task.isCancelled else { return }
-            await calibrator.prove()
+            // the stream's first frames after mirroring or a reconnect; "can't tell" (no fresh frame yet: 0.8 s after
+            // `stream on` on 2026-11-29) looks again a little later instead of leaving the chip yellow
+            for wait in [1.5, 3, 5, 10, 20] {  // the video link may still be switching ble -> wifi
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                if await calibrator.prove() != nil { return }
+            }
         }
     }
 
