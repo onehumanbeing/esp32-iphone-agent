@@ -92,6 +92,7 @@
 		2CF0D6C8101BF02E0EDF44E2 /* ModelPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E3598C8B1D1025A419CE5D /* ModelPicker.swift */; };
 		2CF6A30C3D72E05EEBC6FFED /* IslandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A54BC007EE5C64A13CDEE9EE /* IslandTests.swift */; };
 		2D5F3E3546B0DF18896126D2 /* TouchCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF617B736D526076BF940A68 /* TouchCheckTests.swift */; };
+		D1A6E95299C615F6487DB02A /* HealthCheckRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB65C0A9EDDFEB84C300887 /* HealthCheckRenderTests.swift */; };
 		1F4B70DC8B4602DB825133D9 /* HealthCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2934100031088F3A314FE526 /* HealthCheckTests.swift */; };
 		1B9E0F11E000000000000006 /* InputProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B9E0F11E000000000000005 /* InputProbeTests.swift */; };
 		2E0528FB2EE598C85BE46D6B /* JevTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD41B01C484BEC1A52E74719 /* JevTests.swift */; };
@@ -736,6 +737,7 @@
 		CD4270DF66937405FC86B145 /* VideoAssembler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoAssembler.swift; sourceTree = "<group>"; };
 		CDEC662BD901F01994E23515 /* ScriptSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptSection.swift; sourceTree = "<group>"; };
 		CF617B736D526076BF940A68 /* TouchCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchCheckTests.swift; sourceTree = "<group>"; };
+		1DB65C0A9EDDFEB84C300887 /* HealthCheckRenderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthCheckRenderTests.swift; sourceTree = "<group>"; };
 		2934100031088F3A314FE526 /* HealthCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthCheckTests.swift; sourceTree = "<group>"; };
 		1B9E0F11E000000000000005 /* InputProbeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputProbeTests.swift; sourceTree = "<group>"; };
 		CEEA300A0EA0DFC1C25C9643 /* TaskScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskScreen.swift; sourceTree = "<group>"; };
@@ -1059,6 +1061,7 @@
 				0884D2AF849046D0FA2E62C1 /* StoreTests.swift */,
 				75455FA3E5A55F02E6903427 /* LinkCheckTests.swift */,
 				CF617B736D526076BF940A68 /* TouchCheckTests.swift */,
+				1DB65C0A9EDDFEB84C300887 /* HealthCheckRenderTests.swift */,
 				2934100031088F3A314FE526 /* HealthCheckTests.swift */,
 				1B9E0F11E000000000000005 /* InputProbeTests.swift */,
 				0C4078E3DA5DDE7131408891 /* NoProgressTests.swift */,
@@ -1680,6 +1683,7 @@
 				0638DE7546BE2E3578EAE3D6 /* StoreTests.swift in Sources */,
 				701DB1C5BDCDD4E8B1216F2C /* LinkCheckTests.swift in Sources */,
 				2D5F3E3546B0DF18896126D2 /* TouchCheckTests.swift in Sources */,
+				D1A6E95299C615F6487DB02A /* HealthCheckRenderTests.swift in Sources */,
 				1F4B70DC8B4602DB825133D9 /* HealthCheckTests.swift in Sources */,
 				1B9E0F11E000000000000006 /* InputProbeTests.swift in Sources */,
 				01525448B3D1AD4DFB9CDCE1 /* NoProgressTests.swift in Sources */,
