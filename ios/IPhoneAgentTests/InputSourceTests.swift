@@ -185,6 +185,26 @@ import UIKit
         XCTAssertEqual(ime.field, "")
     }
 
+    /// 2026-11-30, 13 Pro on English (US): the changed area's reads of a date typed as pinyin letters. Digits split the
+    /// pinyin and OCR misread it (q→a, 0→o), so its start never showed; a new run holding a piece of it does. The key
+    /// rows there before do not count, nor does a field that holds the Chinese.
+    func testAPieceOfThePinyinInNewLettersIsThePinyin() {
+        let rows = "wetuipasdgnkzxcvnmx123"
+        XCTAssertTrue(HanTyper.pinyinRun("11月30日 星期一", in: "yue3orixingaiyiaa9wetuipasdgnkzxcvnmx123", was: rows))
+        XCTAssertTrue(HanTyper.pinyinRun("今天是11月30日 星期一", in: "lue30rixingaiyiaa9wetyuipasdgnzxcvbnm123", was: rows))
+        XCTAssertFalse(HanTyper.pinyinRun("11月30日 星期一", in: "11月30日星期一" + rows, was: rows))
+        XCTAssertFalse(HanTyper.pinyinRun("今天是11月30日 星期一", in: "今天是11月30日星期一wetyuipasdgnzxcvbnm123", was: rows),
+                       "the key rows read a little otherwise")
+        XCTAssertFalse(HanTyper.pinyinRun("11月30日 星期一", in: rows, was: rows))
+        XCTAssertFalse(HanTyper.showsPinyin("11月30日 星期一", was: rows, now: "11月30日星期一" + rows))
+        XCTAssertTrue(HanTyper.showsPinyin("11月30日 星期一", was: rows, now: "yue3orixingaiyiaa9wetuipasdgnkzxcvnmx123"))
+        XCTAssertTrue(HanTyper.showsPlainPinyin("11月30日 星期一", in: "yue3orixingaiyiaa9wetuipasdgnkzxcvnmx123", was: rows))
+        XCTAssertFalse(HanTyper.showsPlainPinyin("11月30日 星期一", in: "yue3orixingaiyiaa9wetuipasdgnkzxcvnmx123"),
+                       "no screen before: the whole run only")
+        XCTAssertFalse(HanTyper.showsPlainPinyin("11月30日 星期一", in: "11月30日xingqiyi", was: rows),
+                       "the text's characters came up: Pinyin left a run, not English")
+    }
+
     /// The software keyboard's key rows read with the field (2026-11-25 Spotlight: "wtyup", "aszdfg", "123",
     /// "xcvhbjnkm" low on the screen) are not letters that came out of the typing.
     func testKeyboardKeysAreNotTypedLetters() {

@@ -32,7 +32,8 @@ import XCTest
 
     func candidates(_ p: String) -> [String] {
         if let only = only[p] { return only }
-        let spelled = known.filter { HanTyper.isHan($0) && Pointer.typeable($0) == p }.sorted { $0.count > $1.count || ($0.count == $1.count && $0 < $1) }
+        // Han only: a real keyboard offers no "日 " for ri (spaces in the text made candidates of their own)
+        let spelled = known.filter { $0.allSatisfy { HanTyper.isHan(String($0)) } && Pointer.typeable($0) == p }.sorted { $0.count > $1.count || ($0.count == $1.count && $0 < $1) }
         let found = (decoys[p] ?? []) + spelled
         return found.isEmpty ? ["阿", "啊"] : found
     }
@@ -190,6 +191,138 @@ import XCTest
         XCTAssertEqual(ime.looks, 4, "one read before and one after each go, the retry's read before: no careful way")
     }
 
+    /// What a 13 Pro's OCR makes of letters (2026-11-30): q read as a, 0 as o.
+    private static func deviceSlips(_ s: String) -> String {
+        String(s.map { $0 == "q" ? "a" : $0 == "0" ? "o" : $0 })
+    }
+
+    /// The on-screen keyboard's key rows as the device read them, there before the typing too.
+    private static let keyRows: (text: String, box: [Int]) = ("wetuipasdgnkzxcvnmx123", [20, 1100, 700, 1140])
+
+    /// 2026-11-30, 13 Pro on English (US): "11月30日 星期一" went in as "11yue 30ri xingqiyi", read
+    /// "yue3orixingaiyi…": digits split the pinyin and OCR misread it, so neither the English check nor the read back
+    /// caught it, and the model was told the field held it all. Now: deleted, one ctrl+space, typed in Pinyin.
+    func testADateOnAnEnglishKeyboardReadLikeTheDeviceEndsInChinese() async throws {
+        let ime = FakeIME(knowing: "11月30日 星期一")
+        ime.pinyin = false
+        ime.fieldShown = { $0.allSatisfy(\.isASCII) ? Self.deviceSlips($0) : $0 }
+        var typer = ime.typer(fast: true)
+        typer.look = { ime.looks += 1; var s = ime.seen; s.words.append(Self.keyRows); return s }
+        let stop = try await typer.attempt("11月30日 星期一")
+        XCTAssertNil(stop, "\(ime.sent)")
+        XCTAssertEqual(ime.field, "11月30日 星期一", "\(ime.sent)")
+        XCTAssertEqual(ime.sent.filter { $0 == "toggle" }.count, 1, "\(ime.sent)")
+        XCTAssertTrue(ime.pinyin)
+    }
+
+    /// The same, with the device's changed-area read (the quick check): toggled there, once.
+    func testADateOnAnEnglishKeyboardReadInTheChangedAreaToggles() async throws {
+        let ime = FakeIME(knowing: "今天是11月30日 星期一")
+        ime.pinyin = false
+        var typer = ime.typer(fast: true)
+        var frames: [String] = []  // the field in each grabbed frame
+        typer.grab = { frames.append(ime.field); return Data([UInt8(frames.count - 1)]) }
+        typer.read = { jpeg in HanTyper.Seen(words: [(frames[Int(jpeg[0])], [20, 280, 700, 320]), Self.keyRows], height: 1554) }
+        typer.readNew = { _, after in
+            let field = frames[Int(after[0])]
+            let shown = field.allSatisfy(\.isASCII) ? "lue30rixingaiyiaa9wetyuipasdgnzxcvbnm123" : field
+            return HanTyper.Seen(words: [(shown, [20, 280, 700, 320])], height: 1554)
+        }
+        let stop = try await typer.attempt("今天是11月30日 星期一")
+        XCTAssertNil(stop, "\(ime.sent)")
+        XCTAssertEqual(ime.field, "今天是11月30日 星期一", "\(ime.sent)")
+        XCTAssertEqual(ime.sent.filter { $0 == "toggle" }.count, 1, "\(ime.sent)")
+    }
+
+    /// Heavier slips (also i→l, g→9): only "yue" reads right, too short for the English check, which misses the letters;, the fallback that used to trust the fast
+    /// the fallback that used to trust the fast way sees the pinyin left, deletes it, ctrl+space and the fast way again.
+    func testPinyinLeftAfterTheFastWayIsNeverTrusted() async throws {
+        let slips: (String) -> String = { s in
+            guard s.allSatisfy(\.isASCII) else { return s }
+            return String(s.map { ["q": "a", "0": "o", "i": "l", "g": "9"][$0] ?? $0 })
+        }
+        let text = "11月30日 星期一"
+        XCTAssertNil(HanTyper.foreign(text, before: HanTyper.Seen(words: [], height: 1554),
+                                      after: HanTyper.Seen(words: [(slips("11yue 30ri  xingqiyi "), [20, 280, 700, 320])], height: 1554),
+                                      pinyinKnown: false), "the English check misses it: the fallback must catch it")
+        let ime = FakeIME(knowing: text)
+        ime.pinyin = false
+        ime.fieldShown = slips
+        let source = InputSource()
+        var typer = ime.typer(fast: true)
+        typer.source = source
+        let stop = try await typer.attempt(text)
+        XCTAssertNil(stop, "\(ime.sent)")
+        XCTAssertEqual(ime.field, text, "\(ime.sent)")
+        XCTAssertEqual(ime.sent.filter { $0 == "toggle" }.count, 1, "\(ime.sent)")
+        XCTAssertEqual(source.state, .pinyin)
+
+        // ctrl+space does nothing: the second go stops, cleared, no loop
+        let stuck = FakeIME(knowing: text)
+        (stuck.pinyin, stuck.toggles) = (false, false)
+        stuck.fieldShown = slips
+        let other = InputSource()
+        var stuckTyper = stuck.typer(fast: true)
+        stuckTyper.source = other
+        let given = try await stuckTyper.attempt(text)
+        XCTAssertEqual(given?.noPinyin, true, "\(stuck.sent)")
+        XCTAssertEqual(stuck.field, "", "\(stuck.sent)")
+        XCTAssertEqual(stuck.sent.filter { $0 == "toggle" }.count, 1, "\(stuck.sent)")
+        XCTAssertEqual(other.state, .unreachable(.letters))
+    }
+
+    /// Pinyin known this run and one run's pinyin left as letters: what grew goes, the careful way, no ctrl+space.
+    func testPinyinLeftOnAKnownPinyinKeyboardGoesTheCarefulWay() async throws {
+        let ime = FakeIME(knowing: "早上好明天见，好的")
+        ime.field = "早上好"
+        let source = InputSource()
+        source.state = .pinyin
+        var typer = ime.typer(fast: true)
+        typer.source = source
+        var first = true
+        typer.send = { s in
+            // the fast way's second run stays letters (its candidate never came); the careful way's words go in
+            if first, s == "haode" { first = false; ime.sent.append("type \(s)"); ime.field += s; return }
+            ime.send(s)
+        }
+        let stop = try await typer.attempt("明天见，好的")
+        XCTAssertNil(stop, "\(ime.sent)")
+        XCTAssertEqual(ime.field, "早上好明天见,好的", "the field's own text kept: \(ime.sent)")
+        XCTAssertFalse(ime.sent.contains("toggle"), "\(ime.sent)")
+    }
+
+    /// Typed, the read back unsure, nothing deleted: never told "read back, the field holds all of it" (2026-11-30),
+    /// and neither guard that trusts the field takes it as there.
+    func testATrustedFastWayIsToldHonestly() async throws {
+        let ime = FakeIME(knowing: "今天天气不错")
+        ime.fieldShown = { $0.isEmpty ? "" : "乱码字样很多" }
+        let source = InputSource()
+        source.state = .pinyin
+        var typer = ime.typer(fast: true)
+        typer.source = source
+        let stop = try await typer.attempt("今天天气不错")
+        XCTAssertEqual(stop?.unsure, true, "\(String(describing: stop))")
+        XCTAssertEqual(stop?.note, HanTyper.trustedNote)
+        XCTAssertEqual(ime.field, "今天天气不错", "nothing deleted")
+        XCTAssertFalse(HanTyper.trustedNote.contains("read back:") || HanTyper.trustedNote.contains("holds all"))
+        XCTAssertTrue(HanTyper.trustedNote.contains("couldn't read it back"))
+
+        let phone = FakeGestures()
+        phone.typeUnsure = true
+        let agent = AgentLoop(phone: phone, screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        let result = try await agent.perform(["action": .str("type"), "text": .str("11月30日 星期一")])
+        XCTAssertEqual(result?.field, "result")
+        XCTAssertEqual(result?.value, AgentLoop.typedUnsure)
+        XCTAssertNotEqual(result?.value, AgentLoop.typedWhole)
+        let typed: JObject = ["action": .str("type"), "text": .str("11月30日 星期一"), "result": .str(AgentLoop.typedUnsure)]
+        XCTAssertNil(AgentLoop.typedAlready("星期一", after: [typed]), "not known to be in the field")
+        let tap: JObject = ["action": .str("tap"), "x": .int(500), "y": .int(300), "changed": .bool(true)]
+        let again: JObject = ["action": .str("type"), "text": .str("11月30日 星期一")]
+        XCTAssertNil(RetypeGuard.repeated([again], after: [typed, tap]), "typing it again is the fix, not a repeat")
+        var whole = typed; whole["result"] = .str(AgentLoop.typedWhole)
+        XCTAssertNotNil(RetypeGuard.repeated([again], after: [whole, tap]), "a type read back whole still arms it")
+    }
+
     /// 2026-11-23, iPhone X: a sentence over two lines read back short; 17 of 29 characters were deleted and the
     /// careful way typed it all after the rest, so it went out with its first half twice.
     func testAFastWayReadShortDeletesAllItTypedNotWhatGrew() async throws {
@@ -198,7 +331,8 @@ import XCTest
         var reads = 0
         ime.fieldShown = { reads += 1; return reads <= 2 ? String($0.prefix(6)) : $0 }
         let stop = try await ime.typer(fast: true).attempt(text)
-        XCTAssertNil(stop)
+        // kept, not typed again; and not read back whole, so the model is told to look (2026-11-30)
+        XCTAssertEqual(stop?.note, HanTyper.trustedNote)
         XCTAssertEqual(ime.field, text, "\(ime.sent)")
     }
 
