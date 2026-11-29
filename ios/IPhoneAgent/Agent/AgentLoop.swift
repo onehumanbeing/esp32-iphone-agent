@@ -244,6 +244,7 @@ extension Gestures {
     /// The last tree sent and its frame, for ScreenDiff; `screenDiff` is what changed from the tree before it.
     var lastTreeTexts: [String]?, lastTreeFrame: Data?, screenDiff: String?
     var lookTree: UITree?, lookFrame: Data?  // the actor's last look and its frame: its OCR, read once (lookLines)
+    var lookSent: Data?  // that look's model image (the tree is built on it; ElementsReport names it by its sha256)
     var shotLines: (shot: Data, lines: [DemoAnalysis.Line])?
     var tapBand: (shot: Data, y: Int, lines: [DemoAnalysis.Line])?  // the band read around a tap (tapLabel)
     var seenLines = SeenLines(), recordAudits = 0  // RecordAudit
@@ -281,6 +282,7 @@ extension Gestures {
             metrics?.runStarted()
         }
         StepReport.shared.clear()
+        ElementsReport.shared.clear()
         UITree.ocrCache.clear()  // a new run never reuses the last run's OCR
         InputSource.shared.reset()  // the user may have switched keyboards between runs
         recalled = memory?.recall(chatContext.isEmpty ? task : task + "\n" + chatContext) ?? []
@@ -482,7 +484,10 @@ extension Gestures {
                     tree = ready.tree
                     lookClock.imageMs = ready.imageMs
                     lookClock.treeMs = ready.treeMs
-                    if ready.treeLate {
+                    if ready.treeLate, treeWait <= 0 {
+                        // not built yet: the look goes now, the tree goes on building for the tap checks (lookLines)
+                        DebugLog.write("tree not built yet: the look goes without its listing")
+                    } else if ready.treeLate {
                         treesLate += 1
                         DebugLog.write(String(format: "tree late: not built within %.1f s, the look goes without it", treeWait)
                                        + (wantsTree ? "" : "; no tree for the rest of the run (late \(treesLate) times in a row)"))
@@ -506,7 +511,8 @@ extension Gestures {
                 (lastTreeTexts, lastTreeFrame) = (texts, sent)
             }
             if role == "actor" {
-                (lookTree, lookFrame) = (tree, frame)
+                (lookTree, lookFrame, lookSent) = (tree, frame, sent)
+                if let tree, let sent { ElementsReport.shared.set(tree, image: sent) }
                 if let tree, !recordFields.isEmpty { seenLines.add(tree.lines.map(\.text)) }
             }
             if role == "actor", let frame, let sent { offerToRecorder(full: frame, sent: sent) }

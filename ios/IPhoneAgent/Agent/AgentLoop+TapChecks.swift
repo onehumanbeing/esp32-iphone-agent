@@ -8,11 +8,9 @@ extension AgentLoop {
     /// every tap, 4 s with the app in the background).
     func lookLines(for shot: Data) async -> [DemoAnalysis.Line] {
         if let read = readLines(for: shot) { return read }
-        // 2026-11-28: a look without its tree (late) made PayGuard read the frame again, 1.1 s before the tap
-        if let tree = await framePrep.lateTree(for: shot, within: 0.3) {
+        if let tree = await lateLookTree(for: shot) {
             let lines = DemoAnalysis.texts(of: tree, limit: 200)
             shotLines = (shot, lines)
-            DebugLog.write("tap checks: the late tree of the look read the screen")
             return lines
         }
         let lines = await Self.screenLines(shot)
@@ -54,6 +52,23 @@ extension AgentLoop {
             return DemoAnalysis.Line(text: line.text, x: Int((Double(left) + (b[0] + b[2]) / 2) / w * 1000),
                                      y: Int((Double(top) + (b[1] + b[3]) / 2) / h * 1000))
         }
+    }
+
+    /// The look's tree when the look went before it was built (FramePrep.treeWait 0): it has been building through
+    /// the model call, so waiting for it is shorter than reading the screen again. More than `FramePrep.behind` past
+    /// the reply twice in a row = this phone is too slow for it: the rest of the run builds none (`treesLate`).
+    func lateLookTree(for shot: Data) async -> UITree? {
+        guard shot == lookFrame, lookTree == nil, wantsTree else { return nil }
+        let started = now()
+        let tree = await framePrep.tree(for: shot, within: FramePrep.lateTreeWait)
+        let waited = now() - started
+        treesLate = tree != nil && waited < FramePrep.behind ? 0 : treesLate + 1
+        DebugLog.write(String(format: "tree for the tap checks: %@ after %.2f s more", tree == nil ? "none" : "built", waited)
+                       + (wantsTree ? "" : "; no tree for the rest of the run (late \(treesLate) times in a row)"))
+        guard let tree else { return nil }
+        lookTree = tree
+        if let sent = lookSent { ElementsReport.shared.set(tree, image: sent) }
+        return tree
     }
 
     /// The lines of `shot` only when they are already read (the look's tree, or kept): Enter never waits for a read.
