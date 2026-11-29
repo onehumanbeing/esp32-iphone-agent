@@ -254,7 +254,7 @@ struct HomeView: View {
     }
 
     private func liveSection(_ card: RunCardSnapshot) -> some View {
-        Section {
+        HeaderSection {
             HStack(alignment: .top, spacing: Space.m) {
                 RunThumbnail(feed: feed, card: card)
                 .frame(width: 64, height: 138)
@@ -316,7 +316,7 @@ struct HomeView: View {
     }
 
     private var taskSection: some View {
-        Section {
+        HeaderSection {
             TextField(app.threads.current.turns.isEmpty ? "What should I do on this iPhone?" : "Reply, or give a new task",
                       text: $task, axis: .vertical)
                 .lineLimit(3...6)
@@ -343,7 +343,7 @@ struct HomeView: View {
     }
 
     private var intentSection: some View {
-        Section {
+        HeaderSection {
             ForEach(intents.items) { item in
                 NavigationLink(value: item.id) {
                     HStack(spacing: Space.m) {
