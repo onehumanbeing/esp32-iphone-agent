@@ -177,6 +177,7 @@
 		7A0635EEEE8295BBA54B9DD9 /* ReviewSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9419B84DE8B4B7CD816AF19B /* ReviewSheets.swift */; };
 		7A2EF1713FD025342B7CF9D2 /* IntentArchiveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE08EC61AC214B03938A0D28 /* IntentArchiveTests.swift */; };
 		7B684FAA8B218BB9798F9EC3 /* Metrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9719A5EC1DD7C5033CC8DF5 /* Metrics.swift */; };
+		E1E0E5000000000000000A01 /* ElementsReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1E0E5000000000000000A02 /* ElementsReport.swift */; };
 		4E7A1C2B9D3F5E6A7B8C9D01 /* NetPool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E7A1C2B9D3F5E6A7B8C9D02 /* NetPool.swift */; };
 		7B925E867DA328C9A682CDE0 /* AgentLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17DBD3270E7E91B39C3C7438 /* AgentLoop.swift */; };
 		7BBA01EDC5514C6EC77AE6E2 /* IPhoneAgentApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 953BF9D5FB798BA1F3CEC832 /* IPhoneAgentApp.swift */; };
@@ -222,6 +223,7 @@
 		C7F1E500000000000000004B /* TapTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7F1E500000000000000004A /* TapTextTests.swift */; };
 		C7F1E5000000000000000043 /* ReplyRepairTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7F1E5000000000000000042 /* ReplyRepairTests.swift */; };
 		90690C50BC27D749B19F7BA7 /* UITreeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E49E4897714D436F985C230 /* UITreeTests.swift */; };
+		E1E0E5000000000000000A03 /* ElementsReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1E0E5000000000000000A04 /* ElementsReportTests.swift */; };
 		948C0D1F80207A8E5874D943 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DCAEE3FDF94357F8875E473 /* HomeView.swift */; };
 		94FDACB2484FC9BF5EF837C8 /* MemoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A44F1AFB66E6208FD9D06E4 /* MemoryTests.swift */; };
 		950A2BE67DC63A246EBD0507 /* FrameThrottleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C32A18FA394CE0C4861AD5D5 /* FrameThrottleTests.swift */; };
@@ -671,6 +673,7 @@
 		9A1510EBCE43891B8A1A72A4 /* RepeatGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepeatGuardTests.swift; sourceTree = "<group>"; };
 		1634024FD8D5EBF774C4483C /* ManualCalibrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualCalibrationTests.swift; sourceTree = "<group>"; };
 		9E49E4897714D436F985C230 /* UITreeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITreeTests.swift; sourceTree = "<group>"; };
+		E1E0E5000000000000000A04 /* ElementsReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElementsReportTests.swift; sourceTree = "<group>"; };
 		9EE1A759D11ECA3AB281AAFC /* HarnessLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessLink.swift; sourceTree = "<group>"; };
 		9FE7BB3B9372105D2D898461 /* DeviceKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceKind.swift; sourceTree = "<group>"; };
 		A11E0FF01881451EBB3D18FF /* AgentActivity.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = AgentActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -698,6 +701,7 @@
 		B1B84B4F1C81E697ACB30630 /* RunShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunShare.swift; sourceTree = "<group>"; };
 		B260480A536241A2B9043EE1 /* AgentShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentShortcuts.swift; sourceTree = "<group>"; };
 		B9719A5EC1DD7C5033CC8DF5 /* Metrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Metrics.swift; sourceTree = "<group>"; };
+		E1E0E5000000000000000A02 /* ElementsReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElementsReport.swift; sourceTree = "<group>"; };
 		4E7A1C2B9D3F5E6A7B8C9D02 /* NetPool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetPool.swift; sourceTree = "<group>"; };
 		BBB5939E084BAFBEF399E60F /* BackgroundWaitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundWaitTests.swift; sourceTree = "<group>"; };
 		BC542D5506F6C9FD180C1CD3 /* CheckpointTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckpointTests.swift; sourceTree = "<group>"; };
@@ -1043,6 +1047,7 @@
 				E4B0E258DD4494C631F0E77A /* TrialTests.swift */,
 				A9389E6F46CC4B27BCA766BB /* RemoteLogTests.swift */,
 				9E49E4897714D436F985C230 /* UITreeTests.swift */,
+				E1E0E5000000000000000A04 /* ElementsReportTests.swift */,
 				BC542D5506F6C9FD180C1CD3 /* CheckpointTests.swift */,
 				A1C0FFEE00000000000000B2 /* UITreeGoldenTests.swift */,
 				A1C0FFEE00000000000000C2 /* UITreeReference.swift */,
@@ -1285,6 +1290,7 @@
 				C7F1E5000000000000000013 /* FileSandbox+Manage.swift */,
 				C7F1E5000000000000000011 /* FilesLayout.swift */,
 				B9719A5EC1DD7C5033CC8DF5 /* Metrics.swift */,
+				E1E0E5000000000000000A02 /* ElementsReport.swift */,
 				4E7A1C2B9D3F5E6A7B8C9D02 /* NetPool.swift */,
 				DAEFE87504F77098EF0AEFFC /* ModelConnectionCheck.swift */,
 				D8A02583BE955659071F3172 /* ModelProvider.swift */,
@@ -1643,6 +1649,7 @@
 				E45965E6B985C29D7DDC83BB /* TrialTests.swift in Sources */,
 				C77A7CC8411D4428B27359E2 /* RemoteLogTests.swift in Sources */,
 				90690C50BC27D749B19F7BA7 /* UITreeTests.swift in Sources */,
+				E1E0E5000000000000000A03 /* ElementsReportTests.swift in Sources */,
 				39256938584A2E44AF083673 /* CheckpointTests.swift in Sources */,
 				A1C0FFEE00000000000000B1 /* UITreeGoldenTests.swift in Sources */,
 				A1C0FFEE00000000000000C1 /* UITreeReference.swift in Sources */,
@@ -1837,6 +1844,7 @@
 				B22E0F11E00000000000000F /* PlanDiffLine.swift in Sources */,
 				A11E0F11E00000000000000A /* PlanEditView.swift in Sources */,
 				7B684FAA8B218BB9798F9EC3 /* Metrics.swift in Sources */,
+				E1E0E5000000000000000A01 /* ElementsReport.swift in Sources */,
 				4E7A1C2B9D3F5E6A7B8C9D01 /* NetPool.swift in Sources */,
 				B356EECAFE045249704E63FD /* MockMode.swift in Sources */,
 				CF0916DB59A4A0D050445AE8 /* ModelCall.swift in Sources */,

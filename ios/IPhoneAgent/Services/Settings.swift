@@ -415,11 +415,13 @@ import UIKit
         let tree = Self.treeHeaders(role, provider)
         // free line: the previous step's timing (seconds only), so slow steps on the phone show on the server
         let step = { role == "actor" ? StepReport.shared.take() : [:] }
+        // free line: the last look's element boxes (roles and boxes, no text); never on a key run or one's own Jev key
+        let elements = { role == "actor" && !Trial.shared.keyed && !JevConfig.ownActive ? ElementsReport.shared.take() : [:] }
         // free line: the record reader's calls run beside the actor's on the same lease (gateway: one reader slot)
         let reader: [String: String] = role == "reader" ? ["X-Handsy-Role": "reader"] : [:]
         let headers: (() throws -> [String: String])? = freeLine
             ? { try Trial.shared.headers().merging(jev()) { a, _ in a }.merging(tree) { a, _ in a }
-                .merging(step()) { a, _ in a }.merging(reader) { a, _ in a } } : provider == .chatGPT ? { try ChatGPTAuth.shared.headers() } : nil
+                .merging(step()) { a, _ in a }.merging(elements()) { a, _ in a }.merging(reader) { a, _ in a } } : provider == .chatGPT ? { try ChatGPTAuth.shared.headers() } : nil
         let key = provider == .chatGPT ? try await ChatGPTAuth.shared.accessToken() : apiKey  // ChatGPT: renewed when near expiry
         return LLMClient(baseURL: freeLine ? Trial.baseURL : baseURL, model: model, apiKey: key, extra: extra,
                          tokenParam: freeLine ? "auto" : tokenParam, headers: headers)

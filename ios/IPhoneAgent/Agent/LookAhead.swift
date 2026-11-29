@@ -6,6 +6,9 @@ import Foundation
 /// the one before (up to four ran at once), and 14 of 21 looks sent a newer frame than the prepared one, so the
 /// tree was built again while the look waited. Now: a new frame cancels the old work, a look sends the prepared
 /// frame when the screen has not changed since (AgentLoop.ask), and waits for its tree at most `treeWait`.
+/// 2026-11-29 (Henry): the tree never holds a look. `treeWait` is 0: a look takes the tree only when it is already
+/// built; otherwise it goes at once and the tree keeps building alongside the model call, for the tap checks
+/// (`tree(for:within:)`, AgentLoop.lookLines) and the element report.
 @MainActor final class FramePrep {
     struct Ready {
         var token: Int
@@ -16,13 +19,21 @@ import Foundation
         var treeLate = false  // not built within treeWait: the look went without it
     }
 
-    /// The longest a look waits for the tree of its frame (initial estimate; tuned from the `tree late` log lines).
-    static let treeWait = 1.2
+    /// The longest a look waits for the tree of its frame: 0, none (it took 0.8-2.9 s in real runs, 5 s and more
+    /// on old phones). Tests on a slow simulator set AgentLoop.treeWait to wait.
+    static let treeWait = 0.0
+    /// The longest a tap check waits for the look's tree still being built, before reading the screen itself.
+    /// Normal 0.8-2.9 s, an iPhone X up to 7 s.
+    static let lateTreeWait = 10.0
+    /// A tree still this far behind the model's reply counts as late (the old look wait, 1.2 s, now after the reply).
+    static let behind = 1.2
     static let lateLimit = 2  // trees late in a row: the rest of the run goes without (AgentLoop.treesLate)
 
     private var imageTask: Task<(Data, Double), Never>?
     private var treeTask: Task<(UITree?, Double), Never>?
     private var token: Int?
+    /// The tree of `token` once built (a look with `treeWait` 0 takes it only from here).
+    private var built: (token: Int, tree: UITree?, ms: Double)?
     /// The frame being prepared (or prepared): a look may send it instead of a newer copy of the same screen.
     private(set) var frame: Data?
 
@@ -40,19 +51,21 @@ import Foundation
         if token == self.token, treeTask != nil || !wantTree { return }
         imageTask?.cancel()
         treeTask?.cancel()
-        (self.token, frame) = (token, jpeg)
+        (self.token, frame, built) = (token, jpeg, nil)
         let image = Task.detached(priority: .userInitiated) { () -> (Data, Double) in
             let started = now()
             let data = ModelImage.forModel(jpeg)
             return (data, (now() - started) * 1000)
         }
         imageTask = image
-        treeTask = wantTree ? Task.detached(priority: .userInitiated) { () -> (UITree?, Double) in
+        treeTask = wantTree ? Task.detached(priority: .userInitiated) { [weak self] () -> (UITree?, Double) in
             let (data, _) = await image.value
             guard !Task.isCancelled else { return (nil, 0) }
             let started = now()
             let tree = await UITree.build(jpeg: data)
-            return (Task.isCancelled ? nil : tree, (now() - started) * 1000)
+            let result = (Task.isCancelled ? nil : tree, (now() - started) * 1000)
+            await self?.keep(token, result.0, result.1)
+            return result
         } : nil
     }
 
@@ -65,6 +78,10 @@ import Foundation
         var ready = Ready(token: token, image: image, tree: nil, imageMs: imageMs, treeMs: 0)
         guard wantTree, let treeTask else { return ready }
         let waited = now()
+        if treeWait <= 0 {
+            if let built, built.token == token { (ready.tree, ready.treeMs) = (built.tree, built.ms) } else { ready.treeLate = true }
+            return ready
+        }
         if let (tree, ms) = await Self.value(of: treeTask, within: treeWait) {
             (ready.tree, ready.treeMs) = (tree, ms)
         } else {
@@ -72,6 +89,19 @@ import Foundation
             ready.treeMs = (now() - waited) * 1000
         }
         return ready
+    }
+
+    private func keep(_ token: Int, _ tree: UITree?, _ ms: Double) {
+        if token == self.token { built = (token, tree, ms) }
+    }
+
+    /// The tree of `jpeg` when it is the frame being prepared: built, or waited for at most `seconds`; nil otherwise.
+    func tree(for jpeg: Data, within seconds: Double) async -> UITree? {
+        let token = Self.token(for: jpeg)
+        guard token == self.token else { return nil }
+        if let built, built.token == token { return built.tree }
+        guard let treeTask else { return nil }
+        return await Self.value(of: treeTask, within: seconds)?.0
     }
 
     /// `task`'s value, or nil when it is not there within `seconds` (the task itself goes on).
