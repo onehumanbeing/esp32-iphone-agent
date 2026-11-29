@@ -186,7 +186,8 @@ import XCTest
         XCTAssertNil(stop)
         XCTAssertEqual(ime.field, "好的,明天见!", "\(ime.sent)")
         XCTAssertEqual(ime.sent.filter { $0 == "toggle" }.count, 1)
-        XCTAssertEqual(ime.looks, 3, "one read before, one after each go: no careful way")
+        // c757e895: after ctrl+space the fast way reads the screen again (the keyboard swapped) before typing
+        XCTAssertEqual(ime.looks, 4, "one read before and one after each go, the retry's read before: no careful way")
     }
 
     /// 2026-11-23, iPhone X: a sentence over two lines read back short; 17 of 29 characters were deleted and the
