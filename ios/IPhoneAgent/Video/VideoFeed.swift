@@ -163,16 +163,18 @@ extension ScreenSource {
 /// animated badge kept every wait at its cap, the rest of the screen long still. The third change in the same small
 /// spot sets the spot aside for the rest of that wait; the first two still count, so a result that lands there and
 /// loads in two steps is waited for. A change too big to place (nil) is the screen itself moving: no spot is learned.
+/// A tiny spot (a text caret) goes aside at its second change: 2026-11-29, a caret blinking every 0.5 s in Notes kept
+/// 30 of one A/B's waits at their cap and the look-ahead off, and a 1 s cap only sees it change twice.
 struct BusySpot {
     private var seen: [CGRect] = []
-    static let repeats = 3
+    static let repeats = 3, tinyRepeats = 2, tiny = 0.005
 
     mutating func repeating(_ rects: [CGRect]?) -> CGRect? {
         guard let rects, let first = rects.first else { seen = []; return nil }
         let box = rects.dropFirst().reduce(first) { $0.union($1) }
         let same = seen.filter { $0.intersects(box) }
         seen.append(box)
-        guard same.count + 1 >= Self.repeats else { return nil }
+        guard same.count + 1 >= (box.width * box.height < Self.tiny ? Self.tinyRepeats : Self.repeats) else { return nil }
         let spot = same.reduce(box) { $0.union($1) }
         return spot.width * spot.height <= 0.2 ? spot : nil
     }

@@ -605,6 +605,10 @@ final class VideoDiagTests: XCTestCase {
         var big = BusySpot()  // a big change in between resets the count
         XCTAssertNil(big.repeating([banner])); XCTAssertNil(big.repeating(nil))
         XCTAssertNil(big.repeating([banner])); XCTAssertNil(big.repeating([banner]))
+        var caret = BusySpot()  // a blinking caret: set aside at its second change
+        let bar = CGRect(x: 0.3, y: 0.2, width: 0.01, height: 0.04)
+        XCTAssertNil(caret.repeating([bar]))
+        XCTAssertNotNil(caret.repeating([bar]))
         var wide = BusySpot()  // a spot over a fifth of the screen is never set aside
         let video = CGRect(x: 0, y: 0.2, width: 1, height: 0.3)
         for _ in 0..<4 { XCTAssertNil(wide.repeating([video])) }
