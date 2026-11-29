@@ -42,6 +42,8 @@ extension AppModel {
         // iOS 16 and older: the home-bar flick, the Home key and Cmd+H over the board never leave the app (2026-11-22,
         // iPhone X), so only the AssistiveTouch menu, tried twice
         if AssistiveButton.oldIPhone { departure.methods = [.assistive, .assistive] }
+        // A Home-button iPhone over Bluetooth: the flick opens Control Center and the Home key is ignored
+        else if AssistiveButton.viaMenu(noHomeKey: board.status?.isWirelessHID == true) { departure.methods = [.assistive, .assistive, .shortcut] }
         let away = try await departure.leave()
         // Which gesture really sends the app home, and how fast (a slow one shows the app switcher first).
         Analytics.capture("app_left", ["method": used?.rawValue ?? "none", "away": away,
