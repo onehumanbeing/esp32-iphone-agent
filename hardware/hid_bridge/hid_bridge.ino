@@ -96,6 +96,7 @@ void movePaced(long dx, long dy, int step = STEP) {
 #ifdef HID_TRANSPORT_BLE
     if (!ble_hid_command_ok()) return;
 #endif
+    esp_task_wdt_reset();  // a long move (a bad calibration's `move 9799 36686`, ~29 s) reset the board at 8 s
     delay(STEP_MS);
   }
 }
