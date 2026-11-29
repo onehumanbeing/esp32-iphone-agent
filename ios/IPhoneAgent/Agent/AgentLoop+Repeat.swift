@@ -327,7 +327,9 @@ enum RetypeGuard {
               new["action"]?.str == "type", case let text = trim(new["text"]?.str ?? ""), !text.isEmpty,
               steps.last?["action"]?.str != RepeatGuard.action else { return nil }  // asked once already
         let moves = Array(steps.filter { $0["plan"] == nil && Actions.gestures.contains($0["action"]?.str ?? "") })
-        guard let at = moves.lastIndex(where: { $0["action"]?.str == "type" && trim($0["text"]?.str ?? "") == text })
+        // a type not read back (typedUnsure) may not be in the field: typing it again is the fix, not a repeat
+        guard let at = moves.lastIndex(where: { $0["action"]?.str == "type" && trim($0["text"]?.str ?? "") == text
+                                                 && $0["result"]?.str != AgentLoop.typedUnsure })
         else { return nil }
         // a Return the app did not send ("not sent: the field holds only part of the text") committed nothing: the
         // search typed again in full was held (2026-11-27, case 20: 北京昌平 typed, Return refused, retype blocked)
