@@ -200,3 +200,34 @@ extension Double {
         return f.string(from: self) ?? "–"
     }
 }
+
+/// A List section whose header and footer are rows on iOS 16. There SwiftUI crashed sizing a section header while
+/// Home's list changed (C9, 1.0.12 on an iPhone 8: ViewGraph.layoutComputer under ListHeaderFooterCellSupport,
+/// during a batch update as the help/recovery/run sections came and went). iOS 17 and later keep real headers.
+struct HeaderSection<Content: View, Header: View, Footer: View>: View {
+    @ViewBuilder var content: Content
+    @ViewBuilder var header: Header
+    @ViewBuilder var footer: Footer
+
+    var body: some View {
+        if #available(iOS 17, *) {
+            Section { content } header: { header } footer: { footer }
+        } else {
+            Section {
+                header.font(.footnote).foregroundStyle(.secondary).textCase(.uppercase)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: 0, trailing: Space.l))
+                content
+                footer.font(.footnote).foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: Space.l, bottom: Space.s, trailing: Space.l))
+            }
+        }
+    }
+}
+
+extension HeaderSection where Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) {
+        self.init(content: content, header: header, footer: { EmptyView() })
+    }
+}

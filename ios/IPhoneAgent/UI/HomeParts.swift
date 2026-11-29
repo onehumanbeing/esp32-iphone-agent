@@ -68,7 +68,7 @@ struct HelpPanel: View {
     private var asksDot: Bool { touchless && sawDot == nil && cause.guess }
 
     var body: some View {
-        Section {
+        HeaderSection {
             VStack(alignment: .leading, spacing: Space.m) {
                 Label { title } icon: { Image(systemName: "hand.raised.fill").foregroundStyle(Palette.warning) }
                     .font(.headline)
@@ -158,7 +158,7 @@ struct RecoveryPanel: View {
     let stage: Recovery.Stage
 
     var body: some View {
-        Section {
+        HeaderSection {
             // Henry 2026-11-18: a blue icon on a red Stop beside a three-line bold title looked off; the big Stop
             // at the bottom already stops the run, so the card only says what is missing and for how long.
             HStack(alignment: .firstTextBaseline, spacing: Space.m) {
