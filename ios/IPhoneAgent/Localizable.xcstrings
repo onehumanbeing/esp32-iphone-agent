@@ -21,6 +21,16 @@
         }
       }
     },
+    "%lld of %lld checked" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已检查 %1$lld / %2$lld 项"
+          }
+        }
+      }
+    },
     "%lld on" : {
       "localizations" : {
         "zh-Hans" : {
@@ -607,6 +617,16 @@
         }
       }
     },
+    "Everything looks right" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一切正常"
+          }
+        }
+      }
+    },
     "Everything looks right. If a run still goes wrong, send a report so we can look." : {
       "localizations" : {
         "zh-Hans" : {
@@ -657,12 +677,32 @@
         }
       }
     },
+    "Fine: %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常：%lld 项"
+          }
+        }
+      }
+    },
     "Finish Recording" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成录制"
+          }
+        }
+      }
+    },
+    "Fix the first one, then check again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先解决第一个，再检查一次。"
           }
         }
       }
@@ -811,6 +851,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "我正让指针小幅度转圈。屏幕上任何地方能看到一个灰色小圆点在动吗？"
+          }
+        }
+      }
+    },
+    "If a run still goes wrong, send a report so we can look." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果运行还是出问题，请发送报告，我们来看看。"
           }
         }
       }
@@ -1081,6 +1131,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "模型设置"
+          }
+        }
+      }
+    },
+    "Mostly fine" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "基本正常"
           }
         }
       }
@@ -1437,6 +1497,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用任意 USB 充电器给板子供电，放在这台 iPhone 旁边。我会通过蓝牙找到它；iOS 询问时点“配对”。"
+          }
+        }
+      }
+    },
+    "Problems found: %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发现 %lld 个问题"
           }
         }
       }
