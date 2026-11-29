@@ -370,6 +370,7 @@ import UIKit
         problem = why
         phase = .failed
         app.say("calibration failed: \(why)")
+        app.healthCheck.afterTrouble("calibration failed")
     }
 
     // MARK: - manual, on the board

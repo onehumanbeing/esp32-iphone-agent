@@ -69,6 +69,7 @@
 		E1C4F314584924A04064202E /* DemoSteps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 771BDB0E73F1A7402AA84D32 /* DemoSteps.swift */; };
 		1A7D2489492CA4E34CC124AE /* FirmwareUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7B2BB17E154CD835C045D9E /* FirmwareUpdater.swift */; };
 		1BBB78AF1CD2B329778F6E01 /* AutoCalibrator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65736EFE5D5C4AF40EDC5F92 /* AutoCalibrator.swift */; };
+		ADD9168E972AD02C57799511 /* HealthCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69DD9200E3288B0BD2B9937C /* HealthCheck.swift */; };
 		1C5BD5CEA0417EC07F85ED5B /* AgentLoop+Pad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 752C0C0B77F4469906637145 /* AgentLoop+Pad.swift */; };
 		B1C2D3E4F5061728394A5B6C /* AgentLoop+Still.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304A5B /* AgentLoop+Still.swift */; };
 		1DBE4EFF0FB05C1390236410 /* IntentDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D222722DF7856F9253B9784E /* IntentDetailView.swift */; };
@@ -91,6 +92,7 @@
 		2CF0D6C8101BF02E0EDF44E2 /* ModelPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E3598C8B1D1025A419CE5D /* ModelPicker.swift */; };
 		2CF6A30C3D72E05EEBC6FFED /* IslandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A54BC007EE5C64A13CDEE9EE /* IslandTests.swift */; };
 		2D5F3E3546B0DF18896126D2 /* TouchCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF617B736D526076BF940A68 /* TouchCheckTests.swift */; };
+		1F4B70DC8B4602DB825133D9 /* HealthCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2934100031088F3A314FE526 /* HealthCheckTests.swift */; };
 		1B9E0F11E000000000000006 /* InputProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B9E0F11E000000000000005 /* InputProbeTests.swift */; };
 		2E0528FB2EE598C85BE46D6B /* JevTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD41B01C484BEC1A52E74719 /* JevTests.swift */; };
 		3055C34496B3D24F2DEEAD81 /* SettingsBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B4E31A88D64486C0F1629C9 /* SettingsBackup.swift */; };
@@ -399,6 +401,7 @@
 		F47F05F4508BC273797FDB51 /* ShortcutRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6ED04F49775D79BE02B297 /* ShortcutRun.swift */; };
 		9E37AA2D7BEFBAD4C9B2E027 /* ShortcutRunTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89B3353C4587F43DE81646C2 /* ShortcutRunTests.swift */; };
 		765CAC88776CE735A8696A88 /* PointerHelp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D7B066F45DD1D2F01D98E17 /* PointerHelp.swift */; };
+		D14CDBEC3925887366338F7E /* HealthCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44ECB88FFE3702914177226 /* HealthCheckView.swift */; };
 		51DB512540D5BA1450465F91 /* PointerSeeCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F61BD0E926A99CB55549339 /* PointerSeeCheck.swift */; };
 		4ED0E83CEE4632E79AB5E0FE /* PointerQuestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76E18009F99E03993C1D283B /* PointerQuestion.swift */; };
 /* End PBXBuildFile section */
@@ -610,6 +613,7 @@
 		60955809E15AC0A89AD72418 /* Analytics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Analytics.swift; sourceTree = "<group>"; };
 		631717D96356AF58914A22AA /* LinkCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkCheck.swift; sourceTree = "<group>"; };
 		65736EFE5D5C4AF40EDC5F92 /* AutoCalibrator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoCalibrator.swift; sourceTree = "<group>"; };
+		69DD9200E3288B0BD2B9937C /* HealthCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthCheck.swift; sourceTree = "<group>"; };
 		65B2AF89768742529495A451 /* RemoteLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteLog.swift; sourceTree = "<group>"; };
 		66775702F3D5024498E9475B /* BackgroundProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundProbe.swift; sourceTree = "<group>"; };
 		C7F1E5000000000000000070 /* MainLag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainLag.swift; sourceTree = "<group>"; };
@@ -732,6 +736,7 @@
 		CD4270DF66937405FC86B145 /* VideoAssembler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoAssembler.swift; sourceTree = "<group>"; };
 		CDEC662BD901F01994E23515 /* ScriptSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptSection.swift; sourceTree = "<group>"; };
 		CF617B736D526076BF940A68 /* TouchCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchCheckTests.swift; sourceTree = "<group>"; };
+		2934100031088F3A314FE526 /* HealthCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthCheckTests.swift; sourceTree = "<group>"; };
 		1B9E0F11E000000000000005 /* InputProbeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputProbeTests.swift; sourceTree = "<group>"; };
 		CEEA300A0EA0DFC1C25C9643 /* TaskScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskScreen.swift; sourceTree = "<group>"; };
 		78BA5C041380F531169ED2A4 /* CaptureBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureBackend.swift; sourceTree = "<group>"; };
@@ -847,6 +852,7 @@
 		BB6ED04F49775D79BE02B297 /* ShortcutRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ShortcutRun.swift"; sourceTree = "<group>"; };
 		89B3353C4587F43DE81646C2 /* ShortcutRunTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ShortcutRunTests.swift"; sourceTree = "<group>"; };
 		4D7B066F45DD1D2F01D98E17 /* PointerHelp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointerHelp.swift; sourceTree = "<group>"; };
+		A44ECB88FFE3702914177226 /* HealthCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthCheckView.swift; sourceTree = "<group>"; };
 		0F61BD0E926A99CB55549339 /* PointerSeeCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointerSeeCheck.swift; sourceTree = "<group>"; };
 		76E18009F99E03993C1D283B /* PointerQuestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointerQuestion.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -1053,6 +1059,7 @@
 				0884D2AF849046D0FA2E62C1 /* StoreTests.swift */,
 				75455FA3E5A55F02E6903427 /* LinkCheckTests.swift */,
 				CF617B736D526076BF940A68 /* TouchCheckTests.swift */,
+				2934100031088F3A314FE526 /* HealthCheckTests.swift */,
 				1B9E0F11E000000000000005 /* InputProbeTests.swift */,
 				0C4078E3DA5DDE7131408891 /* NoProgressTests.swift */,
 				C1D2E3F405162738495A6B7C /* StillRepeatTests.swift */,
@@ -1095,6 +1102,7 @@
 			isa = PBXGroup;
 			children = (
 				4D7B066F45DD1D2F01D98E17 /* PointerHelp.swift */,
+				A44ECB88FFE3702914177226 /* HealthCheckView.swift */,
 				0F61BD0E926A99CB55549339 /* PointerSeeCheck.swift */,
 				76E18009F99E03993C1D283B /* PointerQuestion.swift */,
 				7B509E3BFF4B0B902C52A6A4 /* NotificationSettingsView.swift */,
@@ -1245,6 +1253,7 @@
 				43A1CAA88BC5B551B872615F /* AppModel.swift */,
 				25891E89F3EF8CFF37935661 /* AppPresence.swift */,
 				65736EFE5D5C4AF40EDC5F92 /* AutoCalibrator.swift */,
+				69DD9200E3288B0BD2B9937C /* HealthCheck.swift */,
 				4F60E6DD8A8836467B83A409 /* ClipboardHop.swift */,
 				41B8435B1585E5ECE113AC49 /* DebugEntry.swift */,
 				5962900FEB08728899160DD1 /* DemoRecorder.swift */,
@@ -1671,6 +1680,7 @@
 				0638DE7546BE2E3578EAE3D6 /* StoreTests.swift in Sources */,
 				701DB1C5BDCDD4E8B1216F2C /* LinkCheckTests.swift in Sources */,
 				2D5F3E3546B0DF18896126D2 /* TouchCheckTests.swift in Sources */,
+				1F4B70DC8B4602DB825133D9 /* HealthCheckTests.swift in Sources */,
 				1B9E0F11E000000000000006 /* InputProbeTests.swift in Sources */,
 				01525448B3D1AD4DFB9CDCE1 /* NoProgressTests.swift in Sources */,
 				D1E2F30415263748596A7B8C /* StillRepeatTests.swift in Sources */,
@@ -1697,6 +1707,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				765CAC88776CE735A8696A88 /* PointerHelp.swift in Sources */,
+				D14CDBEC3925887366338F7E /* HealthCheckView.swift in Sources */,
 				51DB512540D5BA1450465F91 /* PointerSeeCheck.swift in Sources */,
 				4ED0E83CEE4632E79AB5E0FE /* PointerQuestion.swift in Sources */,
 				2BAE53AE6B144BA15B00E438 /* NotificationSettingsView.swift in Sources */,
@@ -1757,6 +1768,7 @@
 				BD24A8F763376CBCBFF0B863 /* AudioFeed.swift in Sources */,
 				B12EF85415D909DF7A069B51 /* AudioRecord.swift in Sources */,
 				1BBB78AF1CD2B329778F6E01 /* AutoCalibrator.swift in Sources */,
+				ADD9168E972AD02C57799511 /* HealthCheck.swift in Sources */,
 				7D078270BE4E26E1899481E3 /* BackgroundProbe.swift in Sources */,
 				C7F1E5000000000000000071 /* MainLag.swift in Sources */,
 				A11C0FFEE0D1252611250003 /* PhoneLoad.swift in Sources */,

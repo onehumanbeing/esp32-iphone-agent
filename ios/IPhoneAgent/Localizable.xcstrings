@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@, an update is available" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@，有可用更新"
+          }
+        }
+      }
+    },
+    "%@, too old for this app" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@，对这个 App 来说太旧了"
+          }
+        }
+      }
+    },
     "%lld on" : {
       "localizations" : {
         "zh-Hans" : {
@@ -37,6 +57,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "工具地址必须是 https。"
+          }
+        }
+      }
+    },
+    "AI Model" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 模型"
           }
         }
       }
@@ -171,6 +201,26 @@
         }
       }
     },
+    "Another device is mirroring to the board" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另一台设备正在镜像到板子"
+          }
+        }
+      }
+    },
+    "Another device is mirroring to the board. Stop it there, then mirror this iPhone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另一台设备正在镜像到板子。请在那台设备上停止，再用这台 iPhone 镜像。"
+          }
+        }
+      }
+    },
     "Any OpenAI-compatible vision model" : {
       "localizations" : {
         "zh-Hans" : {
@@ -261,6 +311,16 @@
         }
       }
     },
+    "Bluetooth Mouse" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "蓝牙鼠标"
+          }
+        }
+      }
+    },
     "Board not showing up?" : {
       "localizations" : {
         "zh-Hans" : {
@@ -341,12 +401,32 @@
         }
       }
     },
+    "Check Up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "体检"
+          }
+        }
+      }
+    },
     "Choose “%@” again" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "再次选择“%@”"
+          }
+        }
+      }
+    },
+    "Connect the Board" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接板子"
           }
         }
       }
@@ -387,6 +467,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法导出此文件夹"
+          }
+        }
+      }
+    },
+    "Couldn't tell" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "判断不了"
           }
         }
       }
@@ -451,6 +541,16 @@
         }
       }
     },
+    "Details" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "详情"
+          }
+        }
+      }
+    },
     "Do this step yourself, or let me try another way." : {
       "localizations" : {
         "zh-Hans" : {
@@ -493,6 +593,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "先改好方括号 [ ] 里的内容，比如发给谁、打给谁。"
+          }
+        }
+      }
+    },
+    "Everything else looks right, but I couldn't see the pointer this time. Check that AssistiveTouch is on, then check again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他都正常，但这次没看到指针。请确认辅助触控已打开，再检查一次。"
+          }
+        }
+      }
+    },
+    "Everything looks right. If a run still goes wrong, send a report so we can look." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一切正常。如果运行还是出问题，请发送报告，我们来看看。"
+          }
+        }
+      }
+    },
+    "Everything works. A board update is available." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一切正常。板子有可用更新。"
           }
         }
       }
@@ -701,6 +831,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "如果 设置 › 蓝牙 中列有 %@，将其忽略。"
+          }
+        }
+      }
+    },
+    "Input and Power" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入方式和供电"
+          }
+        }
+      }
+    },
+    "Live" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时画面"
           }
         }
       }
@@ -925,12 +1075,32 @@
         }
       }
     },
+    "Model Settings" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型设置"
+          }
+        }
+      }
+    },
     "Needs a Manina AI key" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要 Manina AI key"
+          }
+        }
+      }
+    },
+    "Needs the mirrored screen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要镜像画面"
           }
         }
       }
@@ -1015,6 +1185,66 @@
         }
       }
     },
+    "Not calibrated yet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没校准"
+          }
+        }
+      }
+    },
+    "Not connected in Settings › Bluetooth" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置 › 蓝牙 里未连接"
+          }
+        }
+      }
+    },
+    "Not reachable" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连不上"
+          }
+        }
+      }
+    },
+    "Not seen on screen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕上没看到"
+          }
+        }
+      }
+    },
+    "Not used (Screen Recording)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不使用（屏幕录制）"
+          }
+        }
+      }
+    },
+    "Not used (USB)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不使用（USB）"
+          }
+        }
+      }
+    },
     "Not yet" : {
       "localizations" : {
         "en" : {
@@ -1047,6 +1277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在电脑上打开 %@，把板子插到电脑上，安装蓝牙固件。然后回到这里。"
+          }
+        }
+      }
+    },
+    "On, but the picture is frozen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已打开，但画面卡住了"
           }
         }
       }
@@ -1171,6 +1411,16 @@
         }
       }
     },
+    "Pointer on Screen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕上的指针"
+          }
+        }
+      }
+    },
     "Power it from any USB charger: it no longer needs this %@'s port." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1207,6 +1457,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "退出 %@ 再重新打开，就能在没有板子的情况下体验整个 App。演示中不会向任何地方发送内容。可在 设置 › 开发者 中关闭。"
+          }
+        }
+      }
+    },
+    "Reachable" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以连上"
           }
         }
       }
@@ -1327,6 +1587,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "说“%@”"
+          }
+        }
+      }
+    },
+    "Screen Mirroring is off. Turn it on to the board in Control Center." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕镜像没有打开。请在控制中心把它镜像到板子。"
+          }
+        }
+      }
+    },
+    "Screen Mirroring is on, but the picture is frozen. Stop mirroring and start it again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕镜像已打开，但画面卡住了。请停止镜像后重新开始。"
           }
         }
       }
@@ -1459,6 +1739,16 @@
         }
       }
     },
+    "Seen on screen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕上看到了"
+          }
+        }
+      }
+    },
     "Select All" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1469,12 +1759,42 @@
         }
       }
     },
+    "Send Report" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送报告"
+          }
+        }
+      }
+    },
     "Send a text message to [who]: [message]" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "给[联系人]发短信：[内容]"
+          }
+        }
+      }
+    },
+    "Sending…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在发送…"
+          }
+        }
+      }
+    },
+    "Sends the check's result and the app's log, so we can see what happened." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送体检结果和 App 日志，方便我们查看发生了什么。"
           }
         }
       }
@@ -1541,6 +1861,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请共享整个屏幕，而不只是这个 App。然后重新开始任务。"
+          }
+        }
+      }
+    },
+    "Show Me How" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "教我怎么做"
           }
         }
       }
@@ -1621,6 +1951,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "点“停止镜像”"
+          }
+        }
+      }
+    },
+    "The AI model isn't reachable. Check the model settings and the network." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连不上 AI 模型。请检查模型设置和网络。"
           }
         }
       }
@@ -1795,6 +2135,16 @@
         }
       }
     },
+    "The board isn't connected. Keep it powered and near this iPhone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子没有连上。请保持板子通电，并放在这台 iPhone 附近。"
+          }
+        }
+      }
+    },
     "The board receives the screen through Screen Mirroring over its Wi-Fi." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1811,6 +2161,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "板子重启为蓝牙鼠标"
+          }
+        }
+      }
+    },
+    "The board's firmware is too old for this app. Update it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子的固件对这个 App 来说太旧了，请更新。"
           }
         }
       }
@@ -2295,6 +2655,26 @@
         }
       }
     },
+    "USB, asleep: unlock this iPhone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB 已休眠：请解锁这台 iPhone"
+          }
+        }
+      }
+    },
+    "USB, but not plugged into an iPhone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB，但没有插到 iPhone 上"
+          }
+        }
+      }
+    },
     "Undo: Use the Previous Steps" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2311,6 +2691,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拔下板子再重新插上。"
+          }
+        }
+      }
+    },
+    "Update Board" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新板子"
           }
         }
       }

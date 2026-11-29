@@ -23,6 +23,9 @@ struct SettingsView: View {
                             value: board.connected ? "\(board.name) · \(Firmware.version(of: board.status))" : String(localized: "Not connected"))
                     }
                     CalibrationRow(app: app, calibrator: app.calibrator, pointer: app.pointer)
+                    NavigationLink { HealthCheckView(check: app.healthCheck) } label: {
+                        SettingsLabel(title: "Check Up", symbol: "stethoscope", color: .teal)
+                    }
                     Button { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) } label: {
                         HStack {
                             SettingsLabel(title: "Language", symbol: "globe", color: .indigo)
