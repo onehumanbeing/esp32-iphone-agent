@@ -18,6 +18,12 @@ struct PointerSeeCheck: View {
     @State private var cardFrame = CGRect.zero
     @State private var failed: String?
 
+    /// Calibrated: where the card is, in 20 pt steps, so the circle follows it when the card moves (a scroll, or the
+    /// push from Settings › Board: the frame read at appear was ~90 pt low while the navigation bar settled, 13 Pro
+    /// 2026-11-30).
+    private var placeKey: String {
+        pointer.calibrated ? "\(Int(cardFrame.midX / 20)) \(Int(cardFrame.midY / 20))" : "-"
+    }
     private var wireless: Bool { board.status?.isWirelessHID == true }
     private var ready: Bool { board.connected && !calibrator.busy }  // not on isAssistiveTouchRunning: false with it on (iOS 27)
 
@@ -46,7 +52,7 @@ struct PointerSeeCheck: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             assistiveTouch = UIAccessibility.isAssistiveTouchRunning  // back from Settings
         }
-        .task(id: "\(ready) \(answer.map(String.init) ?? "-")") {
+        .task(id: "\(ready) \(answer.map(String.init) ?? "-") \(placeKey)") {
             guard ready, answer == nil else { return }
             await circle()
         }
@@ -111,6 +117,8 @@ struct PointerSeeCheck: View {
     /// Calibrated: put the pointer at Manina first. Then circles of relative moves, Manina's eyes in step, until the
     /// user answers or leaves (the task is cancelled). A send error just ends the circling; the buttons stay.
     private func circle() async {
+        // Let the layout settle (a push, the bar's title) first: a frame change in this time starts over (placeKey).
+        guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
         circling = true
         defer { circling = false }
         let device = pointer.device
