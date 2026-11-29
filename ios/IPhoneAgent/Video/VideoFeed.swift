@@ -168,6 +168,9 @@ extension ScreenSource {
 struct BusySpot {
     private var seen: [CGRect] = []
     static let repeats = 3, tinyRepeats = 2, tiny = 0.005
+    /// At most 2% of the screen: a caret, a spinner, a ticking counter. A block the size of a button that comes and
+    /// goes is content and still counts (StillScreenTests, ActionSpeedTests).
+    static let largest = 0.02
 
     mutating func repeating(_ rects: [CGRect]?) -> CGRect? {
         guard let rects, let first = rects.first else { seen = []; return nil }
@@ -176,7 +179,7 @@ struct BusySpot {
         seen.append(box)
         guard same.count + 1 >= (box.width * box.height < Self.tiny ? Self.tinyRepeats : Self.repeats) else { return nil }
         let spot = same.reduce(box) { $0.union($1) }
-        return spot.width * spot.height <= 0.2 ? spot : nil
+        return spot.width * spot.height <= Self.largest ? spot : nil
     }
 }
 
