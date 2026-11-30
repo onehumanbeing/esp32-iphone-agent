@@ -117,6 +117,7 @@ extension AgentLoop {
         let seen = await phone?.pointerSeen(near: pointerAt)
         DebugLog.write("touch check: \(TouchCheck.rounds) pointer rounds changed nothing; the probe "
                        + (seen.map { $0 ? "found the pointer" : "did not find the pointer" } ?? "could not tell"))
+        if seen != true { onPointerUnproven?() }
         guard touchCheck.probed(seen) else { return false }
         record(nil, ["action": .str("fail"), "reason": .str(TouchCheck.reason)])
         return true

@@ -64,15 +64,27 @@ import XCTest
     /// The run tells the app once when the touch check saw the pointer work; never when it could not tell.
     func testTheRunReportsAWorkingPointerOnce() async {
         var told = 0
-        _ = await run(visible: true, maxStalls: 4) { told += 1 }
+        _ = await run(visible: true, maxStalls: 4, onPointerWorks: { told += 1 })
         XCTAssertEqual(told, 1)
         told = 0
-        _ = await run(visible: nil, maxStalls: 4) { told += 1 }
+        _ = await run(visible: nil, maxStalls: 4, onPointerWorks: { told += 1 })
         XCTAssertEqual(told, 0, "could not tell: no evidence")
     }
 
+    /// A probe that did not find the pointer, or could not tell (the absolute mouse always), is the app's sign
+    /// that the absolute pointer may not be showing (AutoCalibrator.pointerNotSeen); a found pointer is not.
+    func testTheRunReportsAPointerItCouldNotFind() async {
+        var unproven = 0
+        let (agent, _, _) = await run(visible: nil, maxStalls: 4, onPointerUnproven: { unproven += 1 })
+        XCTAssertEqual(unproven, 1, "one probe per run")
+        XCTAssertFalse(agent.touchCheck.works)
+        unproven = 0
+        _ = await run(visible: true, maxStalls: 4, onPointerUnproven: { unproven += 1 })
+        XCTAssertEqual(unproven, 0)
+    }
+
     private func run(visible: Bool?, maxStalls: Int = 12, answers: [AgentLoop.HelpChoice] = [.stop],
-                     onPointerWorks: (() -> Void)? = nil)
+                     onPointerWorks: (() -> Void)? = nil, onPointerUnproven: (() -> Void)? = nil)
         async -> (agent: AgentLoop, phone: FakeGestures, asked: [String]) {
         // the fake screen never changes; taps move around, so NoProgress (one spot again and again) stays out of it
         let model = SystemRecorder { n in "THINK: try\nDO: tap \(100 + 50 * (n % 16)) 500" }
@@ -81,6 +93,7 @@ import XCTest
         phone.pointerVisible = visible
         let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: model, trace: nil, maxStalls: maxStalls)
         agent.onPointerWorks = onPointerWorks
+        agent.onPointerUnproven = onPointerUnproven
         var asked: [String] = [], answers = answers
         agent.onHelp = { reason in asked.append(reason); return answers.isEmpty ? .stop : answers.removeFirst() }
         await agent.run()

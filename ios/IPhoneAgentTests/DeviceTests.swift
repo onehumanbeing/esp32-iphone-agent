@@ -766,6 +766,38 @@ import XCTest
         XCTAssertTrue(other.pointerProven)
     }
 
+    /// The absolute pointer not seen twice in a row (the user's "No", a touch check that couldn't find it) offers the
+    /// relative pointer, only on a board that can switch; a sign it works resets the count; nothing switches by itself.
+    func testTheAbsolutePointerNotSeenTwiceOffersTheRelativeOne() {
+        let app = AppModel.shared
+        let calibrator = AutoCalibrator(app: app)
+        let absolute = app.pointer.absolute
+        defer { app.pointer.absolute = absolute }
+        app.pointer.absolute = false
+        calibrator.userSeesPointer(false)
+        calibrator.pointerNotSeen("a tap changed nothing, pointer not found")
+        XCTAssertEqual(calibrator.absoluteMisses, 0, "the relative mouse has its own help")
+        app.pointer.absolute = true
+        calibrator.userSeesPointer(false)
+        XCTAssertEqual(calibrator.absoluteMisses, 1)
+        XCTAssertFalse(AutoCalibrator.offersRelative(absolute: true, misses: calibrator.absoluteMisses, switchable: true),
+                       "one miss: not yet")
+        calibrator.pointerWorks("a tap changed the screen")
+        XCTAssertEqual(calibrator.absoluteMisses, 0, "in a row: a sign it works starts over")
+        calibrator.userSeesPointer(false)
+        calibrator.pointerNotSeen("a tap changed nothing, pointer not found")
+        XCTAssertEqual(calibrator.absoluteMisses, 2)
+        XCTAssertTrue(AutoCalibrator.offersRelative(absolute: true, misses: 2, switchable: true))
+        XCTAssertFalse(AutoCalibrator.offersRelative(absolute: true, misses: 2, switchable: false),
+                       "a --abs build or a Bluetooth-only board can't switch")
+        XCTAssertFalse(AutoCalibrator.offersRelative(absolute: false, misses: 2, switchable: true))
+        // AppModel.shared's board is not a USB+BLE one here: no offer, and the button's action does nothing
+        XCTAssertFalse(calibrator.offersRelative)
+        calibrator.switchToRelative()
+        XCTAssertFalse(calibrator.switchingToRelative)
+        XCTAssertTrue(app.pointer.absolute, "never switched without the offer and the user's tap")
+    }
+
     /// The calibration file is the relative mouse's: nothing measured with the absolute mouse replaces it (switched
     /// back with `ptrmode rel`, every tap missed after a calibration made in absolute mode, 2026-11-23).
     func testTheAbsoluteMouseNeverReplacesTheRelativeCalibration() throws {

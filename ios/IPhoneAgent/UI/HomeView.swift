@@ -215,6 +215,9 @@ struct HomeView: View {
                 .padding(.horizontal, Space.xl)
             StatusChips(app: app, board: board, pointer: app.pointer, calibrator: app.calibrator)
             PointerHelp(app: app, calibrator: app.calibrator, board: board, busy: agent.running || app.startingAgent)
+            if !agent.running && !app.startingAgent {
+                RelativePointerOffer(calibrator: app.calibrator).padding(.horizontal, Space.l)
+            }
             CheckUpBanner(check: app.healthCheck)
             if !app.refreshingStatus, let error = app.statusRefreshError {
                 Text(verbatim: error).font(.footnote).foregroundStyle(.secondary)
