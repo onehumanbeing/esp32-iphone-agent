@@ -33,3 +33,14 @@ inline AdvId ble_wanted_adv(const PeerLink *p, int n, bool cliTurn) {
   if (cli) return ADV_APP;  // the app can always come and take over
   return cliTurn ? ADV_CLI : ADV_APP;
 }
+
+// The app's video over BLE yields the air to a computer coming to take over: while the app is idle (it does not own
+// the board) and a link is up on the CLI's identity, before or after its handshake. An app link that iOS keeps up for
+// a killed app (state restoration, its video subscription too) got ~30 kB/s of video while the CLI's handshake
+// starved on the same radio and its link dropped (2026-11-30, Manina04). The app's next real command takes it back.
+inline bool ble_video_yields(bool appActive, const PeerLink *p, int n) {
+  if (appActive) return false;
+  for (int i = 0; i < n; i++)
+    if (p[i].up && p[i].cli) return true;
+  return false;
+}

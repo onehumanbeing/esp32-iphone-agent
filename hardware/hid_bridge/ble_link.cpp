@@ -95,7 +95,7 @@ static uint32_t winStart, winBytes;  // touched by the video task only
 static volatile uint32_t kbps;
 static std::atomic<uint32_t> drops, replyDrops;
 static std::atomic<uint32_t> videoNotifies, videoBytes, notifyWaits, maxNotifyWait;  // ble_diag
-static volatile uint32_t lastCmdMs;  // last `cmd` write: replies are expected, keep video's share small
+static volatile uint32_t lastCmdMs;  // last command or computer frame: answers are expected, keep video's share small
 static volatile uint32_t appSeenMs;  // last command from the app that drives the phone
 // An app that only pings (every 2 s, in the background too) and logs is idle and lets the CLI in; its next real
 // command takes the board back (2026-10-21: the app in the background held the board for good).
@@ -257,6 +257,12 @@ static bool anySubscribed(int ch) {
 
 static void advertise();
 
+// The identity a link came in on: our own address on it is the CLI's random one, or the public one.
+static bool viaCli(int h) {
+  ble_gap_conn_desc d;
+  return h >= 0 && ble_gap_conn_find(h, &d) == 0 && d.our_ota_addr.type == BLE_ADDR_RANDOM;
+}
+
 static void logConn(const char *what, NimBLEConnInfo &ci) {
   BLE_LOG("%s conn %u: interval %.2f ms, latency %u, timeout %u ms, mtu %u, %s\n", what, ci.getConnHandle(),
           ci.getConnInterval() * 1.25f, ci.getConnLatency(), ci.getConnTimeout() * 10u, ci.getMTU(),
@@ -340,7 +346,16 @@ class ServerCb : public NimBLEServerCallbacks {
 class CharCb : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &ci) override {
     const NimBLEAttValue &raw = c->getValue();
-    if (c == cliIn || c == cliInNR) { cli_on_frame(slotFor(ci.getConnHandle()), raw.data(), raw.length()); return; }
+    if (c == cliIn || c == cliInNR) {
+      // A computer's frame (pair, hello, a command): its ATT response and our answer go before video. The handshake
+      // answers from this task, outside the reply queue, so it holds video off itself; a starved HELLO dropped the
+      // link after 15 s (2026-11-30).
+      lastCmdMs = millis();
+      ctrlPending++;
+      cli_on_frame(slotFor(ci.getConnHandle()), raw.data(), raw.length());
+      ctrlPending--;
+      return;
+    }
     String v(raw.c_str(), raw.length());
     if (!ci.isEncrypted()) return;
 #ifdef HID_TRANSPORT_BLE
@@ -433,10 +448,18 @@ static int onGap(ble_gap_event *e, void *) {
 extern "C" uint16_t ble_hs_hci_avail_pkts;  // free controller ACL buffers (NimBLE host, ble_hs_hci.c)
 static uint16_t ctrlMax;                     // the controller's total, read at boot with no links up
 
+// A computer linked on the CLI's identity whose session is not up yet: its setup (MTU, subscribe, PAIR/HELLO and
+// their ATT responses) is on the air, so video keeps to its small share until the handshake is done.
+static bool computerLinking() {
+  for (int i = 0; i < MAX_PEERS; i++)
+    if (peers[i] >= 0 && viaCli(peers[i]) && !cli_authed(i)) return true;
+  return false;
+}
+
 // Room for a video notify of n bytes in the controller: its ACL fragments plus those already in flight.
 static bool ctrlRoom(size_t n) {
   if (ble_hs_hci_avail_pkts > ctrlMax) ctrlMax = ble_hs_hci_avail_pkts;
-  bool cmds = millis() - lastCmdMs < CMD_ACTIVE_MS;
+  bool cmds = millis() - lastCmdMs < CMD_ACTIVE_MS || computerLinking();
   int frags = (int)((n + 3 + 4 + 250) / 251), limit = cmds && VIDEO_CTRL_PKTS < ctrlMax ? VIDEO_CTRL_PKTS : ctrlMax;
   return ctrlMax - ble_hs_hci_avail_pkts + frags <= (frags > limit ? frags : limit);
 }
@@ -494,12 +517,6 @@ static void sendText(int ch, const Text &t, uint32_t timeout_ms) {
     replyDrops++;
     BLE_LOG("reply dropped: %.*s\n", (int)t.len, t.s);
   }
-}
-
-// The identity a link came in on: our own address on it is the CLI's random one, or the public one.
-static bool viaCli(int h) {
-  ble_gap_conn_desc d;
-  return h >= 0 && ble_gap_conn_find(h, &d) == 0 && d.our_ota_addr.type == BLE_ADDR_RANDOM;
 }
 
 static PeerLink peerLink(int i) {
@@ -787,6 +804,17 @@ void ble_status(const String &json) {
   if (!statusDirty) ctrlPending++;
   statusDirty = true;
   xSemaphoreGive(statusLock);
+}
+
+bool ble_app_video_yields() {
+  PeerLink p[MAX_PEERS];
+  for (int i = 0; i < MAX_PEERS; i++) p[i] = peerLink(i);
+  bool yields = ble_video_yields(ble_app_active(), p, MAX_PEERS);
+  static bool was;  // the video task is the only caller
+  if (yields != was) board_log(yields ? "ble: app idle and a computer linked: the app's BLE video paused"
+                                      : "ble: the app's BLE video resumed");
+  was = yields;
+  return yields;
 }
 
 size_t ble_video_room() { return anySubscribed(CH_VIDEO) ? ble_mtu() - 3 - 3 : 0; }

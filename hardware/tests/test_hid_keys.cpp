@@ -60,6 +60,16 @@ int main() {
   assert(ble_wanted_adv(links, 2, true) == ADV_NONE);
   links[0] = none, links[1] = none;
   assert(ble_wanted_adv(links, 2, true) == ADV_CLI && ble_wanted_adv(links, 2, false) == ADV_APP);
+  // 2026-11-30: a killed app's restored link kept the video while a computer's handshake starved.
+  links[0] = phone, links[1] = none;
+  assert(!ble_video_yields(false, links, 2) && !ble_video_yields(true, links, 2));  // the app alone keeps its video
+  links[1] = cliNew;
+  assert(ble_video_yields(false, links, 2));  // the app idle, a computer linking: video stops for the handshake
+  assert(!ble_video_yields(true, links, 2));  // the app at work keeps it (the CLI gets `busy`)
+  links[1] = cli;
+  assert(ble_video_yields(false, links, 2));
+  links[1] = macNew;
+  assert(!ble_video_yields(false, links, 2));  // a link on the app's identity is no computer taking over
   puts("BLE slot policy checks passed");
   uint8_t header[USB_APP_PREFIX_SIZE] = {0xe9, 6, 2, 0x3f};
   header[12] = 9;

@@ -135,6 +135,9 @@ unchanged and never sees a new error.
 - **Settings stay the app's.** `res fps txpower coex app log unpair` answer `err not available from the CLI`
   (`net` is allowed: the Wi-Fi link needs it).
 - **Video.** The CLI's video runs on its own task and buffers; it only runs while the CLI owns the board.
+  While the app is idle (owner `none`) and a computer is linked on the CLI's identity, the app's BLE video
+  pauses (its link may be one iOS keeps up for a killed app); the app's next real command resumes it from the
+  IDR. Until a computer's session is up, video keeps a small share of the radio so PAIR/HELLO get through.
 - **Intents** stay in the app: what the CLI does is not recorded there.
 
 

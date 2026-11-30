@@ -96,12 +96,14 @@ static char owner() { return cli_slot() >= 0 && !ble_app_active() ? FROM_CLI : F
 static bool appWifi(const Sink &s) { return s.who == FROM_APP && wv_active(); }
 static size_t videoRoom(const Sink &s) {
   if (s.who == FROM_CLI) return min(cli_video_room(), WV_PAYLOAD);  // BLE: under MAX_CHUNK; Wi-Fi: as the app's
-  return appWifi(s) ? WV_PAYLOAD : min(ble_video_room(), MAX_CHUNK);
+  if (appWifi(s)) return WV_PAYLOAD;
+  return ble_app_video_yields() ? 0 : min(ble_video_room(), MAX_CHUNK);  // 0: config + GOP again when it resumes
 }
 // The app's video over BLE comes first: the CLI's shares the same air, so it only goes in the app's pauses.
 static bool videoSend(const Sink &s, bool wifi, const uint8_t *p, size_t n) {
   if (s.who == FROM_CLI) return cli_send_video(p, n);
-  return wifi ? wv_send(p, n) : ble_video_send(p, n);
+  if (wifi) return wv_send(p, n);
+  return !ble_app_video_yields() && ble_video_send(p, n);  // stops mid-AU too: a GOP catch-up can be MBs
 }
 
 // One access unit as chunks. A failed chunk still consumes its seq, so the receiver sees a gap.
