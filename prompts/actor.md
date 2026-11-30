@@ -8,7 +8,8 @@ THINK: <plain English a non-technical user understands: first check your last ac
        screen (did it do what you intended?), then what you do now and why>
 PLAN: <only when there is no plan yet, or the screen shows the plan is wrong or incomplete: the whole plan
        again as a numbered list, one step per line (1. ...), at most 6 steps, keeping the old plan's warnings
-       ("don't tap X", "use clear") word for word; otherwise leave PLAN out>
+       ("don't tap X", "use clear") word for word and its finished steps with what they found, e.g.
+       "1. Read today's date in Calendar (done: Monday, Nov 30)"; otherwise leave PLAN out>
 DO: <action>
 
 Give several DO lines (up to 6, run in order) whenever the next actions do not depend on seeing the

@@ -185,6 +185,16 @@ import UIKit
         XCTAssertEqual(ime.field, "")
     }
 
+    /// 2026-11-30, 13 Pro: Chinese with Latin in it typed on the English keyboard. The pinyin glued to the Latin next
+    /// to it still shows; a field holding the Chinese, or one scrolled to the Latin end, does not.
+    func testPinyinGluedToLatinShows() {
+        let text = "iOS 版本号 27.0.1；世界时钟城市：New York、Shanghai"
+        XCTAssertTrue(HanTyper.pinyinVisible(text, in: "iOSbanbenhao27.0.1;shijieshizhongchengshi:NewYork\\Shanghai"))
+        XCTAssertFalse(HanTyper.pinyinVisible(text, in: "iOS版本号27.0.1;世界时钟城市:NewYork、Shanghai"))
+        XCTAssertFalse(HanTyper.pinyinVisible(text, in: "NewYork、Shanghai"))
+        XCTAssertFalse(HanTyper.pinyinVisible(text, in: "shijieshizhong", was: "shijieshizhong"), "there before")
+    }
+
     /// 2026-11-30, 13 Pro on English (US): the changed area's reads of a date typed as pinyin letters. Digits split the
     /// pinyin and OCR misread it (q→a, 0→o), so its start never showed; a new run holding a piece of it does. The key
     /// rows there before do not count, nor does a field that holds the Chinese.
