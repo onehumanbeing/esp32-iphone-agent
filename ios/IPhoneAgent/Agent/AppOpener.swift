@@ -398,8 +398,9 @@ enum OpenRetry {
                        _ typed: String?) async -> After {
         if ownAppInFront() { return .closed }
         // the picture hasn't moved since Spotlight: still up, without the OCR read (~1 s, before 30 of 117 opens'
-        // "same frame" on 2026-11-30); its words are Spotlight's own
-        if same(now, spotlight) {
+        // "same frame" on 2026-11-30); its words are Spotlight's own. Not when Spotlight looked like the Home Screen
+        // (a plain wallpaper): there the frames say nothing and the words decide, below (2026-11-11)
+        if same(now, spotlight), let home, !same(spotlight, home) {
             log("open \(name) via Spotlight: still up (same frame)")
             return .still
         }
