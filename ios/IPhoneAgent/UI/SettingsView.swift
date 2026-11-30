@@ -286,13 +286,15 @@ extension BoardSettingsView {
                 Text("Bluetooth").tag("ble")
             }
             .disabled(switching || !board.connected || app.firmware.taskRunning)
-            if board.status?.pointerSwitchable == true, let ptr = board.status?.ptr {
+            if board.status?.pointerPickable == true, let ptr = board.status?.ptr {
                 // One setting for both inputs (docs/hid-mode-switch.md)
                 Picker("Pointer", selection: Binding(get: { pointerSwitch ?? ptr }, set: { if $0 != ptr { pointerAsk = $0 } })) {
                     Text("Absolute").tag("abs")  // the board's default
                     Text("Relative").tag("rel")
                 }
                 .disabled(switching || !board.connected || app.firmware.taskRunning || app.calibrator.busy)
+            } else if board.status?.pointerSwitchable == true {  // Bluetooth mode: always the relative pointer
+                Text("Absolute pointer works over USB only").font(.footnote).foregroundStyle(.secondary)
             }
             if switching {
                 HStack { Text("Restarting the board…"); Spacer(); ProgressView() }
@@ -308,7 +310,7 @@ extension BoardSettingsView {
                 Text(mode == "ble"
                      ? "The board is a Bluetooth mouse and keyboard: pair it once in Settings › Accessibility › Touch › AssistiveTouch › Devices › Bluetooth Devices. Its USB-C port only powers it."
                      : "The board is this \(DeviceKind.name)'s USB mouse and keyboard: plug it into its USB-C port.")
-                if board.status?.pointerSwitchable == true {
+                if board.status?.pointerPickable == true {
                     Text("Absolute: taps land where they are aimed, with no calibration. Relative: the pointer is calibrated and aimed. Both need AssistiveTouch on.")
                 }
             }

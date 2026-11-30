@@ -15053,6 +15053,16 @@
         }
       }
     },
+    "Absolute pointer works over USB only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绝对指针只能通过 USB 使用"
+          }
+        }
+      }
+    },
     "Export MEMORY.md" : {
       "localizations" : {
         "zh-Hans" : {
