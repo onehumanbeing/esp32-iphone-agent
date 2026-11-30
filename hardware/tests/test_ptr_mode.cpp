@@ -4,8 +4,8 @@
 #include "../hid_bridge/src/hid/ptr_mode.h"
 
 int main() {
-  // A new board (no hid namespace, or nothing saved): USB mode, absolute
-  assert(ptr_mode_abs_at_boot(false, false, false));
+  // A new board (no hid namespace, or nothing saved): USB mode, relative
+  assert(!ptr_mode_abs_at_boot(false, false, false));
   // USB: what was chosen
   assert(ptr_mode_abs_at_boot(true, true, false));
   assert(!ptr_mode_abs_at_boot(true, false, false));
@@ -17,6 +17,6 @@ int main() {
   assert(!ptr_mode_map_changed(-1, true) && !ptr_mode_map_changed(-1, false));
   assert(!ptr_mode_map_changed(1, true) && !ptr_mode_map_changed(0, false));
   assert(ptr_mode_map_changed(0, true) && ptr_mode_map_changed(1, false));
-  puts("pointer mode at boot: USB absolute unless chosen, BLE always relative, map changes announced");
+  puts("pointer mode at boot: USB relative unless absolute is chosen, BLE always relative, map changes announced");
   return 0;
 }
