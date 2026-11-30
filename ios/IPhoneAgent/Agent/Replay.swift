@@ -114,10 +114,10 @@ struct Replay {
     /// Moves that can be repeated blindly; anything else (notes, done, unknown words) goes to the model.
     static let replayable: Set<String> = ["tap", "swipe", "type", "clear", "home", "back", "key", "wait", "open"]
 
-    static func decide(_ step: Step, screen: Data?) -> Decision {
+    static func decide(_ step: Step, screen: Data?, localUnicode: Bool = LocalCopyConfig.active) -> Decision {
         let name = step.action["action"]?.str ?? ""
         guard replayable.contains(name) else { return .handOver("not a move") }
-        if Actions.localInputBoundary(step.action) { return .handOver("local input requires a fresh result check") }
+        if localUnicode, Actions.localInputBoundary(step.action) { return .handOver("local input requires a fresh result check") }
         guard step.sure else { return .handOver("unsure") }
         if name == "open" { return .perform }  // opens the app from any screen
         if name == "type", (step.action["text"]?.str ?? "").isEmpty { return .handOver("unknown text") }

@@ -62,22 +62,32 @@ extension AppModel {
     var localInputIssue: String? {
         // isAssistiveTouchRunning reported false on the test phone while the floating control was visible.
         // Keep that value in diagnostics, but gate host readiness on actual phone input accessories instead.
-        LocalCopyPreflight.issue(boardConnected: board.connected, usb: board.status?.usb,
+        LocalCopyPreflight.issue(boardConnected: board.connected, usb: board.status?.inputState,
                                  keyboard: GCKeyboard.coalesced != nil, mouse: !GCMouse.mice().isEmpty,
                                  button: LocalCopyConfig.useButton)
     }
 
     var localInputStatus: String {
-        "USB \(board.status?.usb ?? "unknown"), phone keyboard \(GCKeyboard.coalesced != nil), phone mouse \(!GCMouse.mice().isEmpty), AssistiveTouch \(UIAccessibility.isAssistiveTouchRunning)"
+        "input \(board.status?.inputState ?? "unknown") (\(board.status?.hidTransport ?? "usb")), phone keyboard \(GCKeyboard.coalesced != nil), phone mouse \(!GCMouse.mice().isEmpty), AssistiveTouch \(UIAccessibility.isAssistiveTouchRunning)"
+    }
+
+    private func freshScreenFrame(since: Double, timeout: Double = 0.8) async -> Data? {
+        if !onDeviceCapture { return await feed.fresh(since: since, timeout: timeout) }
+        let deadline = now() + timeout
+        while now() < deadline {
+            if screen.updated > since, let frame = screen.frame, !screen.stale { return frame }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return screen.updated > since && !screen.stale ? screen.frame : nil
     }
 
     /// One type operation: trigger the configured local shortcut, wait for its real completion, recheck the
     /// original editor, and paste once. Never reopen an app or ask the model to reconstruct the insertion point.
     func typeWithLocalShortcut(_ text: String) async throws -> (field: String, value: String) {
-        guard LocalCopyConfig.verified else {
-            return ("typed", "nothing typed: finish Settings > Unicode Input: import Handsy Local Copy, bind its trigger and pass Test Board Trigger. Do not retry input until setup is complete.")
+        guard LocalCopyConfig.active else {
+            return ("typed", "nothing typed: finish Settings > Unicode Input: import Handsy Local Copy, bind its trigger, pass Test Board Trigger and enable it. Do not retry input until setup is complete.")
         }
-        guard appIsBackgrounded, feed.live, !feed.stale, let before = feed.frame else {
+        guard appIsBackgrounded, screen.live, !screen.stale, let before = screen.frame else {
             return ("typed", "nothing typed: the destination editor must be visible with a current screen")
         }
         let links = pointer.device.links
@@ -88,7 +98,7 @@ extension AppModel {
             try Task.checkCancellation()
             guard board.connected, pointer.device.links == links, appIsBackgrounded else { break }
             let since = now()
-            guard let after = await feed.fresh(since: since, timeout: 0.8), !feed.stale else { continue }
+            guard let after = await freshScreenFrame(since: since, timeout: 0.8), !screen.stale else { continue }
             if await Vision.off({ Vision.similar(before, after) }) { unchanged = true; break }
         }
         guard unchanged, localInputIssue == nil else {
@@ -97,7 +107,7 @@ extension AppModel {
         try Task.checkCancellation()
         agent.markLocalPasteAttempt()  // record before the board reply, including a lost ACK or restart
         try await pointer.key("cmd+v")
-        return ("pasted", "local shortcut acknowledged this exact full text; one paste sent in the unchanged editor. Inspect the result and any iOS paste permission request; do not repeat paste or split this text into separate lines.")
+        return ("pasted", "local shortcut acknowledged this exact full text (local-only, auto-expiring); one paste sent in the unchanged editor. Inspect the result and any iOS paste permission request; do not repeat paste or split this text into separate lines.")
     }
 
     func runLocalCopy(_ text: String, trigger: LocalCopyTrigger = .configured) async throws {

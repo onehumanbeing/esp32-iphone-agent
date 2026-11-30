@@ -380,6 +380,7 @@ import UIKit
         agent.onWrite = { [weak self] text in try await self?.putOnClipboard(text) ?? false }
         pointer.clipboard = agent.onWrite
         agent.clipboardCount = { UIPasteboard.general.changeCount }
+        agent.useLocalUnicodeInput = { LocalCopyConfig.active }
         agent.onUnicodeInput = { [weak self] text in
             guard let self else { throw DeviceError(message: "Input service unavailable") }
             return try await self.typeWithLocalShortcut(text)

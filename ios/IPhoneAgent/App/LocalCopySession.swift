@@ -79,13 +79,17 @@ enum LocalCopyPreflight {
 }
 
 enum LocalCopyConfig {
+    static let enabledKey = "localCopyShortcutEnabledV1"
     static let verifiedKey = "localCopyShortcutVerifiedV1"
     static let shortcutCheckedKey = "localCopyShortcutCheckedV1"
     static let triggerKey = "localCopyShortcutTrigger"
     static let comboKey = "localCopyShortcutKeys"
     static let xKey = "localCopyButtonX", yKey = "localCopyButtonY"
     static let name = "Handsy Local Copy"
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
     static var verified: Bool { UserDefaults.standard.bool(forKey: verifiedKey) }
+    /// Opt-in route: stays off until explicitly enabled and verified, keeping default typing unchanged.
+    static var active: Bool { enabled && verified }
     static var combo: String { UserDefaults.standard.string(forKey: comboKey) ?? "ctrl+alt+shift+v" }
     static var useButton: Bool { UserDefaults.standard.string(forKey: triggerKey) == "button" }
     static var point: CGPoint {

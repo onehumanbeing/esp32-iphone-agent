@@ -1,14 +1,23 @@
 import Foundation
 
-/// A local input attempt stays visible to the actor until a later input supersedes it.
-/// Even a lost HID acknowledgement must not authorize a second paste.
-struct LocalInput {
-    enum State { case copying, attempted, invalid }
+/// A local input attempt stays visible for the immediately following inspection round so the actor checks
+/// the destination field and cannot send a duplicate paste on a lost ACK or resumed run.
+struct LocalInput: Equatable {
+    enum State: Equatable { case copying, attempted, invalid }
     var state = State.invalid
     static let promptMarker = "\n\nLocal input: "
+    static let systemRule = "In this app, type accepts original Unicode through a configured phone-only Shortcut. Send the whole field once as a JSON string, for example type \"你好 🌍\\nsecond line\"; JSON escapes preserve newlines, quotes, tabs and surrounding spaces. Do not convert it to pinyin, split it into lines, switch keyboards or add key cmd+v: the local input operation copies (local only, expiring automatically) and sends one paste itself. If setup or the copy fails, inspect the reported error and ask for help instead of silently falling back. After a paste, inspect the actual field before claiming success or repairing missing text. Leave any iOS paste permission to the user."
 
     static func needsClipboard(_ text: String) -> Bool {
         text.unicodeScalars.contains { !(0x20...0x7e).contains($0.value) }
+    }
+
+    /// Only restore a single-use paste guard when the most recent real step was an uninspected paste attempt.
+    static func restored(from steps: [JObject]) -> LocalInput? {
+        let ignored: Set<String> = ["plan", "timing", "resumed", "stopped", "hiccup", "reconnected", "stale_look", "help"]
+        guard let last = steps.last(where: { !ignored.contains($0["action"]?.str ?? "") }) else { return nil }
+        return (last["pasted"] != nil || last["action"]?.str == "local_paste_attempt")
+            ? LocalInput(state: .attempted) : nil
     }
 
     var prompt: String {

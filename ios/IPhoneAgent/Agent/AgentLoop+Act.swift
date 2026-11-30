@@ -142,7 +142,11 @@ extension AgentLoop {
         case "circle": try await phone.drag(circle(p("x"), p("y"), p("r"), aspect: geometry?.screenAspect ?? screen?.aspect ?? 9 / 19.5), hold: true)
         case "type":
             let text = a["text"]?.str ?? ""
-            if LocalInput.needsClipboard(text) { return try await typeLocally(text) }
+            if useLocalUnicodeInput(), LocalInput.needsClipboard(text) {
+                let result = try await typeLocally(text)
+                sendGuard.typed(text, missing: result.field == "pasted" ? nil : text, at: steps.count + 1)
+                return result
+            }
             if let note = Self.typedAlready(text, after: steps) {
                 DebugLog.write("type: \"\(text)\" is part of the text the last type put in the field whole; not typed again")
                 return ("result", note)

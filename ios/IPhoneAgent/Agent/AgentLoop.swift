@@ -185,6 +185,8 @@ extension Gestures {
     /// The text put on the clipboard at the run's start (ClipboardCarry), and the clipboard's changeCount now.
     var carried: ClipboardCarry?
     var clipboardCount: (() -> Int)?
+    /// Opt-in: route non-ASCII / multiline `type` through the verified on-device Shortcut instead of default typing.
+    var useLocalUnicodeInput: () -> Bool = { false }
     var onUnicodeInput: ((String) async throws -> (field: String, value: String))?
     var localInput: LocalInput?
     var pasteApprovalReader: (Data) async -> Bool = PasteApproval.read
@@ -346,8 +348,7 @@ extension Gestures {
     func restore(task: String, steps: [JObject]) {
         guard !running else { return }
         self.task = task; self.steps = steps; shots = [:]
-        localInput = steps.contains { $0["pasted"] != nil || $0["action"]?.str == "local_paste_attempt" }
-            ? LocalInput(state: .attempted) : nil
+        localInput = LocalInput.restored(from: steps)
         plan = steps.last { $0["action"]?.str == "plan" }?["plan"]?.str ?? ""
         notebook = Self.savedNotebook(steps); learned = []
     }
@@ -536,9 +537,10 @@ extension Gestures {
                 if let tree, !recordFields.isEmpty { seenLines.add(tree.lines.map(\.text)) }
             }
             if role == "actor", let frame, let sent { offerToRecorder(full: frame, sent: sent) }
-            let local = role == "actor" ? localInput?.prompt ?? "" : ""
-            if !local.isEmpty { JevGate.hold = true }
-            let text = prompt + local + (tree == nil ? "" : screenDiff ?? "") + (tree.map { compactTree ? $0.compactListing : $0.listing } ?? "")
+            let heldJev = JevGate.hold
+            if role == "actor", localInput != nil { JevGate.hold = true }
+            defer { JevGate.hold = heldJev }
+            let text = prompt + (tree == nil ? "" : screenDiff ?? "") + (tree.map { compactTree ? $0.compactListing : $0.listing } ?? "")
             // Henry 2026-11-18: Wait until the first token, then Think, flipped twice per call (68 times in one run).
             // Think from the start; Wait only when the line is slow to answer.
             let busy: Doing = role == "planner" ? .planning : .thinking
@@ -900,6 +902,7 @@ extension Gestures {
     var actorPrompt: String {
         let base = BriefThink.apply(Prompts.actor) + "\n" + AssistiveTouchSpots.rule(geometry: screen?.geometry) + background
             + ToolStore.prompt(tools) + AppGuides.prompt(guides) + resultsSection + Calls.prompt(task)
+            + (useLocalUnicodeInput() ? "\n\n" + LocalInput.systemRule : "")
         let all = hints + replay.hints + (restartNote.isEmpty ? [] : [restartNote])
         return all.isEmpty ? base : base + "\n\nHints for this task:\n" + all.map { "- " + $0 }.joined(separator: "\n")
     }
@@ -983,6 +986,7 @@ extension Gestures {
             lastStepEnded = now()
         }
         await handBackIfCollected(acts)
+        let priorLocalInput = localInput
         for (i, planned) in acts.enumerated() {
             var act = planned.act
             let name = act["action"]?.str ?? ""
@@ -1001,10 +1005,12 @@ extension Gestures {
                 }
             }
             if name == "confirm" {
+                if priorLocalInput != nil { localInput = nil }
                 record(planned.shot, act)
                 return try await confirm(act["reason"]?.str ?? "")
             }
             if name == "collect" || name == "find" || name == "each" {  // works the list itself; the next look starts where it ended
+                if priorLocalInput != nil { localInput = nil }
                 onDoing?(.acting(act))
                 switch name {
                 case "collect": try await collect(&act)
@@ -1017,6 +1023,7 @@ extension Gestures {
             if Actions.notebookActions.contains(name) {
                 if name == "tool" || name == "guide" { onDoing?(.acting(act)) }  // the island says what it looks up while it waits
                 try await notebookAction(&act)
+                if priorLocalInput != nil { localInput = nil }
                 record(planned.shot, act)
                 if name == "write" { return false }
                 // a file or snap that did not work: the model sees why before a done in the same round ends the run
@@ -1123,9 +1130,14 @@ extension Gestures {
                 spots += pointerPath(act, geometry: screen?.geometry)
                 pointerAt = spots.last!
             }
+            let ranLocalType = name == "type" && useLocalUnicodeInput() && LocalInput.needsClipboard(act["text"]?.str ?? "")
             record(planned.shot, act)
-            if name == "done" || name == "fail" { return true }
-            if Actions.localInputBoundary(act) {
+            if name == "done" || name == "fail" {
+                localInput = nil
+                return true
+            }
+            if !ranLocalType, priorLocalInput != nil { localInput = nil }
+            if ranLocalType || (useLocalUnicodeInput() && Actions.isPaste(act)) {
                 timing.frameMs += await settle(ignoring: spots)
                 let (frame, mask) = (screen?.frame, spots)
                 verdict(await Vision.off { Vision.changed(seen, frame, ignore: mask) })
@@ -1243,14 +1255,15 @@ extension Gestures {
             var (text, seconds, frame) = try await askRound(attempt == 0 ? checkpoint : nil, actor,
                                                             attempt == 0 ? prompt : Self.formatAgain + prompt, temperature: 0)
             var acts: [JObject]
-            do { acts = try Actions.parseActions(text) } catch {
+            let localUnicode = useLocalUnicodeInput()
+            do { acts = try Actions.parseActions(text, localUnicode: localUnicode) } catch {
                 reply = text
                 DebugLog.write("actor reply off-format (try \(attempt + 1)): \(text.prefix(120).replacingOccurrences(of: "\n", with: " "))")
                 continue
             }
             if acts[0]["repaired"] != nil { DebugLog.write("actor reply repaired into DO lines") }
             if checkpoint == nil, !inPart, let checked = try await confirmDone(acts, prompt),
-               let theirs = try? Actions.parseActions(checked.0) {
+               let theirs = try? Actions.parseActions(checked.0, localUnicode: localUnicode) {
                 (text, seconds, frame, acts) = (checked.0, seconds + checked.1, checked.2 ?? frame, theirs)
             }
             reply = text

@@ -82,6 +82,7 @@ import XCTest
     func testAtomicUnicodeRouteReceivesTheEntireFieldWithoutLegacyHopOrSeparatePaste() async throws {
         let phone = FakeGestures(), agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
         var received: [String] = []
+        agent.useLocalUnicodeInput = { true }
         agent.onWrite = { _ in XCTFail("legacy foreground clipboard hop must not run"); return false }
         agent.onUnicodeInput = { text in received.append(text); try await phone.key("cmd+v"); return ("pasted", "one exact text") }
         let note = try await agent.perform(["action": .str("type"), "text": .str(text)])
@@ -131,20 +132,22 @@ import XCTest
 
     func testQuotedTypePreservesWhitespaceEscapesAndUnicodeBytes() throws {
         let json = String(decoding: try JSONEncoder().encode(text), as: UTF8.self)
-        let command = try Actions.parseCommand("type " + json)
+        let command = try Actions.parseCommand("type " + json, localUnicode: true)
         XCTAssertEqual(Array(try XCTUnwrap(command["text"]?.str).utf8), Array(text.utf8))
-        XCTAssertThrowsError(try Actions.parseCommand("type \"unterminated"))
-        XCTAssertThrowsError(try Actions.parseCommand(#"type "bad\q""#))
-        XCTAssertEqual(try Actions.parseCommand("type hello world")["text"], .str("hello world"))
+        XCTAssertThrowsError(try Actions.parseCommand("type \"unterminated", localUnicode: true))
+        XCTAssertThrowsError(try Actions.parseCommand(#"type "bad\q""#, localUnicode: true))
+        XCTAssertEqual(try Actions.parseCommand("type hello world", localUnicode: true)["text"], .str("hello world"))
+        // Default mode keeps literal parsing for legacy quoted text without breaking backslashes or nested quotes.
+        XCTAssertEqual(try Actions.parseCommand(#"type "bad\q""#)["text"], .str(#"bad\q"#))
     }
 
     func testUnicodeTypeEndsTheBatchBeforePasteReturnOrMoreInput() throws {
         let command = "DO: type \"你好\\nsecond line\"\nDO: key cmd+v\nDO: key enter"
-        XCTAssertEqual(try Actions.parseActions(command).map { $0["action"]?.str }, ["type"])
+        XCTAssertEqual(try Actions.parseActions(command, localUnicode: true).map { $0["action"]?.str }, ["type"])
         let tap: JObject = ["action": .str("tap"), "x": .int(500), "y": .int(500)]
         let paste: JObject = ["action": .str("key"), "combo": .str("cmd+v")]
-        XCTAssertEqual(Actions.blindSafe([tap, paste]).count, 1)
-        XCTAssertEqual(Actions.blindSafe([paste, tap]).count, 1)
+        XCTAssertEqual(Actions.blindSafe([tap, paste], localUnicode: true).count, 1)
+        XCTAssertEqual(Actions.blindSafe([paste, tap], localUnicode: true).count, 1)
         XCTAssertFalse(LocalInput.needsClipboard("plain ASCII"))
         for value in ["é", "e\u{301}", "你好", "🌍", "a\nb", "\t"] {
             XCTAssertTrue(LocalInput.needsClipboard(value), value)
@@ -153,6 +156,7 @@ import XCTest
 
     func testMissingSetupDoesNotFallBackToTransliterationOrLegacyClipboard() async throws {
         let phone = FakeGestures(), agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        agent.useLocalUnicodeInput = { true }
         agent.onWrite = { _ in XCTFail("no legacy clipboard fallback"); return false }
         let result = try await agent.perform(["action": .str("type"), "text": .str(text)])
         XCTAssertEqual(result?.field, "typed")
@@ -163,6 +167,7 @@ import XCTest
 
     func testLostPasteAcknowledgementCannotAuthorizeDuplicatePasteAfterRestore() async throws {
         let phone = FakeGestures(), agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        agent.useLocalUnicodeInput = { true }
         agent.onUnicodeInput = { _ in
             agent.markLocalPasteAttempt()
             try await phone.key("cmd+v")
@@ -179,6 +184,7 @@ import XCTest
 
     func testASCIIStillUsesTheExistingHIDPath() async throws {
         let phone = FakeGestures(), agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        agent.useLocalUnicodeInput = { true }
         agent.onUnicodeInput = { _ in XCTFail("ASCII uses HID"); return ("typed", "unexpected") }
         _ = try await agent.perform(["action": .str("type"), "text": .str("hello")])
         XCTAssertEqual((agent.phone as? FakeGestures)?.calls, ["type"])
@@ -190,7 +196,7 @@ import XCTest
                                   ["action": .str("key"), "combo": .str("cmd+v")]]
         for action in actions {
             let step = Replay.Step(action: action, sure: true, frame: Data([0xff, 0xd8]))
-            if case .perform = Replay.decide(step, screen: step.frame) { XCTFail("local input must be inspected") }
+            if case .perform = Replay.decide(step, screen: step.frame, localUnicode: true) { XCTFail("local input must be inspected") }
         }
     }
 
@@ -205,7 +211,7 @@ import XCTest
     }
 
     func testJevCannotRepeatUnicodeOrTakeOverAfterAnUnknownPaste() async throws {
-        XCTAssertNil(JevRules.doLine("TYPE", "Type '你好'", box: nil))
+        XCTAssertNil(JevRules.doLine("TYPE", "Type '你好'", box: nil, localUnicode: true))
         let jev = LocalInputTestJev(), model = FakeModel { _ in "DO: wait" }
         let prompt = "Goal: test\n\nPlan:\n1. Type '你好'\n\nRecent actions:\n(none)"
             + LocalInput(state: .attempted).prompt
@@ -226,6 +232,66 @@ import XCTest
         let finished = try await agent.step()
         XCTAssertFalse(finished)
         XCTAssertEqual(agent.steps.last?["action"], .str("wait"))
+    }
+
+    func testDefaultBehaviorWithoutOptInKeepsExistingTypingAndBatching() async throws {
+        let phone = FakeGestures()
+        let agent = AgentLoop(phone: phone, screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        agent.onUnicodeInput = { _ in XCTFail("opt-in shortcut must not run by default"); return ("pasted", "") }
+        _ = try await agent.perform(["action": .str("type"), "text": .str("你好")])
+        XCTAssertEqual(phone.calls, ["type"])
+        XCTAssertNil(agent.localInput)
+        XCTAssertFalse(agent.actorPrompt.contains("phone-only Shortcut"))
+        let batch = try Actions.parseActions("DO: type 你好\nDO: key enter")
+        XCTAssertEqual(batch.map { $0["action"]?.str }, ["type", "key"])
+        XCTAssertEqual(JevRules.doLine("TYPE", "Type \"你好\"", box: nil, localUnicode: false), "type 你好")
+    }
+
+    func testLocalInputRestrictionsDoNotPersistPastTheInspectionRound() async throws {
+        JevGate.hold = false
+        defer { JevGate.hold = false }
+        let phone = FakeGestures(), screen = FakeScreen()
+        var heldDuringCall: [Bool] = []
+        let replies = ["DO: type \"你好\"", "DO: wait", "DO: key cmd+v"]
+        let model = FakeModel { turn in
+            heldDuringCall.append(JevGate.hold)
+            return replies[min(turn, replies.count) - 1]
+        }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil)
+        agent.useLocalUnicodeInput = { true }
+        agent.pasteApprovalReader = { _ in false }
+        agent.onUnicodeInput = { _ in
+            agent.markLocalPasteAttempt()
+            try await phone.key("cmd+v")
+            return ("pasted", "one exact text")
+        }
+        // Round 1: local Unicode type runs and arms the single-round inspection guard.
+        let done1 = try await agent.step()
+        XCTAssertFalse(done1)
+        XCTAssertEqual(agent.localInput?.state, .attempted)
+        // Round 2: actor inspects with extra prompt and Jev held; after acting, restrictions clear.
+        let done2 = try await agent.step()
+        XCTAssertFalse(done2)
+        XCTAssertEqual(heldDuringCall, [false, true])
+        XCTAssertTrue(model.prompts[1].contains(LocalInput.promptMarker))
+        XCTAssertNil(agent.localInput)
+        XCTAssertFalse(JevGate.hold)
+        // Round 3: extra prompt, Jev hold, and cmd+v block are all gone.
+        let done3 = try await agent.step()
+        XCTAssertFalse(done3)
+        XCTAssertEqual(heldDuringCall, [false, true, false])
+        XCTAssertFalse(model.prompts[2].contains(LocalInput.promptMarker))
+        XCTAssertEqual(phone.calls, ["key", "key"])
+    }
+
+    func testRestoreOnlyKeepsLocalInputGuardWhenPasteWasTheLastRealAction() {
+        let pasteStep: JObject = ["action": .str("local_paste_attempt"), "reason": .str("pending")]
+        let helpStep: JObject = ["action": .str("help"), "reason": .str("iOS is asking to allow paste")]
+        let followUp: JObject = ["action": .str("tap"), "x": .int(500), "y": .int(500)]
+        let planRow: JObject = ["action": .str("plan"), "plan": .str("1. Done")]
+        XCTAssertEqual(LocalInput.restored(from: [pasteStep, planRow])?.state, .attempted)
+        XCTAssertEqual(LocalInput.restored(from: [pasteStep, helpStep])?.state, .attempted)
+        XCTAssertNil(LocalInput.restored(from: [pasteStep, followUp, planRow]))
     }
 
     func testLongPressReleasesEvenWhenThePressAcknowledgementIsLost() async {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LocalCopySettingsView: View {
     @ObservedObject var app: AppModel
+    @AppStorage(LocalCopyConfig.enabledKey) private var enabled = false
     @AppStorage(LocalCopyConfig.verifiedKey) private var verified = false
     @AppStorage(LocalCopyConfig.shortcutCheckedKey) private var shortcutChecked = false
     @AppStorage(LocalCopyConfig.triggerKey) private var trigger = "keyboard"
@@ -21,12 +22,20 @@ struct LocalCopySettingsView: View {
     var body: some View {
         List {
             Section {
-                Text("Unicode text stays on this iPhone. A local shortcut copies the full text and acknowledges it; the board pastes once in the original editor.")
+                Toggle("Use Shortcut for Unicode input", isOn: $enabled)
+                    .disabled(!verified && !enabled)
+                Text(verified
+                     ? "Off by default. When off, the app uses its built-in keyboard and clipboard paths. When on, non-ASCII text, emoji, tabs and newlines copy locally (expiring in 60 seconds) and paste once."
+                     : "Off by default so existing typing stays unchanged. Complete the setup and board trigger test below to enable this route.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                Text("Unicode text stays on this iPhone. A local shortcut copies the full text with Local Only and a 60-second expiry, reads it back and acknowledges it; the board pastes once in the original editor.")
                 if let shortcut {
                     Button("Import Handsy Local Copy") { sharing = true }
                         .sheet(isPresented: $sharing) { ShareSheet(items: [shortcut]) }
                 } else { Text("Shortcut file missing from this build.").foregroundStyle(.red) }
-                Text("Import the shortcut into Shortcuts on this iPhone. Open it once to review its actions. Copy to Clipboard must have Local Only on.")
+                Text("Import the shortcut into Shortcuts on this iPhone. Open it once to review its actions. Copy to Clipboard must have Local Only on and Expire At set to Adjusted Date.")
             } header: { Text("1. Install the local shortcut") }
             Section {
                 Button("Test Shortcut directly (no board input)") { test(direct: true) }
@@ -75,7 +84,7 @@ struct LocalCopySettingsView: View {
         .onValueChange(of: y) { invalidateTrigger() }
     }
 
-    private func invalidateTrigger() { verified = false; boardResult = "" }
+    private func invalidateTrigger() { verified = false; enabled = false; boardResult = "" }
 
     private func test(direct: Bool) {
         testing = true; verified = false; boardResult = ""
@@ -88,7 +97,8 @@ struct LocalCopySettingsView: View {
                     shortcutResult = "Shortcut copied and confirmed the exact text. Next connect ESP32 directly to this iPhone and test the board trigger."
                 } else {
                     verified = true
-                    boardResult = "Exact text acknowledged through the board trigger. Unicode input is ready. Test a new note next; iOS may still require your first paste approval in the receiving app."
+                    enabled = true
+                    boardResult = "Exact text acknowledged through the board trigger. Unicode input is enabled. Test a new note next; iOS may still require your first paste approval in the receiving app."
                 }
             } catch {
                 if direct { shortcutResult = error.localizedDescription }

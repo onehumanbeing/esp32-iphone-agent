@@ -46,7 +46,7 @@ enum Actions {
     }
 
     /// One DO line, e.g. "tap 152 362" -> {"action": "tap", "x": 152, "y": 362}.
-    static func parseCommand(_ line: String) throws -> JObject {
+    static func parseCommand(_ line: String, localUnicode: Bool = false) throws -> JObject {
         let (head, rest) = partition(line.trimmingCharacters(in: .whitespacesAndNewlines))
         let name = head.lowercased()
         guard let keys = actions[name] else { throw ParseError(message: "unknown action: \(line.prefix(100))") }
@@ -54,7 +54,7 @@ enum Actions {
             return ["action": .str(name), "text": .str(rest.trimmingCharacters(in: .whitespacesAndNewlines))]
         }
         if let first = keys.first, textArgs.contains(first) {
-            if name == "type", rest.trimmingCharacters(in: .whitespaces).hasPrefix("\"") {
+            if localUnicode, name == "type", rest.trimmingCharacters(in: .whitespaces).hasPrefix("\"") {
                 guard let text = try? JSONDecoder().decode(String.self, from: Data(rest.utf8)) else {
                     throw ParseError(message: "quoted type text must be a valid JSON string; escape newlines as \\n")
                 }
@@ -108,26 +108,26 @@ enum Actions {
     }
 
     /// Parse a THINK / DO… reply (an optional ZH line is kept); the thought goes on the first action.
-    static func parseActions(_ text: String) throws -> [JObject] {
+    static func parseActions(_ text: String, localUnicode: Bool = false) throws -> [JObject] {
         let thought = firstGroup(#"^\s*THINK\s*[:：]\s*(.*?)\s*$"#, in: text, multiline: true)
         let zh = firstGroup(#"^\s*ZH\s*[:：]\s*(.*?)\s*$"#, in: text, multiline: true)
         let lines = allGroups(#"^\s*DO\s*[:：]\s*(.*?)\s*$"#, in: text)
         if lines.isEmpty, let fixed = ReplyRepair.repair(text) {  // a JSON action, a tool call: the same actions
-            var acts = try parseActions(fixed)
+            var acts = try parseActions(fixed, localUnicode: localUnicode)
             acts[0]["repaired"] = .bool(true)
             return acts
         }
         // the DO lines up to one that does not parse: one odd line no longer throws away the good ones before it
         var acts: [JObject] = []
         for line in lines.prefix(6) {
-            guard let act = try? parseCommand(line) else {
-                if acts.isEmpty { _ = try parseCommand(line) }  // the first one: its error says why
+            guard let act = try? parseCommand(line, localUnicode: localUnicode) else {
+                if acts.isEmpty { _ = try parseCommand(line, localUnicode: localUnicode) }  // the first one: its error says why
                 break
             }
             acts.append(act)
         }
         guard !acts.isEmpty else { throw ParseError(message: "no DO line in reply: \(text.prefix(200))") }
-        acts = blindSafe(WaitFor.fold(acts))
+        acts = blindSafe(WaitFor.fold(acts), localUnicode: localUnicode)
         acts[0] = JObject([("thought", .str(thought ?? "")), ("thought_zh", .str(zh ?? ""))]).merging(acts[0])
         // a bare `DO: fail` or `DO: done` told the user nothing (2026-11-26: 汽水音乐 not installed, the reason only
         // in THINK; 你好明天 written, done with no answer): the model's own words go in
@@ -186,7 +186,7 @@ enum Actions {
     /// Actions that only write (the screen, the notebook, a file): a done after them still sees what the model saw.
     static let screenless: Set<String?> = ["note", "progress", "remember", "learn", "file", "snap"]
 
-    static func blindSafe(_ acts: [JObject]) -> [JObject] {
+    static func blindSafe(_ acts: [JObject], localUnicode: Bool = false) -> [JObject] {
         let ending: Set<String?> = ["done", "fail", "confirm", "write", "say", "collect", "find", "each"]  // after say: listen
         var out: [JObject] = []
         var typed = false
@@ -199,9 +199,9 @@ enum Actions {
                 break
             }
             // `read` and `snap` copy the screen the model looked at: only before any gesture
-            if !out.isEmpty && (ending.contains(name) || name == "read" || name == "snap" || isPaste(a) || typed && name != "key") { break }
+            if !out.isEmpty && (ending.contains(name) || name == "read" || name == "snap" || (localUnicode && isPaste(a)) || typed && name != "key") { break }
             out.append(a)
-            if ending.contains(name) || name == "open" || isKeyboardSwitch(a) || localInputBoundary(a) { break }
+            if ending.contains(name) || name == "open" || isKeyboardSwitch(a) || (localUnicode && localInputBoundary(a)) { break }
             typed = typed || name == "type"
         }
         return out

@@ -156,6 +156,7 @@ extension AgentLoop {
             + (handedBack ? HandBack.note(saved: savedInRunFolder()) : "")
             + recordHint
             + StillRepeat.hint(steps)
+            + (localInput?.prompt ?? "")
             + "\n\n" + Self.replyFormat
     }
 
@@ -192,6 +193,7 @@ extension AgentLoop {
         if StepWaits.moving { return "screen moving" }
         if roundDroppedByPause { return "paused" }
         if JevGate.hold { return "model looks next" }
+        if localInput != nil { return "local input pending inspection" }
         if !steering.isEmpty { return "steering" }
         if connectionChanged(since: acceptedLookLinks) { return "connection changed" }
         if checkpointReason != nil { return "checkpoint" }
@@ -272,10 +274,11 @@ extension AgentLoop {
             return nil
         }
         var acts: [JObject]
-        do { acts = try Actions.parseActions(text) } catch { return nil }
+        let localUnicode = useLocalUnicodeInput()
+        do { acts = try Actions.parseActions(text, localUnicode: localUnicode) } catch { return nil }
         guard !acts.isEmpty else { return nil }
         if !inPart, let checked = try await confirmDone(acts, prompt),
-           let theirs = try? Actions.parseActions(checked.0) {
+           let theirs = try? Actions.parseActions(checked.0, localUnicode: localUnicode) {
             (text, seconds, frame, acts) = (checked.0, seconds + checked.1, checked.2 ?? frame, theirs)
             guard !acts.isEmpty else { return nil }
         }

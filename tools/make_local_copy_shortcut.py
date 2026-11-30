@@ -14,6 +14,9 @@ import uuid
 from pathlib import Path
 
 
+CLIPBOARD_EXPIRY_SECONDS = 60
+
+
 def attachment(action_id, name):
     return {"WFSerializationType": "WFTextTokenAttachment",
             "Value": {"Type": "ActionOutput", "OutputUUID": action_id, "OutputName": name}}
@@ -24,7 +27,12 @@ def text_reference(action_id, name):
         "string": "\ufffc", "attachmentsByRange": {"{0, 1}": attachment(action_id, name)["Value"]}}}
 
 
-def workflow(bundle, team):
+def current_date_reference():
+    return {"WFSerializationType": "WFTextTokenString", "Value": {
+        "string": "\ufffc", "attachmentsByRange": {"{0, 1}": {"Type": "CurrentDate"}}}}
+
+
+def workflow(bundle, team, expiry_seconds=CLIPBOARD_EXPIRY_SECONDS):
     actions = []
 
     def action(identifier, **parameters):
@@ -42,7 +50,11 @@ def workflow(bundle, team):
     dictionary = action("is.workflow.actions.detect.dictionary", WFInput=attachment(packet, "Local Input Packet"))
     text = action("is.workflow.actions.getvalueforkey", WFDictionaryKey="text", WFGetDictionaryValueType="Value",
                   WFInput=attachment(dictionary, "Dictionary"))
-    action("is.workflow.actions.setclipboard", WFInput=attachment(text, "Dictionary Value"), WFLocalOnly=True)
+    expires = action("is.workflow.actions.adjustdate", WFAdjustOperation="Add", WFDate=current_date_reference(),
+                     WFDuration={"WFSerializationType": "WFQuantityFieldValue",
+                                 "Value": {"Magnitude": expiry_seconds, "Unit": "sec"}})
+    action("is.workflow.actions.setclipboard", WFInput=attachment(text, "Dictionary Value"),
+           WFLocalOnly=True, WFExpirationDate=text_reference(expires, "Adjusted Date"))
     copied = action("is.workflow.actions.getclipboard")
     request = action("is.workflow.actions.getvalueforkey", WFDictionaryKey="id", WFGetDictionaryValueType="Value",
                      WFInput=attachment(dictionary, "Dictionary"))
@@ -74,11 +86,12 @@ def main():
         if identifier not in metadata["actions"]:
             raise SystemExit("Build the app with the local copy App Intents first: " + identifier)
     result = workflow(info["CFBundleIdentifier"], team[1])
-    assert len(result["WFWorkflowActions"]) == 7
-    assert result["WFWorkflowActions"][3]["WFWorkflowActionParameters"]["WFLocalOnly"] is True
+    assert len(result["WFWorkflowActions"]) == 8
+    assert result["WFWorkflowActions"][4]["WFWorkflowActionParameters"]["WFLocalOnly"] is True
+    assert "WFExpirationDate" in result["WFWorkflowActions"][4]["WFWorkflowActionParameters"]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(plistlib.dumps(result, fmt=plistlib.FMT_BINARY, sort_keys=False))
-    print("Created seven local-only actions; no user text or network access included.")
+    print(f"Created eight local-only actions ({CLIPBOARD_EXPIRY_SECONDS}s clipboard expiry); no user text or network access included.")
 
 
 if __name__ == "__main__":

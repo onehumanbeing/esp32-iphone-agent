@@ -32,7 +32,13 @@ extension AgentLoop {
                 break
             }
         case _ where step.action["blind"] == .bool(true):  // a fixed move: no reference screen to match
-            _ = try await move(step)
+            if useLocalUnicodeInput(), Actions.localInputBoundary(step.action) {
+                let why = "local input requires a fresh result check"
+                guard replay.isScript else { return await handOver(n, why) }
+                guard try await repair(step, n, why) else { return .ended }
+            } else {
+                _ = try await move(step)
+            }
         case _ where Actions.notebookActions.contains(name):
             var act = step.action
             try await notebookAction(&act)
@@ -52,7 +58,7 @@ extension AgentLoop {
                 guard try await repair(step, n, "no change") else { return .ended }
             }
         default:
-            if case .handOver(let why) = Replay.decide(step, screen: screen?.frame) {
+            if case .handOver(let why) = Replay.decide(step, screen: screen?.frame, localUnicode: useLocalUnicodeInput()) {
                 guard replay.isScript else { return await handOver(n, why) }
                 let seen = await nearText(step)
                 if name == "tap", why.hasPrefix("miss"), seen == nil {
@@ -157,7 +163,7 @@ extension AgentLoop {
             guard try await step() else {
                 // the model's action went through without a note on what failed (a `type` typed it all): part done
                 if let endAfter, let last = steps.last(where: { $0["thought"] != nil }), last["action"]?.str == endAfter,
-                   last["typed"] == nil, last["result"] == nil {
+                   last["typed"] == nil, last["pasted"] == nil, last["result"] == nil {
                     record(screen?.frame, ["action": .str("ai done"), "answer": .str("ended after \(endAfter)")])
                     return true
                 }
@@ -194,7 +200,7 @@ extension AgentLoop {
 
     /// A recorded move, done without the model. False = the screen did not change.
     /// What a step's run wrote about its outcome (AgentLoop.perform's fields, the verdict): never replayed.
-    static let replayedOutcomes = ["typed", "result", "changed", "again", "landed", "opened"]
+    static let replayedOutcomes = ["typed", "pasted", "result", "changed", "again", "landed", "opened"]
 
     private func move(_ step: Replay.Step) async throws -> Bool {
         let seen = screen?.frame
