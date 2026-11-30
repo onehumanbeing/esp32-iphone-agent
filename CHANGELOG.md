@@ -19,7 +19,7 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 - App: when the absolute pointer is not seen twice in a row, Home offers "Use Relative Pointer"; it never switches without that tap.
 - App: the calibration remembers whether it was made over USB or Bluetooth and is redone after a switch; one saved before this version fits either.
 - Firmware: the `--name` from flashing stays on the board after updates, and the board reports its name, which Settings › Board shows.
-- Firmware 0.2.11 is published with `min_app` = this build: App 1.0.13 build 28 and older never offer an update to a USB+BLE board.
+- Firmware 0.2.11 is published with `min_app` 1.0.13: App 1.0.12 and older never offer it (min_app compares versions, so 1.0.13 build 28 can still offer it; update the app first).
 - Harness: the unit tests' host no longer connects to the Mac's harness.
 - Known: with the USB absolute pointer, swipes can go the wrong way after a landscape app (#209); fixed in the next build.
 
