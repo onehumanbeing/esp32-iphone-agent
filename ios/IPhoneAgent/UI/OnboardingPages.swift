@@ -426,7 +426,9 @@ struct ActPage: View {
     /// isAssistiveTouchRunning can say false with AssistiveTouch on (13 Pro, iOS 27, 2026-11-29): the pointer seen
     /// (the user's answer, a calibration) also counts.
     private var touchOn: Bool { MockMode.on || assistiveTouch || userSawPointer || calibrated }
-    private var calibrated: Bool { calibrator.hasValidCalibration }  // iPad: in this orientation
+    /// The pointer shown to work: calibrated (iPad: in this orientation), or for the absolute mouse seen on this link.
+    private var calibrated: Bool { calibrator.pointerReady }
+    private var absolute: Bool { pointer.absolute }
     private var deviceName: String { board.name.isEmpty ? String(localized: "the board connected in this app") : board.name }
 
     /// The first thing still missing: what the page waits for.
@@ -465,9 +467,14 @@ struct ActPage: View {
                              detail: wait == .mirroring ? "Waiting for mirroring…" : nil)
                     Divider().padding(.vertical, Space.s)
                 }
-                CheckRow(title: "Pointer calibrated", done: calibrated, active: wait == .calibrate, waiting: calibrator.busy,
-                         detail: wait == .calibrate ? "Ready. Tap Calibrate below."
-                             : pointer.quality.map { q -> LocalizedStringKey in "Accuracy \(CalibrationText.percent(q))" })
+                if absolute {  // nothing to calibrate: the user's answer below (or a working tap) is the evidence
+                    CheckRow(title: "Pointer seen", done: calibrated, active: wait == .calibrate, waiting: false,
+                             detail: wait == .calibrate ? "Answer below: do you see the pointer?" : nil)
+                } else {
+                    CheckRow(title: "Pointer calibrated", done: calibrated, active: wait == .calibrate, waiting: calibrator.busy,
+                             detail: wait == .calibrate ? "Ready. Tap Calibrate below."
+                                 : pointer.quality.map { q -> LocalizedStringKey in "Accuracy \(CalibrationText.percent(q))" })
+                }
             }
             if mouse && !calibrated && !calibrator.busy && !MockMode.on {
                 PointerSeeCheck(app: app, board: board, calibrator: calibrator, pointer: pointer) { userSawPointer = true }
@@ -502,7 +509,11 @@ struct ActPage: View {
                 if wireless {
                     step(3, "Under Devices › Bluetooth Devices, pair \(deviceName).", done: mouse)
                 }
-                step(wireless ? 4 : 3, "Come back to this app and tap Calibrate below. I move the pointer over a grid to learn where it lands; it takes a few seconds.", done: calibrated)
+                if absolute {
+                    step(wireless ? 4 : 3, "Come back to this app and say below whether you see the pointer moving.", done: calibrated)
+                } else {
+                    step(wireless ? 4 : 3, "Come back to this app and tap Calibrate below. I move the pointer over a grid to learn where it lands; it takes a few seconds.", done: calibrated)
+                }
             }
             .font(.footnote)
         }

@@ -64,6 +64,7 @@ import UIKit
         var w: Int, h: Int, seen: [String: [[Double]]]?, quality: Double?, aspect: Double?, v: Int?, pace: Int?, ox: Double?, oy: Double?,
             gain: [[Double]]?
         var geometry: ScreenGeometry?  // iPad: orientation and shape it was made in
+        var link: String?  // usb | ble: the link the mouse went over (nil: saved before 2026-11-23, taken as usb)
     }
     static let speed = 10.0  // the board's speed per report (STEP), the probes' and every long move's
 
@@ -115,6 +116,13 @@ import UIKit
     private(set) var pace = 1  // the board's move pacing ("pace") when calibrated; 1 = firmware before it answered
     /// The connected board's pacing; a calibration made under another one no longer fits (iOS accelerates by speed).
     @Published var boardPace: Int?
+    /// The link the calibration was made over: usb | ble (nil: saved before it was kept, which fits either link: a
+    /// Bluetooth-only board's older calibration was made over Bluetooth, a USB board's over USB).
+    private(set) var calibratedOver: String?
+    /// The link the board's mouse goes over now (BoardStatus.hidTransport). A USB+BLE board switched with `hidmode`
+    /// keeps its calibration file, but iOS moves a Bluetooth pointer other distances: the same moves landed ~85% of
+    /// the way with a USB calibration (iPhone 15, 2026-11-23: span 510 x 1085 over USB, 606 x 1262 over BLE).
+    @Published var boardInput: String?
     /// The board takes `flick` (firmware 0.2.5); nil until tried, reset by a new board connection.
     var flickInOne: Bool?
     var log: (String) -> Void = { print($0) }
@@ -147,7 +155,7 @@ import UIKit
         let span = Span(w: saved.w, h: saved.h)
         // a junk span saved by an older build: calibrate again rather than move by it
         calibratedSpan = Self.plausible(span, aspect: saved.aspect) ? span : nil
-        (quality, aspect, pace, geometry) = (saved.quality, saved.aspect, saved.pace ?? 1, saved.geometry)
+        (quality, aspect, pace, geometry, calibratedOver) = (saved.quality, saved.aspect, saved.pace ?? 1, saved.geometry, saved.link)
         origin = CGPoint(x: saved.ox ?? 0, y: saved.oy ?? 0)
         gain = (saved.gain ?? []).filter { $0.count == 2 }.map { ($0[0], $0[1]) }
         for axis in ["x", "y", "lx", "ly"] where saved.v == Self.samplesVersion {
@@ -160,7 +168,7 @@ import UIKit
 
     /// Back to a `snapshot`: the previous calibration, or none (issue #96: a ±49.8% check was kept and used).
     func restore(_ snapshot: Data?) {
-        (calibratedSpan, quality, aspect, pace, origin, gain, geometry) = (nil, nil, nil, 1, .zero, [], nil)
+        (calibratedSpan, quality, aspect, pace, origin, gain, geometry, calibratedOver) = (nil, nil, nil, 1, .zero, [], nil, nil)
         (seen, pos) = (["x": [], "y": []], nil)
         if let snapshot, let saved = try? JSONDecoder().decode(Saved.self, from: snapshot) {
             load(saved)
@@ -183,6 +191,10 @@ import UIKit
     static let absoluteSpan = Span(w: Int(32767), h: Int(32767))
     /// Per report for a flick (home, back): ~0.1 s for the whole stroke. The board's default glide is for lists.
     static let flickStep = 2000
+    /// iPad, absolute mouse: the finger stays this long at the top of the home swipe before the lift. Released at
+    /// once (one `flick` on the board) it opened the App Switcher every time; with only the reply's round trip
+    /// before the `release` it went Home, but not always (iPad Air M3, landscape, USB, 2026-11-27).
+    static let absoluteHomeLift = 0.06
     /// A list drag (`hold`): the finger starts slowly, then glides a little slower than the firmware's own pace (245),
     /// and rests before lifting. 2026-11-17: fast drags jerked the page (a header pulled down a lot) and stopped at
     /// a different place each time. `easeShare` of the first segment goes at `easeStep`.
@@ -190,8 +202,12 @@ import UIKit
     /// Relative mouse: where the drag's moves end (shares of the stroke), each shorter than the last, so it slows to a
     /// stop; then `stillReports` pairs of one-unit moves over `hold`.
     static let relativeEase = [0.7, 0.9, 1.0], stillReports = 4
+    /// The absolute mouse's still move (of 32767): about one pixel of a tall iPad screen (2360 px), as `move 0 1`.
+    static let absoluteStill = 16
 
-    var calibrated: Bool { absolute || span != nil && (boardPace ?? pace) == pace }
+    var calibrated: Bool { absolute || span != nil && (boardPace ?? pace) == pace && linkFits }
+    /// The calibration was made over the link the mouse uses now, or one of them is unknown.
+    private var linkFits: Bool { calibratedOver == nil || boardInput == nil || boardInput == calibratedOver }
 
     /// iPad: the screen turned. Each orientation keeps its own calibration (calibration-portrait.json,
     /// calibration-landscape.json): load the one for `current` if there is one, so turning back and forth calibrates
@@ -201,7 +217,7 @@ import UIKit
         let target = Self.file(for: current, base: baseFile)
         guard target != file || calibrated else { return }  // this orientation has none: nothing to load again
         file = target
-        (calibratedSpan, quality, aspect, pace, origin, gain, geometry) = (nil, nil, nil, 1, .zero, [], nil)
+        (calibratedSpan, quality, aspect, pace, origin, gain, geometry, calibratedOver) = (nil, nil, nil, 1, .zero, [], nil, nil)
         (seen, pos) = (["x": [], "y": []], nil)
         if let data = try? Data(contentsOf: target), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             load(saved)
@@ -322,7 +338,7 @@ import UIKit
     /// (0, 0); the manual calibration fits the offset too when the board's own check click arrives.
     func finishCalibration(x: Double, y: Double, move: Int = Pointer.calibrationMove) {
         (quality, aspect, pace, origin, gain) = (nil, screenAspect(), boardPace ?? pace, .zero, [])
-        geometry = currentGeometry()
+        (geometry, calibratedOver) = (currentGeometry(), boardInput ?? calibratedOver)
         guard let s = Span(w: Double(move) / x, h: Double(move) / y), Self.plausible(s, aspect: aspect) else {
             log(String(format: "calibration: tap at (%.3f, %.3f) gives no usable span", x, y))
             return
@@ -341,7 +357,7 @@ import UIKit
         }
         calibratedSpan = s
         (quality, aspect, pace) = (max(x.rms, y.rms), screenAspect(), boardPace ?? pace)
-        (origin, gain, geometry) = (CGPoint(x: x.b, y: y.b), [], currentGeometry())
+        (origin, gain, geometry, calibratedOver) = (CGPoint(x: x.b, y: y.b), [], currentGeometry(), boardInput ?? calibratedOver)
         seen = ["x": [], "y": []]
         for p in samples {
             remember("x", (p.ux / Double(s.w) + x.b, p.fx))
@@ -387,11 +403,11 @@ import UIKit
 
     /// Calibration plus the observed landings, so the correction survives a restart.
     private func save() {
-        guard let span else { return }
+        guard let span, !absolute else { return }  // the file is the relative mouse's (AutoCalibrator.run)
         if Self.iPadPointer, let geometry { file = Self.file(for: geometry, base: baseFile) }
         let saved = Saved(w: span.w, h: span.h, seen: seen.mapValues { $0.map { [$0.0, $0.1] } }, quality: quality,
                           aspect: aspect, v: Self.samplesVersion, pace: pace, ox: origin.x, oy: origin.y,
-                          gain: gain.map { [$0.0, $0.1] }, geometry: geometry)
+                          gain: gain.map { [$0.0, $0.1] }, geometry: geometry, link: calibratedOver)
         try? JSONEncoder().encode(saved).write(to: file)
     }
 
@@ -482,8 +498,10 @@ import UIKit
 
     /// Whether the pointer shows on screen at all: wiggled twice and looked for near `p`, then anywhere (TouchCheck).
     /// nil = no live screen or calibration, or the board did not answer.
+    /// The absolute mouse: nil too. Its wiggle is an emulated move sized by the relative mouse's calibration (when
+    /// one is kept), so the search looked for the wrong shift and could report a pointer that works as missing.
     func pointerSeen(near p: CGPoint) async -> Bool? {
-        guard let screen, screen.live, span != nil else { return nil }
+        guard !absolute, let screen, screen.live, span != nil else { return nil }
         var fresh = true
         do {
             for _ in 0..<2 {
@@ -542,8 +560,10 @@ import UIKit
 
     /// Wiggle the pointer and find it on screen, near the target first, then anywhere. model: ask the vision
     /// model when the pixels don't show it (~20 s, rarely right); a tap's aim never waits for that.
+    /// Never with the absolute mouse: it lands where it is aimed (no position to find or learn), and the nudge is
+    /// sized by the relative mouse's span, so the search would only cost a wiggle and a few hundred ms per look.
     private func measure(_ x: Double, _ y: Double, model: Bool = true) async throws -> CGPoint? {
-        guard let screen, let span else { return nil }
+        guard !absolute, let screen, let span else { return nil }
         // iPad: the target is on the screen, the search on the frame (letterboxed, maybe); nil geometry on iPhone
         let geometry = currentGeometry(), rect = geometry?.contentRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         let near = geometry?.framePoint(fromScreen: CGPoint(x: x, y: y)) ?? CGPoint(x: x, y: y)
@@ -777,7 +797,7 @@ import UIKit
 
     func tap(_ x: Double, _ y: Double, aim: Bool = false) async throws {
         lastTapAt = CGPoint(x: x, y: y)
-        if recalibration.tap() { try await recalibrate() }
+        if !absolute, recalibration.tap() { try await recalibrate() }
         let from = pos  // where the tracked pointer was, for a tap that set off something else (another app in front)
         try await point(x, y, aim: aim)
         log(String(format: "tap (%.3f, %.3f): pointer from %@ to %@", x, y, from.map { "\($0.0) \($0.1)" } ?? "unknown",
@@ -852,7 +872,7 @@ import UIKit
                                  step: hold && points.count == 2 ? Self.dragStep : nil, held: true)
                 from = p
             }
-            if hold && !absolute { try await restStill() } else if hold { try await Task.sleep(nanoseconds: UInt64(Self.hold * 1e9)) }
+            if hold && (!absolute || swipeHome) { try await restStill() } else if hold { try await Task.sleep(nanoseconds: UInt64(Self.hold * 1e9)) }
         } catch {
             _ = try? await device.send("release")
             throw error
@@ -865,14 +885,18 @@ import UIKit
     /// length). One-unit moves there and back tell it the finger stands still.
     /// Bounded by time, at least one pair: each move waits for the board's answer, and 4 pairs took 1.8 s instead of
     /// `hold` (2026-11-19, 14 swipes of one run).
+    /// The absolute mouse over Bluetooth too: a raw drag released right after its glide scrolled on (iPad Air M3,
+    /// 2026-11-26); there the pair is `abs` one `absoluteStill` step down and back, at the drag's end. Over USB the
+    /// absolute mouse rests silently, as checked (2026-11-18).
     private func restStill() async throws {
         let gap = Self.hold / Double(Self.stillReports * 2)
         let deadline = Date().addingTimeInterval(Self.hold * 2)
+        let at = absolute ? pos : nil
         for pair in 0..<Self.stillReports {
             if pair > 0, Date() >= deadline { break }
-            try await device.send("move 0 1")
+            try await device.send(at.map { "abs \($0.0) \(min($0.1 + Self.absoluteStill, Self.absoluteSpan.h))" } ?? "move 0 1")
             try await Task.sleep(nanoseconds: UInt64(gap * 1e9))
-            try await device.send("move 0 -1")
+            try await device.send(at.map { "abs \($0.0) \($0.1)" } ?? "move 0 -1")
             try await Task.sleep(nanoseconds: UInt64(gap * 1e9))
         }
     }
@@ -989,11 +1013,15 @@ import UIKit
     func homeSwipe(full: Bool = false) async throws {
         defer { pos = nil }  // edge clamping or a cancelled stroke invalidates the tracked position
         try Task.checkCancellation()
-        try await point(0.5, absolute ? 0.999 : 0.995)
+        try await point(0.5, 0.995)
         if absolute {
+            // Down into the bottom edge, as the relative mouse pushes past it below: parked at 0.999 with no move
+            // into the edge, the press there sometimes did not start the home swipe (iPad, 2026-11-27).
+            try await point(0.5, 1)
             do {
                 try await device.send("press")
                 try await moveTo(dx(0.5), dy(0.15), rehome: false, flick: true)
+                if Self.iPadPointer { try await Task.sleep(nanoseconds: UInt64(Self.absoluteHomeLift * 1e9)) }
             } catch {
                 _ = try? await device.send("release")
                 throw error

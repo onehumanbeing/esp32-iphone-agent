@@ -17,15 +17,16 @@ Screen capture still uses AirPlay over Wi-Fi. The BLE HID build adds wireless in
 
 ## Build the firmware
 
-Run the matching command from the repository root. Both wireless targets require `--build-only` and use relative mouse movement. The `--abs` option is available only for USB.
+Run the matching command from the repository root. For the standard 8 MB board, the default image carries both USB and BLE HID and is switched in the app ([one image, USB HID or BLE HID](hid-mode-switch.md)); `--ble-hid` is deprecated. The BLE-only targets require `--build-only` and use relative mouse movement. The deprecated `--abs` option builds a USB-only image.
 
 | Target | Command | Output |
 | --- | --- | --- |
-| Standard 8 MB USB | `hardware/flash.sh --build-only` | `hardware/build/` |
-| Standard 8 MB BLE HID | `hardware/flash.sh --ble-hid --build-only` | `hardware/build/ble-hid/` |
+| Standard 8 MB, USB and BLE HID | `hardware/flash.sh --build-only` | `hardware/build/` |
+| Standard 8 MB USB only | `hardware/flash.sh --usb-only --build-only` | `hardware/build/usb-only/` |
+| Standard 8 MB BLE HID (deprecated) | `hardware/flash.sh --ble-hid --build-only` | `hardware/build/ble-hid/` |
 | Note 4 BLE HID | `hardware/flash.sh --note4 --build-only` | `hardware/build/note4/` |
 
-The standard BLE build uses the reference ESP32-S3 configuration with 8 MB flash and OPI PSRAM. It lets you build BLE HID independently of Note 4. Before flashing, check that the chip, flash, PSRAM and partition layout match your board. Make a full flash backup, then follow the board's wired installation procedure. The web installer and in-app updater distribute only the standard USB firmware.
+The standard BLE build uses the reference ESP32-S3 configuration with 8 MB flash and OPI PSRAM. It lets you build BLE HID independently of Note 4. Before flashing, check that the chip, flash, PSRAM and partition layout match your board. Make a full flash backup, then follow the board's wired installation procedure. The web installer and in-app updater distribute only the standard board's firmware.
 
 ## Pair and verify
 

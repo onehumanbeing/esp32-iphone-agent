@@ -334,6 +334,43 @@ import XCTest
         XCTAssertNil(try XCTUnwrap(BoardStatus.decode(Data(#"{"usb":"ok"}"#.utf8))).hidm, "single-mode firmware")
     }
 
+    /// A USB+BLE board reports its pointer (ptr), and abs 1 with the absolute mouse; neither is carried: a board
+    /// whose status has none (older firmware in Bluetooth mode) has no pointer to choose, and the relative mouse
+    /// must calibrate again.
+    func testDualHIDBoardReportsItsPointerMode() throws {
+        let abs = try XCTUnwrap(BoardStatus.decode(Data(#"{"abs":1,"hidm":"usb","ptr":"abs","usb":"ok"}"#.utf8)))
+        XCTAssertEqual(abs.ptr, "abs")
+        XCTAssertEqual(abs.abs, 1)
+        let rel = try XCTUnwrap(BoardStatus.decode(Data(#"{"hidm":"usb","ptr":"rel","usb":"ok"}"#.utf8)))
+        XCTAssertEqual(abs.merged(with: rel).ptr, "rel")
+        XCTAssertNil(abs.merged(with: rel).abs)
+        let ble = try XCTUnwrap(BoardStatus.decode(Data(#"{"hidm":"ble","hid":"ok","usb":"ok"}"#.utf8)))
+        XCTAssertNil(rel.merged(with: ble).ptr, "older firmware in Bluetooth mode: no pointer to choose")
+    }
+
+    /// Bluetooth-only images (Note 4, StopWatch, --ble-hid) have no `ptrmode`: no Pointer picker, and never the
+    /// absolute pointer, even if a status said abs. A USB+BLE board switches in both modes; a --abs USB build is
+    /// absolute but can't switch.
+    func testOnlyAUSBAndBluetoothBoardHasAPointerChoice() throws {
+        func status(_ json: String) throws -> BoardStatus { try XCTUnwrap(BoardStatus.decode(Data(json.utf8))) }
+        for json in [#"{"usb":"ok","hid":"ok","board":"note4"}"#, #"{"usb":"ok","hid":"ok","board":"stopwatch","ota":1}"#,
+                     #"{"usb":"off","hid":"ok"}"#, #"{"usb":"ok","hid":"ok","abs":1,"ptr":"abs"}"#] {
+            let s = try status(json)
+            XCTAssertTrue(s.bluetoothOnly, json)
+            XCTAssertFalse(s.pointerSwitchable, json)
+            XCTAssertFalse(s.absolutePointer, json)
+        }
+        let dualBLE = try status(#"{"usb":"ok","hid":"ok","hidm":"ble","abs":1,"ptr":"abs"}"#)
+        XCTAssertTrue(dualBLE.pointerSwitchable)
+        XCTAssertTrue(dualBLE.absolutePointer)
+        let dualUSB = try status(#"{"usb":"ok","hidm":"usb","ptr":"rel"}"#)
+        XCTAssertTrue(dualUSB.pointerSwitchable)
+        XCTAssertFalse(dualUSB.absolutePointer)
+        let absBuild = try status(#"{"usb":"ok","abs":1}"#)
+        XCTAssertFalse(absBuild.pointerSwitchable)
+        XCTAssertTrue(absBuild.absolutePointer)
+    }
+
     /// Lightning up to the 14 Pro (iPhone15,3); USB-C from the iPhone 15 (iPhone15,4), the 16e included.
     func testLightningModels() {
         for m in ["iPhone10,6", "iPhone12,8", "iPhone14,5", "iPhone14,6", "iPhone14,7", "iPhone14,8", "iPhone15,2", "iPhone15,3"] {
@@ -396,6 +433,22 @@ import XCTest
         XCTAssertEqual(board.status?.inputReady, true)
     }
 
+    /// iOS caches a peripheral's name: reflashed with another --name, the board was "ESP32 Agent 6AD5" in Settings ›
+    /// Board while it advertised "Manina02 6AD5" (2026-11-26). The name in the board's full status wins, and a
+    /// compact status (no name) keeps it.
+    func testTheBoardsOwnNameBeatsTheCachedOne() throws {
+        let kept = UserDefaults.standard.string(forKey: BoardName.key)
+        defer { UserDefaults.standard.set(kept, forKey: BoardName.key) }
+        let board = BoardLink(mock: true)
+        board.mockConnect(name: "ESP32 Agent 6AD5", net: NetConfig(mode: "ap"))
+        board.updateStatus(try XCTUnwrap(BoardStatus.decode(Data(#"{"fw":"0.2.8","usb":"ok","name":"Manina02 6AD5"}"#.utf8))))
+        XCTAssertEqual(board.name, "Manina02 6AD5")
+        XCTAssertEqual(BoardName.current, "Manina02", "what Screen Mirroring lists")
+        board.updateStatus(try XCTUnwrap(BoardStatus.decode(Data(#"{"fw":"0.2.8","usb":"ok","ap":"idle"}"#.utf8))))
+        XCTAssertEqual(board.name, "Manina02 6AD5")
+        XCTAssertEqual(board.status?.name, "Manina02 6AD5")
+    }
+
     func testWirelessPairingIsSeparateFromTheControlConnection() throws {
         let board = BoardLink(mock: true)
         let full = try XCTUnwrap(BoardStatus.decode(Data(#"{"board":"esp32s3","usb":"ok","hid":"off","ap":"streaming"}"#.utf8)))
@@ -435,6 +488,32 @@ import XCTest
         board.updateStatus(BoardStatus(hid: "ok"))
         XCTAssertEqual(board.status?.inputReady, true)
         XCTAssertNil(board.status?.abs)
+    }
+
+    /// The absolute mouse counts as calibrated even with AssistiveTouch off, so onboarding waits for the pointer
+    /// seen instead (the user's Yes, a working tap), never offers a calibration it would skip, and then moves on.
+    /// The relative mouse still waits for its calibration.
+    func testSetupWithTheAbsolutePointerWaitsUntilThePointerIsSeen() {
+        let app = AppModel.shared, board = BoardLink(mock: true)
+        let absolute = app.pointer.absolute
+        defer { app.pointer.absolute = absolute }
+        let calibrator = AutoCalibrator(app: app)
+        let view = OnboardingView(app: app, board: board, feed: app.feed, settings: app.settings,
+                                  calibrator: calibrator, pointer: app.pointer, start: .act)
+        board.mockConnect(name: "board", net: NetConfig(mode: "ap"))
+        board.updateStatus(BoardStatus(abs: 1, usb: "ok"))
+        app.pointer.absolute = false
+        XCTAssertEqual(calibrator.pointerReady, calibrator.hasValidCalibration, "relative: the calibration, as before")
+        app.pointer.absolute = true
+        XCTAssertTrue(calibrator.hasValidCalibration, "nothing to calibrate")
+        XCTAssertFalse(calibrator.pointerReady, "but no sign yet that iOS shows the pointer (AssistiveTouch)")
+        XCTAssertFalse(view.pageDone)
+        XCTAssertFalse(view.primaryEnabled, "no Calibrate button for the absolute mouse")
+        calibrator.userSeesPointer(true)
+        XCTAssertTrue(calibrator.pointerReady)
+        XCTAssertTrue(view.pageDone)
+        XCTAssertTrue(view.primaryEnabled)
+        XCTAssertFalse(calibrator.busy)
     }
 
     func testCalibratedSetupCanContinueWithSleepingUSBButWaitsForWirelessInput() {
@@ -515,7 +594,8 @@ import XCTest
         XCTAssertFalse(BoardStatus(fw: .init([0, 2, 2]), usb: "off", board: "note4").acceptsUSBRelease)
         XCTAssertFalse(BoardStatus(usb: "ok", hid: "off").acceptsUSBRelease)
         XCTAssertFalse(BoardStatus(usb: "ok", board: "another-board").acceptsUSBRelease)
-        XCTAssertFalse(BoardStatus(usb: "ok", hidm: "usb").acceptsUSBRelease)  // dual board in USB mode: no OTA server
+        XCTAssertFalse(BoardStatus(usb: "ok", hidm: "usb").acceptsUSBRelease)  // the first USB+BLE images: no OTA server
+        XCTAssertFalse(BoardStatus(usb: "ok", hid: "ok", hidm: "ble").acceptsUSBRelease)
         let usb = BoardStatus(usb: "ok")
         XCTAssertTrue(usb.acceptsUSBRelease)
         XCTAssertTrue(usb.inputReady)
@@ -634,6 +714,105 @@ import XCTest
         let again = Pointer(device: FakeDevice(), calibrationFile: file)
         again.boardPace = 2
         XCTAssertTrue(again.calibrated)
+    }
+
+    /// A USB+BLE board switched with `hidmode`: a calibration over one link doesn't fit the other.
+    func testACalibrationOverAnotherLinkIsDoneAgain() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"w":400,"h":800,"v":3,"pace":3}"#.utf8).write(to: file)  // saved before the link was kept
+        let pointer = Pointer(device: FakeDevice(), calibrationFile: file)
+        pointer.boardPace = 3
+        XCTAssertTrue(pointer.calibrated)  // no status yet
+        pointer.boardInput = "usb"
+        XCTAssertTrue(pointer.calibrated, "an older calibration fits a USB board")
+        pointer.boardInput = "ble"
+        XCTAssertTrue(pointer.calibrated, "and a Bluetooth-only board: it was made over Bluetooth, no recalibration")
+        pointer.boardInput = "usb"
+        pointer.finishCalibration(x: 0.5, y: 0.25)  // now made over USB, and kept so
+        XCTAssertTrue(pointer.calibrated)
+        let again = Pointer(device: FakeDevice(), calibrationFile: file)  // kept with the file
+        again.boardPace = 3
+        again.boardInput = "usb"
+        XCTAssertTrue(again.calibrated)
+        again.boardInput = "ble"
+        XCTAssertFalse(again.calibrated, "switched to Bluetooth: calibrate again")
+        again.finishCalibration(x: 0.5, y: 0.25)
+        XCTAssertTrue(again.calibrated)
+        again.boardInput = "usb"
+        XCTAssertFalse(again.calibrated, "switched back to USB")
+    }
+
+    /// The absolute mouse never calibrates, so the user's "Yes" or a run's working tap is the Pointer chip's and
+    /// Check-up's evidence; "Yes" starts no calibration. The relative mouse keeps its own evidence.
+    func testTheAbsolutePointerIsProvenByTheUsersYesWithoutACalibration() {
+        let app = AppModel.shared
+        let calibrator = AutoCalibrator(app: app)
+        let absolute = app.pointer.absolute
+        defer { app.pointer.absolute = absolute }
+        app.pointer.absolute = false
+        calibrator.pointerWorks("a tap changed the screen")
+        XCTAssertFalse(calibrator.pointerProven, "the relative mouse: a calibration or the look proves it, as before")
+        app.pointer.absolute = true
+        XCTAssertFalse(calibrator.pointerProven)
+        calibrator.userSeesPointer(false)
+        XCTAssertFalse(calibrator.pointerProven)
+        calibrator.userSeesPointer(true)
+        XCTAssertTrue(calibrator.pointerProven)
+        XCTAssertFalse(calibrator.busy, "no calibration for the absolute mouse")
+        XCTAssertEqual(calibrator.phase, .idle)
+        let other = AutoCalibrator(app: app)
+        other.pointerWorks("a tap changed the screen")
+        XCTAssertTrue(other.pointerProven)
+    }
+
+    /// The absolute pointer not seen twice in a row (the user's "No", a touch check that couldn't find it) offers the
+    /// relative pointer, only on a board that can switch; a sign it works resets the count; nothing switches by itself.
+    func testTheAbsolutePointerNotSeenTwiceOffersTheRelativeOne() {
+        let app = AppModel.shared
+        let calibrator = AutoCalibrator(app: app)
+        let absolute = app.pointer.absolute
+        defer { app.pointer.absolute = absolute }
+        app.pointer.absolute = false
+        calibrator.userSeesPointer(false)
+        calibrator.pointerNotSeen("a tap changed nothing, pointer not found")
+        XCTAssertEqual(calibrator.absoluteMisses, 0, "the relative mouse has its own help")
+        app.pointer.absolute = true
+        calibrator.userSeesPointer(false)
+        XCTAssertEqual(calibrator.absoluteMisses, 1)
+        XCTAssertFalse(AutoCalibrator.offersRelative(absolute: true, misses: calibrator.absoluteMisses, switchable: true),
+                       "one miss: not yet")
+        calibrator.pointerWorks("a tap changed the screen")
+        XCTAssertEqual(calibrator.absoluteMisses, 0, "in a row: a sign it works starts over")
+        calibrator.userSeesPointer(false)
+        calibrator.pointerNotSeen("a tap changed nothing, pointer not found")
+        XCTAssertEqual(calibrator.absoluteMisses, 2)
+        XCTAssertTrue(AutoCalibrator.offersRelative(absolute: true, misses: 2, switchable: true))
+        XCTAssertFalse(AutoCalibrator.offersRelative(absolute: true, misses: 2, switchable: false),
+                       "a --abs build or a Bluetooth-only board can't switch")
+        XCTAssertFalse(AutoCalibrator.offersRelative(absolute: false, misses: 2, switchable: true))
+        // AppModel.shared's board is not a USB+BLE one here: no offer, and the button's action does nothing
+        XCTAssertFalse(calibrator.offersRelative)
+        calibrator.switchToRelative()
+        XCTAssertFalse(calibrator.switchingToRelative)
+        XCTAssertTrue(app.pointer.absolute, "never switched without the offer and the user's tap")
+    }
+
+    /// The calibration file is the relative mouse's: nothing measured with the absolute mouse replaces it (switched
+    /// back with `ptrmode rel`, every tap missed after a calibration made in absolute mode, 2026-11-23).
+    func testTheAbsoluteMouseNeverReplacesTheRelativeCalibration() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"w":606,"h":1262,"v":3,"pace":3,"link":"usb"}"#.utf8).write(to: file)
+        let pointer = Pointer(device: FakeDevice(), calibrationFile: file)
+        pointer.absolute = true
+        pointer.finishCalibration(x: 0.9, y: 0.9)
+        pointer.setQuality(0.5)
+        pointer.absolute = false
+        let saved = Pointer(device: FakeDevice(), calibrationFile: file)
+        XCTAssertEqual(saved.span?.w, 606)
+        XCTAssertEqual(saved.span?.h, 1262)
+        XCTAssertNil(saved.quality)
     }
 
     func testScreenGeometryRoundTripsALandscapeLetterbox() {
@@ -865,13 +1044,50 @@ import XCTest
                        ["press", "abs 16384 20971 90", "abs 16384 15073 160", "abs 16384 13107 90", "release"])
     }
 
+    /// Over Bluetooth the absolute mouse rests with still moves at the drag's end (a silent rest let the list glide
+    /// on after the lift, iPad 2026-11-26): `abs` one step down and back, then release, at the same spot.
+    func testABluetoothAbsoluteDragRestsWithStillMovesBeforeTheLift() async throws {
+        let device = FakeDevice()
+        let pointer = pointer(device)
+        pointer.absolute = true
+        pointer.swipeHome = true  // a wireless board
+        try await pointer.swipe(0.5, 0.7, 0.5, 0.4, hold: true)
+        let end = Array(device.sent.drop { $0 != "abs 16384 13107 90" })
+        XCTAssertEqual(end.first, "abs 16384 13107 90")
+        XCTAssertEqual(end.last, "release")
+        let rest = end.dropFirst().dropLast()
+        XCTAssertFalse(rest.isEmpty)
+        XCTAssertTrue(rest.count.isMultiple(of: 2))
+        for (i, c) in rest.enumerated() { XCTAssertEqual(c, i.isMultiple(of: 2) ? "abs 16384 13123" : "abs 16384 13107") }
+        XCTAssertFalse(device.sent.contains { $0.hasPrefix("move") })
+        let ble = try XCTUnwrap(BoardStatus.decode(Data(#"{"fw":"0.2.8","abs":1,"usb":"ok","hid":"ok","hidm":"ble","ptr":"abs"}"#.utf8)))
+        XCTAssertEqual(ble.ptr, "abs")
+        XCTAssertEqual(ble.abs, 1)
+    }
+
     func testAbsolutePointerGoesHomeWithAFlickNotTheHomeKey() async throws {
         let device = FakeDevice()
         let pointer = pointer(device)
         pointer.absolute = true
         try await pointer.goHome()
         XCTAssertFalse(device.sent.contains("homescreen"))
-        XCTAssertEqual(Array(device.sent.suffix(3)), ["press", "abs 16384 4915 2000", "release"])  // a flick, not a glide
+        // from just above the home bar down into the bottom edge, then a flick, not a glide
+        XCTAssertEqual(Array(device.sent.suffix(5)), ["abs 16384 32603", "abs 16384 32767", "press", "abs 16384 4915 2000", "release"])
+    }
+
+    /// iPad: the absolute home swipe rests at the top before the lift, never one `flick` (that opened the App
+    /// Switcher every time, 2026-11-27).
+    func testAbsoluteHomeSwipeOnIPadRestsBeforeTheLift() async throws {
+        DeviceKind.isPad = true
+        defer { DeviceKind.isPad = false }
+        let device = FakeDevice()
+        let pointer = pointer(device)
+        pointer.absolute = true
+        let start = Date()
+        try await pointer.homeSwipe()
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), Pointer.absoluteHomeLift)
+        XCTAssertEqual(Array(device.sent.suffix(3)), ["press", "abs 16384 4915 2000", "release"])
+        XCTAssertFalse(device.sent.contains { $0.hasPrefix("flick") })
     }
 
     /// iOS ignores a Home key over Bluetooth HID (2026-11-19): a wireless board goes Home with the flick only.
@@ -918,6 +1134,24 @@ import XCTest
         try await pointer.switchToPreviousApp()
         XCTAssertFalse(device.sent.contains { $0.hasPrefix("flick") || $0.hasPrefix("move") })
         XCTAssertEqual(Array(device.sent.suffix(3)), ["press", "abs 26214 32734 2000", "release"])
+    }
+
+    /// The absolute mouse lands where it is aimed: no wiggle to find the pointer after a tap, for the touch check or
+    /// an aimed tap, even with the relative mouse's calibration still on file (its span would size the nudge).
+    func testAbsolutePointerNeverWigglesToFindThePointer() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"w":606,"h":1262,"v":4,"pace":1,"link":"usb"}"#.utf8).write(to: file)
+        let device = FakeDevice()
+        let pointer = Pointer(device: device, calibrationFile: file, screen: FakeScreen())
+        pointer.absolute = true
+        try await pointer.tap(0.5, 0.25, aim: true)
+        let landed = await pointer.landing(0.5, 0.25)
+        let seen = await pointer.pointerSeen(near: CGPoint(x: 0.5, y: 0.25))
+        XCTAssertNil(landed)
+        XCTAssertNil(seen, "can't tell, not \"the pointer is missing\"")
+        XCTAssertFalse(device.sent.contains { $0.hasPrefix("move") || $0 == "home" }, "\(device.sent)")
+        XCTAssertEqual(device.sent, ["release", "abs 16384 8192", "click"])
     }
 
     func testAPointerFlashedBackToRelativeStopsSendingAbs() async throws {

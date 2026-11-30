@@ -33,6 +33,7 @@ struct PointerSeeCheck: View {
             stage
             if answer == false {
                 notSeen(TouchCheck.diagnosis(assistiveTouch: true, status: board.status))
+                RelativePointerOffer(calibrator: calibrator)
             } else if answer == true {
                 Label("Great, the board's pointer reaches this iPhone.", systemImage: "checkmark.circle.fill")
                     .font(.subheadline).foregroundStyle(Palette.ok)
@@ -111,7 +112,8 @@ struct PointerSeeCheck: View {
         Analytics.capture("pointer_see_check", ["seen": seen, "assistive_touch": assistiveTouch, "wireless": wireless,
                                                 "calibrated": pointer.calibrated])
         DebugLog.write("pointer see check: user says \(seen ? "seen" : "not seen") (wireless \(wireless), calibrated \(pointer.calibrated))")
-        if seen { Haptics.success(); onSeen?() }
+        if seen { calibrator.pointerWorks("the user sees it"); Haptics.success(); onSeen?() }
+        else { calibrator.pointerNotSeen("the user doesn't see it") }
     }
 
     /// Calibrated: put the pointer at Manina first. Then circles of relative moves, Manina's eyes in step, until the
@@ -160,5 +162,27 @@ struct PointerSeeCheckPage: View {
         .background(Palette.surface)
         .navigationTitle("Pointer Check")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The absolute pointer was not seen `AutoCalibrator.relativeOfferAfter` times in a row: one line and a one-tap
+/// switch to the relative pointer (`ptrmode rel`, then a calibration). Never switched without the user's tap.
+struct RelativePointerOffer: View {
+    @ObservedObject var calibrator: AutoCalibrator
+
+    var body: some View {
+        if calibrator.offersRelative || calibrator.switchingToRelative {
+            VStack(alignment: .leading, spacing: Space.s) {
+                Text("The pointer still isn't showing. The relative pointer may work better.")
+                    .font(.footnote).fixedSize(horizontal: false, vertical: true)
+                Button { calibrator.switchToRelative() } label: {
+                    Label(calibrator.switchingToRelative ? "Switching to the relative pointer…" : "Use Relative Pointer",
+                          systemImage: "cursorarrow.motionlines")
+                }
+                .buttonStyle(.borderedProminent).controlSize(.small).buttonBorderShape(.capsule)
+                .disabled(calibrator.switchingToRelative)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

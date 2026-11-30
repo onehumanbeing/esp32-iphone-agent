@@ -20,9 +20,22 @@ static uint8_t mouseButtons, keys[8];
 static uint32_t batteryAt, lastReportAt;
 static volatile uint32_t reportsSent, reportsFailed, reportsWaited, reportMaxMs;  // ble_hid_diag
 
+// The Bluetooth mouse is relative, or absolute (ble_hid_use_absolute, before ble_hid_begin): the USB absolute
+// mouse's report (buttons, X and Y 0-32767 across the screen, wheel) under the same report ID 1, with `move`
+// emulated on it as on USB. iPad Air M3, 2026-11-26: it landed, clicked, dragged and long-pressed where aimed.
+// iOS keeps the report map it read when it paired: a change reaches it with Service Changed (hid_mode.cpp) or a
+// new pairing.
+static bool absMouse;
+static const int ABS_FULL = 32767, ABS_MOVE_SCALE = 50;  // as AbsMouse (abs_mouse.h)
+static uint16_t absX, absY;
+static size_t mouseReport() { return absMouse ? 6 : 5; }
+
+void ble_hid_use_absolute(bool on) { absMouse = on; }
+bool ble_hid_absolute() { return absMouse; }
+
 static void resetReports() {
   uint8_t zero[8] = {};
-  inputs[0]->setValue(zero, 5);
+  inputs[0]->setValue(zero, mouseReport());
   inputs[1]->setValue(zero, 8);
   inputs[2]->setValue(zero, 2);
 }
@@ -37,12 +50,27 @@ static HidSubscription hidSubscription;
 void ble_hid_begin(NimBLEServer *server) {
   auto *hid = new NimBLEHIDDevice(server);
   hidDevice = hid;
-  static uint8_t map[] = {
+  static uint8_t relMap[] = {
     TUD_HID_REPORT_DESC_MOUSE(HID_REPORT_ID(1)),
     TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(2)),
     TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(3))
   };
-  hid->setReportMap(map, sizeof map);
+  static uint8_t absMap[] = {
+    0x05, 0x01, 0x09, 0x02, 0xA1, 0x01,  // Generic Desktop, Mouse, Application
+    0x85, 0x01,                          //   report ID 1, as the relative mouse's
+    0x09, 0x01, 0xA1, 0x00,              //   Pointer, Physical
+    0x05, 0x09, 0x19, 0x01, 0x29, 0x03,  //     Buttons 1-3
+    0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x03, 0x81, 0x02,
+    0x95, 0x05, 0x81, 0x03,              //     padding
+    0x05, 0x01, 0x09, 0x30, 0x09, 0x31,  //     X, Y: absolute, 0-32767
+    0x15, 0x00, 0x26, 0xFF, 0x7F, 0x35, 0x00, 0x46, 0xFF, 0x7F, 0x75, 0x10, 0x95, 0x02, 0x81, 0x02,
+    0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x35, 0x00, 0x45, 0x00, 0x75, 0x08, 0x95, 0x01, 0x81, 0x06,  // Wheel
+    0xC0, 0xC0,
+    TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(2)),
+    TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(3))
+  };
+  if (absMouse) hid->setReportMap(absMap, sizeof absMap);
+  else hid->setReportMap(relMap, sizeof relMap);
   hid->setManufacturer("ESP32 iPhone Agent");
   hid->setPnp(2, MANINA_USB_VID, MANINA_USB_PID, 0x0101);  // usb_id.h
   hid->setHidInfo(0, 3);
@@ -143,7 +171,9 @@ void ble_hid_poll(bool timedHold) {
   if (ble_hid_ready() && (releasePending || (!timedHold && mouseButtons && now - lastReportAt >= 5000))) {
     if (!ble_hid_command_begin(lastGeneration)) return;
     uint8_t zero[8] = {};
-    send(0, zero, 5);
+    uint8_t up[] = {0, (uint8_t)absX, (uint8_t)(absX >> 8), (uint8_t)absY, (uint8_t)(absY >> 8), 0};  // stays put
+    if (absMouse) send(0, up, sizeof up);
+    else send(0, zero, 5);
     send(1, zero, 8);
     send(2, zero, 2);
     if (!failed) {
@@ -159,10 +189,39 @@ void ble_hid_poll(bool timedHold) {
   }
 }
 
-void BleHidMouse::move(int8_t x, int8_t y, int8_t wheel, int8_t pan) {
-  int8_t report[] = {static_cast<int8_t>(mouseButtons), x, y, wheel, pan};
-  send(0, report, sizeof report);
+static void absReport(int8_t wheel) {
+  uint8_t r[] = {mouseButtons, (uint8_t)absX, (uint8_t)(absX >> 8), (uint8_t)absY, (uint8_t)(absY >> 8), (uint8_t)wheel};
+  send(0, r, sizeof r);
 }
+void BleHidMouse::move(int8_t x, int8_t y, int8_t wheel, int8_t pan) {
+  if (!absMouse) {
+    int8_t report[] = {static_cast<int8_t>(mouseButtons), x, y, wheel, pan};
+    return send(0, report, sizeof report);
+  }
+  if (x || y) {
+    absX = constrain((long)absX + x * ABS_MOVE_SCALE, 0, ABS_FULL);
+    absY = constrain((long)absY + y * ABS_MOVE_SCALE, 0, ABS_FULL);
+  }
+  absReport(wheel);
+}
+void BleHidMouse::moveTo(long x, long y) {
+  absX = constrain(x, 0, ABS_FULL);
+  absY = constrain(y, 0, ABS_FULL);
+  absReport(0);
+}
+// As AbsMouse::glideTo: bounded steps and reports (the 8 s watchdog), each report one notification
+void BleHidMouse::glideTo(long x, long y, int step, int ms) {
+  step = max(step, 64);
+  x = constrain(x, 0, ABS_FULL);
+  y = constrain(y, 0, ABS_FULL);
+  long x0 = absX, y0 = absY;
+  long n = min(max(labs(x - x0), labs(y - y0)) / step + 1, 250L);
+  for (long i = 1; i <= n; i++) {
+    moveTo(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n);
+    delay(ms);
+  }
+}
+bool BleHidMouse::held() const { return mouseButtons != 0; }
 void BleHidMouse::press(uint8_t buttons) { mouseButtons |= buttons; move(0, 0); }
 void BleHidMouse::release(uint8_t buttons) { mouseButtons &= ~buttons; move(0, 0); }
 

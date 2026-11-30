@@ -38,9 +38,19 @@ import UIKit
     /// Whether the board's pointer was seen on this iPhone on this link (PointerProof): the Pointer chip, the start.
     @Published var proof = PointerProof()
     @Published private(set) var proving = false
+    /// The absolute pointer not shown to work, in a row: the user's "No" or a run's touch check that changed nothing
+    /// and could not find the pointer. A sign it works resets it. At `relativeOfferAfter` the relative pointer is
+    /// offered (RelativePointerOffer), never switched to without the user.
+    @Published private(set) var absoluteMisses = 0
+    @Published private(set) var switchingToRelative = false
+    static let relativeOfferAfter = 2
     /// Surely not seen on this link: the Pointer chip is red, Start is held back, the help says why.
     var pointerMissing: Bool { proof.blocks(on: app.board.commands.links) }
     var pointerProven: Bool { proof.verdict(on: app.board.commands.links) == .seen }
+    /// Onboarding's evidence that the pointer works on this iPhone: a valid calibration for the relative mouse. The
+    /// absolute one has nothing to calibrate (`calibrated` is always true, with AssistiveTouch off too), so the
+    /// pointer seen on this link: the user's "Yes", a passed touch check (pointerWorks).
+    var pointerReady: Bool { app.pointer.absolute ? pointerProven : hasValidCalibration }
     /// The calibration board is up.
     @Published private(set) var boardOpen = false
     /// The small success toast ("Pointer calibrated ±0.6%").
@@ -102,6 +112,9 @@ import UIKit
 
     /// One automatic calibration, on the board when the app is in front.
     func run(why: String) async {
+        // The absolute mouse needs none, and measuring it would replace the relative mouse's calibration with its
+        // moves: switched back with `ptrmode rel`, every tap missed (iPhone 15, 2026-11-23).
+        guard !app.pointer.absolute else { return app.say("calibration: not needed with the absolute mouse") }
         // An open keyboard would take the board's test taps (and type into the field): close it first.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         reason = why
@@ -306,9 +319,79 @@ import UIKit
     func userSeesPointer(_ seen: Bool) {
         app.say("pointer question: the user " + (seen ? "sees" : "doesn't see") + " the pointer")
         Analytics.capture("pointer_question", ["seen": seen])
-        guard seen else { return }
+        guard seen else { return pointerNotSeen("the user doesn't see it") }
+        // The absolute mouse lands where aimed and has nothing to calibrate (run() skips it): the answer is the proof
+        if app.pointer.absolute { return pointerWorks("the user sees it") }
         proof = PointerProof()
         if !app.agent.running && !busy { calibrate(why: String(localized: "you can see the pointer")) }
+    }
+
+    /// Evidence that the absolute mouse's pointer reaches this iPhone (the user's "Yes", a run's touch check): no
+    /// calibration ever records it, and PointerProof's look can't tell for it, so without this the Pointer chip
+    /// stayed yellow and Check-up said "Couldn't tell" for good. The relative mouse keeps its own evidence (a
+    /// calibration, the look) as before.
+    func pointerWorks(_ why: String) {
+        guard app.pointer.absolute else { return }
+        absoluteMisses = 0
+        let link = app.board.commands.links
+        guard proof.verdict(on: link) != .seen else { return }
+        proof.record(.seen, link: link)
+        app.say("pointer proof: seen (\(why))")
+    }
+
+    /// The absolute pointer was not seen (the user's "No", a touch check that could not find it): one more in a row.
+    /// The relative mouse has its own help for that (PointerHelp, TouchCheck's stop).
+    func pointerNotSeen(_ why: String) {
+        guard app.pointer.absolute else { return }
+        absoluteMisses += 1
+        app.say("pointer: not seen with the absolute mouse (\(why)), \(absoluteMisses) in a row")
+    }
+
+    /// Offer the relative pointer: the absolute one was not seen `relativeOfferAfter` times in a row, and the board
+    /// can switch (a USB+BLE board; a --abs build or a Bluetooth-only board can't).
+    static func offersRelative(absolute: Bool, misses: Int, switchable: Bool) -> Bool {
+        absolute && switchable && misses >= relativeOfferAfter
+    }
+    var offersRelative: Bool {
+        Self.offersRelative(absolute: app.pointer.absolute, misses: absoluteMisses,
+                            switchable: app.board.status?.pointerSwitchable == true)
+    }
+
+    /// The user's tap on "Use Relative Pointer": `ptrmode rel` (the board restarts into it), the old relative
+    /// calibration dropped, then a fresh calibration once the mouse and the mirrored screen are back (else the next
+    /// run's ensureCalibrated does it).
+    func switchToRelative() {
+        guard offersRelative, !switchingToRelative else { return }
+        switchingToRelative = true
+        problem = nil
+        app.say("pointer: switching to the relative mouse (the user asked)")
+        Analytics.capture("pointer_relative_fallback", ["misses": absoluteMisses])
+        Task {
+            defer { switchingToRelative = false }
+            do {
+                _ = try await app.board.commands.send("ptrmode rel")
+            } catch {
+                problem = String(localized: "The board did not switch to the relative pointer.")
+                return
+            }
+            absoluteMisses = 0
+            // restarts in ~5 s; Screen Mirroring has to be started again before the calibration can look
+            for _ in 0..<120 {
+                if app.board.status?.ptr == "rel" && !app.pointer.absolute { break }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            guard app.board.status?.ptr == "rel" else {
+                problem = String(localized: "The board did not switch to the relative pointer.")
+                return
+            }
+            app.pointer.restore(nil)  // made before the absolute pointer, maybe on another link: measure again
+            for _ in 0..<120 where !(boardReady && (app.onDeviceCapture || mirroring)) {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            if boardReady && (app.onDeviceCapture || mirroring) {
+                calibrate(why: String(localized: "relative pointer"))
+            }
+        }
     }
 
     /// Pair Again on the board: closes it and opens the pointer setup page (pairing steps, Calibrate).

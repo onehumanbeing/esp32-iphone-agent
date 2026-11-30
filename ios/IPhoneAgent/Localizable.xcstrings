@@ -2425,6 +2425,16 @@
         }
       }
     },
+    "The pointer still isn't showing. The relative pointer may work better." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针还是没有出现。换成相对指针可能更好。"
+          }
+        }
+      }
+    },
     "The recorded steps missed, so the steps of a run that worked replaced them." : {
       "localizations" : {
         "zh-Hans" : {
@@ -2785,6 +2795,126 @@
         }
       }
     },
+    "This board's firmware (USB and Bluetooth in one) is too old to update here: flash it once over USB with hardware/flash.sh." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这块板子的固件（USB 和蓝牙二合一）版本太旧，无法在这里更新：请先用 USB 线刷一次 hardware/flash.sh。"
+          }
+        }
+      }
+    },
+    "Answer below: do you see the pointer?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在下方回答：你能看到指针吗？"
+          }
+        }
+      }
+    },
+    "Come back to this app and say below whether you see the pointer moving." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到这个 App，在下方告诉我你是否看到指针在动。"
+          }
+        }
+      }
+    },
+    "Do You See the Pointer?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你能看到指针吗？"
+          }
+        }
+      }
+    },
+    "Pointer seen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已看到指针"
+          }
+        }
+      }
+    },
+    "Mirror Again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新镜像"
+          }
+        }
+      }
+    },
+    "No new screen image. Stop and restart Screen Mirroring to continue." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有新画面。请停止并重新开始屏幕镜像，之后会继续。"
+          }
+        }
+      }
+    },
+    "Relative" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相对"
+          }
+        }
+      }
+    },
+    "Absolute" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绝对"
+          }
+        }
+      }
+    },
+    "Absolute: taps land where they are aimed, with no calibration. Relative: the pointer is calibrated and aimed. Both need AssistiveTouch on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绝对：点哪里就落在哪里，不用校准。相对：指针需要校准和对准。两种都需要打开辅助触控。"
+          }
+        }
+      }
+    },
+    "Use the absolute pointer?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改用绝对指针？"
+          }
+        }
+      }
+    },
+    "Use the relative pointer?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改用相对指针？"
+          }
+        }
+      }
+    },
     "This iPhone has no USB-C port, so the board has to be its Bluetooth mouse, and its firmware is USB only." : {
       "localizations" : {
         "zh-Hans" : {
@@ -2901,6 +3031,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用这个 Manina AI key？"
+          }
+        }
+      }
+    },
+    "Use Relative Pointer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改用相对指针"
           }
         }
       }
@@ -8175,6 +8315,16 @@
         }
       }
     },
+    "Switching to the relative pointer…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在切换到相对指针…"
+          }
+        }
+      }
+    },
     "Take Over" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9379,6 +9529,16 @@
         }
       },
       "extractionState" : "stale"
+    },
+    "relative pointer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相对指针"
+          }
+        }
+      }
     },
     "requested" : {
       "localizations" : {
@@ -15733,12 +15893,32 @@
         }
       }
     },
+    "The board restarts and reconnects in a few seconds. Start Screen Mirroring again afterwards. If the pointer does not follow, forget the board in Settings › Bluetooth and pair it again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开发板会重启，几秒后重新连接。之后请重新开启屏幕镜像。如果指针不跟着动，请在“设置 › 蓝牙”里忽略这块开发板，再重新配对。"
+          }
+        }
+      }
+    },
     "The board restarts and reconnects in a few seconds. Start Screen Mirroring again afterwards." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "开发板会重启，几秒后重新连接。之后请重新开启屏幕镜像。"
+          }
+        }
+      }
+    },
+    "The board did not switch to the relative pointer." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子没有切换到相对指针。"
           }
         }
       }
