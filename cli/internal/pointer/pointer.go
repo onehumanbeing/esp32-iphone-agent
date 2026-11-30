@@ -116,6 +116,10 @@ type Pointer struct {
 	Seen      bool       // the last aim found the pointer (and put it on the target)
 	Log       func(string)
 	Sleep     func(context.Context, time.Duration) error
+	// Pen, when it says true, drives an Android board's absolute pen instead (abs.go): nothing to calibrate or aim.
+	// rotation is the screen's (Display.getRotation, 0-3). Android: Home is a key, not a gesture. Both may be nil.
+	Pen     func() (rotation int, ok bool)
+	Android func() bool
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
@@ -217,6 +221,9 @@ func (p *Pointer) Restore(snap []byte) {
 
 // Stale says why the calibration no longer fits ("": it does), by the app's rules (AutoCalibrator.needed).
 func (p *Pointer) Stale() string {
+	if _, ok := p.pen(); ok {
+		return ""
+	}
 	if p.Span == nil {
 		return "not calibrated"
 	}
@@ -251,7 +258,10 @@ func (p *Pointer) boardPace() int {
 	return p.BoardPace()
 }
 
-func (p *Pointer) Calibrated() bool { return p.Span != nil }
+func (p *Pointer) Calibrated() bool {
+	_, pen := p.pen()
+	return pen || p.Span != nil
+}
 
 // Forget makes the position unknown (someone else moved the pointer): the next gesture homes first.
 func (p *Pointer) Forget() { p.pos = nil }
@@ -685,6 +695,9 @@ func (p *Pointer) Reset(ctx context.Context) error {
 // Tap clicks count times (at least once) at x, y without moving in between: 2 is a double tap. aim: find the pointer
 // and put it on the target first (Seen says whether it was found); strict: and don't tap when it wasn't.
 func (p *Pointer) Tap(ctx context.Context, x, y float64, aim, strict bool, count int) error {
+	if rot, ok := p.pen(); ok {
+		return p.penTap(ctx, x, y, rot, count)
+	}
 	if err := p.Point(ctx, x, y, aim); err != nil && !(errors.Is(err, ErrAimNotFound) && !strict) {
 		return err
 	}
@@ -698,7 +711,11 @@ func (p *Pointer) Tap(ctx context.Context, x, y float64, aim, strict bool, count
 
 // LongPress presses at x, y for d without moving.
 func (p *Pointer) LongPress(ctx context.Context, x, y float64, d time.Duration) error {
-	if err := p.Point(ctx, x, y, false); err != nil {
+	if rot, ok := p.pen(); ok {
+		if err := p.send(ctx, "abs %d %d", absX(x, y, rot), absY(x, y, rot)); err != nil {
+			return err
+		}
+	} else if err := p.Point(ctx, x, y, false); err != nil {
 		return err
 	}
 	if err := p.send(ctx, "press"); err != nil {
@@ -718,6 +735,9 @@ func (p *Pointer) Swipe(ctx context.Context, x1, y1, x2, y2 float64, hold bool) 
 // Drag presses at the first point, moves through the rest, releases: one continuous stroke. hold rests at the
 // end first, so lists and pickers stop exactly there; system gestures (home, back) need the flick.
 func (p *Pointer) Drag(ctx context.Context, pts []Point, hold bool) error {
+	if rot, ok := p.pen(); ok {
+		return p.penDrag(ctx, pts, hold, rot)
+	}
 	if err := p.Point(ctx, pts[0].X, pts[0].Y, false); err != nil {
 		return err
 	}
@@ -771,6 +791,9 @@ func (p *Pointer) Key(ctx context.Context, combo string) error { return p.send(c
 // up from the home bar, each until the screen really changes. The board acknowledges a key iOS ignores (seen on
 // an iPhone in a video app, 2026-10-21), so an "ok" alone proves nothing; without video the key's "ok" is all there is.
 func (p *Pointer) GoHome(ctx context.Context) error {
+	if p.Android != nil && p.Android() {
+		return p.Key(ctx, AndroidHome)
+	}
 	tries := []func() error{
 		func() error { return p.send(ctx, "homescreen") },
 		func() error { return p.Key(ctx, "cmd+h") },

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Demo mode (mock/MockRun.kt): the entry, the banner, and the scripted task's words. -->
+<resources>
+    <string name="demo_try">No board yet? Try the demo</string>
+    <string name="demo_mode">Demo mode</string>
+    <string name="demo_banner">Demo mode: no board, no model, nothing is tapped or sent. Runs here are samples, kept apart from yours and deleted when you leave.</string>
+    <string name="demo_leave">Leave demo</string>
+    <string name="demo_footer">Demo mode plays a sample task with screenshots, to try the app without a board. Nothing is sent anywhere. Its runs are kept apart from yours and deleted when you turn it off.</string>
+    <string name="demo_greet">Demo mode. Tap Start to watch me do a sample task.</string>
+    <string name="demo_busy">Finish the current task or recording first.</string>
+    <string name="demo_off_here">Not in demo mode. Leave the demo to use this.</string>
+    <string name="demo_example">Example: %1$s</string>
+    <string name="demo_goal">Set a 7:00 AM alarm that repeats every day</string>
+    <string name="demo_answer">The 7:00 AM alarm is on and repeats every day.</string>
+    <string name="demo_plan_1">Open the Clock app.</string>
+    <string name="demo_plan_2">On the Alarm tab, tap + to add an alarm.</string>
+    <string name="demo_plan_3">Set the time to 7:00 AM and tap OK.</string>
+    <string name="demo_plan_4">Set Repeat to Every day.</string>
+    <string name="demo_plan_5">Check that the alarm is on.</string>
+    <string name="demo_step_1">Open the Clock app from the Home screen</string>
+    <string name="demo_step_2">Tap + to add an alarm</string>
+    <string name="demo_step_3">Tap 7 on the clock face</string>
+    <string name="demo_step_4">The time reads 07:00 AM, tap OK</string>
+    <string name="demo_step_5">Tap Repeat</string>
+    <string name="demo_step_6">Choose Every day</string>
+    <string name="demo_step_7">The alarm is on and repeats every day</string>
+</resources>

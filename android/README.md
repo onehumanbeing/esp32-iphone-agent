@@ -1,0 +1,152 @@
+<h1 align="center">Manina AI for Android</h1>
+
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">中文</a></p>
+
+<p align="center">
+  <b>Tell Manina what to do. A small board taps and types on this Android phone for you.</b><br>
+  The Android version of <a href="../README.md">ESP32 iPhone Agent</a>: the phone being operated runs the app.<br>
+  This folder has both halves: the app (<code>app/</code>) and the board's Android firmware (<code>firmware/</code>).
+</p>
+
+<p align="center"><img src="docs/cover.png" alt="Manina AI for Android" width="640"></p>
+
+> Ported from the iOS app almost in one shot by an AI coding agent, then tested on real phones. Found a bug? Open an
+> issue with the run's trace (Runs › a run › ⋯ › Export trace) and we'll look. A Google Play release is in review.
+
+## What it is
+
+You type a task ("Turn on Wi-Fi", "打开微信给张三发你好"). The app looks at the screen, asks Manina's model for the
+next step, and the board does it, until the task is done or needs you.
+
+| Part | How |
+| --- | --- |
+| Eyes | Android screen capture (MediaProjection), asked for every task, only while the task runs |
+| Brain | A planner writes the steps, a model picks each action from the screen. Play build: Manina AI Free (Manina's planner and act model, the same route as iOS); `oss` build: your own model provider |
+| Hand | The ESP32 board, paired with the phone as a Bluetooth touch pen, mouse and keyboard; the app sends it commands over BLE |
+
+No Accessibility service, no adb, no root. Input comes from a real accessory, like a Bluetooth mouse.
+
+**No board?** "Try without a board" runs the same loop, but shows each step ("Tap: Settings") in the app and in a
+notification; you do it and tap Next. Nothing is tapped for you.
+
+## What you need
+
+- An Android phone, Android 6.0 or newer (the Play build needs Android 7.0).
+- An ESP32-S3 board (standard 8 MB) flashed with the Android firmware: `firmware/build.sh <port>` (see [Firmware](#firmware)).
+- Google Play build: nothing else. Manina AI Free runs without an account (the phone is checked with Play Integrity).
+- `oss` build (this repository): your own model provider's key (Settings › Model), any OpenAI-compatible endpoint with image input.
+
+## Quick start
+
+1. Build and install the `oss` APK (see [Build](#build)); Google Play once the release is out.
+2. Open it and read the disclosure: tap **Agree and continue**.
+3. **Settings › Model**: pick a provider and paste its key (the Play build needs none).
+4. **Settings › Board › Pair a board**: turn the board on near the phone, pick it in Android's list and confirm.
+   The app checks that Android connected it as a pointer and keyboard.
+   On phones where Android takes the board as a mouse (Android 6 kernels), tap **Calibrate pointer** once.
+5. Type a task, tap **Run**, confirm, and allow screen capture. Stop any time: **Stop** in the app or the notification.
+
+## Build
+
+```bash
+cd android
+./gradlew assembleOssDebug          # debug APK for Android 6+ (app/build/outputs/apk/oss/debug/)
+./gradlew testOssDebugUnitTest      # unit tests
+./gradlew bundlePlayRelease         # signed Play bundle (app/build/outputs/bundle/playRelease/)
+```
+
+- JDK 17 or 21 (Android Studio's bundled JBR works: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`).
+- Flavors: `play` (minSdk 24, Play's automatic protection needs it) and `oss` (minSdk 23, GitHub and sideloading).
+  Same app id, `ai.manina.agent`; debug builds add `.debug`.
+- Release signing reads `~/.android-manina/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`,
+  `keyPassword`), or the file named by `MANINA_ANDROID_KEYSTORE_PROPERTIES`. Without it the release is unsigned.
+
+### Code map
+
+| Path | What |
+| --- | --- |
+| `board/HidCommands.kt` | Every command string sent to the board (tap, swipe, keys, type, paste, reset) |
+| `board/Pointer.kt` | Pen (absolute) or mouse (home + move, calibrated) and how the app picks one |
+| `board/BoardLink.kt`, `BoardPicker.kt`, `Pairing.kt` | BLE GATT link, the companion picker / scan, bonding and the `hid` check |
+| `run/RunLoop.kt`, `act/` | The run loop and `/act` parsing, ported from the Manina CLI |
+| `run/Phone.kt` | The board phone and the no-board guide |
+| `capture/` | Screen capture, 540-wide JPEG, change and black-frame checks |
+| `api/` | Manina API, sign-in handoff (127.0.0.1 callback), keys, secrets in the Keystore, reports |
+| `service/TaskService.kt` | The task's foreground service with Stop |
+| `data/` | Run history (each step's frame, on this phone only) and saved intents |
+| `ui/` | Compose screens modelled on the iOS app: Agent, Runs, step review, intents, setup, Settings |
+
+## Harness (adb, for development)
+
+```bash
+export ANDROID_SERIAL=<serial from adb devices>
+android/harness/build.sh                 # debug APK + unit tests (FLAVOR=oss|play)
+android/harness/install.sh               # install it
+android/harness/run.sh "Open Settings"   # start a task from the Mac (debug builds); --no-board for the guide
+android/harness/shot.sh                  # screenshot into the task's trace folder
+android/harness/logs.sh [-f]             # the app's log (tag Manina)
+android/harness/signin.sh                # finish a sandbox sign-in over adb (debug)
+android/harness/pull.sh                  # the app's own per-step frames + result.json
+```
+
+One folder per task: `android/harness/traces/<UTC stamp>-<task>/` with `task.json`, `shot-NN.png`, `logcat.txt`
+and `app/` (`NN.jpg`, the frame sent at each step, and `result.json`). The disclosure, the task consent and Android's
+screen-capture dialog still need taps on the phone (by hand or `adb shell input tap X Y`). Traces stay local
+(`.gitignore`).
+
+## Emulator tests with a simulated board
+
+No board and no Android 10+ phone needed: instrumentation tests run real tasks on an emulator (a Google Play image,
+API 35 here) with the app's own run loop, screen capture and model, while a **simulated board** (`SimBoard`, like
+the CLI's `ESP32AGENT_SIM`) taps and types through UiAutomation. It lives only in the test APK
+(`app/src/androidTest/.../sim/`); the app gets just the `board/Board.kt` interface, so the shipped APK still has no
+way to put input into other apps.
+
+```bash
+ANDROID_SERIAL=emulator-5580 android/tools/simtest.sh [play|oss] [SimRunTest#calculatorSum]
+```
+
+- Tests: first-run setup with the permission dialogs, demo mode, "Open Settings, then Network & internet", and
+  12+34 on a calculator (the test APK brings `SimCalculator`: Play images ship none). Each starts from a fresh
+  install's data; the tests accept Android's screen-capture dialog (entire screen on 14+).
+- Real runs sign in with the harness's sandbox session (`MANINA_SIM_SESSION` or
+  `~/.config/manina-harness/session.json`), pushed to the device only for the run; without it they are skipped.
+- Screenshots of each screen for UI review: `android/build/simtest/<serial>/shots/`; results next to them.
+
+## Firmware
+
+`firmware/` is the board's firmware for Android, its own copy of the iPhone firmware ([hardware/](../hardware)): BLE
+HID with a pen at absolute positions (Android taps where it points, no cursor or calibration on Linux 4.x+ kernels)
+plus a relative mouse for older phones, and the same keyboard. The app updates it over Wi-Fi later.
+
+```bash
+cd android/firmware
+./build.sh                     # build only (arduino-cli with the esp32 core), into build/
+./build.sh /dev/cu.usbmodemXXX # build and flash the board on that port; always name the port
+```
+
+Protocol details: [docs/bluetooth-hid.md](../docs/bluetooth-hid.md#android-target).
+
+## Privacy
+
+- The screen is captured only while a task you started runs, after Android's consent for that task.
+- Screenshots and your task go to Manina's model servers to decide each step. See the
+  [privacy policy](https://manina.ai/privacy).
+- Protected screens (black in capture) stop the task and hand back to you. The app never works around them.
+- Nothing runs in the background, at boot or on a schedule. Sign-in tokens and keys are encrypted with an Android
+  Keystore key. Delete your account at [manina.ai/delete-account](https://manina.ai/delete-account).
+
+## Google Play notes
+
+- No AccessibilityService, no `QUERY_ALL_PACKAGES`, no overlays, no install, battery-optimization or boot
+  permissions, no ads ID. Apps are opened through launcher intents visible via a `<queries>` block.
+- Foreground service types `mediaProjection` and `connectedDevice`, only during a task, with Stop in the notification.
+- First-launch disclosure with an explicit Agree, plus a consent before each capture request.
+- Every AI output has an in-app Report.
+
+## License
+
+MIT, Copyright (c) 2026 Henry Yuan. See [LICENSE](../LICENSE) and [NOTICE](../NOTICE).
+
+Based on [ESP32 iPhone Agent](https://github.com/onehumanbeing/esp32-iphone-agent) by Henry Yuan. Public demos,
+videos and posts of derived work should credit the project too.

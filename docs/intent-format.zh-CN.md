@@ -11,7 +11,7 @@
 | 类型（UTI） | `com.onehumanbeing.esp32agent.intent`，遵循 `public.json` |
 | MIME | `application/vnd.esp32agent.intent+json` |
 | 文件上限 | 25 MB |
-| 读写实现 | iOS `IntentArchive.swift`，CLI `cli/internal/intent/archive.go` |
+| 读写实现 | iOS `IntentArchive.swift`，CLI `cli/internal/intent/archive.go`，Android `data/IntentArchive.kt` |
 
 ## 怎么添加
 
@@ -60,6 +60,7 @@
 | `steps[].frame` | 否 | 这一步之前的屏幕，base64 JPEG。有它才能在屏幕匹配时回放；没有就只是给模型的提示。不是图片会被丢弃。 |
 | `intents[].until` | 否 | 循环用：出现这段文字就结束。 |
 | `intents[].maxLoops` | 否 | 循环用：最多几轮。 |
+| `intents[].planSteps` | 否 | Android：运行时按顺序执行的步骤（每步一个字符串），不再问规划器。其他实现忽略。 |
 
 写入时键按字母排序，读取方不能依赖顺序。不认识的键会被忽略，所以新版本可以加字段而不影响旧 App；
 旧 App 会读错的改动要提升 `format`。

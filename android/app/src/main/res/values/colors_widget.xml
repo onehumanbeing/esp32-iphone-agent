@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget in the app's palette (ui/Theme.kt), light; values-night has the dark ones. -->
+<resources>
+    <color name="widget_surface">#FFFFFFFF</color>
+    <color name="widget_ink">#FF000000</color>
+    <color name="widget_muted">#993C3C43</color>
+    <color name="widget_fill">#1F767680</color>
+    <color name="widget_accent">#FFB8660A</color>
+    <color name="widget_stop">#FFFF3B30</color>
+</resources>

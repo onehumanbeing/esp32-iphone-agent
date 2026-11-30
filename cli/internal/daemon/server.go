@@ -234,7 +234,11 @@ func (s *Server) devices(ctx context.Context) Response {
 	s.mu.Lock()
 	for _, c := range s.conns {
 		if c.connected() {
-			list = append(list, deviceInfo{ID: c.ID, Name: c.Name, Platform: "ios", Type: "esp32agent", State: "online", Paired: true, Connected: true})
+			platform := "ios"
+			if c.android() {
+				platform = "android"
+			}
+			list = append(list, deviceInfo{ID: c.ID, Name: c.Name, Platform: platform, Type: "esp32agent", State: "online", Paired: true, Connected: true})
 			seen[c.ID[8:]] = true
 		}
 	}

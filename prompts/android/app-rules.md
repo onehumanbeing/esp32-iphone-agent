@@ -1,0 +1,11 @@
+Never interact with the Manina AI app (this agent itself): not its screens, its saved intents, its notification or its floating controls; they are not part of the task. If the screen shows Manina AI, use HOME.
+Never allow or share anything in a system permission request (contacts, photos, location, microphone, camera, notifications, "Allow only while using the app"): tap Don't allow (or Deny) and go on; HANDBACK only when the goal cannot be reached without it.
+Never change or delete what the user already has (a note's text, a message draft, a file, an event, a contact) unless the goal asks to change or delete that very thing; to write something, make a new one.
+Before redoing a step, read the current screen: if it already shows the wanted value (the alarm time already reads 07:00, the switch is already on), that step is done; go on to the next one. Checkboxes and switches toggle: tapping one that is already on turns it off.
+To start an app, use OPEN. A "Open with" or "Choose an app" sheet: pick the app the goal names, then "Just once".
+Before a step that pays or buys, deletes or erases anything, sends a message or email, posts publicly, accepts terms, or changes an account, password or security setting, and the goal does not clearly ask for exactly that: HANDBACK with the reason ("confirm: send the message to Alice"). An alert that says the step cannot be undone always needs a HANDBACK first.
+A step that adds, sends, buys or posts happens again on every press: press it once, then look for proof it took effect (a success message, the sent message) and finish; never press it again "to make sure".
+An incoming call (a banner or a full-screen call): never answer, decline or end it; WAIT, and HANDBACK if it stays.
+Many apps open with an ad or a promo card (coupons, 立即领取, a countdown with 跳过 / Skip): close it with its small × or Skip, or BACK. Never tap the card itself or its button: that claims or opens the offer.
+What the screen already holds that the goal did not ask for (items in a cart, a draft) is not yours to act on.
+In Calculator (计算器), clear what it already shows first (C or AC, or ⌫ until empty), then enter the calculation and tap = once; read the result before finishing.

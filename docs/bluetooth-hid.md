@@ -25,8 +25,26 @@ Run the matching command from the repository root. For the standard 8 MB board, 
 | Standard 8 MB USB only | `hardware/flash.sh --usb-only --build-only` | `hardware/build/usb-only/` |
 | Standard 8 MB BLE HID (deprecated) | `hardware/flash.sh --ble-hid --build-only` | `hardware/build/ble-hid/` |
 | Note 4 BLE HID | `hardware/flash.sh --note4 --build-only` | `hardware/build/note4/` |
+| Android (standard 8 MB) | `android/firmware/build.sh [port]` | `android/firmware/build/` |
 
 The standard BLE build uses the reference ESP32-S3 configuration with 8 MB flash and OPI PSRAM. It lets you build BLE HID independently of Note 4. Before flashing, check that the chip, flash, PSRAM and partition layout match your board. Make a full flash backup, then follow the board's wired installation procedure. The web installer and in-app updater distribute only the standard board's firmware.
+
+## Android target
+
+`android/firmware/` holds its own copy of the firmware for an Android phone running the Manina Android app (`android/`). Instead of the plain
+mouse it reports a pen digitizer (report 1) and a relative mouse (report 4), with the same keyboard and consumer
+reports. It can be flashed directly, because the stock Android flow has no AirPlay step to protect.
+
+- `abs X Y [STEP]` (0-32767 across the screen) moves the pen; `press`, `release` and `click` after it touch there.
+  Linux 4.x and later marks a pen as a direct input device, so Android taps at that point with no cursor and no
+  calibration. With a pressed pen, `abs` glides (a swipe).
+- `move` and `home` drive the mouse; `press`, `release` and `click` after them click at the cursor. This is for old
+  kernels (Android 6 on a Mi Note, kernel 3.10), which see the pen as a touchpad. There the mapping is linear
+  (about 1.9 px per unit on a 1080x1920 Mi Note after `home`), so the app calibrates it once.
+- Back is `key esc`, Home is `key cmd+enter`. `homescreen` is refused over Bluetooth HID.
+- The multitouch touch-screen descriptor is not used: kernels without `hid-multitouch` bind no driver to it at all,
+  keyboard included. The mouse report is created second because Android 6 subscribed only the first three input
+  reports.
 
 ## Pair and verify
 

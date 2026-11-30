@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+*.jks
+*.keystore
+keystore.properties
+harness/traces/
+fastlane/report.xml
+fastlane/README.md

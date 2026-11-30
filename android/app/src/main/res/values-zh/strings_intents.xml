@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_footer">屏幕一致时，动作直接执行、不走 AI；滑动某一步可以改成交给 AI。设置“重复直到”后，这些步骤会反复执行，直到屏幕上满足条件。</string>
+    <string name="sc_let_ai">交给 AI</string>
+    <string name="sc_add_step">添加步骤</string>
+    <string name="sc_ai_step">AI 步骤</string>
+    <string name="sc_read">从屏幕读取</string>
+    <string name="sc_copy_notebook">复制笔记本</string>
+    <string name="sc_manual">让我手动做一步</string>
+    <string name="sc_repeat_until">重复直到</string>
+    <string name="sc_at_most">最多 %1$d 轮</string>
+    <string name="sc_ai_hint">例如：打开下一个收藏夹</string>
+    <string name="sc_read_hint">例如：视频标题</string>
+    <string name="sc_manual_hint">例如：登录</string>
+    <string name="sc_until_hint">例如：列表到底了</string>
+    <string name="sc_ai_row">AI：%1$s</string>
+    <string name="sc_you_row">你：%1$s</string>
+    <string name="sc_plan_steps">方案步骤</string>
+    <string name="st_tap">点击 %1$d, %2$d</string>
+    <string name="st_swipe">滑动</string>
+    <string name="st_type">输入“%1$s”</string>
+    <string name="st_open">打开 %1$s</string>
+    <string name="st_home">回到主屏幕</string>
+    <string name="st_back">返回</string>
+    <string name="st_wait">等待</string>
+    <string name="st_clear">清空输入框</string>
+    <string name="st_key">按 %1$s</string>
+    <string name="st_read">读取“%1$s”</string>
+    <string name="st_path">画一条路径</string>
+    <string name="st_circle">画一个圆</string>
+    <string name="st_done">完成</string>
+
+    <string name="sd_title">发给开发者</string>
+    <string name="sd_screens">附带打码后的截图</string>
+    <string name="sd_screens_footer">是否附带截图由你决定，默认不附带。附带时，截图上的文字会在你的手机上打马赛克、状态栏涂黑，邮件还会请我们的模型在任何人查看前把剩下的内容（比如人脸和照片）模糊处理。输入的文字和你的密钥会被移除。发送前你会先看到邮件。</string>
+    <string name="sd_promise">你发来的内容只用于改进 Manina AI 的意图，不会用于任何其他用途。</string>
+    <string name="sd_write_mail">写邮件</string>
+    <string name="sd_send_to">请发送到 %1$s。</string>
+    <string name="sd_subject">意图：%1$s</string>
+    <string name="sd_body">附件：从 Manina AI 分享的一个意图。只有在我选择时才附带截图，且已在我的手机上打码。请只用于改进 Manina AI 的意图，不要用于其他任何用途。</string>
+    <string name="sd_export_footer">通过邮件把好用的意图分享给我们。截图会先打码。</string>
+    <string name="sd_preparing">正在准备…</string>
+
+    <string name="s_look_ahead">提前看</string>
+    <string name="s_look_ahead_footer">提前看：屏幕基本静止时就开始下一次模型请求。默认开启；如果之后屏幕变了，这次请求会被丢弃，手势发出前也会对照最新画面再检查一次。</string>
+    <string name="m_token_param">Token 参数</string>
+    <string name="m_token_footer">Token 参数：附加请求体 JSON 里的输出上限（max_tokens 或 max_completion_tokens）用哪个名字发送。自动：按原样发送，服务器要求时改用 max_completion_tokens。那里没写上限就不发送。</string>
+
+    <string name="rl_title">远程调试日志</string>
+    <string name="rl_url">端点 URL</string>
+    <string name="rl_token">令牌</string>
+    <string name="rl_status">状态</string>
+    <string name="rl_on">开启</string>
+    <string name="rl_off">关闭</string>
+    <string name="rl_footer">用于调试你自己的手机：两项都填写后，应用在打开时或运行进行中大约每 30 秒检查一次这个服务器，收到请求时上传文字调试日志的末尾部分，密钥和令牌会被移除。从不上传截图。留空即关闭。</string>
+</resources>
