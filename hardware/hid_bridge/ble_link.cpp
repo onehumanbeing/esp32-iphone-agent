@@ -269,9 +269,12 @@ static void logConn(const char *what, NimBLEConnInfo &ci) {
           ci.isEncrypted() ? (ci.isBonded() ? "encrypted+bonded" : "encrypted") : "plain");
 }
 
-// 15 ms interval, no latency, 4 s supervision; reliable 1M PHY; DLE 251.
+// 15 ms interval, no latency, 4 s supervision; DLE 251. The phone's link stays on 1M: forcing 2M made weak links
+// repeatedly time out. A computer on the CLI identity may go 2M (falling back to 1M), so the mirrored video a
+// web page or CLI watches over BLE keeps up.
 static void tuneLink(uint16_t h) {
-  // Keep the connection on 1M: forcing 2M makes weak links repeatedly time out.
+  const uint8_t both = BLE_GAP_LE_PHY_1M_MASK | BLE_GAP_LE_PHY_2M_MASK;
+  if (viaCli(h)) server->updatePhy(h, both, both, 0);
   server->setDataLen(h, 251);
   server->updateConnParams(h, 12, 12, 0, 400);
 }

@@ -139,13 +139,18 @@ static bool sendAu(Sink &s, const uint8_t *p, size_t n, uint8_t flags, uint32_t 
 
 // Copies AU i of generation gen into the sink's scratch; false if the GOP moved on. A squeeze (gop.c) moved the
 // indexes since the last copy: i becomes the first AU after the one copied last (lastId), so none is sent twice
-// and no reference frame is skipped.
-static bool copyAu(Sink &s, uint32_t gen, int &i, uint32_t &lastId, uint32_t &squeezes, gop_au *au) {
+// and no reference frame is skipped. Unreferenced AUs before the newest (or before keepId, a snap's last AU) are
+// passed over: no later frame decodes from them, so the picture comes out the same, and they are most of a still
+// screen's GOP (gop.c), which a late joiner over BLE otherwise waits minutes for. gop_push keeps them for resumeAt.
+static bool copyAu(Sink &s, uint32_t gen, int &i, uint32_t &lastId, uint32_t &squeezes, gop_au *au,
+                   uint32_t keepId = UINT32_MAX) {
   xSemaphoreTake(lock, portMAX_DELAY);
   if (squeezes != gop.squeezes) {
     squeezes = gop.squeezes;
     if (i > 0 && gop.gen == gen) i = gop_after(&gop, lastId);
   }
+  if (gop.gen == gen)
+    while (i + 1 < gop.n && gop.aus[i].unref && gop.aus[i].id < keepId) i++;
   bool ok = gop.gen == gen && i < gop.n && gop.aus[i].len <= SCRATCH_CAP;
   if (ok) {
     *au = gop.aus[i];
@@ -239,7 +244,7 @@ static String doSnap(Sink &s) {
     // up to the AU that was newest at the snapshot, by id: a squeeze mid-send moves the indexes
     for (int i = 0; complete && (i == 0 || lastId < endId); i++) {
       gop_au au;
-      complete = copyAu(s, gen, i, lastId, squeezes, &au);
+      complete = copyAu(s, gen, i, lastId, squeezes, &au, endId);
       if (complete && !sendAu(s, s.scratch, au.len, VF_SNAP | (au.idr ? VF_IDR : 0), au.ts)) return "err video send failed";
     }
     if (complete) return "ok";  // else a new IDR replaced the GOP mid-send: start over with it

@@ -6,6 +6,10 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
 
+## Firmware 0.2.14 (unreleased)
+
+- The web Playground over Bluetooth catches up with the iPhone's screen in seconds instead of minutes. A computer joining after Screen Mirroring has been on no longer waits for every frame since mirroring began: frames no later frame depends on are skipped (most of a still screen), so the picture is the same and arrives sooner. A computer's Bluetooth link may use the faster 2M radio mode; the phone's link stays on 1M.
+
 ## Firmware 0.2.13 (TestFlight)
 
 - The web Playground connects to a board in Bluetooth input mode. A Mac linking to the board as a computer no longer sees its keyboard service, so macOS stops asking to pair with it ("Connection Request") and no longer bonds it as a keyboard; the phone's link is unchanged.
