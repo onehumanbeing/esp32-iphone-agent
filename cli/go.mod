@@ -2,6 +2,8 @@ module github.com/onehumanbeing/esp32-iphone-agent/cli
 
 go 1.26.0
 
+toolchain go1.26.11
+
 require (
 	github.com/mozillazg/go-pinyin v0.21.0
 	golang.org/x/image v0.47.0
