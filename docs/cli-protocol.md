@@ -10,7 +10,9 @@ The board advertises (legacy PDUs, connectable) under one of two identities at a
 - the app's: the board's public address, service `...0000` (docs/ble-protocol.md).
 - the CLI's: a random static address derived from the board's Bluetooth MAC (the same every boot, so a computer lists
   the board once), service `...0010`, same name `ESP32 Agent XXXX`. Nothing on `...0010` needs link encryption, so
-  the OS never asks to pair; the link is secured in the application layer below.
+  the OS never asks to pair; the link is secured in the application layer below. On this identity the
+  board hides its keyboard (HID) service from every request (firmware 0.2.13), since macOS asks to pair with any HID
+  device it finds.
 
 With the app connected it advertises the CLI's (which then gets `owner app`, busy); with the CLI connected, the app's
 (the app can always take over); with neither, they take turns, the app's 750 ms and the CLI's 250 ms of each second.
