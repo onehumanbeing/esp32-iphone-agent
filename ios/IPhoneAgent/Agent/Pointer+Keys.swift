@@ -287,6 +287,19 @@ extension Pointer {
         return await sameApp(before, after)
     }
 
+    /// A frame captured after `since` (within `within` s) that differs a lot from `before`: the app left.
+    /// Several frames, not the first one only: the first after a flick can still show the app sliding off.
+    static func leftApp(_ before: Data, on screen: ScreenSource, since: Double, within: Double) async -> Bool {
+        let deadline = now() + within
+        var after = since
+        while now() < deadline {
+            guard let frame = await screen.fresh(since: after, timeout: deadline - now()) else { return false }
+            if await Vision.off({ Vision.bigChange(before, frame) }) { return true }
+            after = screen.capturedAt > 0 ? screen.capturedAt : screen.updated
+        }
+        return false
+    }
+
     /// The Home Screen: its Search pill is on the frame.
     static func onHomeScreen(_ jpeg: Data) async -> Bool {
         guard let image = Vision.image(jpeg) else { return false }
