@@ -10,6 +10,11 @@
 
 <p align="center"><img src="docs/cover.png" alt="Manina AI for Android" width="640"></p>
 
+<p align="center">
+  If the Android version is useful to you, a <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers">⭐ on the repository helps a lot</a>: it is how more people find it.
+  &nbsp;<a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers"><img src="https://img.shields.io/github/stars/onehumanbeing/esp32-iphone-agent?style=flat-square&color=111111&logo=github" alt="GitHub stars"></a>
+</p>
+
 > Ported from the iOS app almost in one shot by an AI coding agent, then tested on real phones. Found a bug? Open an
 > issue with the run's trace (Runs › a run › ⋯ › Export trace) and we'll look. A Google Play release is in review.
 
@@ -143,6 +148,11 @@ Protocol details: [docs/bluetooth-hid.md](../docs/bluetooth-hid.md#android-targe
 - Foreground service types `mediaProjection` and `connectedDevice`, only during a task, with Stop in the notification.
 - First-launch disclosure with an explicit Agree, plus a consent before each capture request.
 - Every AI output has an in-app Report.
+
+## Like it?
+
+A [⭐ on GitHub](https://github.com/onehumanbeing/esp32-iphone-agent/stargazers) is the easiest way to help: it keeps the project going and helps other Android users find it.
+Bugs and ideas: [open an issue](https://github.com/onehumanbeing/esp32-iphone-agent/issues).
 
 ## License
 

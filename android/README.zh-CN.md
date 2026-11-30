@@ -10,6 +10,11 @@
 
 <p align="center"><img src="docs/cover.png" alt="Manina AI 安卓版" width="640"></p>
 
+<p align="center">
+  安卓版对你有用的话，给仓库点一颗 <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers">⭐ 就帮大忙了</a>：更多人能因此看到它。
+  &nbsp;<a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers"><img src="https://img.shields.io/github/stars/onehumanbeing/esp32-iphone-agent?style=flat-square&color=111111&logo=github" alt="GitHub stars"></a>
+</p>
+
 > 安卓版由 AI 编程助手基于 iOS 版几乎一次移植出来，再在真机上测试。遇到 bug 请开 issue 并附上那次运行的 trace（记录 › 某次运行 › ⋯ › 导出 trace），我们来分析。Google Play 版正在审核。
 
 ## 这是什么
@@ -122,6 +127,11 @@ cd android/firmware
 - 前台服务类型 `mediaProjection` 和 `connectedDevice`，只在任务期间使用，通知里有停止按钮。
 - 首次启动的说明需要明确点同意，每次请求截屏前还有一次确认。
 - 每条 AI 输出都可以在 App 内举报。
+
+## 喜欢的话
+
+给仓库点个 [⭐](https://github.com/onehumanbeing/esp32-iphone-agent/stargazers) 是最简单的支持：项目能继续做下去，也能让更多安卓用户找到它。
+bug 和想法：[开 issue](https://github.com/onehumanbeing/esp32-iphone-agent/issues)。
 
 ## 许可
 
