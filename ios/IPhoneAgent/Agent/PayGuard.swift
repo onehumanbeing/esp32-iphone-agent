@@ -66,7 +66,7 @@ extension AgentLoop {
         guard act["action"]?.str == "tap" else { return nil }
         var under: String?
         if let x = act["x"]?.int, let y = act["y"]?.int, let shot {
-            under = IntentLearner.label(at: x, y, in: await lookLines(for: shot))
+            under = await tapLabel(x, y, on: shot)
         }
         let mode = askMode ?? .current
         guard let hit = PayGuard.guarded([under, act["text"]?.str]),

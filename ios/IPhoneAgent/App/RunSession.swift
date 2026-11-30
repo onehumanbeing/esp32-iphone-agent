@@ -1,3 +1,4 @@
+import AVFoundation
 import Combine
 import Foundation
 import UIKit
@@ -69,9 +70,10 @@ extension AppModel {
             }
         }
         let job = Task {
+            let tappedAt = now()  // the start's phases (StepReport.phase) count from here
             await screenCleanup?.value  // the last run's capture has stopped: a new one may ask for sharing
             var usedInput = false
-            await prepareAgent(task, resume: resume, usedInput: &usedInput)
+            await prepareAgent(task, resume: resume, tappedAt: tappedAt, usedInput: &usedInput)
             // Startup can exit after calibration but before opening a trace for this run.
             if usedInput { await returnInput(checkKeyboard: false, traceStarted: false) }
         }
@@ -84,9 +86,10 @@ extension AppModel {
         say(text)
         Haptics.failure()
         toast = Toast(text: text)
+        healthCheck.afterTrouble("start held back")
     }
 
-    private func prepareAgent(_ task: String, resume: Bool, usedInput: inout Bool) async {
+    private func prepareAgent(_ task: String, resume: Bool, tappedAt: Double, usedInput: inout Bool) async {
         if MockMode.on {
             // Demo data sends nothing, but a run still asks first when a model is set up: the demo shows the
             // same consent a real run opens.
@@ -125,6 +128,9 @@ extension AppModel {
             blocked(String(localized: "Pair the Bluetooth pointer on this iPhone in AssistiveTouch settings."))
             return
         }
+        // No Start block on UIAccessibility.isAssistiveTouchRunning: on the 13 Pro (iOS 27) it says false with
+        // AssistiveTouch on and its button on screen, even after a relaunch (2026-11-29). Only the pointer's own
+        // evidence may only inform; nothing on its own holds a run back.
         // Screen Recording: the system asks to share the screen now, while the app is in front (it cannot later).
         // Whatever ends the start without a running agent stops the sharing again.
         defer { if onDeviceCapture && !agent.running { finishScreen() } }
@@ -141,24 +147,34 @@ extension AppModel {
             }
         }
         usedInput = calibrator.busy || (!pointer.calibrated && calibrator.boardReady)
+        let calibrating = now()
         guard await calibrator.ensureCalibrated() else {
             Analytics.capture("run_blocked", ["reason": "not_calibrated"])
             blocked(String(localized: "The pointer isn't calibrated yet."))
             return
         }
+        let calibrated = now() - calibrating
         guard !Task.isCancelled else { return }
+        // No pointer look at Start (2026-11-29, 13 Pro): with the pointer plainly on screen next to Start, two
+        // looks found nothing, said "unseen" and held the run, and the look cost 3.4 s. Home looks on its own
+        // (PointerHelp); during a run TouchCheck still stops when taps change nothing.
         do {
             if settings.provider == .handsyTrial { try await Trial.shared.precheck() }  // free line: open? (lease later)
             let actor = try await settings.client("actor")
             let jev = settings.jevActor(around: actor)  // Jev on, asked from the app
             jev?.onNotice = { [weak self] in self?.notice = $0 }
-            if jev != nil, !JevConfig.ownActive { _ = try? await Trial.shared.jevTicket() }  // fetch it now, not inside the first step
+            // fetched now, not inside the first step; beside the rest of the start (leaving the app takes seconds), not before it
+            if jev != nil, !JevConfig.ownActive { Task { _ = try? await Trial.shared.jevTicket() } }
             agent.actor = jev ?? actor
             agent.planner = try await settings.client("planner")
             agent.checkpointModel = try await settings.checkpointClient()
             let reader = try? await settings.client("reader")  // RECORD fields read in the background
             reader?.retriesBusy = false
             agent.reader = reader
+            // the connections the first calls go over, opened now: the start's seconds hide TCP + TLS (NetPool)
+            actor.warm()
+            (agent.planner as? LLMClient)?.warm()
+            jev?.jev.warm()
             agent.screenTree = settings.provider == .handsyTrial || jev != nil  // the tree also helps the model
             agent.serverTree = jev == nil && Settings.serverTree(settings.provider)
             agent.compactTree = settings.provider == .handsyTrial && TreeSource.current == .device  // Debug only
@@ -174,11 +190,20 @@ extension AppModel {
             return
         }
         guard !Task.isCancelled else { return }
+        // free line: the lease from now on, beside the stream, leaving the app and the first frame (Henry 2026-11-27:
+        // a start that fails on the way costs a free run, given back at once below; Trial.precheck)
+        let lease = StartupLease(claim: settings.provider == .handsyTrial
+            ? { onWait in try await Trial.shared.begin(wait: Recovery.limit) { onWait() } } : nil)
         // Start is tapped in this app, so: Live Activity, go Home, let the screen settle, THEN the first
         // frame for the planner. Each sub-step is timed in the log.
         let t0 = now()
         StepReport.shared.runStarted(at: t0)
         func mark(_ what: String) { DebugLog.write(String(format: "start: %@ (+%.0f ms)", what, (now() - t0) * 1000)) }
+        // Where the start's time went, sent with the run's first request (StepReport.take): each phase from the last.
+        var phaseFrom = t0
+        func phase(_ key: String) { StepReport.shared.phase(key, seconds: now() - phaseFrom); phaseFrom = now() }
+        StepReport.shared.phase("prep", seconds: t0 - tappedAt)  // consent, board checks, calibration, line check, clients
+        StepReport.shared.phase("cal", seconds: calibrated)  // of prep
         // the run folder exists from here: a failed start keeps its log and video. A resumed run goes on in its own.
         if !(resume && traces.dir != nil) { traces.start(task: task, intent: currentIntent) }
         if !resume { videoHealth = VideoHealth(metrics) }
@@ -211,15 +236,27 @@ extension AppModel {
                 while (prewarmJob != nil || !feed.live || feed.broken) && now() < readyBy {
                     try await Task.sleep(nanoseconds: 200_000_000)
                 }
-                mark(feed.live && !feed.broken ? "screen ready" : "no screen after 10 s; going on")
+                if feed.live && !feed.broken {
+                    mark("screen ready")
+                } else {
+                    // Leaving without a decoded screen got going in 16 of 228 starts (user diagnostics 11-01..29): iOS
+                    // cannot start the decoder in the background, so the run waited minutes and failed there. Stay in
+                    // front: snap once, then ask for Screen Mirroring here, where the decoder can still start.
+                    mark("no screen after 10 s; snapping in front")
+                    _ = try? await feed.currentFrame(maxAge: 2, wait: 3)
+                    try await waitForScreenInFront()
+                    mark("screen ready after the snap")
+                }
             }
+            phase("screen")
             try Task.checkCancellation()
             usedInput = true
             step = .homeBar
             // started here, a task naming one app with a known scheme: straight into it (AppNames.schemes)
             let schemeApp = (resume ? agent.currentApp : startedAway ? nil : AppNames.only(in: task)).flatMap { AppNames.schemeURLs($0).isEmpty ? nil : $0 }  // resume: back into the run's app
-            if !resume && schemeApp == nil {  // resuming waits for the user to switch back: a pointer parked on the home bar only
-                // invites a stray stroke there (2026-11-12)
+            // resuming waits for the user to switch back: a pointer parked on the home bar only invites a stray stroke
+            // there (2026-11-12). Started away: the task's screen is already in front, nothing to leave.
+            if !resume && schemeApp == nil && !startedAway {
                 try? await pointer.aimHomeBar()  // the flick then starts with "See you later!"
                 mark("pointer on the home bar")
             }
@@ -251,6 +288,7 @@ extension AppModel {
             departing = false
             homeHint = nil
             mark("app in background")
+            phase("leave")
             if let prewarm = prewarmJob { await prewarm.value; mark("pre-warm done") }  // its snap holds the board
             step = .firstFrame
             let frameSource = try await waitForStartupFrame(boundary: frameBoundary, snapMode: snapMode)
@@ -271,11 +309,16 @@ extension AppModel {
                 await screen.settled(quiet: 0.4, least: 1, most: 3)
                 mark("screen still after the scheme open")
             }
-            if settings.provider == .handsyTrial {  // free line: the lease only now, with everything ready for the first call
+            phase("first")
+            if settings.provider == .handsyTrial {  // claimed meanwhile (StartupLease): mostly here already
                 step = .trialClaim
-                try await Trial.shared.begin(wait: Recovery.limit) { self.live.show(.waiting, mood: .thinking) }
+                if lease.queued { live.show(.waiting, mood: .thinking) }
+                try await lease.value()
                 try Task.checkCancellation()
                 mark(Trial.shared.keyed ? "Manina AI key run (no lease)" : "free line lease")
+                phase("lease")
+                // the first call comes next: the connection opened at the start may have closed since
+                (((agent.actor as? JevDeciderModel)?.inner ?? agent.actor) as? LLMClient)?.warm()
             }
             agent.policy = (launchUnattended || settings.unattendedMode)
                 ? .unattended(repairMirroring: MirrorSpots.load()?.validNow == true) : .attended
@@ -296,6 +339,7 @@ extension AppModel {
             RunMarker.set("running")
             usedInput = false  // The running agent now owns cleanup.
             mark("agent started")
+            phase("go")
             say("started: \(task)")
             began(task, early: true)
         } catch {
@@ -309,7 +353,9 @@ extension AppModel {
                                            inFront: !appIsBackgrounded)
             var end = RunEnd(reason: cancelled ? .userStop : .startFailed, stage: .startup, firmware: board.status?.fw?.plain)
             end.step = step.rawValue
+            if !cancelled { end.error = kind; healthCheck.afterTrouble("start failed: \(kind)") }
             if cancelled { end.by = stopBy ?? "unknown" }
+            await lease.settle()  // a claim on its way lands first, so the line gets it back now
             Trial.shared.end(end)  // free line
             Analytics.capture("run_ended", runUsage.props.merging([
                 "outcome": cancelled ? "stopped" : "failed", "phase": "startup", "steps": 0,
@@ -385,7 +431,8 @@ extension AppModel {
             }
         }
         if let message = result.release?.notice(on: link, lastShown: &lastPartialReleaseNoticeLink) { notice = message }
-        if let message = result.notice { notice = message }
+        let typed = agent.steps.contains { ["type", "key", "clear", "say"].contains($0["action"]?.str ?? "") }
+        if let message = result.notice, InputHandoff.tells(result, typed: typed) { notice = message }
     }
 
     /// A run began: the character thinks, the Live Activity appears, the video starts.
@@ -458,6 +505,7 @@ extension AppModel {
         saveVideoFrame(screen.frame)  // the last screen too, however the run ended
         videoDir = nil
         help = nil
+        helpSince = nil
         board.commands.uiConfirm = false
         board.commands.uiWarn = nil
         takingOver = false
@@ -516,6 +564,7 @@ extension AppModel {
 
     func agentFinished() {
         ended()
+        MediaStop.afterRun(goal: agent.task)
         if let last = agent.steps.last { say("finished: \(last["action"]?.str ?? "") \(last["reason"]?.str ?? last["answer"]?.str ?? "")") }
         if onDeviceCapture { finishScreen() } else { prewarmStream() }
         endBackgroundTask()
@@ -582,18 +631,51 @@ extension AppModel {
         help = reason.isEmpty ? String(localized: "I'm stuck on this step.") : reason
         board.commands.uiConfirm = confirm  // the StopWatch: blue skips a confirm, stops otherwise
         runMood = confirm ? .listening : .failure
-        let worded = [TouchCheck.reason: TouchCheck.advice, NoProgress.reason: NoProgress.advice]
+        if reason == TouchCheck.reason { healthCheck.afterTrouble("touch check") }
+        if reason == TouchCheck.reason {  // a sure probe: the Pointer chip turns red until the pointer is seen again
+            calibrator.proof.record(.unseen, link: board.commands.links)
+        }
+        let assistiveTouch = UIApplication.shared.applicationState == .active ? UIAccessibility.isAssistiveTouchRunning : nil
+        let worded = [TouchCheck.reason: TouchCheck.diagnosis(assistiveTouch: assistiveTouch, status: board.status),
+                      NoProgress.reason: NoProgress.advice]
         let shown = worded[reason] ?? agent.helpMessage ?? help ?? ""  // the panel words it from the reason
         let line = confirm ? String(localized: "OK to do this? \(shown)") : String(localized: "Needs your help: \(shown)")
         live.update(mood: runMood ?? .failure, step: moveCount, line: line, phase: .help, status: confirm ? .confirm : .help)
-        if confirm {
-            notifier.post(.confirm, title: String(localized: "OK to go on?"),
-                          body: String(localized: "\(shown) Press and hold for Continue, Skip or Stop."), run: runID)
-        } else {
-            notifier.post(.help, title: String(localized: "Needs your help"),
-                          body: String(localized: "\(shown) Press and hold for Take Over, Skip or Stop."), run: runID)
-        }
+        let kind: Notifier.Kind = confirm ? .confirm : .help
+        let title = confirm ? String(localized: "OK to go on?") : String(localized: "Needs your help")
+        let body = confirm ? String(localized: "\(shown) Press and hold for Continue, Skip or Stop.")
+                           : String(localized: "\(shown) Press and hold for Take Over, Skip or Stop.")
+        notifier.post(kind, title: title, body: body, run: runID)
+        notifier.remind(Self.reminders(title: title, body: body, leaseEnds: Trial.shared.leaseEnds), kind: kind, run: runID)
+        helpSince = Date()
         return await withCheckedContinuation { helpWait = $0 }
+    }
+
+    /// The ask again at 2, 10 and 30 minutes, and on the free line 10 minutes before its 60-minute end (#1395).
+    nonisolated static func reminders(title: String, body: String, leaseEnds: Date?, now: Date = Date())
+        -> [(after: TimeInterval, title: String, body: String)] {
+        var out = [120.0, 600, 1800].map { (after: $0, title: title, body: body) }
+        if let leaseEnds {
+            let left = leaseEnds.timeIntervalSince(now)
+            out = out.filter { $0.after < left - 60 }  // past the end the run is paused anyway
+            let warn = left - 600
+            if warn > 0 {
+                out.append((warn, String(localized: "Free run ends in 10 minutes"),
+                            String(localized: "It's waiting for you: \(body) A free run stops after 60 minutes; Continue goes on after that.")))
+            }
+        }
+        return out.sorted { $0.after < $1.after }
+    }
+
+    /// The free line ended this run's lease (its time, or idle) while it waits for the user: say so now, not when
+    /// they come back to a run that looks like it's still waiting (#1395).
+    func freeLineEndedWhileWaiting(_ reason: String) {
+        guard helpWait != nil else { return }
+        say("free line ended the lease while waiting for the user: \(reason)")
+        notifier.clearHelp()
+        let message = LLMError.leaseEnded(reason).message
+        live.update(mood: .idle, step: moveCount, line: message, phase: .help, status: board.commands.uiConfirm ? .confirm : .help)
+        notifier.post(board.commands.uiConfirm ? .confirm : .help, title: String(localized: "Free run paused"), body: message, run: runID)
     }
 
     func answerHelp(_ choice: AgentLoop.HelpChoice) {
@@ -601,6 +683,7 @@ extension AppModel {
         board.commands.uiConfirm = false
         resumeAsked = now()  // Continue tapped in this app: the run sends it away before looking again
         helpWait = nil
+        helpSince = nil
         help = nil
         takingOver = false
         notifier.clearHelp()
@@ -692,5 +775,24 @@ extension AppModel {
         startingAgent = true
         defer { startingAgent = false }
         notice = await DiagnosticReport.send(self)
+    }
+}
+
+/// A goal that says not to play a video ended with one playing (a tap on a cover opened it): its sound is stopped by
+/// taking the audio session for a moment, which pauses the other app. A Bilibili video played on after case 43 and
+/// into the next runs until Henry closed it (2026-11-27). Only for such goals: a user's own music is left alone.
+enum MediaStop {
+    static func forbidsPlaying(_ goal: String) -> Bool {
+        let g = goal.lowercased()
+        return ["不要播放", "别播放", "不要点开视频", "不播放", "don't play", "do not play", "without playing"].contains { g.contains($0) }
+    }
+
+    @MainActor static func afterRun(goal: String) {
+        let session = AVAudioSession.sharedInstance()
+        guard forbidsPlaying(goal), session.isOtherAudioPlaying else { return }
+        DebugLog.write("media: the goal said not to play and another app is playing; pausing it")
+        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setActive(true)
+        try? session.setActive(false)  // without notifyOthersOnDeactivation: the other app stays paused
     }
 }

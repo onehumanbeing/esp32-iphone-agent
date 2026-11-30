@@ -119,12 +119,18 @@ enum TypeStop {
         var rest: String? = nil
         /// No Pinyin input source could be reached (InputSource): the user is told.
         var noPinyin = false
+        /// Typed, not read back (`Fast.trusted`): not a failure, but the field is not known to hold it.
+        var unsure = false
     }
+
+    /// What the model is told after `Fast.trusted`: never "read back", so it looks and no guard takes it as in the field.
+    nonisolated static let trustedNote = "typed, but I couldn't read it back; look at the field before going on (type again only what is missing or wrong)"
+
 
     /// Types `text`; nil = typed and checked (or no screen to check), else what went wrong and what is left.
     /// `checkLetters`: the keyboard may be pinyin (unknown), so letters are checked not to stay uncommitted.
     func type(_ text: String, checkLetters: Bool = true) async throws -> String? {
-        try await attempt(text, checkLetters: checkLetters)?.note
+        try await attempt(text, checkLetters: checkLetters).flatMap { $0.unsure ? nil : $0.note }
     }
 
     /// `type`, with what is left when the rest may be pasted.
@@ -143,6 +149,7 @@ enum TypeStop {
             case .unread?:  // typed, the field not read: never typed again on top of itself
                 return Stop(note: "typed \"\(text)\" in one go; it is most likely in the field, only the read back was unclear:"
                     + " look at the field and do not type it again unless it is missing, not typed: \"\"")
+            case .trusted?: return Stop(note: Self.trustedNote, unsure: true)
             case .redo?, nil: return try await counted.typeBody(text, checkLetters: checkLetters)
             }
         }
@@ -391,7 +398,8 @@ enum TypeStop {
     /// `fastRun` characters in word groups), punctuation by its key, then one read of the field. true: the field
     /// shows the text. false: it does not, and what this typing put there is deleted for the careful way. nil: not
     /// tried (no Chinese, or no screen to check it on).
-    enum Fast: Equatable { case done, redo, unread, noPinyin(Foreign) }
+    /// `trusted`: typed, the read back unsure and nothing deleted (not checked: the model is told to look).
+    enum Fast: Equatable { case done, redo, unread, trusted, noPinyin(Foreign) }
 
     /// `from`: the field before (after a go is deleted it is as it was: not read again). `tried`: what the goes
     /// before this one came out as, each followed by ctrl+space.
@@ -428,7 +436,7 @@ enum TypeStop {
         if let frameBefore, let grab, let readNew, let frameAfter = await grab(),
            let fresh = await readNew(frameBefore, frameAfter) {
             let read = Self.core(Self.fieldText(fresh, minus: []))
-            if Self.holds(want, in: read) {
+            if Self.holds(want, in: read), !Self.lettersLeft(text, in: read) {
                 // the first candidate ran past the words asked for (nihaomingtian → 你好明天早上, 2026-11-26): what
                 // it added after them on their line, not there before, is deleted (the cursor is right after it)
                 if let extra = Self.addedAfter(want, in: fresh.words.map(\.text)) {
@@ -445,12 +453,23 @@ enum TypeStop {
             }
             freshText = read
             DebugLog.write("type: fast, the changed area read \"\(String(read.suffix(40)))\"")
+            // the keyboard's other candidate, read right where the keys went (近天 for 今天): wrong, typed again the
+            // careful way. Left to the full reads after, they saw nothing grow and said "read back unclear", and the
+            // note went into the notes as 近天天气不错 (2026-11-27, case 10)
+            if Self.otherCandidate(want, in: read), !Self.lettersLeft(text, in: read) {
+                pending?.cancel()
+                DebugLog.write("type: fast, another candidate went in (changed area \"\(String(read.suffix(40)))\"); deleting \(text.count), typing it the careful way")
+                try await erase(text.count)
+                return .redo
+            }
             // the pinyin itself is there as plain letters: the English keyboard. Decided here, without the two full
             // reads after (2026-11-25, iPhone 13 Pro: they took 3.5 s and read the on-screen keyboard as digits).
-            if Self.showsPlainPinyin(text, in: read), !tried.contains(.letters) {
-                if known == nil { known = await pending?.value }
+            // the screen before tells the keyboard's key rows from typed letters (pinyin read split or misread)
+            if !tried.contains(.letters), known == nil, Self.showsPlainPinyin(text, in: read, was: "") {
+                known = await pending?.value
             }
-            if Self.showsPlainPinyin(text, in: read), !tried.contains(.letters), let before = known {
+            if !tried.contains(.letters), let before = known,
+               Self.showsPlainPinyin(text, in: read, was: Self.fieldText(before, minus: [])) {
                 try await erase(keys)
                 DebugLog.write("type: fast, came out as letters (read in the changed area): not Pinyin; deleted \(keys), ctrl+space")
                 try await toggle()
@@ -463,7 +482,7 @@ enum TypeStop {
         // last 18, the right text was deleted and typed again the slow way (2026-11-23). Its end read where the screen
         // changed is the text, even when the same message sent earlier is on the screen too: that rule sent the next
         // run (the chat held it twice) to the careful way, 98 s (Henry: speed over full protection).
-        if let end = Self.shownEnd(want), let freshText, Self.holds(end, in: freshText) {
+        if let end = Self.shownEnd(want), let freshText, Self.holds(end, in: freshText), !Self.lettersLeft(text, in: freshText) {
             DebugLog.write("type: fast, \(text.count) chars in one go, its end read back in the changed area (the field scrolls): ok")
             return confirmed()
         }
@@ -479,7 +498,7 @@ enum TypeStop {
         // a long text's shown end, read in a field that grew (the same message may be in the chat above: not asked)
         let end = Self.shownEnd(want)
         let fieldGrew = Self.fieldText(after, minus: []).count > Self.fieldText(before, minus: []).count
-        if !want.isEmpty, Self.near(want, in: now) > Self.near(want, in: was)
+        if !want.isEmpty, !Self.lettersLeft(text, in: now, was: was), Self.near(want, in: now) > Self.near(want, in: was)
             || (Self.holds(want, in: now) && !Self.holds(want, in: was))
             || (fieldGrew && end.map({ Self.holds($0, in: now) }) == true) {
             DebugLog.write("type: fast, \(text.count) chars in one go, read back once: ok")
@@ -507,7 +526,10 @@ enum TypeStop {
             }
             DebugLog.write("type: fast, came out as \(kind.rawValue) (\(newLetters) new letters, read \"\(String(now.suffix(40)))\"): not Pinyin; deleted \(keys), ctrl+space")
             try await toggle()
-            return try await fast(text, from: before, tried: tried + [kind])
+            // read again, not `before`: ctrl+space swaps the on-screen keyboard, and the old read against the new
+            // keys took a 9-key layout's labels (123 ABC DEF) for typed digits, so Pinyin, reached, was given up
+            // (2026-11-29, test phone, Zhuyin → Pinyin 10-key)
+            return try await fast(text, from: nil, tried: tried + [kind])
         }
         // what the keys put there, not what OCR saw grow: a sentence over two lines read short, 17 of 29 were
         // deleted and the careful way typed it all after the rest (2026-11-23, sent with its first half twice).
@@ -518,21 +540,68 @@ enum TypeStop {
             try await erase(text.count + newLetters)
             return .redo
         }
+        // the text's pinyin left as letters: never trusted (2026-11-30, 13 Pro on English: "11yue 30ri xingqiyi" stayed
+        // in Notes and the model was told the field held it all). foreign() missed it: digits split the pinyin, OCR misread it
+        if Self.lettersLeft(text, in: now, was: was) || Self.pinyinRun(text, in: now, was: was) {
+            if tried.contains(.letters) {  // ctrl+space once already: no loop
+                let keys = try await eraseForeign(.letters, keys: keys, grew: grew, before: before)
+                DebugLog.write("type: fast, pinyin left as letters again after ctrl+space (read \"\(String(now.suffix(40)))\"): no Pinyin input source; deleted \(keys)")
+                source?.state = .unreachable(.letters)
+                return .noPinyin(.letters)
+            }
+            // the keyboard is Pinyin (known this run, or the text's characters came up too): a run not committed, not
+            // English; no ctrl+space, and only what grew goes (all the keys would eat what the field held before)
+            if source?.state == .pinyin || Self.hanCame(text, in: now, was: was) {
+                let gone = try await eraseGrown(keys: keys, grew: grew, before: before)
+                DebugLog.write("type: fast, pinyin left as letters on the Pinyin keyboard (read \"\(String(now.suffix(40)))\"); deleted \(gone), typing it the careful way")
+                return .redo
+            }
+            let keys = try await eraseForeign(.letters, keys: keys, grew: grew, before: before)
+            DebugLog.write("type: fast, pinyin left as letters (read \"\(String(now.suffix(40)))\"): not Pinyin; deleted \(keys), ctrl+space")
+            try await toggle()
+            return try await fast(text, from: nil, tried: tried + [.letters])
+        }
         // Not English: the fast way is trusted, nothing deleted (Henry 2026-11-23: "快打没有问题，问题出在你老是查").
         // Every "read back wrong" on the iPhone X that day was the read's: the field showed only the end of a long
         // text, the chat held the same message, the last pinyin was not up yet; each one deleted a right text and
-        // the careful way then took 1-2 minutes.
+        // the careful way then took 1-2 minutes. Not read back, so the model is told to look (`trusted`).
         DebugLog.write("type: fast, read back unsure (\(newLetters) new letters, read \"\(String(now.suffix(40)))\"); trusted, not typed again")
-        return .done
+        return .trusted
     }
 
-    /// `read` holds the pinyin of all of `text`'s Han, run together, and not the text itself.
-    static func showsPlainPinyin(_ text: String, in read: String) -> Bool {
+    /// The field holds a run of the letters `text`'s own pinyin is typed with: pinyin left as letters (外套 came out
+    /// as "waitao"), never an OCR slip of a Han character. `near` and `holds` allow one slip in ten, so two letters
+    /// for two characters read as right and the reminder was saved with pinyin in it (2026-11-27). Only words of 2+
+    /// letters that are part of the pinyin and not in `text` or the field before: a button's English is left alone.
+    static func lettersLeft(_ text: String, in field: String, was: String = "") -> Bool {
+        guard text.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) else { return false }
+        func runs(_ s: String) -> Set<String> {
+            Set(s.lowercased().split { !($0.isASCII && $0.isLetter) }.map(String.init).filter { $0.count >= 2 })
+        }
+        let pinyin = Pointer.typeable(text).lowercased().filter { $0.isASCII && $0.isLetter }
+        let known = runs(text).union(runs(was))
+        // a run glued to one more letter at either end still counts: the screen's lines run together, and the caret
+        // read as "l" or the next line's search glyph "Q" made "zhushoul", "zhushouq", and 「文件传输zhushou」 in
+        // WeChat's search field read as typed (2026-11-27, case 56)
+        func inPinyin(_ r: String) -> Bool {
+            pinyin.contains(r) || r.count >= 5 && (pinyin.contains(String(r.dropLast())) || pinyin.contains(String(r.dropFirst())))
+        }
+        return runs(field).subtracting(known).contains(where: inPinyin)
+    }
+
+    /// `read` holds the pinyin of all of `text`'s Han, run together, and not the text itself. With `was` (the screen
+    /// before): or a piece of it in new letters (`pinyinRun`: digits split it, OCR misreads it) and none of the text's
+    /// Han, so a Pinyin keyboard that left one run uncommitted is not taken for English.
+    static func showsPlainPinyin(_ text: String, in read: String, was: String? = nil) -> Bool {
         let letters = core(fastPieces(text).map { piece -> String in
             if case .han(let run) = piece { return Pointer.typeable(run) }
             return ""
         }.joined())
-        return letters.count >= 4 && read.contains(letters) && !holds(core(text), in: read)
+        guard letters.count >= 4, !holds(core(text), in: read) else { return false }
+        if read.contains(letters) { return true }
+        guard let was else { return false }
+        let han = Set(text.filter { isHan(String($0)) })
+        return !read.contains(where: han.contains) && pinyinRun(text, in: read, was: was)
     }
 
     /// Read back right: the input method is Pinyin, kept for the run.
@@ -682,6 +751,12 @@ enum TypeStop {
     /// and what is still over goes too (OCR can read short), never more than the keys typed.
     func eraseForeign(_ kind: Foreign, keys: Int, grew: Int, before: Seen) async throws -> Int {
         guard kind != .letters else { try await erase(keys); return keys }
+        return try await eraseGrown(keys: keys, grew: grew, before: before)
+    }
+
+    /// What was read new goes, then what the field still holds over `before`, never more than the keys typed: for keys
+    /// that made fewer characters than keys (another method, or Pinyin that committed part of them).
+    func eraseGrown(keys: Int, grew: Int, before: Seen) async throws -> Int {
         var done = min(grew, keys)
         try await erase(done)
         for _ in 0..<2 where done < keys {

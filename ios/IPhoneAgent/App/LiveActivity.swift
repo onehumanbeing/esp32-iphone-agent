@@ -74,6 +74,14 @@ import Foundation
             refilled = now()
             startKeepAlive()
             DebugLog.write("Live Activity: started (\(phase.rawValue)) run \(runID)")
+            // The last run's "Done · tap to review" stays up to 15 min after it ends: with a new run it sat on the
+            // Lock Screen over this one while this one waited for a confirm (13 Pro, 2026-11-30). Gone now.
+            let current = activity?.id
+            Task {
+                for old in Activity<AgentActivityAttributes>.activities where old.id != current && old.content.state.finished {
+                    await old.end(nil, dismissalPolicy: .immediate)
+                }
+            }
             if status.waits { startDarting() }
         } catch {
             activity = nil

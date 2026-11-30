@@ -422,23 +422,27 @@ struct ActPage: View {
     private var wireless: Bool { board.status?.isWirelessHID == true || DeviceCaps.hasLightning }  // as ConnectPage: a Lightning iPhone is Bluetooth only
     private var mouse: Bool { MockMode.on || board.status?.inputReady == true }
     private var mirroring: Bool { MockMode.on || app.onDeviceCapture || board.status?.ap == "streaming" }
-    private var touchOn: Bool { MockMode.on || assistiveTouch }
+    @State private var userSawPointer = false
+    /// isAssistiveTouchRunning can say false with AssistiveTouch on (13 Pro, iOS 27, 2026-11-29): the pointer seen
+    /// (the user's answer, a calibration) also counts.
+    private var touchOn: Bool { MockMode.on || assistiveTouch || userSawPointer || calibrated }
     private var calibrated: Bool { calibrator.hasValidCalibration }  // iPad: in this orientation
     private var deviceName: String { board.name.isEmpty ? String(localized: "the board connected in this app") : board.name }
 
     /// The first thing still missing: what the page waits for.
-    enum Wait { case assistiveTouch, mouse, mirroring, calibrate, none }
+    /// Not AssistiveTouch: on iOS 27 UIAccessibility.isAssistiveTouchRunning said off with it on (13 Pro,
+    /// 2026-11-29), so it is a hint on its row, never what the page waits for; calibration is the evidence.
+    enum Wait { case mouse, mirroring, calibrate, none }
 
-    static func wait(assistiveTouch: Bool, mouse: Bool, mirroring: Bool, calibrated: Bool, busy: Bool) -> Wait {
+    static func wait(mouse: Bool, mirroring: Bool, calibrated: Bool, busy: Bool) -> Wait {
         if calibrated || busy { return .none }
-        if !assistiveTouch { return .assistiveTouch }
         if !mouse { return .mouse }
         if !mirroring { return .mirroring }
         return .calibrate
     }
 
     private var wait: Wait {
-        Self.wait(assistiveTouch: touchOn, mouse: mouse, mirroring: mirroring, calibrated: calibrated, busy: calibrator.busy)
+        Self.wait(mouse: mouse, mirroring: mirroring, calibrated: calibrated, busy: calibrator.busy)
     }
 
     var body: some View {
@@ -451,8 +455,7 @@ struct ActPage: View {
             if !calibrated { steps }
             if !calibrated && !touchOn { MiniPhoneDemo(kind: .assistiveTouch) }
             Panel {
-                CheckRow(title: "AssistiveTouch on", done: touchOn, active: wait == .assistiveTouch,
-                         waiting: wait == .assistiveTouch, detail: wait == .assistiveTouch ? "Waiting for you to turn it on in Settings…" : nil)
+                CheckRow(title: "AssistiveTouch on", done: touchOn || calibrated, active: false, waiting: false, detail: nil)
                 Divider().padding(.vertical, Space.s)
                 CheckRow(title: "Mouse connected", done: mouse, active: wait == .mouse, waiting: wait == .mouse,
                          detail: wait == .mouse ? "Waiting for the board's mouse…" : nil)
@@ -466,7 +469,11 @@ struct ActPage: View {
                          detail: wait == .calibrate ? "Ready. Tap Calibrate below."
                              : pointer.quality.map { q -> LocalizedStringKey in "Accuracy \(CalibrationText.percent(q))" })
             }
-            if stuck, let hint { Label(hint, systemImage: "lightbulb").font(.footnote).foregroundStyle(Palette.warning) }
+            if mouse && !calibrated && !calibrator.busy && !MockMode.on {
+                PointerSeeCheck(app: app, board: board, calibrator: calibrator, pointer: pointer) { userSawPointer = true }
+            }
+            if calibrator.pointerMissing { PointerHelp(app: app, calibrator: calibrator, board: board, busy: false) }
+            else if stuck, let hint { Label(hint, systemImage: "lightbulb").font(.footnote).foregroundStyle(Palette.warning) }
             if !calibrated {
                 Text("Tip: in AssistiveTouch › Pointer Devices, set Tracking Speed to the middle and turn Pointer Animations off.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -510,8 +517,6 @@ struct ActPage: View {
     /// After 20 s on the same step: the likely cause and its fix.
     private var hint: LocalizedStringKey? {
         switch wait {
-        case .assistiveTouch:
-            return "AssistiveTouch is still off. In Settings › Accessibility › Touch › AssistiveTouch, turn on the switch at the top, then come back here."
         case .mouse:
             if !board.connected { return "The board isn't connected. Keep it powered on and near this iPhone; it reconnects by itself." }
             if wireless { return "On this iPhone, open Settings › Accessibility › Touch › AssistiveTouch › Devices › Bluetooth Devices and pair \(deviceName)." }

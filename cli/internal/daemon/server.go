@@ -35,7 +35,8 @@ type Request struct {
 	Scale   float64   `json:"scale,omitempty"`
 	MaxSize int       `json:"max_size,omitempty"`
 	Aim     bool      `json:"aim,omitempty"`
-	Count   int       `json:"count,omitempty"` // taps in a row at one point (2: double tap)
+	Strict  bool      `json:"strict,omitempty"` // with Aim: no tap when the pointer isn't seen
+	Count   int       `json:"count,omitempty"`  // taps in a row at one point (2: double tap)
 }
 
 // Response is the CLI's JSON output, as mobilecli's: {"status":"ok","data":…} or {"status":"error","error":"…"}.
@@ -218,7 +219,14 @@ type deviceInfo struct {
 	State     string `json:"state"`
 	Paired    bool   `json:"paired"`
 	Connected bool   `json:"connected"`
+	Reason    string `json:"reason,omitempty"` // why a board in range can't be reached now
 }
+
+// slotsTaken: the board advertises only the app's identity, so it has no Bluetooth slot free for the CLI.
+const slotsTaken = "near, but not taking a CLI link: both of its Bluetooth slots are held (the phone, and often " +
+	"macOS keeping it as a keyboard). On this Mac: System Settings > Bluetooth > the board > Forget This Device, then try again"
+
+var errSlotsTaken = errors.New(slotsTaken)
 
 func (s *Server) devices(ctx context.Context) Response {
 	list := []deviceInfo{}
@@ -226,7 +234,7 @@ func (s *Server) devices(ctx context.Context) Response {
 	s.mu.Lock()
 	for _, c := range s.conns {
 		if c.connected() {
-			list = append(list, deviceInfo{c.ID, c.Name, "ios", "esp32agent", "online", true, true})
+			list = append(list, deviceInfo{ID: c.ID, Name: c.Name, Platform: "ios", Type: "esp32agent", State: "online", Paired: true, Connected: true})
 			seen[c.ID[8:]] = true
 		}
 	}
@@ -241,6 +249,9 @@ func (s *Server) devices(ctx context.Context) Response {
 			continue
 		}
 		d := deviceInfo{ID: suf, Name: f.Name, Platform: "ios", Type: "esp32agent", State: "online"}
+		if f.AppOnly {
+			d.State, d.Reason = "unreachable", slotsTaken
+		}
 		if ids := s.Config.Match(suf); suf != "" && len(ids) == 1 {
 			d.ID, d.Paired = ids[0], true
 		}
@@ -264,15 +275,30 @@ func matches(f ble.Found, sel string) bool {
 	return f.Suffix() == sel || len(sel) == 12 && sel[8:] == f.Suffix()
 }
 
+// slotsFull: a board with both Bluetooth slots held by links that do a job (the iPhone, and a CLI on another
+// computer or another session here) advertises nothing, so from here it looks the same as no board at all.
+const slotsFull = " If it was found before: both of its Bluetooth slots may be held (the iPhone, and a CLI on another " +
+	"computer or another session); it advertises nothing then. Close the other CLI, or wait for it to finish."
+
+// maybeFull: slotsFull for a computer paired with a board before (a first-time user just has none nearby).
+func (s *Server) maybeFull() string {
+	if s.Config == nil || len(s.Config.Boards) == 0 {
+		return ""
+	}
+	return slotsFull
+}
+
 // pick chooses the board to connect to: the one matching sel, else the only one, else the only paired one.
 func (s *Server) pick(ctx context.Context, sel string, wantPaired bool) (ble.Found, error) {
 	found, err := s.scan(ctx)
 	if err != nil {
 		return ble.Found{}, err
 	}
-	var cand, paired []ble.Found
+	var cand, paired, taken []ble.Found
 	for _, f := range found {
-		if matches(f, sel) {
+		if f.AppOnly && matches(f, sel) {
+			taken = append(taken, f)
+		} else if matches(f, sel) {
 			cand = append(cand, f)
 			if f.Suffix() != "" && len(s.Config.Match(f.Suffix())) > 0 {
 				paired = append(paired, f)
@@ -280,10 +306,12 @@ func (s *Server) pick(ctx context.Context, sel string, wantPaired bool) (ble.Fou
 		}
 	}
 	switch {
+	case len(cand) == 0 && len(taken) > 0:
+		return ble.Found{}, fmt.Errorf("board %s is %w", taken[0].Suffix(), errSlotsTaken)
 	case len(cand) == 0 && sel != "":
-		return ble.Found{}, fmt.Errorf("board %s not found (is it plugged into the iPhone and near this computer?)", sel)
+		return ble.Found{}, fmt.Errorf("board %s not found (is it plugged into the iPhone and near this computer?)%s", sel, s.maybeFull())
 	case len(cand) == 0:
-		return ble.Found{}, errors.New("board not found: no \"ESP32 Agent\" nearby (plugged into the iPhone? firmware with CLI support?)")
+		return ble.Found{}, errors.New("board not found: no \"ESP32 Agent\" nearby (plugged into the iPhone? firmware with CLI support?)" + s.maybeFull())
 	case len(cand) == 1:
 		return cand[0], nil
 	case wantPaired && len(paired) == 1:
@@ -339,10 +367,36 @@ func (s *Server) conn(ctx context.Context, sel string) (*Conn, error) {
 		return nil, ErrAppBusy
 	}
 	f, err := s.pick(ctx, sel, true)
+	// Our own link that just failed (a session that did not answer) can stay up on the board for its 15 s grace,
+	// macOS keeping it: the board then shows only the app's identity and we looked shut out by ourselves
+	// (2026-11-28). A board this daemon was connected to is scanned again until the grace is over.
+	for deadline := time.Now().Add(ownLinkGrace); errors.Is(err, errSlotsTaken) && s.hadConn(sel) && time.Now().Before(deadline); {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+		f, err = s.pick(ctx, sel, true)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return s.open(ctx, f, sel, nil)
+}
+
+// ownLinkGrace: the board's grace for a link with no job (ble_slots.h, 15 s), plus a margin.
+const ownLinkGrace = 20 * time.Second
+
+// hadConn: this daemon has been connected to the board sel ("" = any) since it started.
+func (s *Server) hadConn(sel string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id := range s.conns {
+		if sel == "" || strings.EqualFold(id, sel) || len(sel) == 4 && strings.EqualFold(id[8:], sel) {
+			return true
+		}
+	}
+	return false
 }
 
 // open connects to f and starts a session. l: an already open link (after PAIR).

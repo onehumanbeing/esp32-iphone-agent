@@ -4,6 +4,7 @@
 #include "hid_keys.h"
 #include "board_support.h"
 #include "ble_hid_target.h"
+#include "usb_id.h"
 #include <NimBLEDevice.h>
 #include <NimBLEHIDDevice.h>
 #include "nimble/nimble/host/include/host/ble_hs.h"
@@ -71,7 +72,7 @@ void ble_hid_begin(NimBLEServer *server) {
   if (absMouse) hid->setReportMap(absMap, sizeof absMap);
   else hid->setReportMap(relMap, sizeof relMap);
   hid->setManufacturer("ESP32 iPhone Agent");
-  hid->setPnp(2, 0x303a, 0x1001, 0x0101);
+  hid->setPnp(2, MANINA_USB_VID, MANINA_USB_PID, 0x0101);  // usb_id.h
   hid->setHidInfo(0, 3);
   for (int i = 0; i < 3; i++) inputs[i] = hid->getInputReport(i + 1);
   resetReports();

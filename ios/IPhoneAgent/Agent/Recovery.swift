@@ -95,6 +95,12 @@ struct Recovery {
         String(localized: "Screen Mirroring is connected, but no picture arrives. Stop Screen Mirroring and start it again. If the board is on this iPhone's Personal Hotspot, put both on another Wi-Fi: mirroring sends no picture there.")
     }
 
+    /// The board's GOP filled up during a long mirroring session and no keyframe has come since: no picture until
+    /// Screen Mirroring restarts.
+    static var frozenReason: String {
+        String(localized: "The screen picture froze. In Control Center, stop Screen Mirroring and choose \(BoardName.current) again.")
+    }
+
     static func reason(_ part: Part, after seconds: Double = Self.limit, lan: Bool = false) -> String {
         if abs(seconds - Self.limit) < 1 {
             switch part {

@@ -84,6 +84,7 @@ import UIKit
     /// The last openByScheme went through iOS's "Open in …?" prompt (only an app's first scheme open).
     var schemePrompted = false
     @Published var quickAsk = false  // QuickAskSheet: the island's New Task, the Control Center control
+    @Published var inputProbe = false  // InputProbeView: Settings › Developer, "app probe", -probe, iphoneagent://probe
     var startupTask: Task<Void, Never>?
     var returningInput = false
     @Published var stopping = false  // Stop was tapped; input is being handed back
@@ -127,6 +128,7 @@ import UIKit
     @Published var mockMirroring = false
     var moodReset: Task<Void, Never>?
     var helpWait: CheckedContinuation<AgentLoop.HelpChoice, Never>?
+    var helpSince: Date?  // when the run began to wait for the user (HelpPanel: the mirroring hint after a minute)
     /// Set by a shortcut's Unattended parameter for the run that is about to start.
     var launchUnattended = false
     /// Set when protected data becomes unavailable. A passcode is never typed; the run waits.
@@ -140,6 +142,7 @@ import UIKit
     var videoSink: AnyCancellable?
     var videoDir: URL?
     private(set) lazy var calibrator = AutoCalibrator(app: self)
+    private(set) lazy var healthCheck = HealthCheck(app: self)  // Check Up
     let probe = TouchProbe()
     private var lastStatus = ""
     private var lastBoardBoot = 0.0
@@ -155,7 +158,7 @@ import UIKit
 
     /// Old traces off the disk, away from the main thread; the run list is read again after.
     private func pruneTraces() {
-        guard !MockMode.on else { return }
+        guard !MockMode.on, !TraceStore.keepsAll else { return }  // Debug builds keep every trace
         let keep = Set(intents.items.flatMap { [$0.refRun, $0.learnedFrom, $0.runs.last?.run].compactMap { $0 } })
         let root = traces.root
         Task.detached(priority: .utility) { [weak self] in
@@ -293,6 +296,7 @@ import UIKit
                                       : "video: unfrozen (new keyframe)")
             }
             self?.feed.frozen = frozen
+            self?.feed.askResumeIfFrozen { self?.wifiVideo.resume() }
             if s.ap == "streaming" { Analytics.captureOnce("mirroring_started") }
             if started { DebugLog.write("mirroring started"); self?.prewarmStream() }  // a pre-warm at link-up fails until mirroring runs
             if s.ap == "streaming", self?.networkSwitched == true { self?.networkSwitched = false }

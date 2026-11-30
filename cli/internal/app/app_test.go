@@ -121,7 +121,11 @@ func TestMCPRequiredIsArray(t *testing.T) {
 func TestSimPairScreenshotTapText(t *testing.T) {
 	sim, _ := filepath.Abs("../../../hardware/tests/sim/cli_sim")
 	if _, err := os.Stat(sim); err != nil {
-		t.Skip("simulated board not built (make -C hardware/tests/sim)")
+		t.Skip("simulated board not built (make -C hardware/tests/sim cli_sim screen.h264)")
+	}
+	// Without its screen the simulated board exits at once, and pair read "session lost" (2026-11-28)
+	if _, err := os.Stat(filepath.Join(filepath.Dir(sim), "screen.h264")); err != nil {
+		t.Skip("simulated board's screen not made (make -C hardware/tests/sim screen.h264)")
 	}
 	if _, err := video.FFmpeg(); err != nil {
 		t.Skip(err)

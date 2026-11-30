@@ -92,8 +92,10 @@ extension ScreenSource {
     /// ran to its `most` (4 s, then the 0.8 s cap) although the gesture's result had long shown.
     ///
     /// Once a long wait in the step found no quiet gap, waits are capped at `StepWaits.movingCap` (see there).
+    /// True when it found the quiet gap, false when it ran to its `most` (or was cancelled).
+    @discardableResult
     func settled(quiet: Double = 0.5, least: Double = 0.3, most: Double = 3, ignoring spots: [CGPoint] = [],
-                 busy: [CGRect] = []) async {
+                 busy: [CGRect] = []) async -> Bool {
         let started = now()
         let recent = !StepWaits.moving && started - StepWaits.lastMoving < StepWaits.recentFor
         let cap = StepWaits.moving || StepWaits.alwaysMoving ? StepWaits.movingCap : recent ? StepWaits.recentCap : most
@@ -102,17 +104,28 @@ extension ScreenSource {
         try? await Task.sleep(nanoseconds: UInt64(least * 1e9))
         var still = frame, moved = changed, checked = changed  // moved: the last change that counts
         let masked = !spots.isEmpty || !busy.isEmpty
+        var busy = busy, spot = BusySpot()
         while !Task.isCancelled && now() - (masked ? moved : changed) < quiet + lag && now() - started < most {
             try? await Task.sleep(nanoseconds: 100_000_000)
             guard masked, changed > checked else { continue }
             checked = changed
-            let (a, b) = (still, frame)
-            if await Task.detached(priority: .userInitiated, operation: { Vision.changed(a, b, ignore: spots, busy: busy) }).value {
-                still = b
-                moved = checked
+            let (a, b, mask) = (still, frame, busy)
+            let (moving, rects) = await Task.detached(priority: .userInitiated, operation: {
+                let moving = Vision.changed(a, b, ignore: spots, busy: mask)
+                return (moving, moving ? Vision.changeRects(a, b, ignore: spots, busy: mask) : nil)
+            }).value
+            guard moving else { continue }
+            still = b
+            if let learned = spot.repeating(rects) {  // the same small spot again and again: a banner, not the result
+                busy.append(learned)
+                DebugLog.write(String(format: "settle: set aside a spot that keeps changing (%.2f,%.2f %.2fx%.2f)",
+                                      learned.minX, learned.minY, learned.width, learned.height))
+                continue
             }
+            moved = checked
         }
-        if !Task.isCancelled, now() - started < most { StepWaits.movingSteps = 0 }  // it stood still
+        let stood = !Task.isCancelled && now() - started < most
+        if stood { StepWaits.movingSteps = 0 }  // it stood still
         if !Task.isCancelled, now() - started >= most, StepWaits.moving || StepWaits.alwaysMoving || most >= StepWaits.longWait
             || recent && most >= StepWaits.recentCap, !StepWaits.countedThisStep {
             StepWaits.countedThisStep = true
@@ -128,6 +141,7 @@ extension ScreenSource {
             StepWaits.lastMoving = now()
             DebugLog.write(String(format: "settle: no still moment in %.1f s; the screen keeps moving, later waits this step are capped at %.1f s", most, StepWaits.movingCap))
         }
+        return stood
     }
 
     /// How late the shown frame arrived after the board got it (0 when unknown), capped.
@@ -145,6 +159,30 @@ extension ScreenSource {
 }
 
 /// The phone's screen, mirrored over AirPlay to the board and forwarded over BLE, as JPEG frames.
+/// A settle wait's memory of where the screen changed (VideoFeed.settled). 2026-11-29: a carousel banner or an
+/// animated badge kept every wait at its cap, the rest of the screen long still. The third change in the same small
+/// spot sets the spot aside for the rest of that wait; the first two still count, so a result that lands there and
+/// loads in two steps is waited for. A change too big to place (nil) is the screen itself moving: no spot is learned.
+/// A tiny spot (a text caret) goes aside at its second change: 2026-11-29, a caret blinking every 0.5 s in Notes kept
+/// 30 of one A/B's waits at their cap and the look-ahead off, and a 1 s cap only sees it change twice.
+struct BusySpot {
+    private var seen: [CGRect] = []
+    static let repeats = 3, tinyRepeats = 2, tiny = 0.005
+    /// At most 2% of the screen: a caret, a spinner, a ticking counter. A block the size of a button that comes and
+    /// goes is content and still counts (StillScreenTests, ActionSpeedTests).
+    static let largest = 0.02
+
+    mutating func repeating(_ rects: [CGRect]?) -> CGRect? {
+        guard let rects, let first = rects.first else { seen = []; return nil }
+        let box = rects.dropFirst().reduce(first) { $0.union($1) }
+        let same = seen.filter { $0.intersects(box) }
+        seen.append(box)
+        guard same.count + 1 >= (box.width * box.height < Self.tiny ? Self.tinyRepeats : Self.repeats) else { return nil }
+        let spot = same.reduce(box) { $0.union($1) }
+        return spot.width * spot.height <= Self.largest ? spot : nil
+    }
+}
+
 @MainActor final class VideoFeed: ObservableObject, ScreenSource {
     @Published private(set) var frame: Data?
     @Published private(set) var size = CGSize.zero
@@ -263,7 +301,29 @@ extension ScreenSource {
         if !unit.snap { boardClock(ms: Int(unit.boardMs)) }  // snap units are resent late: their ages say nothing
         if unit.idr { metrics?.idrSeen() }
         if !unit.config { resumeMs = unit.boardMs }
+        unitAt = now()
         decoder.queue.async { [decoder] in decoder.decode(unit) }
+    }
+
+    /// When the last video unit arrived (0: none yet).
+    private(set) var unitAt = 0.0
+    private var frozenAskedAt = 0.0
+
+    /// The board says its GOP is frozen, no unit came for 3 s and the decoder knows where it was: ask the board to go
+    /// on from there (its tail ring past the frozen GOP). The board stops following a stream whose keep-alive came
+    /// 3 s late, and the link itself stayed up, so no reconnect sent the resume: no picture for 6 minutes until
+    /// the run timed out (2026-11-27, case 36). Every 10 s at most; true when it is due.
+    nonisolated static func frozenResumeDue(frozen: Bool, resumeMs: UInt32?, unitAge: Double, sinceAsked: Double) -> Bool {
+        frozen && resumeMs != nil && unitAge > 3 && sinceAsked > 10
+    }
+
+    func askResumeIfFrozen(_ resume: () -> Void) {
+        let t = now()
+        guard Self.frozenResumeDue(frozen: frozen, resumeMs: resumeMs, unitAge: t - unitAt, sinceAsked: t - frozenAskedAt)
+        else { return }
+        frozenAskedAt = t
+        DebugLog.write("video: the board's GOP is frozen and no video came for \(Int(t - unitAt)) s; asking it to go on after \(resumeMs ?? 0)")
+        resume()
     }
 
     /// Board timestamp of the last unit handed to the decoder: a reconnecting Wi-Fi stream asks the board to go on

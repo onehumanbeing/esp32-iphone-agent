@@ -51,21 +51,57 @@ import UserNotifications
     }
 
     func post(_ kind: Kind, title: String, body: String, run: String) {
+        let ends = kind == .done || kind == .failed  // Settings > Notifications: on, sound off by default
+        let defaults = UserDefaults.standard
+        if ends, defaults.object(forKey: Settings.runEndNotificationsKey) as? Bool == false {
+            return DebugLog.write("notify: \(kind.rawValue) off in Settings")
+        }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.categoryIdentifier = kind.rawValue
         content.userInfo = ["run": run]
         let urgent: Set<Kind> = [.help, .confirm, .mirroring, .board, .wifi, .locked, .power]  // the run waits for the user
-        content.sound = urgent.contains(kind) ? .default : nil
+        content.sound = urgent.contains(kind) || (ends && defaults.bool(forKey: Settings.runEndSoundKey)) ? .default : nil
         content.interruptionLevel = urgent.contains(kind) ? .timeSensitive : .active
         center.removeDeliveredNotifications(withIdentifiers: [Kind.help.rawValue, Kind.confirm.rawValue, Kind.takeover.rawValue])
-        center.add(UNNotificationRequest(identifier: kind.rawValue, content: content, trigger: nil))
+        let level = "\(kind.rawValue) \(content.interruptionLevel == .timeSensitive ? "time-sensitive" : "active")"
+        center.add(UNNotificationRequest(identifier: kind.rawValue, content: content, trigger: nil)) { error in
+            DebugLog.write("notify: \(level)"
+                           + (error.map { " failed: \($0.localizedDescription)" } ?? ""))
+        }
+        Task { [center] in  // why one may not show: off, summary, focus (only time-sensitive ones pass a Focus)
+            let s = await center.notificationSettings()
+            let shown = await center.deliveredNotifications().map(\.request.identifier)
+            DebugLog.write("notify: in Notification Center now: \(shown.isEmpty ? "none" : shown.joined(separator: ", "))")
+            DebugLog.write("notify: auth \(s.authorizationStatus.rawValue) alert \(s.alertSetting.rawValue) "
+                           + "summary \(s.scheduledDeliverySetting.rawValue) time-sensitive \(s.timeSensitiveSetting.rawValue)")
+        }
     }
 
     func clearHelp() {
-        center.removeDeliveredNotifications(withIdentifiers: [Kind.help.rawValue, Kind.confirm.rawValue, Kind.takeover.rawValue])
+        center.removeDeliveredNotifications(withIdentifiers: [Kind.help.rawValue, Kind.confirm.rawValue, Kind.takeover.rawValue]
+                                            + Self.reminderIDs)
+        center.removePendingNotificationRequests(withIdentifiers: Self.reminderIDs)
     }
+
+    /// While the run waits for the user, the same ask again after each delay (seconds): one banner was easy to miss,
+    /// and a confirm at midnight held a free run for its whole 90 minutes (#1395). Scheduled with iOS, so they come
+    /// with the app in the background too; an answer or the run's end clears them (clearHelp).
+    func remind(_ asks: [(after: TimeInterval, title: String, body: String)], kind: Kind, run: String) {
+        center.removePendingNotificationRequests(withIdentifiers: Self.reminderIDs)
+        for (i, ask) in asks.prefix(Self.reminderIDs.count).enumerated() where ask.after > 0 {
+            let content = UNMutableNotificationContent()
+            (content.title, content.body, content.categoryIdentifier) = (ask.title, ask.body, kind.rawValue)
+            content.userInfo = ["run": run]
+            content.sound = .default
+            content.interruptionLevel = .timeSensitive
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: ask.after, repeats: false)
+            center.add(UNNotificationRequest(identifier: Self.reminderIDs[i], content: content, trigger: trigger))
+        }
+        DebugLog.write("notify: \(kind.rawValue) reminders at " + asks.map { "\(Int($0.after)) s" }.joined(separator: ", "))
+    }
+    private static let reminderIDs = (0..<6).map { "remind-\($0)" }
 
     /// The link is back: the "start mirroring / check the board / join Wi-Fi" asks are stale.
     func clearLinkAsks() {

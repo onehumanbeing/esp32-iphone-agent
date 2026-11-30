@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert f"FlashSize={size},PSRAM=opi,PartitionScheme={partition}" in arguments[2]
         assert arguments[2].startswith("esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc,")
         assert "-include " in result.stdout and "nimble_cfg.h" in result.stdout
+        assert "-Wl,--wrap=tinyusb_init" in result.stdout  # the USB identity, usb_id.cpp
         assert ("-DZECTRIX_NOTE4=1" in result.stdout) == ("--note4" in options)
         assert ("-DM5_STOPWATCH=1" in result.stdout) == stopwatch
         assert ("-DHID_TRANSPORT_BLE=1" in result.stdout) == (ble or dual)

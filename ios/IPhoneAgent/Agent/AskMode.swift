@@ -27,6 +27,15 @@ enum AskMode: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The Settings row's value: one line next to the label (the menu keeps `title`).
+    var short: String {
+        switch self {
+        case .payments: return String(localized: "Payments")
+        case .risky: return String(localized: "Payments & Sending")
+        case .never: return String(localized: "Irreversible Only")
+        }
+    }
+
     /// What a confirm is about: the model names it first, as the reason's verb ("confirm delete empty Recently
     /// Deleted"), so the user reads the reason as it is.
     enum Kind: String, CaseIterable { case pay, delete, approve, post, call, consent, account, send }

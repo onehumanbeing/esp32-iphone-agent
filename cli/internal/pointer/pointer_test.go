@@ -76,7 +76,7 @@ func TestDoubleTapClicksTwiceInPlace(t *testing.T) {
 	d := &fakeDevice{}
 	p := newPointer(t, d, nil)
 	p.FinishCalibration(0.5, 0.25)
-	if err := p.Tap(context.Background(), 0.5, 0.5, false, 2); err != nil {
+	if err := p.Tap(context.Background(), 0.5, 0.5, false, false, 2); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(d.sent); n < 2 || d.sent[n-1] != "click" || d.sent[n-2] != "click" {
@@ -260,5 +260,36 @@ func TestPointerFarFromTheTargetIsFoundWithAFullScreenSearch(t *testing.T) {
 	pt, ok := Locate(before, after, Point{0.5, 0.5}, 12/W, Point{0.5, 0.5})
 	if !ok || math.Abs(pt.X*W-354) > 3 || math.Abs(pt.Y*H-136) > 3 {
 		t.Fatalf("found %v %+v", ok, pt)
+	}
+}
+
+// fastScreen: a high Tracking Speed on a narrow phone (#200): 300 units cross the screen and home leaves the pointer
+// 13% in, so 350 units run into the right edge, where it stays stuck and a wiggle moves nothing.
+type fastScreen struct{ d *fakeDevice }
+
+func (s *fastScreen) at() (float64, float64) {
+	s.d.mu.Lock()
+	defer s.d.mu.Unlock()
+	return math.Min(0.13+float64(s.d.x)/300, 1), math.Min(0.005+float64(s.d.y)/650, 1)
+}
+func (s *fastScreen) Live() bool { return true }
+func (s *fastScreen) Frame() image.Image {
+	x, y := s.at()
+	return frame(x*W, y*H)
+}
+func (s *fastScreen) Settled(context.Context, time.Duration, time.Duration, time.Duration) {}
+func (s *fastScreen) Fresh(context.Context, time.Time, time.Duration) image.Image          { return s.Frame() }
+
+func TestCalibrationHalvesTheStopsWhenThePointerRunsIntoTheEdge(t *testing.T) {
+	d := &fakeDevice{}
+	p := newPointer(t, d, &fastScreen{d})
+	if err := p.Calibrate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if math.Abs(float64(p.Span.W-300)) > 15 || math.Abs(float64(p.Span.H-650)) > 30 {
+		t.Fatalf("span %+v", p.Span)
+	}
+	if math.Abs(p.Origin[0]-0.13) > 0.02 {
+		t.Fatalf("origin %v", p.Origin)
 	}
 }

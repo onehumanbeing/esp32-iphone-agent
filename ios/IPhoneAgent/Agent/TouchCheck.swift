@@ -8,8 +8,10 @@ import Foundation
 /// Pure: the loop feeds each round's last step and the probe's answer. Armed only until the first sign that the
 /// pointer works (a pointer round that changed the screen, or the pointer seen anywhere), so it costs nothing later.
 struct TouchCheck {
-    /// Pointer rounds that changed nothing before the probe.
-    static let rounds = 3
+    /// Pointer rounds that changed nothing before the probe: the first one (Henry 2026-11-29: a run whose pointer was on
+    /// a Mac spun 3.5 min on its first tap). The probe looks for the pointer anywhere and stops only when sure
+    /// (Pointer.pointerSeen: a fresh frame and no moving dot), so a slow page that changed nothing yet goes on.
+    static let rounds = 1
     /// Actions that move the iOS pointer (keys, typing, Home and open go through the keyboard instead).
     static let pointerActions: Set<String> = ["tap", "swipe", "circle", "path", "back"]
 
@@ -45,14 +47,101 @@ struct TouchCheck {
         return seen == false
     }
 
-    /// Armed again, e.g. after the user fixed the setup and tapped Keep Going.
+    /// Armed again (a new run). Not after the user's Keep Going: one diagnosis per run.
     mutating func rearm() { self = TouchCheck() }
 
     /// The step's reason (trace, help panel, free-line run end as `stall`).
     static let reason = "gestures do not reach the iPhone: the pointer was not seen and taps changed nothing"
 
-    /// What to check, for people.
+    /// Why the pointer is not on this iPhone: first what the board itself reports (sure), then AssistiveTouch, then
+    /// the guesses. 2026-11-29: the user's board was paired only with his iPhone, so "another device" alone missed
+    /// a board set to USB input but powered from a power bank, and a Bluetooth mouse iOS never connected.
+    enum Cause: Equatable {
+        case usbNotOnPhone       // input is USB, the board's USB sees no host: a charger or power bank only powers it
+        case bluetoothNotPaired  // input is Bluetooth, iOS has not connected the board's mouse (status hid not ok)
+        case assistiveTouchOff   // iOS draws no pointer at all
+        case otherHost           // Bluetooth looks fine: another paired device (a Mac, an iPad: issue #199) or a stale pairing
+        case usb                 // USB looks fine: AssistiveTouch, the cable
+
+        /// Pairing the board again is the fix.
+        var pairs: Bool { self == .bluetoothNotPaired || self == .otherHost }
+        /// Nothing the board or iOS reports explains it: ask the user if they see the pointer (PointerQuestion).
+        var guess: Bool { self == .otherHost || self == .usb }
+    }
+
+    /// `assistiveTouch`: UIAccessibility's answer, nil when it can't be trusted (the app in the background).
+    static func cause(assistiveTouch: Bool?, status: BoardStatus?) -> Cause {
+        if let s = status {
+            if s.hidTransport == "usb" && s.usb == "off" { return .usbNotOnPhone }
+            if s.bleInput && s.hid != "ok" { return .bluetoothNotPaired }
+        }
+        // not `assistiveTouch == false`: UIAccessibility says false with AssistiveTouch on (13 Pro, iOS 27, 2026-11-29);
+        // the advice for the other causes says to check AssistiveTouch
+        return status?.bleInput == true ? .otherHost : .usb
+    }
+
+    /// What to check when the pointer is not seen, for people.
+    static func diagnosis(assistiveTouch: Bool?, status: BoardStatus?) -> String {
+        switch cause(assistiveTouch: assistiveTouch, status: status) {
+        case .usbNotOnPhone: usbNotOnPhone
+        case .bluetoothNotPaired: bluetoothNotPaired
+        case .assistiveTouchOff: assistiveTouchOff
+        case .otherHost: otherHostAdvice
+        case .usb: advice
+        }
+    }
+
+    static var usbNotOnPhone: String {
+        String(localized: "The board's mouse is set to USB, but its USB port isn't connected to an iPhone: a power bank or charger only powers it. Plug the board into this iPhone, or switch the board to Bluetooth.")
+    }
+
+    static var bluetoothNotPaired: String {
+        String(localized: "The app reaches the board, but iOS hasn't connected its Bluetooth mouse: in Settings › Bluetooth, \(BoardName.current) isn't Connected. Pair it again.")
+    }
+
+    static var otherHostAdvice: String {
+        String(localized: "The board's Bluetooth mouse may be connected to another device, such as a Mac or iPad. Turn Bluetooth off there, or forget \(BoardName.current) there. Then on this iPhone, forget \(BoardName.current) in Settings › Bluetooth and pair it again.")
+    }
+
+    /// iOS draws no pointer at all while AssistiveTouch is off.
+    static var assistiveTouchOff: String {
+        String(localized: "AssistiveTouch is off, so iOS shows no pointer. Turn it on: Settings › Accessibility › Touch › AssistiveTouch.")
+    }
+
+    /// What to check, for people (USB).
     static var advice: String {
         String(localized: "The board is connected, but the iPhone isn't taking its pointer. Check that AssistiveTouch is on (Settings › Accessibility › Touch › AssistiveTouch), that the board is plugged into this iPhone, then unplug and replug it.")
     }
+}
+
+/// Evidence that the board's pointer shows on this iPhone, kept per board link (BoardCommands.links). The board's own
+/// "mouse ok" only says some host has its mouse (a Mac it was paired with, issue #199), so the Pointer chip turns
+/// green only on evidence: a calibration that worked, or the pointer found moving on the mirrored screen after a nudge.
+/// Red only when sure (a fresh frame after the nudge, no moving dot anywhere); no frame, a stale one, mirroring off or
+/// an absolute pointer is "can't tell" and never holds a run back (Henry 2026-11-29: never block the normal flow).
+struct PointerProof: Equatable {
+    enum Verdict: String, Equatable { case seen, unseen }
+
+    private(set) var verdict: Verdict?
+    private(set) var link = -1
+
+    /// One look's answer: nil when it can't tell.
+    static func judge(found: Bool, freshFrames: Bool, mirroring: Bool, absolute: Bool) -> Verdict? {
+        if found { return .seen }
+        guard mirroring, !absolute, freshFrames else { return nil }
+        return .unseen
+    }
+
+    /// The verdict on this link; a new link (the board reconnected or re-paired) knows nothing yet.
+    func verdict(on link: Int) -> Verdict? { link == self.link ? verdict : nil }
+
+    /// A look that could not tell keeps what was known.
+    mutating func record(_ verdict: Verdict?, link: Int) {
+        guard let verdict else { return }
+        self.verdict = verdict
+        self.link = link
+    }
+
+    /// Only a sure "not seen" on this link holds a run back.
+    func blocks(on link: Int) -> Bool { verdict(on: link) == .unseen }
 }

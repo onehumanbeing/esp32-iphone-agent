@@ -127,6 +127,7 @@ void movePaced(long dx, long dy, int step = STEP) {
 #ifdef HID_TRANSPORT_BLE
     if (!ble_hid_command_ok()) return;
 #endif
+    esp_task_wdt_reset();  // a long move (a bad calibration's `move 9799 36686`, ~29 s) reset the board at 8 s
     delay(STEP_MS);
   }
 }
@@ -632,6 +633,8 @@ String statusJson(bool full, char who) {
     snprintf(s + strlen(s), sizeof s - strlen(s), ",\"busy\":%d,\"ip\":\"%s\"", app, net_ip().c_str());
   const size_t required = strlen(s);
   snprintf(s + required, sizeof s - required, ",\"lost\":%lu", (unsigned long)v.lost);
+  // The CLI's stall check (#192): ms since the board's last frame from AirPlay. fz only says the GOP overflowed.
+  if (who == FROM_CLI) snprintf(s + strlen(s), sizeof s - strlen(s), ",\"vage\":%lu", (unsigned long)v.age_ms);
   const size_t withLoss = strlen(s);
   snprintf(s + withLoss, sizeof s - withLoss, ",\"rst\":\"%s\",\"ble\":{\"mtu\":%u}", resetReason(), ble_mtu());
   if (who == FROM_CLI)
@@ -719,8 +722,7 @@ void setup() {
   mouse.begin();
   keyboard.begin();
   consumer.begin();
-  USB.productName("HID Bridge");
-  USB.begin();
+  USB.begin();  // already up (CDCOnBoot): its VID/PID and names are set in usb_id.cpp
   esp_task_wdt_config_t wdt = {.timeout_ms = WATCHDOG_MS, .idle_core_mask = 0, .trigger_panic = true};
   esp_task_wdt_reconfigure(&wdt);
   esp_task_wdt_add(NULL);

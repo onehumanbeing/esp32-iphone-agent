@@ -131,7 +131,7 @@ struct HomeView: View {
                 Button("Continue") { Task { await app.notifier.requestPermission(); go() } }
                 Button("Not Now", role: .cancel) { UserDefaults.standard.set(true, forKey: Notifier.askedKey); go() }
             } message: {
-                Text("I'll tell you when a run is done or needs your help, since you won't see this app while I work. Before paying, sending a message or deleting anything I stop and ask you in a notification: press and hold it to answer.")
+                Text("I'll tell you when a run is done or needs your help, since you won't see this app while I work. Before paying, sending a message or deleting anything I stop and ask you in a notification: press and hold it to answer. While Screen Mirroring is on, iOS hides notifications unless Settings › Notifications › Screen Sharing › Allow Notifications is on.")
             }
             .overlay {
                 if app.departing {
@@ -214,6 +214,8 @@ struct HomeView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, Space.xl)
             StatusChips(app: app, board: board, pointer: app.pointer, calibrator: app.calibrator)
+            PointerHelp(app: app, calibrator: app.calibrator, board: board, busy: agent.running || app.startingAgent)
+            CheckUpBanner(check: app.healthCheck)
             if !app.refreshingStatus, let error = app.statusRefreshError {
                 Text(verbatim: error).font(.footnote).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).padding(.horizontal, Space.l)
@@ -252,7 +254,7 @@ struct HomeView: View {
     }
 
     private func liveSection(_ card: RunCardSnapshot) -> some View {
-        Section {
+        HeaderSection {
             HStack(alignment: .top, spacing: Space.m) {
                 RunThumbnail(feed: feed, card: card)
                 .frame(width: 64, height: 138)
@@ -314,7 +316,7 @@ struct HomeView: View {
     }
 
     private var taskSection: some View {
-        Section {
+        HeaderSection {
             TextField(app.threads.current.turns.isEmpty ? "What should I do on this iPhone?" : "Reply, or give a new task",
                       text: $task, axis: .vertical)
                 .lineLimit(3...6)
@@ -341,7 +343,7 @@ struct HomeView: View {
     }
 
     private var intentSection: some View {
-        Section {
+        HeaderSection {
             ForEach(intents.items) { item in
                 NavigationLink(value: item.id) {
                     HStack(spacing: Space.m) {
@@ -417,6 +419,10 @@ struct HomeView: View {
                         Label(blocker.text, systemImage: "exclamationmark.circle").font(.footnote)
                     }
                     .tint(Palette.warning)
+                } else if app.settings.provider == .handsyTrial && !Trial.shared.keyed {
+                    // Henry 2026-11-30 (#1395): a run waiting on a confirm met the free line's end and the user never knew
+                    Label("Free line: each task runs up to 60 minutes.", systemImage: "clock")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }

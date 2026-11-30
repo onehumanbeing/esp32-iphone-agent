@@ -42,6 +42,8 @@ extension AppModel {
         // iOS 16 and older: the home-bar flick, the Home key and Cmd+H over the board never leave the app (2026-11-22,
         // iPhone X), so only the AssistiveTouch menu, tried twice
         if AssistiveButton.oldIPhone { departure.methods = [.assistive, .assistive] }
+        // A Home-button iPhone over Bluetooth: the flick opens Control Center and the Home key is ignored
+        else if AssistiveButton.viaMenu(noHomeKey: board.status?.isWirelessHID == true) { departure.methods = [.assistive, .assistive, .shortcut] }
         let away = try await departure.leave()
         // Which gesture really sends the app home, and how fast (a slow one shows the app switcher first).
         Analytics.capture("app_left", ["method": used?.rawValue ?? "none", "away": away,
@@ -101,7 +103,7 @@ extension AppModel {
             if try await leaveApp() { return true }
             return try await askUserToLeave()
         }
-        throw DeviceError(message: String(localized: "The board is plugged in by USB, but this iPhone isn't getting its input. Plug it straight into this iPhone (not a computer, hub or charger), tap Allow if iPhone asks about the accessory, then try again."))
+        throw DeviceError(message: StartupFailure.inputElsewhere)
     }
 
     /// Show what to check and wait up to `seconds` for this iPhone to list the board's mouse.
@@ -198,6 +200,34 @@ extension AppModel {
         }
     }
 
+    /// Still in front with no decoded screen: ask for Screen Mirroring here (Control Center over the app keeps it in
+    /// front, so the decoder can start) and go on once a frame decodes; the stream is reopened once on the way.
+    func waitForScreenInFront() async throws {
+        let began = now()
+        var reopened = false
+        while !(feed.live && !feed.broken) {
+            try Task.checkCancellation()
+            guard now() < startupDeadline else { throw DeviceError(message: Recovery.reason(.frames)) }
+            let stage = Recovery.Stage(part: feed.mirroring ? .frames : .mirroring, ask: true)
+            if stage != recovering {
+                DebugLog.write(String(format: "startup: no screen in front after %.1f s more; %@", now() - began, stage.logLine))
+                recover(stage)
+            }
+            homeHint = stage.line
+            if !reopened, feed.mirroring, now() - began > 3 {
+                reopened = true
+                try await startupBoardCommand {
+                    try await feed.stream(false)
+                    try await feed.stream(true)
+                }
+            }
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        if recovering != nil { recover(nil) }
+        homeHint = nil
+        live.show(.leavingApp, mood: .acting)
+    }
+
     /// The app came back on screen during startup. When we had asked the user to fix something (usually by
     /// tapping our Live Activity), say that, not "still on screen" (2026-10-19: mirroring had stalled).
     func onScreenError() -> DeviceError {
@@ -249,6 +279,7 @@ extension AppModel {
             guard motionAt > 0, now() - motionAt > 4, let vage = board.status?.vage, vage > 0 else { return false }
             return Double(vage) / 1000 > now() - motionAt + 1
         }
+        func frozenFeed() -> Bool { feed.frozen && now() - feed.updated > 5 }  // a stream in step on the tail still gets units
         func hasFrame() -> Bool {
             feed.frame != nil && !feed.broken
                 && boundary.accepts(capturedAt: feed.capturedAt, backgroundEnteredAt: backgroundEnteredAt)
@@ -267,7 +298,7 @@ extension AppModel {
                                       board.status?.vage.map { String(format: "%.1f s", Double($0) / 1000) } ?? "?",
                                       board.status?.heap.map { "\($0 / 1024)" } ?? "?"))
             }
-            guard now() < startupDeadline else { throw DeviceError(message: Recovery.reason(.frames)) }
+            guard now() < startupDeadline else { throw DeviceError(message: frozenFeed() ? Recovery.frozenReason : Recovery.reason(.frames)) }
             try Task.checkCancellation()
             guard appIsBackgrounded else { throw onScreenError() }
             if board.connected, Recovery.noVideo(ap: board.status?.ap, gop: board.status?.gop, fps: board.status?.fps,
@@ -293,7 +324,9 @@ extension AppModel {
                     return source
                 }
             }
-            let stalled = airplayStalled() || feed.undecodable
+            // the board's GOP is full and nothing newer comes: only a new keyframe (mirroring restarted) helps, so the
+            // user is asked at once, not after 5 minutes of "no fresh screen image" (2026-11-30, twice on the 13 Pro)
+            let stalled = airplayStalled() || feed.undecodable || frozenFeed()
             // Once per start, before asking the user to restart Screen Mirroring: reopen the board's stream,
             // which resends from its last keyframe; often enough without the user.
             if stalled && !streamRestarted && !snapMode && board.connected {
@@ -328,7 +361,7 @@ extension AppModel {
                 waiting = s.part != .frames  // board, hotspot or mirroring down
                 if s != recovering { recover(s) }
                 homeHint = s.line
-            case .giveUp(let reason): throw DeviceError(message: reason)
+            case .giveUp(let reason): throw DeviceError(message: frozenFeed() ? Recovery.frozenReason : reason)
             }
             let poll = Self.startupPoll(waiting: waiting)
             if stage != shownStage || poll != shownPoll {
@@ -453,6 +486,9 @@ extension AppModel {
 
     /// Opens `app` by its URL scheme while this app is in front (AppNames.schemes). False: no scheme, not in front,
     /// not installed, or the app did not leave within 2 s; the caller then goes the old way.
+    /// More seconds for an app whose scheme iOS took to come up (a cold start).
+    static let coldStart = 5.0
+
     func openByScheme(_ app: String) async -> Bool {
         let began = now()
         for url in AppNames.schemeURLs(app) {
@@ -476,6 +512,10 @@ extension AppModel {
                 away = (try? await waitForBackground(3)) ?? false
             }
             if !away { away = (try? await waitForBackground(1.2)) ?? false }
+            // iOS took the URL (the app is there) and it is still starting: a cold start of a big app takes longer.
+            // Given up at 2.4 s, JD came up after it, the Spotlight keys went into JD and the open failed
+            // (2026-11-27, case 50)
+            if !away, answer.value == true { away = (try? await waitForBackground(Self.coldStart)) ?? false }
             DebugLog.write(String(format: "open %@ by scheme: %@ (%.0f ms)", app, away ? "opened" : "did not leave", (now() - began) * 1000))
             Analytics.capture("app_left", ["method": "scheme", "away": away, "ms": Int((now() - began) * 1000)])
             return away
@@ -526,9 +566,15 @@ enum StartupFailure {
              trialClaim = "trial_claim", agentStart = "agent_start"
     }
 
+    /// The board took the gestures over USB but none reached this iPhone (a computer, hub or charger in between).
+    static var inputElsewhere: String {
+        String(localized: "The board is plugged in by USB, but this iPhone isn't getting its input. Plug it straight into this iPhone (not a computer, hub or charger), tap Allow if iPhone asks about the accessory, then try again.")
+    }
+
     static func kind(_ error: Error, cancelled: Bool, step: Step, boardConnected: Bool, status: BoardStatus?, mirroring: Bool,
                      inFront: Bool) -> String {
         if cancelled || error is CancellationError { return "cancelled" }
+        if (error as? DeviceError)?.message == inputElsewhere { return "input_elsewhere" }
         if let trial = error as? TrialError { return trial.ownText ? "trial_refused" : "busy" }
         if !boardConnected { return "board_lost" }
         if status?.needsUSBHost == true { return "usb_off" }

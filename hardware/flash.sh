@@ -116,6 +116,7 @@ if (( !NAMED && !BUILD_ONLY )); then DEFS+=" -DBOARD_NAME_RESET=1"; fi
 [[ $PWD != *" "* ]] || { echo "the -include path below cannot contain spaces: $PWD"; exit 1; }
 DEFS+=" -include $PWD/hid_bridge/nimble_cfg.h"
 FLAGS=(--build-property "compiler.cpp.extra_flags=$DEFS" --build-property "compiler.c.extra_flags=$DEFS")
+FLAGS+=(--build-property "compiler.c.elf.extra_flags=-Wl,--wrap=tinyusb_init")  # USB VID/PID and names: usb_id.cpp
 
 arduino-cli compile -b "$FQBN" "${FLAGS[@]}" --output-dir "$OUTPUT" hid_bridge
 (( BUILD_ONLY )) && exit 0
@@ -126,7 +127,7 @@ stty -f "$PORT" 1200 2>/dev/null || stty -F "$PORT" 1200 2>/dev/null || true
 # The ROM bootloader may come back under a new name. Follow the port that appeared after the
 # reset rather than the first one listed, so other connected boards are never picked up.
 new_ports() { comm -13 <(sort <<<"$BEFORE") <(ports | sort); }
-for _ in $(seq 20); do sleep 0.5; [[ -n $(new_ports) ]] && break; done
+for _ in $(seq 120); do sleep 0.5; [[ -n $(new_ports) ]] && break; done  # macOS took 40 s+ to list the ROM port (2026-11-26)
 sleep 1  # let the ROM bootloader's serial come up
 NEW=$(new_ports)
 case $(grep -c . <<<"$NEW" || true) in

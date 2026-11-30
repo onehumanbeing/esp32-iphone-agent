@@ -76,6 +76,35 @@ final class VideoTests: XCTestCase {
         XCTAssertEqual(units.map { $0.first! & 0x1f }, [7, 8, 5])
         XCTAssertEqual(units[0], Data([0x67, 1, 2]))
     }
+
+    /// A GOP replay skips the frames no later frame is decoded from (nal_ref_idc 0); never an IDR or a reference P.
+    /// A frozen GOP with the link still up and no video: ask the board to resume, at most every 10 s (case 36).
+    func testAFrozenGOPWithNoVideoAsksTheBoardToResume() {
+        XCTAssertTrue(VideoFeed.frozenResumeDue(frozen: true, resumeMs: 5, unitAge: 4, sinceAsked: 60))
+        XCTAssertFalse(VideoFeed.frozenResumeDue(frozen: false, resumeMs: 5, unitAge: 4, sinceAsked: 60), "not frozen")
+        XCTAssertFalse(VideoFeed.frozenResumeDue(frozen: true, resumeMs: nil, unitAge: 4, sinceAsked: 60), "no place to go on from")
+        XCTAssertFalse(VideoFeed.frozenResumeDue(frozen: true, resumeMs: 5, unitAge: 1, sinceAsked: 60), "video still flows (from the tail)")
+        XCTAssertFalse(VideoFeed.frozenResumeDue(frozen: true, resumeMs: 5, unitAge: 4, sinceAsked: 5), "asked just now")
+    }
+
+    /// A retry of the background renew after the decode path already replayed the GOP into a working session:
+    /// skipped, not a second full replay (2026-11-27: 36 s + 38 s before a run's first frame).
+    func testARenewRetryAfterAReplayThatWorkedIsSkipped() {
+        XCTAssertTrue(H264Decoder.retryNeeded(attempt: 1, replaysAtFirstTry: 3, replays: 3), "the first try always runs")
+        XCTAssertTrue(H264Decoder.retryNeeded(attempt: 2, replaysAtFirstTry: 3, replays: 3), "nothing worked since")
+        XCTAssertFalse(H264Decoder.retryNeeded(attempt: 2, replaysAtFirstTry: 3, replays: 4), "the decode path replayed it")
+    }
+
+    func testReplaySkipsOnlyUnreferencedSlices() {
+        let start: [UInt8] = [0, 0, 0, 1]
+        func unit(_ headers: [UInt8]) -> Data { Data(headers.flatMap { start + [$0, 0x88, 0x84] }) }
+        XCTAssertTrue(H264Decoder.unreferenced(unit([0x01])))           // P slice, nal_ref_idc 0
+        XCTAssertFalse(H264Decoder.unreferenced(unit([0x41])))          // P slice, referenced
+        XCTAssertFalse(H264Decoder.unreferenced(unit([0x65])))          // IDR
+        XCTAssertFalse(H264Decoder.unreferenced(unit([0x09, 0x06])))    // no slice at all
+        XCTAssertFalse(H264Decoder.unreferenced(unit([0x01, 0x21])))    // one of two slices referenced
+        XCTAssertTrue(H264Decoder.unreferenced(unit([0x09, 0x01, 0x01])))
+    }
 }
 
 
@@ -561,5 +590,30 @@ final class VideoDiagTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(BoardStatus.decode(Data(#"{"hid":"ok","usb":"off"}"#.utf8))).hidTransport, "ble")
         XCTAssertEqual(try XCTUnwrap(BoardStatus.decode(Data(#"{"hidm":"usb","usb":"ok"}"#.utf8))).hidTransport, "usb")
         XCTAssertEqual(try XCTUnwrap(BoardStatus.decode(Data(#"{"hidm":"ble","hid":"ok"}"#.utf8))).hidTransport, "ble")
+    }
+
+    func testBusySpotLearnsOnlyARepeatingSmallSpot() {
+        var spot = BusySpot()
+        let banner = CGRect(x: 0.4, y: 0.3, width: 0.12, height: 0.12)  // a spinner or small ad: at most 2% of the screen
+        XCTAssertNil(spot.repeating([banner]))  // the first two changes there still count
+        XCTAssertNil(spot.repeating([banner.offsetBy(dx: 0.01, dy: 0)]))
+        XCTAssertEqual(spot.repeating([banner])?.contains(banner), true)
+        var toggle = BusySpot()  // a button-size change over 2% (a switch flipped by the run) is never set aside
+        let row = CGRect(x: 0.05, y: 0.3, width: 0.9, height: 0.15)
+        XCTAssertNil(toggle.repeating([row])); XCTAssertNil(toggle.repeating([row])); XCTAssertNil(toggle.repeating([row]))
+        var other = BusySpot()  // different places each time: a page loading, nothing set aside
+        XCTAssertNil(other.repeating([CGRect(x: 0, y: 0.1, width: 0.2, height: 0.1)]))
+        XCTAssertNil(other.repeating([CGRect(x: 0, y: 0.5, width: 0.2, height: 0.1)]))
+        XCTAssertNil(other.repeating([CGRect(x: 0.6, y: 0.8, width: 0.2, height: 0.1)]))
+        var big = BusySpot()  // a big change in between resets the count
+        XCTAssertNil(big.repeating([banner])); XCTAssertNil(big.repeating(nil))
+        XCTAssertNil(big.repeating([banner])); XCTAssertNil(big.repeating([banner]))
+        var caret = BusySpot()  // a blinking caret: set aside at its second change
+        let bar = CGRect(x: 0.3, y: 0.2, width: 0.01, height: 0.04)
+        XCTAssertNil(caret.repeating([bar]))
+        XCTAssertNotNil(caret.repeating([bar]))
+        var wide = BusySpot()  // a spot over a fifth of the screen is never set aside
+        let video = CGRect(x: 0, y: 0.2, width: 1, height: 0.3)
+        for _ in 0..<4 { XCTAssertNil(wide.repeating([video])) }
     }
 }
