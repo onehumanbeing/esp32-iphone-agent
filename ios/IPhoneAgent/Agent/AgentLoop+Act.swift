@@ -192,7 +192,10 @@ extension AgentLoop {
             return nil
         case "clear":
             sendGuard.cleared()
-            return try await phone.clearField().map { ("cleared", $0) }
+            let afterType = steps.last(where: { Actions.gestures.contains($0["action"]?.str ?? "") })?["action"]?.str == "type"
+            let note = try await phone.clearField()
+            if afterType, note == FieldClearer.nothingDeleted { return ("cleared", FieldClearer.typedNowhere) }
+            return note.map { ("cleared", $0) }
         case "key":
             // `type` picks the keyboard itself: the model's own ctrl+space flipped it back to English right before a
             // type, and the pinyin it then typed went in as letters (2026-11-13)

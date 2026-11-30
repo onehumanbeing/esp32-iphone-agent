@@ -5,6 +5,10 @@ import Foundation
 /// read back, until the screen's text stops changing. Bounded; a first burst that changes nothing means no
 /// text was deleted (no field focused, or it was empty).
 @MainActor struct FieldClearer {
+    static let nothingDeleted = "nothing was deleted: no text field is focused, or it was already empty"
+    /// Right after a type: the typed text went into no field (2026-11-30, DeepSeek in Notes cleared and retyped 5 times).
+    static let typedNowhere = "nothing was deleted and the screen did not change: the text your last type sent is in no field (none had focus). Tap inside the field until a cursor blinks, then type; clearing and typing again will not help"
+
     var key: (String) async throws -> Void
     /// The screen's text once it settled; nil = no live screen (then two bursts go out unchecked).
     var read: () async -> [String]?
@@ -28,7 +32,7 @@ import Foundation
                 return "deleted \((round + 1) * Self.burst) words, then the screen could not be read; the field may not be empty"
             }
             if now == before {
-                return round == 0 ? "nothing was deleted: no text field is focused, or it was already empty" : nil
+                return round == 0 ? Self.nothingDeleted : nil
             }
             before = now
         }
