@@ -41,6 +41,10 @@ import UIKit
     /// Surely not seen on this link: the Pointer chip is red, Start is held back, the help says why.
     var pointerMissing: Bool { proof.blocks(on: app.board.commands.links) }
     var pointerProven: Bool { proof.verdict(on: app.board.commands.links) == .seen }
+    /// Onboarding's evidence that the pointer works on this iPhone: a valid calibration for the relative mouse. The
+    /// absolute one has nothing to calibrate (`calibrated` is always true, with AssistiveTouch off too), so the
+    /// pointer seen on this link: the user's "Yes", a passed touch check (pointerWorks).
+    var pointerReady: Bool { app.pointer.absolute ? pointerProven : hasValidCalibration }
     /// The calibration board is up.
     @Published private(set) var boardOpen = false
     /// The small success toast ("Pointer calibrated ±0.6%").

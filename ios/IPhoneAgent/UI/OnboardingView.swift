@@ -145,7 +145,7 @@ struct OnboardingView: View {
             return board.connected && !toBluetooth
                 && DeviceCaps.bluetoothAdvice(lightning: DeviceCaps.hasLightning, status: board.status) == .none
         case .see: return streaming
-        case .act: return calibrator.hasValidCalibration && !calibrator.busy && !board.needsWirelessPointer
+        case .act: return calibrator.pointerReady && !calibrator.busy && !board.needsWirelessPointer
         case .brain: return app.modelOK == true
         }
     }
@@ -185,7 +185,8 @@ struct OnboardingView: View {
             if board.needsWirelessPointer {
                 return board.connected ? "Pair the Bluetooth pointer" : "Waiting for the mouse…"
             }
-            if calibrator.hasValidCalibration { return "Continue" }
+            if calibrator.pointerReady { return "Continue" }
+            if app.pointer.absolute { return "Do You See the Pointer?" }  // answered on the page: nothing to calibrate
             if calibrator.busy { return "Calibrating…" }
             if actReady { return "Calibrate" }
             return MockMode.on || calibrator.boardReady ? "Waiting for mirroring…" : "Waiting for the mouse…"
@@ -200,7 +201,7 @@ struct OnboardingView: View {
         case .welcome: return !askBoard || boardAnswer != nil
         case .connect: return board.connected || (board.state == .poweredOn && !waiting)
         case .see: return streaming || (!onHotspot && (lanChoice ? !app.lanJoin.busy && !lanSSID.isEmpty : !app.join.busy && !app.lanJoin.busy))
-        case .act: return calibrator.hasValidCalibration ? pageDone : !calibrator.busy && actReady
+        case .act: return calibrator.pointerReady ? pageDone : !app.pointer.absolute && !calibrator.busy && actReady
         case .brain: return !testing && (app.modelOK == true || app.modelReady)
         }
     }
@@ -217,7 +218,7 @@ struct OnboardingView: View {
             } else {
                 app.startJoin()
             }
-        case .act where !calibrator.hasValidCalibration:
+        case .act where !calibrator.pointerReady && !app.pointer.absolute:
             calibrator.calibrate(why: String(localized: "first setup"))
         case .brain where app.modelOK != true:
             testing = true

@@ -467,6 +467,32 @@ import XCTest
         XCTAssertNil(board.status?.abs)
     }
 
+    /// The absolute mouse counts as calibrated even with AssistiveTouch off, so onboarding waits for the pointer
+    /// seen instead (the user's Yes, a working tap), never offers a calibration it would skip, and then moves on.
+    /// The relative mouse still waits for its calibration.
+    func testSetupWithTheAbsolutePointerWaitsUntilThePointerIsSeen() {
+        let app = AppModel.shared, board = BoardLink(mock: true)
+        let absolute = app.pointer.absolute
+        defer { app.pointer.absolute = absolute }
+        let calibrator = AutoCalibrator(app: app)
+        let view = OnboardingView(app: app, board: board, feed: app.feed, settings: app.settings,
+                                  calibrator: calibrator, pointer: app.pointer, start: .act)
+        board.mockConnect(name: "board", net: NetConfig(mode: "ap"))
+        board.updateStatus(BoardStatus(abs: 1, usb: "ok"))
+        app.pointer.absolute = false
+        XCTAssertEqual(calibrator.pointerReady, calibrator.hasValidCalibration, "relative: the calibration, as before")
+        app.pointer.absolute = true
+        XCTAssertTrue(calibrator.hasValidCalibration, "nothing to calibrate")
+        XCTAssertFalse(calibrator.pointerReady, "but no sign yet that iOS shows the pointer (AssistiveTouch)")
+        XCTAssertFalse(view.pageDone)
+        XCTAssertFalse(view.primaryEnabled, "no Calibrate button for the absolute mouse")
+        calibrator.userSeesPointer(true)
+        XCTAssertTrue(calibrator.pointerReady)
+        XCTAssertTrue(view.pageDone)
+        XCTAssertTrue(view.primaryEnabled)
+        XCTAssertFalse(calibrator.busy)
+    }
+
     func testCalibratedSetupCanContinueWithSleepingUSBButWaitsForWirelessInput() {
         let app = AppModel.shared, board = BoardLink(mock: true)
         let net = NetConfig(mode: "ap")

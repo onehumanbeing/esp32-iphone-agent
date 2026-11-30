@@ -2785,6 +2785,46 @@
         }
       }
     },
+    "Answer below: do you see the pointer?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在下方回答：你能看到指针吗？"
+          }
+        }
+      }
+    },
+    "Come back to this app and say below whether you see the pointer moving." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到这个 App，在下方告诉我你是否看到指针在动。"
+          }
+        }
+      }
+    },
+    "Do You See the Pointer?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你能看到指针吗？"
+          }
+        }
+      }
+    },
+    "Pointer seen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已看到指针"
+          }
+        }
+      }
+    },
     "Mirror Again" : {
       "localizations" : {
         "zh-Hans" : {
