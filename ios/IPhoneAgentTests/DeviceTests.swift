@@ -348,6 +348,29 @@ import XCTest
         XCTAssertNil(rel.merged(with: ble).ptr, "older firmware in Bluetooth mode: no pointer to choose")
     }
 
+    /// Bluetooth-only images (Note 4, StopWatch, --ble-hid) have no `ptrmode`: no Pointer picker, and never the
+    /// absolute pointer, even if a status said abs. A USB+BLE board switches in both modes; a --abs USB build is
+    /// absolute but can't switch.
+    func testOnlyAUSBAndBluetoothBoardHasAPointerChoice() throws {
+        func status(_ json: String) throws -> BoardStatus { try XCTUnwrap(BoardStatus.decode(Data(json.utf8))) }
+        for json in [#"{"usb":"ok","hid":"ok","board":"note4"}"#, #"{"usb":"ok","hid":"ok","board":"stopwatch","ota":1}"#,
+                     #"{"usb":"off","hid":"ok"}"#, #"{"usb":"ok","hid":"ok","abs":1,"ptr":"abs"}"#] {
+            let s = try status(json)
+            XCTAssertTrue(s.bluetoothOnly, json)
+            XCTAssertFalse(s.pointerSwitchable, json)
+            XCTAssertFalse(s.absolutePointer, json)
+        }
+        let dualBLE = try status(#"{"usb":"ok","hid":"ok","hidm":"ble","abs":1,"ptr":"abs"}"#)
+        XCTAssertTrue(dualBLE.pointerSwitchable)
+        XCTAssertTrue(dualBLE.absolutePointer)
+        let dualUSB = try status(#"{"usb":"ok","hidm":"usb","ptr":"rel"}"#)
+        XCTAssertTrue(dualUSB.pointerSwitchable)
+        XCTAssertFalse(dualUSB.absolutePointer)
+        let absBuild = try status(#"{"usb":"ok","abs":1}"#)
+        XCTAssertFalse(absBuild.pointerSwitchable)
+        XCTAssertTrue(absBuild.absolutePointer)
+    }
+
     /// Lightning up to the 14 Pro (iPhone15,3); USB-C from the iPhone 15 (iPhone15,4), the 16e included.
     func testLightningModels() {
         for m in ["iPhone10,6", "iPhone12,8", "iPhone14,5", "iPhone14,6", "iPhone14,7", "iPhone14,8", "iPhone15,2", "iPhone15,3"] {

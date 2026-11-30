@@ -282,7 +282,7 @@ import UIKit
             self?.statusRefreshError = nil
             let started = s.ap == "streaming" && self?.feed.mirroring == false
             self?.feed.mirroring = s.ap == "streaming"
-            self?.pointer.absolute = s.abs == 1
+            self?.pointer.absolute = s.absolutePointer
             self?.pointer.swipeHome = s.isWirelessHID
             if let pointer = self?.pointer, pointer.boardInput != s.hidTransport {  // once per change: it is @Published
                 pointer.boardInput = s.hidTransport

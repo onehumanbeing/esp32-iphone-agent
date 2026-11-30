@@ -54,6 +54,14 @@ struct BoardStatus: Codable, Equatable {
     var isWirelessHID: Bool { hid != nil }
     /// Mouse and keyboard go over Bluetooth now: a Bluetooth board, or a --dual-hid one switched to it.
     var bleInput: Bool { hidm.map { $0 == "ble" } ?? isWirelessHID }
+    /// A Bluetooth-only image (Note 4, StopWatch, --ble-hid): Bluetooth HID with no `hidm`. Its mouse is always the
+    /// relative one: `ptrmode` and the Bluetooth absolute report map exist only in the USB+BLE image (HID_DUAL).
+    var bluetoothOnly: Bool { isWirelessHID && hidm == nil }
+    /// The pointer is the absolute mouse (`abs` 1): a USB+BLE board set to it, or a --abs USB build; never a
+    /// Bluetooth-only board, whatever its status says.
+    var absolutePointer: Bool { abs == 1 && !bluetoothOnly }
+    /// Settings › Board › Pointer: only a USB+BLE board (hidm) that reports its pointer (ptr) can switch it.
+    var pointerSwitchable: Bool { ptr != nil && hidm != nil }
     /// The link the mouse and keyboard go over now: "usb" or "ble".
     var hidTransport: String { hidm ?? (isWirelessHID ? "ble" : "usb") }
     // A named board must report its input capability: its USB port may only supply power.

@@ -287,7 +287,7 @@ extension BoardSettingsView {
                 Text("Bluetooth").tag("ble")
             }
             .disabled(switching || !board.connected || app.firmware.taskRunning)
-            if let ptr = board.status?.ptr {
+            if board.status?.pointerSwitchable == true, let ptr = board.status?.ptr {
                 // One setting for both inputs (docs/hid-mode-switch.md)
                 Picker("Pointer", selection: Binding(get: { pointerSwitch ?? ptr }, set: { if $0 != ptr { pointerAsk = $0 } })) {
                     Text("Absolute").tag("abs")  // the board's default
@@ -309,7 +309,7 @@ extension BoardSettingsView {
                 Text(mode == "ble"
                      ? "The board is a Bluetooth mouse and keyboard: pair it once in Settings › Accessibility › Touch › AssistiveTouch › Devices › Bluetooth Devices. Its USB-C port only powers it."
                      : "The board is this \(DeviceKind.name)'s USB mouse and keyboard: plug it into its USB-C port.")
-                if board.status?.ptr != nil {
+                if board.status?.pointerSwitchable == true {
                     Text("Absolute: taps land where they are aimed, with no calibration. Relative: the pointer is calibrated and aimed. Both need AssistiveTouch on.")
                 }
             }
