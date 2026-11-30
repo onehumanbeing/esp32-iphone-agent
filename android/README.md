@@ -11,6 +11,11 @@
 <p align="center"><img src="docs/cover.png" alt="Manina AI for Android" width="640"></p>
 
 <p align="center">
+  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.4/manina-ai-android-0.2.4-oss.apk"><img src="https://img.shields.io/badge/Download%20APK-0.2.4-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
+  <sub>Open-source build, Android 6.0+. Use it with your own model provider's key (Settings › Model). Google Play build (no key needed) is in review.</sub>
+</p>
+
+<p align="center">
   If the Android version is useful to you, a <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers">⭐ on the repository helps a lot</a>: it is how more people find it.
   &nbsp;<a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers"><img src="https://img.shields.io/github/stars/onehumanbeing/esp32-iphone-agent?style=flat-square&color=111111&logo=github" alt="GitHub stars"></a>
 </p>
@@ -43,7 +48,7 @@ notification; you do it and tap Next. Nothing is tapped for you.
 
 ## Quick start
 
-1. Build and install the `oss` APK (see [Build](#build)); Google Play once the release is out.
+1. [Download the APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.4/manina-ai-android-0.2.4-oss.apk) and open it on the phone (allow installing from your browser when Android asks), or build it yourself (see [Build](#build)). Google Play once the release is out.
 2. Open it and read the disclosure: tap **Agree and continue**.
 3. **Settings › Model**: pick a provider and paste its key (the Play build needs none).
 4. **Settings › Board › Pair a board**: turn the board on near the phone, pick it in Android's list and confirm.
