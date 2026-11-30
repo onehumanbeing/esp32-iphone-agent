@@ -31,7 +31,7 @@ func mustUUID(s string) bluetooth.UUID {
 }
 
 // BLE talks to boards over the OS Bluetooth stack (CoreBluetooth, BlueZ, WinRT). No OS pairing: the board's
-// cli service is reached on its random static address, which changes every boot, so no bond ever forms.
+// cli service sits on its own random static address and needs no link encryption, so no bond ever forms.
 type BLE struct {
 	once    sync.Once
 	err     error

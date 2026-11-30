@@ -4,6 +4,7 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 ## Unreleased (main)
 
+- Firmware: the board's computer (CLI) Bluetooth address stays the same across restarts, so a Mac or Chrome lists the board once instead of once per restart.
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
 
 ## Firmware 0.2.12 (TestFlight)
