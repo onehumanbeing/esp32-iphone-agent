@@ -8,7 +8,7 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 ## Firmware 0.2.12 (TestFlight)
 
-- A USB board starts with the relative pointer, as before 0.2.11: the absolute one is easier for apps to tell from a hand, so it is only on when you pick it (Settings › Board › Pointer). A board that already chose keeps its choice.
+- A USB board starts with the relative pointer, as before 0.2.11: the absolute one is only on when you pick it (Settings › Board › Pointer). A board that already chose keeps its choice.
 
 ## App 1.0.13 (build 29, tag v1.0.13.1) · firmware 0.2.11 (TestFlight)
 

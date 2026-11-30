@@ -3,8 +3,8 @@
 // hid_mode.cpp). Pure, for the host tests (hardware/tests/test_ptr_mode.cpp).
 #include <stdbool.h>
 
-// saved: the "abs" key is in NVS (abs: its value). Otherwise relative: the absolute mouse is easier for apps to
-// tell from a hand, so it is the user's choice (Settings > Board > Pointer), never the default (2026-11-30).
+// saved: the "abs" key is in NVS (abs: its value). Otherwise relative: the absolute mouse is the user's choice
+// (Settings > Board > Pointer), never the default (2026-11-30).
 // USB: the saved choice, relative when none. BLE: always relative, whatever was saved. Over BLE an iPhone (13 Pro,
 // iOS 27) moves the absolute pointer but takes none of its presses: no tap, no home swipe (2026-11-30; only an iPad
 // had been tried), so `ptrmode` is a USB setting until that works.
