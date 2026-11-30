@@ -108,6 +108,7 @@ struct HomeView: View {
                         .foregroundStyle(recorder.recording ? Color.red : Color.primary)
                     }
                     .accessibilityHint(Text("New intent"))
+                    .accessibilityIdentifier("new-intent")  // the UI tests' handle; its label reads "Record"
                     .disabled(recorder.busy)
                 }
                 .plainBackground()

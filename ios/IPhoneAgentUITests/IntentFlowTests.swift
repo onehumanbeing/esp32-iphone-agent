@@ -70,7 +70,7 @@ final class IntentFlowTests: XCTestCase {
         if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         continueAfterFailure = false
         app.launch()
-        XCTAssertTrue(app.buttons["New intent"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["new-intent"].waitForExistence(timeout: 10))
         if app.buttons["Discard Recording"].exists { app.buttons["Discard Recording"].tap() }
         return app
     }
@@ -79,7 +79,7 @@ final class IntentFlowTests: XCTestCase {
     @MainActor private func openNewIntent(_ app: XCUIApplication) {
         let record = app.buttons["Record me doing it"]
         for _ in 0..<3 where !record.exists {
-            app.buttons["New intent"].tap()
+            app.buttons["new-intent"].tap()
             _ = record.waitForExistence(timeout: 3)
         }
         XCTAssertTrue(record.exists)
@@ -102,7 +102,7 @@ final class IntentFlowTests: XCTestCase {
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count))
         field.typeText(name)
         app.navigationBars.buttons["Save"].tap()
-        XCTAssertTrue(app.buttons["New intent"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["new-intent"].waitForExistence(timeout: 15))
         for _ in 0..<5 where !app.staticTexts[name].isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(app.staticTexts[name].isHittable)
     }
@@ -125,7 +125,7 @@ final class IntentFlowTests: XCTestCase {
         app.buttons["Save as Intent"].tap()
         XCTAssertTrue(app.navigationBars["Save as Intent"].waitForExistence(timeout: 15))
         app.navigationBars.buttons["Save"].tap()
-        XCTAssertTrue(app.buttons["New intent"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["new-intent"].waitForExistence(timeout: 15))
         let alarm = app.staticTexts["Daily 7 AM alarm"].firstMatch
         for _ in 0..<5 where !alarm.isHittable { app.swipeUp(velocity: .slow) }  // one fast swipe could overshoot it
         alarm.tap()
@@ -175,7 +175,7 @@ final class IntentFlowTests: XCTestCase {
         record.tap()
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10))
         app.buttons["Cancel"].tap()
-        let newIntent = app.buttons["New intent"]
+        let newIntent = app.buttons["new-intent"]
         XCTAssertTrue(newIntent.waitForExistence(timeout: 15))
         XCTAssertTrue(newIntent.isEnabled)
         newIntent.tap()
@@ -201,7 +201,7 @@ final class IntentFlowTests: XCTestCase {
         app.launchArguments = ["-demoData", "NO", "-onboarded", "YES", "-sharePrivacyAsked", "YES",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        XCTAssertTrue(app.buttons["New intent"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["new-intent"].waitForExistence(timeout: 10))
         if app.buttons["Discard Recording"].exists { app.buttons["Discard Recording"].tap() }
         openNewIntent(app)
         let record = app.buttons["Record me doing it"]
