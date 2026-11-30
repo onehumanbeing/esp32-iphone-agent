@@ -307,6 +307,18 @@ import XCTest
         catch { XCTAssertEqual(device.commands, ["press", "release"]) }
     }
 
+    func testButtonTriggerPrefersLiveDetectedSpotOverStaleConfiguredPoint() {
+        let configured = CGPoint(x: 0.1, y: 0.76)
+        let lastSpot = CGPoint(x: 0.1, y: 0.22)
+        let liveAboveKeyboard = CGPoint(x: 0.08, y: 0.48)
+        XCTAssertEqual(LocalCopyTrigger.buttonPoint(detected: liveAboveKeyboard, lastSpot: lastSpot, configured: configured),
+                       liveAboveKeyboard)
+        XCTAssertEqual(LocalCopyTrigger.buttonPoint(detected: nil, lastSpot: lastSpot, configured: configured),
+                       lastSpot)
+        XCTAssertEqual(LocalCopyTrigger.buttonPoint(detected: nil, lastSpot: nil, configured: configured),
+                       configured)
+    }
+
 }
 
 @MainActor private final class LocalInputTestJev: JevStepping {

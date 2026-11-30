@@ -44,6 +44,12 @@ struct CompleteLocalInputIntent: LiveActivityIntent {
 enum LocalCopyTrigger {
     case configured, openShortcut
 
+    /// Prefer the live AssistiveTouch button detected on the current screen (iOS repositions the button
+    /// when the keyboard opens, and moveAssistiveButton can drag it away from taps).
+    static func buttonPoint(detected: CGPoint?, lastSpot: CGPoint?, configured: CGPoint) -> CGPoint {
+        detected ?? lastSpot ?? configured
+    }
+
     @MainActor static func press(_ device: HIDDevice,
                                 wait: () async throws -> Void = { try await Task.sleep(for: .milliseconds(900)) }) async throws {
         do {
@@ -110,12 +116,33 @@ extension AppModel {
         return ("pasted", "local shortcut acknowledged this exact full text (local-only, auto-expiring); one paste sent in the unchanged editor. Inspect the result and any iOS paste permission request; do not repeat paste or split this text into separate lines.")
     }
 
+    private func resolveLocalCopyButtonPoint() async -> CGPoint {
+        var detected: CGPoint?
+        if screen.live, !screen.stale, screen.geometry == nil, let frame = screen.frame, let image = Vision.image(frame) {
+            detected = await Vision.off { AssistiveButton.find(image) }
+            if let detected {
+                AssistiveButton.lastSpot = detected
+                DebugLog.write(String(format: "local copy: detected AssistiveTouch button at %.1f%%, %.1f%%",
+                                      detected.x * 100, detected.y * 100))
+            }
+        }
+        return LocalCopyTrigger.buttonPoint(detected: detected,
+                                            lastSpot: appIsBackgrounded ? AssistiveButton.lastSpot : nil,
+                                            configured: LocalCopyConfig.point)
+    }
+
     func runLocalCopy(_ text: String, trigger: LocalCopyTrigger = .configured) async throws {
         if trigger == .configured {
             // Read status without sending any HID command. "USB ok" alone can mean connected to a Mac.
             try await board.refreshStatus()
             DebugLog.write("local copy: preflight \(localInputStatus)")
             if let issue = localInputIssue { throw DeviceError(message: issue) }
+            if LocalCopyConfig.useButton {
+                // Locate and aim onto the floating button before starting the short shortcut lease.
+                let p = await resolveLocalCopyButtonPoint()
+                DebugLog.write(String(format: "local copy: long press at %.1f%%, %.1f%%", p.x * 100, p.y * 100))
+                try await pointer.point(p.x, p.y, aim: true)
+            }
         } else {
             guard !agent.running, !appIsBackgrounded else {
                 throw DeviceError(message: "Open Unicode Input settings before testing the shortcut directly.")
@@ -142,9 +169,6 @@ extension AppModel {
                 throw DeviceError(message: "Could not open Shortcuts. Import Handsy Local Copy on this iPhone first.")
             }
         } else if LocalCopyConfig.useButton {
-            let p = LocalCopyConfig.point
-            DebugLog.write(String(format: "local copy: long press at %.1f%%, %.1f%%", p.x * 100, p.y * 100))
-            try await pointer.point(p.x, p.y, aim: true)
             try await LocalCopyTrigger.press(pointer.device)
         } else { try await pointer.key(LocalCopyConfig.combo) }
         while let pending = localCopy.pending, pending.packet.id == id, now() < pending.expires {

@@ -54,8 +54,7 @@ struct LocalCopySettingsView: View {
                     TextField("Key combination", text: $combo).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Text("In iPhone Settings > Accessibility > Keyboards & Typing > Full Keyboard Access > Commands, bind Handsy Local Copy to this combination. Check that normal typing and Space still work.")
                 } else {
-                    Text("In iPhone Settings > Accessibility > Touch > AssistiveTouch > Long Press, choose Handsy Local Copy. Set the floating button position below; moving it later requires updating this position.")
-                    Text("Set the system Long Press Duration below 0.9 seconds.")
+                    Text("In iPhone Settings > Accessibility > Touch > AssistiveTouch > Long Press, choose Handsy Local Copy. When mirroring is active, the app automatically locates the floating button on screen even when the keyboard moves it. Set the fallback position below and set Long Press Duration below 0.9 seconds.")
                     Button("Choose floating button position") { choosingPosition = true }
                         .fullScreenCover(isPresented: $choosingPosition) { LocalCopyPositionPicker(x: $x, y: $y) }
                     Slider(value: $x, in: 0.02...0.98) { Text("Horizontal position") }

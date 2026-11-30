@@ -21,7 +21,7 @@ On the iPhone, open **Settings → Unicode Input**:
 
 1. Review and import Handsy Local Copy. Confirm that its copy action has **Local Only** enabled and **Expire At** set to **Adjusted Date** (60 seconds).
 2. Run **Test Shortcut directly (no board input)**. Handle first-use Shortcuts permissions and return to see the result. This diagnostic has a 60-second lease and does not paste.
-3. Connect ESP32's USB data port to the iPhone and keep BLE connected. Bind either a Full Keyboard Access command or AssistiveTouch Long Press to the Shortcut. For the latter, set the system long-press duration below 0.9 seconds and align the configured position with the floating control.
+3. Connect ESP32's USB data port to the iPhone and keep BLE connected. Bind either a Full Keyboard Access command (recommended — unaffected by on-screen keyboard layout) or AssistiveTouch Long Press to the Shortcut. For AssistiveTouch, set the system long-press duration below 0.9 seconds; when mirroring is active, the app automatically locates the live AssistiveTouch button on screen (even when iOS repositions it around the keyboard) and falls back to the configured position otherwise.
 4. Run **Test Board Trigger (does not paste)**. Only a successful hardware test unlocks and enables the **Use Shortcut for Unicode input** toggle; you can turn it off again at any time to return to default typing.
 
 USB status and BLE alone do not identify the USB host. The preflight also checks for the required phone-side keyboard/mouse. This catches a common wrong-host connection, but does **not** authenticate ESP32 among other connected accessories.
