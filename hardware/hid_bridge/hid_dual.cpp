@@ -22,7 +22,7 @@
 // opens it only later (its nvs_flash_init() then finds it open, and goes on as before).
 // The same choice is the Bluetooth mouse's in BLE mode (ble_hid_use_absolute): `ptrmode` is one setting for both.
 // A board that never chose (no "abs" key) gets the absolute mouse over USB: taps land where aimed with no calibration.
-// BLE mode always the relative one: an iPhone takes no presses from the absolute BLE mouse (ptr_mode.h).
+// BLE mode always the relative one: the absolute BLE mouse could leave the screen stuck (issue #203, ptr_mode.h).
 static bool absAtBoot() {
   nvs_handle_t h;
   uint8_t on = 1, ble = 0;

@@ -546,7 +546,7 @@ String board(const String &line, const String &id, char who) {
   if (cmd == "ptrmode") {
     if (!arg.length()) return String("ok ") + (hid_abs() ? "abs" : "rel");
     if (arg != "abs" && arg != "rel") return "err usage: ptrmode [abs|rel]";
-    if (hid_ble() && arg == "abs") return "err the absolute pointer is USB only: an iPhone takes no presses from it over Bluetooth";
+    if (hid_ble() && arg == "abs") return "err the absolute pointer is USB only for now: over Bluetooth it can leave the screen stuck (issue #203)";
     if ((arg == "abs") == hid_abs()) return "ok " + arg;
     if (!hid_set_abs(arg == "abs")) return "err could not save the pointer mode";
     restartAt = (millis() + 500) | 1;

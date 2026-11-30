@@ -62,7 +62,7 @@ struct BoardStatus: Codable, Equatable {
     var absolutePointer: Bool { abs == 1 && !bluetoothOnly }
     /// Settings › Board › Pointer: only a USB+BLE board (hidm) that reports its pointer (ptr) can switch it.
     var pointerSwitchable: Bool { ptr != nil && hidm != nil }
-    /// The Pointer picker shows in USB mode only: over Bluetooth an iPhone takes no presses from the absolute mouse,
+    /// The Pointer picker shows in USB mode only: over Bluetooth the absolute mouse is off until issue #203 (it could leave the screen stuck),
     /// so the firmware keeps BLE mode relative and refuses `ptrmode abs` there (2026-11-30).
     var pointerPickable: Bool { pointerSwitchable && hidm == "usb" }
     /// The link the mouse and keyboard go over now: "usb" or "ble".
