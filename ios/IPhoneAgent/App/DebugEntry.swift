@@ -221,6 +221,11 @@ extension AppModel {
             say("debug: model configuration rejected: \(error.localizedDescription)")
             return  // never run a requested test against a stale endpoint after an invalid import
         }
+        // -free-line: back to the free line after an imported endpoint (release suites compare free-line runs)
+        if args.contains("-free-line") {
+            settings.selectProvider(.handsyTrial)
+            say("debug: free line selected")
+        }
         // Provider keys for a test phone: IA_KEY_<provider rawValue> in the launch environment, stored under
         // that provider's endpoint like a key typed in Settings. Values are never logged.
         let env = ProcessInfo.processInfo.environment
