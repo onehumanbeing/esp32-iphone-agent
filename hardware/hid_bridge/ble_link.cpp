@@ -15,7 +15,7 @@
 #include <atomic>
 #include <utility>
 #include <esp_heap_caps.h>
-#include <esp_random.h>
+#include <esp_mac.h>
 #include <NimBLEDevice.h>
 #include <Preferences.h>
 #include "nimble/nimble/host/include/host/ble_hs.h"
@@ -582,9 +582,12 @@ static void setUpAdvertising(const std::string &name) {
     scan.setName(name);
     NimBLEDevice::getAdvertising()->setScanResponseData(scan);
   }
-  uint8_t a[6];
-  esp_fill_random(a, sizeof a);
-  a[5] |= 0xC0;  // random static: top two bits set (NimBLE addresses are little-endian)
+  // The same random static address every boot, derived from the board's Bluetooth MAC: a new one per boot left
+  // Macs and Chrome listing the board once per restart under the same name. XOR keeps it apart from the public one.
+  uint8_t mac[6], a[6];
+  esp_read_mac(mac, ESP_MAC_BT);
+  for (int i = 0; i < 6; i++) a[i] = mac[5 - i] ^ 0x5A;  // NimBLE addresses are little-endian
+  a[5] |= 0xC0;  // random static: top two bits set
   if (!NimBLEDevice::setOwnAddr(a)) board_log("ble: no random address for the CLI");
 }
 
