@@ -5,6 +5,7 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 ## Unreleased (main)
 
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
+- Firmware 0.2.11 (not released yet). Release note: publish it with `min_app` set to the first app version that carries this change (`hardware/tools/fw_release.py --min-app`). App 1.0.13 and older never offer an update to a USB+BLE board, do not send its `ota on`, and treat its absolute pointer as before these fixes, so a board updated from them is stuck on this image until the app is updated.
 - Firmware: `hardware/flash.sh` builds the standard board's image with USB and Bluetooth HID in one (switched in Settings › Board › Input), on the same update channel: USB-only boards take it as their next update and stay in USB mode. It updates over Wi-Fi in both modes. `--usb-only` builds the USB-only image; `--ble-hid` and `--abs` are deprecated.
 - Firmware: a USB+BLE board reports its input in the compact status too, so the app shows its Input switch on a small Bluetooth MTU; `--crash-test` builds only, and only for images that take updates.
 - App: Settings › Board › Input is locked while a task or recording runs; a board in either mode is offered firmware updates once its firmware reports them (`ota`).
