@@ -21,6 +21,9 @@ final class HarnessLink: @unchecked Sendable {
     var onCommand: ([String]) -> Void = { _ in }
 
     func start() {
+        // never from the unit tests' host: tests that build an AppModel found the Mac's harness and wrote their fake
+        // runs into its live log, mid real-phone run (2026-11-30, a CI job on the same Mac)
+        guard !AppEntry.hostingUnitTests else { return }
         queue.async { [self] in
             guard browser == nil else { return }
             let b = NWBrowser(for: .bonjour(type: Self.service, domain: nil), using: .tcp)
@@ -39,6 +42,7 @@ final class HarnessLink: @unchecked Sendable {
 
     /// `-harness-host 192.168.1.5:7290`: connect there (now and after relaunches).
     func use(host: String) {
+        guard !AppEntry.hostingUnitTests else { return }
         UserDefaults.standard.set(host, forKey: Self.hostKey)
         queue.async { [self] in
             connection?.cancel()
