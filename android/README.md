@@ -54,7 +54,62 @@ notification; you do it and tap Next. Nothing is tapped for you.
 4. **Settings › Board › Pair a board**: turn the board on near the phone, pick it in Android's list and confirm.
    The app checks that Android connected it as a pointer and keyboard.
    On phones where Android takes the board as a mouse (Android 6 kernels), tap **Calibrate pointer** once.
+   More detail in [First launch](#first-launch-step-by-step).
 5. Type a task, tap **Run**, confirm, and allow screen capture. Stop any time: **Stop** in the app or the notification.
+
+## Accounts and models
+
+The app needs a "brain" (a model that reads the screen and picks each step). Which one depends on the build:
+
+| Build | Brain | Account |
+| --- | --- | --- |
+| Google Play | **Manina AI Free**: Manina's planner and Manina's own act model, a free daily allowance | None. The phone is checked once with Play Integrity, so no sign-up and no key |
+| `oss` (this repo, the APK above) | **Your own provider**, in Settings › Model | None. Paste your provider's key |
+
+Providers in Settings › Model: OpenAI, Google Gemini, Qwen (China / International), DeepSeek, OpenRouter (its free
+vision models work, slowly: about 20 requests a minute, 50 a day, a run takes 20–40), NVIDIA, Nebius, H Company,
+Zhipu GLM, or **Others** for any OpenAI-compatible `/chat/completions` endpoint that takes images. Pick a model from
+the provider's list (vision models only) or type its id; Extra body JSON is sent with every request.
+
+Signing in with a manina.ai account (and pasting a Manina key) is being finished for Android: it is hidden in the
+Play build until then. Keys and tokens are stored encrypted with an Android Keystore key, on this phone only.
+
+## First launch, step by step
+
+1. **Welcome**: what the app does and what it sends where. **Agree and continue**, or **Not now** to look around first.
+2. **Connect the board**: **Pair a board** (Android 8+: Android's own device picker; older: a short scan). Then two
+   checks turn green: *paired*, and *connected as pointer and keyboard*. On a phone that takes the board as a mouse
+   it also asks you to **calibrate** once (the board moves the cursor and the app watches where it lands).
+   - Nothing found on Android 6/7? Pair "ESP32 Agent XXXX" in the phone's Bluetooth settings, then come back and pick
+     it under **Choose a paired board**.
+   - No board yet? **Try the demo** plays a sample task with screenshots. Nothing is tapped or sent.
+   - **Later** skips any step; Home shows what's still missing.
+3. **Model** (`oss`): Settings › Model, pick a provider and paste the key. The Play build is ready without this.
+4. **Home** shows four chips: *Board*, *Screen capture*, *Pointer*, *Model*. A grey one is a step left; tap it to fix it.
+
+## Everyday use
+
+- **Agent** (Home): type a task or pick an example, **Start**. Before each task the app says what will be shared,
+  then Android asks for screen capture. The card shows the plan and each step live. **Pause** / **Stop** here or in
+  the notification. When the agent isn't sure, it asks: **Take over** (you do the step, then hand back) or
+  **Skip this step**.
+- **Without a board**: the same loop, but each step is shown ("Tap: Settings") in the app and the notification;
+  you do it and tap Next.
+- **Runs**: every run with its result. Open one to review each step with the frame the model saw,
+  mark the result wrong, **Report** an AI output, or **⋯ › Export trace** for a bug report.
+- **Record** (top right): show a task once by doing it yourself; it becomes an **Intent** you can run again with ▶.
+  A finished run can be saved as an Intent too, and an Intent's saved steps improve when a run fixes them.
+- **Files**: notes, saved results and logs the agent keeps, on this phone only. Share, import or export a folder.
+
+## Safety settings (Settings › Runs)
+
+- **Ask me first**: the agent stops and asks in a notification before a step that can't be undone (deleting for good,
+  approving, calling, accepting terms) and before paying. Choose how wide: payments, sending, deleting / payments
+  and what can't be undone / only what can't be undone.
+- **Unattended**: a run keeps going when you don't answer; prompts wait two minutes, then skip or stop. A risky step
+  is never approved on its own and a passcode is never typed.
+- **Look ahead** (on by default): the next model request starts once the screen is nearly still; the gesture is
+  checked against a fresh frame before it is sent. Also **Blur screens in reviews** and **Intents learn from runs**.
 
 ## Build
 
