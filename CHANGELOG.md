@@ -6,6 +6,10 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
 
+## Firmware 0.2.12 (TestFlight)
+
+- A USB board starts with the relative pointer, as before 0.2.11: the absolute one is only on when you pick it (Settings › Board › Pointer). A board that already chose keeps its choice.
+
 ## App 1.0.13 (build 29, tag v1.0.13.1) · firmware 0.2.11 (TestFlight)
 
 **Bring your own AI key and Manina AI still clicks for you; over USB the board taps exactly where it aims, with no calibration.**
