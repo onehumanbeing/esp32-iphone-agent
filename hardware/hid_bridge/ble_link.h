@@ -18,6 +18,7 @@ void ble_reply(const String &line, char dest = FROM_APP);         // queued; sen
 void ble_status(const String &json);               // latest wins; sent before any further video
 void ble_cli_status(String full, String compact);  // to the CLI, the form that fits its MTU
 size_t ble_video_room();                           // payload bytes per video notify; 0 = nobody listening
+bool ble_app_video_yields();                       // the app idle and a computer linked: no app video over BLE (ble_slots.h)
 bool ble_video_send(const uint8_t *p, size_t n);   // waits for free buffers; false = gave up
 void ble_unpair();
 

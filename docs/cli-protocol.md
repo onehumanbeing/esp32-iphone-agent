@@ -8,8 +8,11 @@ application layer.
 ## Discovery
 The board advertises (legacy PDUs, connectable) under one of two identities at a time:
 - the app's: the board's public address, service `...0000` (docs/ble-protocol.md).
-- the CLI's: a random static address picked at every boot, service `...0010`, same name `ESP32 Agent XXXX`.
-  No central can hold a bond for an address that changes every boot, so the OS never tries to encrypt.
+- the CLI's: a random static address derived from the board's Bluetooth MAC (the same every boot, so a computer lists
+  the board once), service `...0010`, same name `ESP32 Agent XXXX`. Nothing on `...0010` needs link encryption, so
+  the OS never asks to pair; the link is secured in the application layer below. On this identity the
+  board hides its keyboard (HID) service from every request (firmware 0.2.13), since macOS asks to pair with any HID
+  device it finds.
 
 With the app connected it advertises the CLI's (which then gets `owner app`, busy); with the CLI connected, the app's
 (the app can always take over); with neither, they take turns, the app's 750 ms and the CLI's 250 ms of each second.
@@ -134,6 +137,9 @@ unchanged and never sees a new error.
 - **Settings stay the app's.** `res fps txpower coex app log unpair` answer `err not available from the CLI`
   (`net` is allowed: the Wi-Fi link needs it).
 - **Video.** The CLI's video runs on its own task and buffers; it only runs while the CLI owns the board.
+  While the app is idle (owner `none`) and a computer is linked on the CLI's identity, the app's BLE video
+  pauses (its link may be one iOS keeps up for a killed app); the app's next real command resumes it from the
+  IDR. Until a computer's session is up, video keeps a small share of the radio so PAIR/HELLO get through.
 - **Intents** stay in the app: what the CLI does is not recorded there.
 
 

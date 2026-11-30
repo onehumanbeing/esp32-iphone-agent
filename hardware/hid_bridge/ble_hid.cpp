@@ -89,6 +89,8 @@ void ble_hid_disconnected(uint16_t handle) {
 
 uint32_t ble_hid_session() { return target.session(); }
 
+uint16_t ble_hid_service_handle() { return hidDevice ? hidDevice->getHidService()->getHandle() : 0; }
+
 void ble_hid_claim(uint16_t handle, bool subscribed) {
   if (target.subscribe(handle, ble_hid_trusted(handle), subscribed)) resetReports();
 }

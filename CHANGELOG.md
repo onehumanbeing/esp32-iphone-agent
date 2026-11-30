@@ -6,6 +6,12 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
 
+## Firmware 0.2.13 (TestFlight)
+
+- The web Playground connects to a board in Bluetooth input mode. A Mac linking to the board as a computer no longer sees its keyboard service, so macOS stops asking to pair with it ("Connection Request") and no longer bonds it as a keyboard; the phone's link is unchanged.
+- The board's computer (CLI) Bluetooth address stays the same across restarts, so a Mac or Chrome lists the board once instead of once per restart.
+- The web Playground and the CLI can take over a board whose app was killed. iOS kept the app's Bluetooth link and its video subscription, the board kept sending it video, and the computer's handshake starved until its link dropped. The app's Bluetooth video now pauses while the app is idle and a computer is linked, and a computer's handshake goes before video.
+
 ## Firmware 0.2.12 (TestFlight)
 
 - A USB board starts with the relative pointer, as before 0.2.11: the absolute one is only on when you pick it (Settings › Board › Pointer). A board that already chose keeps its choice.
