@@ -310,8 +310,22 @@ import UIKit
         app.say("pointer question: the user " + (seen ? "sees" : "doesn't see") + " the pointer")
         Analytics.capture("pointer_question", ["seen": seen])
         guard seen else { return }
+        // The absolute mouse lands where aimed and has nothing to calibrate (run() skips it): the answer is the proof
+        if app.pointer.absolute { return pointerWorks("the user sees it") }
         proof = PointerProof()
         if !app.agent.running && !busy { calibrate(why: String(localized: "you can see the pointer")) }
+    }
+
+    /// Evidence that the absolute mouse's pointer reaches this iPhone (the user's "Yes", a run's touch check): no
+    /// calibration ever records it, and PointerProof's look can't tell for it, so without this the Pointer chip
+    /// stayed yellow and Check-up said "Couldn't tell" for good. The relative mouse keeps its own evidence (a
+    /// calibration, the look) as before.
+    func pointerWorks(_ why: String) {
+        guard app.pointer.absolute else { return }
+        let link = app.board.commands.links
+        guard proof.verdict(on: link) != .seen else { return }
+        proof.record(.seen, link: link)
+        app.say("pointer proof: seen (\(why))")
     }
 
     /// Pair Again on the board: closes it and opens the pointer setup page (pairing steps, Calibrate).

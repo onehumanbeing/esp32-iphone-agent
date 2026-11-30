@@ -111,7 +111,7 @@ struct PointerSeeCheck: View {
         Analytics.capture("pointer_see_check", ["seen": seen, "assistive_touch": assistiveTouch, "wireless": wireless,
                                                 "calibrated": pointer.calibrated])
         DebugLog.write("pointer see check: user says \(seen ? "seen" : "not seen") (wireless \(wireless), calibrated \(pointer.calibrated))")
-        if seen { Haptics.success(); onSeen?() }
+        if seen { calibrator.pointerWorks("the user sees it"); Haptics.success(); onSeen?() }
     }
 
     /// Calibrated: put the pointer at Manina first. Then circles of relative moves, Manina's eyes in step, until the

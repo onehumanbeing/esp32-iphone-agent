@@ -40,7 +40,39 @@ import XCTest
                        "a reading far off the target may be something else on screen")
     }
 
-    private func run(visible: Bool?, maxStalls: Int = 12, answers: [AgentLoop.HelpChoice] = [.stop])
+    /// What PointerProof takes as evidence (the absolute mouse has no other): a big change after a pointer round, the
+    /// pointer seen on the target, or the probe finding it. Not a small change, a probe that could not tell or a miss.
+    func testThePointerWorksOnlyOnASign() {
+        var big = TouchCheck()
+        _ = big.note(step("tap", changed: true), big: true)
+        XCTAssertTrue(big.works)
+        var landed = TouchCheck()
+        _ = landed.note(step("tap", changed: false, landed: 530), big: false)
+        XCTAssertTrue(landed.works)
+        var keys = TouchCheck()
+        _ = keys.note(step("type", changed: true), big: true)
+        XCTAssertFalse(keys.works, "the keyboard says nothing about the pointer")
+        for seen: Bool? in [true, false, nil] {
+            var probed = TouchCheck()
+            XCTAssertEqual(probed.note(step("tap", changed: true), big: false), .probe)
+            XCTAssertFalse(probed.works, "a small change is no sign")
+            _ = probed.probed(seen)
+            XCTAssertEqual(probed.works, seen == true)
+        }
+    }
+
+    /// The run tells the app once when the touch check saw the pointer work; never when it could not tell.
+    func testTheRunReportsAWorkingPointerOnce() async {
+        var told = 0
+        _ = await run(visible: true, maxStalls: 4) { told += 1 }
+        XCTAssertEqual(told, 1)
+        told = 0
+        _ = await run(visible: nil, maxStalls: 4) { told += 1 }
+        XCTAssertEqual(told, 0, "could not tell: no evidence")
+    }
+
+    private func run(visible: Bool?, maxStalls: Int = 12, answers: [AgentLoop.HelpChoice] = [.stop],
+                     onPointerWorks: (() -> Void)? = nil)
         async -> (agent: AgentLoop, phone: FakeGestures, asked: [String]) {
         // the fake screen never changes; taps move around, so NoProgress (one spot again and again) stays out of it
         let model = SystemRecorder { n in "THINK: try\nDO: tap \(100 + 50 * (n % 16)) 500" }
@@ -48,6 +80,7 @@ import XCTest
         screen.frame = AgentTests.jpeg()
         phone.pointerVisible = visible
         let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: model, trace: nil, maxStalls: maxStalls)
+        agent.onPointerWorks = onPointerWorks
         var asked: [String] = [], answers = answers
         agent.onHelp = { reason in asked.append(reason); return answers.isEmpty ? .stop : answers.removeFirst() }
         await agent.run()

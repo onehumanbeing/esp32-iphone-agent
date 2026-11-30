@@ -355,6 +355,7 @@ import UIKit
         }
         agent.onFinish = { [weak self] in self?.agentFinished() }
         agent.onStep = { [weak self] in self?.stepped() }
+        agent.onPointerWorks = { [weak self] in self?.calibrator.pointerWorks("a tap changed the screen") }
         agent.onDoing = { [weak self] d in self?.doing(d) }
         agent.onModelCall = { [weak self] call in self?.modelCalled(call) }
         agent.onHelp = { [weak self] reason in await self?.needsHelp(reason) ?? .stop }

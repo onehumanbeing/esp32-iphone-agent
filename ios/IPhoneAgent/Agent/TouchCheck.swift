@@ -19,6 +19,9 @@ struct TouchCheck {
 
     private(set) var armed = true
     private(set) var unchanged = 0
+    /// This run showed the pointer works: a pointer round changed the screen a lot, a landing saw it on the target,
+    /// or the probe found it. Evidence for PointerProof where nothing else gives any (the absolute mouse).
+    private(set) var works = false
 
     /// After a round: its last step (action, changed, landed) and whether the round changed the screen a lot.
     /// Only a big change or the pointer seen on the target shows it works: a small change may be something moving
@@ -26,7 +29,7 @@ struct TouchCheck {
     mutating func note(_ step: JObject, big: Bool) -> Next {
         guard armed, let action = step["action"]?.str, Self.pointerActions.contains(action),
               step["changed"]?.bool != nil else { return .wait }
-        if big || Self.landedOnTarget(step) { armed = false; return .wait }  // the pointer works
+        if big || Self.landedOnTarget(step) { (armed, works) = (false, true); return .wait }  // the pointer works
         unchanged += 1
         return unchanged >= Self.rounds ? .probe : .wait
     }
@@ -44,6 +47,7 @@ struct TouchCheck {
     /// The probe's answer: true = the pointer is not reaching the iPhone (stop and say so); nil = could not tell.
     mutating func probed(_ seen: Bool?) -> Bool {
         armed = false  // one verdict per run (re-armed when the user says to go on)
+        if seen == true { works = true }
         return seen == false
     }
 

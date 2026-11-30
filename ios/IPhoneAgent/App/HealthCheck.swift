@@ -60,7 +60,9 @@ import UIKit
             facts.frames = false
         }
         show(facts)
-        if lookAtPointer && facts.connected && facts.frames == true && facts.calibrated && !app.agent.running {
+        if app.pointer.absolute && app.calibrator.pointerProven {
+            facts.pointer = .some(.seen)  // the user saw it or a run's tap worked: the look can't tell for this mouse
+        } else if lookAtPointer && facts.connected && facts.frames == true && facts.calibrated && !app.agent.running {
             facts.pointer = .some(await app.calibrator.prove())
         } else {
             facts.pointer = .some(nil)

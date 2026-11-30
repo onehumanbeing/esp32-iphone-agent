@@ -73,6 +73,8 @@ extension Gestures {
     @Published private(set) var running = false
     var pointerAt = CGPoint.zero  // last pointer position (screen fractions)
     var touchCheck = TouchCheck()  // gestures acknowledged by the board but not reaching the iPhone
+    /// The touch check saw the pointer work in this run (TouchCheck.works), once per run: PointerProof's evidence.
+    var onPointerWorks: (() -> Void)?
     var progress = NoProgress()  // the same action repeated while the screen stays much the same
     /// When the last gesture ended: the model never decides on a frame from before it.
     var lastActed = 0.0

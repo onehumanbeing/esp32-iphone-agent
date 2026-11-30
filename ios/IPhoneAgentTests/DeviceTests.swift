@@ -694,6 +694,29 @@ import XCTest
         XCTAssertFalse(again.calibrated, "switched back to USB")
     }
 
+    /// The absolute mouse never calibrates, so the user's "Yes" or a run's working tap is the Pointer chip's and
+    /// Check-up's evidence; "Yes" starts no calibration. The relative mouse keeps its own evidence.
+    func testTheAbsolutePointerIsProvenByTheUsersYesWithoutACalibration() {
+        let app = AppModel.shared
+        let calibrator = AutoCalibrator(app: app)
+        let absolute = app.pointer.absolute
+        defer { app.pointer.absolute = absolute }
+        app.pointer.absolute = false
+        calibrator.pointerWorks("a tap changed the screen")
+        XCTAssertFalse(calibrator.pointerProven, "the relative mouse: a calibration or the look proves it, as before")
+        app.pointer.absolute = true
+        XCTAssertFalse(calibrator.pointerProven)
+        calibrator.userSeesPointer(false)
+        XCTAssertFalse(calibrator.pointerProven)
+        calibrator.userSeesPointer(true)
+        XCTAssertTrue(calibrator.pointerProven)
+        XCTAssertFalse(calibrator.busy, "no calibration for the absolute mouse")
+        XCTAssertEqual(calibrator.phase, .idle)
+        let other = AutoCalibrator(app: app)
+        other.pointerWorks("a tap changed the screen")
+        XCTAssertTrue(other.pointerProven)
+    }
+
     /// The calibration file is the relative mouse's: nothing measured with the absolute mouse replaces it (switched
     /// back with `ptrmode rel`, every tap missed after a calibration made in absolute mode, 2026-11-23).
     func testTheAbsoluteMouseNeverReplacesTheRelativeCalibration() throws {
