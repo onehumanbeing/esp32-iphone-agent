@@ -45,6 +45,13 @@ final class FirmwareTests: XCTestCase {
         XCTAssertNil(target(#"{"fw":"0.2.7","usb":"ok","hid":"ok","board":"stopwatch","ui":1}"#), "older StopWatch firmware")
         XCTAssertNil(target(#"{"fw":"0.2.7","usb":"ok","board":"note4","ota":1}"#))
         XCTAssertNil(target(#"{"fw":"0.2.7","usb":"ok","hid":"ok"}"#), "a BLE board")
+        // The USB+BLE image takes the USB board's channel in either mode, once its listener starts on `ota on`
+        XCTAssertEqual(target(#"{"fw":"0.2.8","usb":"ok","ota":1,"hidm":"usb"}"#), Firmware.usbTarget)
+        XCTAssertEqual(target(#"{"fw":"0.2.8","usb":"off","ota":1,"hid":"off","hidm":"ble"}"#), Firmware.usbTarget)
+        XCTAssertNil(target(#"{"fw":"0.2.8","usb":"ok","hidm":"usb"}"#), "a USB+BLE image without an OTA server")
+        XCTAssertNil(target(#"{"fw":"0.2.8","usb":"ok","hid":"ok","hidm":"ble"}"#), "a USB+BLE image without an OTA server")
+        XCTAssertTrue(BoardStatus.decode(Data(#"{"usb":"ok","ota":1,"hidm":"usb"}"#.utf8))!.otaOnRequest)
+        XCTAssertFalse(BoardStatus.decode(Data(#"{"usb":"ok"}"#.utf8))!.otaOnRequest, "the USB-only board always listens")
     }
 
     func testImageMustMatchManifest() throws {

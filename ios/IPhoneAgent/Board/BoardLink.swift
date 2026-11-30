@@ -53,6 +53,9 @@ import Foundation
     private var retryTask: Task<Void, Never>?
     private var failures = 0  // connect/setup failures in a row, for the retry back-off
     private var candidates: [UUID: CBPeripheral] = [:]
+    /// The name each board advertised last. CBPeripheral.name is iOS's cached copy: after a reflash with another
+    /// `--name` the app connected as "ESP32 Agent 6AD5" while the board advertised "Manina02 6AD5" (2026-11-26).
+    private var advertised: [UUID: String] = [:]
     let mock: Bool  // demo data: no Bluetooth, every command answers ok (MockMode)
 
     init(mock: Bool = false) {
@@ -241,7 +244,7 @@ import Foundation
             return
         }
         peripheral.delegate = self
-        name = peripheral.name ?? name
+        name = advertised[peripheral.identifier] ?? peripheral.name ?? name
         BoardName.seen(name)
         connecting = true
         log("BLE connecting to \(name)")
@@ -342,6 +345,13 @@ import Foundation
         // in-flight moves and the known position no longer hold.
         if status?.inputReady == true && !merged.inputReady { commands.inputLinkLost() }
         wirelessBoardID = merged.isWirelessHID ? (peripheral?.identifier ?? pairedID) : nil
+        // The board's own name beats both iOS's cache and an advertisement seen before a restart.
+        if let board = merged.name, !board.isEmpty, board != name {
+            log("board name: \(board) (was \(name.isEmpty ? "–" : name))")
+            name = board
+            BoardName.seen(board)
+            if let id = peripheral?.identifier { advertised[id] = board }
+        }
         statusRevision += 1
         status = merged
         onStatus?(merged)
@@ -424,7 +434,9 @@ extension BoardLink: CBCentralManagerDelegate {
     nonisolated func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral,
                                     advertisementData: [String: Any], rssi: NSNumber) {
         MainActor.assumeIsolated {
-            let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? p.name ?? BoardName.current
+            let local = advertisementData[CBAdvertisementDataLocalNameKey] as? String
+            if let local { advertised[p.identifier] = local }
+            let name = local ?? advertised[p.identifier] ?? p.name ?? BoardName.current
             BoardName.seen(name)
             discovered(p, name: name, rssi: rssi.intValue)
         }
@@ -434,7 +446,7 @@ extension BoardLink: CBCentralManagerDelegate {
         MainActor.assumeIsolated {
             guard p === peripheral else { return }
             connecting = false
-            name = p.name ?? name
+            name = advertised[p.identifier] ?? p.name ?? name
             BoardName.seen(name)
             linking = true
             log("board connected, discovering")

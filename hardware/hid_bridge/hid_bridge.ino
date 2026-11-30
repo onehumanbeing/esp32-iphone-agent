@@ -4,7 +4,8 @@
 //
 // HID commands (unchanged from the old TCP protocol, the board answers "ok" or "err <why>"):
 //   ping | pace | home | move <dx> <dy> [speed] | press | release | click
-//   abs <x> <y> [step] (flash.sh --abs builds: 0-32767 across the screen; `home` and `move` still work)
+//   abs <x> <y> [step] (the absolute mouse: `ptrmode abs` on the default image, either mode, or a flash.sh --abs
+//   build; 0-32767 across the screen; `home` and `move` still work)
 //   scroll <v> <h> | type <ascii text> | key <combo, e.g. cmd+h, enter>
 //   homescreen (the consumer-control Home key, "AC Home": iOS goes to the Home Screen, like a keyboard's home key)
 
@@ -38,6 +39,7 @@
 #include "diag.h"
 #include "board_support.h"
 #include "hid_mode.h"
+#include <Preferences.h>
 #ifdef HID_TRANSPORT_BLE
 #include "ble_hid.h"
 #endif
@@ -77,6 +79,14 @@ USBHIDKeyboard keyboard;
 USBHIDConsumerControl consumer;
 #endif
 const uint16_t AC_HOME = 0x0223;  // HID consumer page: AC Home
+// The pointer is the absolute mouse now: `abs` works, `move` is emulated on it, the status says "abs":1.
+#if ABS_POINTER
+static bool absPointer() { return true; }
+#elif defined(HID_DUAL)
+static bool absPointer() { return hid_abs(); }  // `ptrmode abs`, either mode
+#else
+static bool absPointer() { return false; }
+#endif
 // Homing over BLE: iPadOS opens Notification Center when the pointer keeps pushing up at the top edge with an app
 // in front. BLE takes a report about every 14 ms whatever the gap, so the USB build's 25 reports up (~50 ms at
 // 2 ms) became ~350 ms and opened it every time (iPad Air M3, 2026-11-20, in the app during calibration). Measured
@@ -86,6 +96,27 @@ static int homeReportMs() { return hid_ble() ? 4 : 2; }
 static int homeUpReports() { return hid_ble() ? 10 : HOME_REPORTS; }
 static uint32_t restartAt;  // `hidmode`: restart once the reply is out (0: none)
 static String receiverName = BOARD_NAME_TEXT;
+
+// The name a board was flashed with (`flash.sh --name`) is kept in NVS ("board"/"name"), so an image built
+// without one keeps it after a restart: an OTA update to a release image, or a rollback to the image before.
+// An image with a name of its own takes it and keeps it; flash.sh without --name over the wire
+// (BOARD_NAME_RESET) goes back to the default; any other image without a name uses the kept one.
+static String boardName() {
+  Preferences p;
+  if (!p.begin("board", false)) return BOARD_NAME_TEXT;
+#if defined(BOARD_NAME)
+  if (!p.isKey("name") || p.getString("name") != BOARD_NAME_TEXT) p.putString("name", BOARD_NAME_TEXT);
+  String name = BOARD_NAME_TEXT;
+#elif BOARD_NAME_RESET
+  if (p.isKey("name")) p.remove("name");
+  String name = BOARD_NAME_TEXT;
+#else
+  String name = p.isKey("name") ? p.getString("name") : String();  // isKey: a missing key logs an NVS error
+  if (!name.length()) name = BOARD_NAME_TEXT;
+#endif
+  p.end();
+  return name;
+}
 
 void movePaced(long dx, long dy, int step = STEP) {
   pace_t p;
@@ -163,8 +194,8 @@ String run(const String &line) {
   sscanf(arg.c_str(), "%ld %ld %ld", &a, &b, &c);
 
   if (cmd == "ping") return "ok";
-#if ABS_POINTER
-  if (cmd == "move" || cmd == "flick") {  // emulated on the absolute mouse; never further than across the screen
+#if ABS_POINTER || defined(HID_DUAL)
+  if (absPointer() && (cmd == "move" || cmd == "flick")) {  // emulated on the absolute mouse; never further than across the screen
     a = constrain(a, -AbsMouse::MAX_MOVE, AbsMouse::MAX_MOVE);
     b = constrain(b, -AbsMouse::MAX_MOVE, AbsMouse::MAX_MOVE);
   }
@@ -195,8 +226,9 @@ String run(const String &line) {
     return "ok";
   }
   if (cmd == "move") { movePaced(a, b, constrain(c, 1, 40)); return "ok"; }  // c: speed per report (calibration)
-#if ABS_POINTER
-  if (cmd == "abs") {  // absolute position, 0-32767 across the screen; [step]: per report while dragging
+#if ABS_POINTER || defined(HID_DUAL)
+  // With the relative mouse it is unknown, as on a build without it: the app goes back to calibrating (Pointer)
+  if (cmd == "abs" && absPointer()) {  // absolute position, 0-32767 across the screen; [step]: per report while dragging
     if (mouse.held()) {
       // Lists need the glide (a jump is a flick, and they fly); system gestures need a flick: a glided home swipe
       // took ~1 s and opened the app switcher instead (2026-11-07). The app sends a big step for those.
@@ -399,7 +431,7 @@ String board(const String &line, const String &id, char who) {
   }
   // The CLI must not change what the app relies on: the mirroring format, the radio, the pairing.
   if (who == FROM_CLI && (cmd == "app" || cmd == "log" || cmd == "unpair" || cmd == "res" || cmd == "fps" ||
-                          cmd == "txpower" || cmd == "coex" || cmd == "hidmode"))
+                          cmd == "txpower" || cmd == "coex" || cmd == "hidmode" || cmd == "ptrmode"))
     return "err not available from the CLI";
   if (cmd == "net" && who == FROM_CLI) {  // the board's Wi-Fi for the CLI's link (docs/cli-protocol.md, "Wi-Fi link")
     if (arg.length()) {
@@ -451,7 +483,7 @@ String board(const String &line, const String &id, char who) {
     return "ok";
   }
   if (cmd == "result") return recentReply(arg, who);
-#ifdef M5_STOPWATCH
+#if defined(M5_STOPWATCH) || defined(HID_DUAL)
   if (cmd == "ota") {  // the app's Update Board: start the Wi-Fi listener now (ota.h, ota_open)
     if (arg != "on") return "err usage: ota on";
     const char *why = ota_open();
@@ -507,6 +539,17 @@ String board(const String &line, const String &id, char who) {
     restartAt = (millis() + 500) | 1;  // after the reply has gone out (BLE and serial)
     return "ok " + arg + ", restarting";
   }
+  // `ptrmode` shows the pointer; `ptrmode abs|rel` keeps it and restarts the board into it, as `hidmode` does
+  // (only one of the two mice can be in the USB descriptor, hid_dual.cpp; the Bluetooth report map is fixed at
+  // boot too); the same one answers at once. One setting for both modes. Both need AssistiveTouch on.
+  if (cmd == "ptrmode") {
+    if (!arg.length()) return String("ok ") + (hid_abs() ? "abs" : "rel");
+    if (arg != "abs" && arg != "rel") return "err usage: ptrmode [abs|rel]";
+    if ((arg == "abs") == hid_abs()) return "ok " + arg;
+    if (!hid_set_abs(arg == "abs")) return "err could not save the pointer mode";
+    restartAt = (millis() + 500) | 1;
+    return "ok " + arg + ", restarting";
+  }
 #endif
   if (cmd == "unpair") {
     ble_reply(id + " ok");  // answer before the link goes down
@@ -516,22 +559,20 @@ String board(const String &line, const String &id, char who) {
   return drive(line, who);
 }
 
-#if ABS_POINTER
-#define ABS_FIELD "\"abs\":1,"  // in the full and the short status: the app sends `abs` and skips calibration
-#else
-#define ABS_FIELD ""
-#endif
+// "abs":1 in the full and the short status while the pointer is the absolute mouse: the app sends `abs` and skips
+// calibration. "ptr" (the default image, either mode): the pointer can be switched with `ptrmode`.
+static const char *absField() { return absPointer() ? "\"abs\":1," : ""; }
 
 String statusJson(bool full, char who) {
   static const char *apStates[] = {"idle", "connected", "streaming"};
   VideoStats v = video_stats(who);
   char s[BOARD_STATUS_CAP];
   snprintf(s, sizeof s,
-           "{\"fw\":\"%s\",\"tchunk\":1," ABS_FIELD "\"up\":%lu,\"rst\":\"%s\",\"heap\":%u,\"psram\":%u,\"usb\":\"%s\",\"net\":\"%s\",\"ip\":\"%s\",\"sta\":%d,"
+           "{\"fw\":\"%s\",\"tchunk\":1,%s\"up\":%lu,\"rst\":\"%s\",\"heap\":%u,\"psram\":%u,\"usb\":\"%s\",\"net\":\"%s\",\"ip\":\"%s\",\"sta\":%d,"
            "\"ap\":\"%s\",\"w\":%u,\"h\":%u,\"kbps\":%lu,\"fps\":%.1f,\"idr\":%lu,\"gop\":%lu,\"vage\":%lu,\"ovf\":%lu,\"fz\":%d,\"lost\":%lu,\"own\":%d,"
            "\"ble\":{\"mtu\":%u,\"phy\":%u,\"kbps\":%lu,\"drop\":%lu,\"rdrop\":%lu,\"n\":%d},"
            "\"udp\":{\"n\":%d,\"kbps\":%lu,\"nack\":%lu,\"drop\":%lu}}",
-           FW_VERSION, millis(), resetReason(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+           FW_VERSION, absField(), millis(), resetReason(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
            (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), usbState(), net_mode(), net_ip().c_str(), net_peers(),
            apStates[airplay_state()], cfg_width(), cfg_height(), (unsigned long)v.kbps, v.fps, (unsigned long)v.idr_ms,
            (unsigned long)v.gop_bytes, (unsigned long)v.age_ms, (unsigned long)v.overflows, v.frozen, (unsigned long)v.lost, lan_locked(), ble_mtu(), ble_phy(), (unsigned long)ble_kbps(), (unsigned long)ble_drops(),
@@ -555,10 +596,15 @@ String statusJson(bool full, char who) {
   }
 #endif
 #ifdef HID_DUAL
-  snprintf(s + len - 1, sizeof s - len + 1, ",\"hidm\":\"%s\"}", hid_ble() ? "ble" : "usb");
+  snprintf(s + len - 1, sizeof s - len + 1, ",\"hidm\":\"%s\",\"ptr\":\"%s\"}", hid_ble() ? "ble" : "usb",
+           hid_abs() ? "abs" : "rel");
   len = strlen(s);
 #endif
   snprintf(s + len - 1, sizeof s - len + 1, ",\"owner\":\"%s\"}", owner);
+  // The Bluetooth name (the AirPlay name plus the suffix): iOS caches a peripheral's name, so after a reflash with
+  // another --name the app showed the old one until iOS read it again. Letters, digits and spaces only (flash.sh).
+  len = strlen(s);
+  snprintf(s + len - 1, sizeof s - len + 1, ",\"name\":\"%s %s\"}", receiverName.c_str(), board_suffix().c_str());
   // AirPlay audio: packets, sound segments, a segment going on, sender volume (dB), records lost to the app
   airplay_audio_stats au = airplay_audio();
   len = strlen(s);
@@ -571,11 +617,17 @@ String statusJson(bool full, char who) {
   }
   if (full && strlen(s) < sizeof s - 1) return s;
   // On small MTUs, keep control and reconnect fields first; include diagnostics only if they fit.
-  snprintf(s, sizeof s, "{\"fw\":\"%s\",\"tchunk\":1," ABS_FIELD "\"up\":%lu,\"usb\":\"%s\",\"net\":\"%s\",\"ap\":\"%s\",\"src\":\"%s\",\"fz\":%d,\"owner\":\"%s\",\"own\":%d%s",
-           FW_VERSION, millis(), usbState(), net_mode(), apStates[airplay_state()], airplay_source(), v.frozen, owner,
+  snprintf(s, sizeof s, "{\"fw\":\"%s\",\"tchunk\":1,%s\"up\":%lu,\"usb\":\"%s\",\"net\":\"%s\",\"ap\":\"%s\",\"src\":\"%s\",\"fz\":%d,\"owner\":\"%s\",\"own\":%d%s",
+           FW_VERSION, absField(), millis(), usbState(), net_mode(), apStates[airplay_state()], airplay_source(), v.frozen, owner,
            lan_locked(), board_status_fields());
 #ifdef HID_TRANSPORT_BLE
   if (hid_ble()) snprintf(s + strlen(s), sizeof s - strlen(s), ",\"hid\":\"%s\"", ble_hid_ready() ? "ok" : "off");
+#endif
+#ifdef HID_DUAL
+  // Required too: a status read returns this same compact object, so without it an app that never saw the full
+  // one took a dual board in USB mode for a USB-only board (no Input switch, wrong setup advice).
+  snprintf(s + strlen(s), sizeof s - strlen(s), ",\"hidm\":\"%s\",\"ptr\":\"%s\"", hid_ble() ? "ble" : "usb",
+           hid_abs() ? "abs" : "rel");
 #endif
   if (who == FROM_CLI)
     snprintf(s + strlen(s), sizeof s - strlen(s), ",\"busy\":%d,\"ip\":\"%s\"", app, net_ip().c_str());
@@ -675,6 +727,7 @@ void setup() {
   esp_task_wdt_reconfigure(&wdt);
   esp_task_wdt_add(NULL);
   readCrash();
+  receiverName = boardName();
 
   net_begin();
   if (!video_begin()) board_log("video: no PSRAM for the GOP buffer");
@@ -682,15 +735,17 @@ void setup() {
 #ifndef HID_TRANSPORT_BLE
   // The signed release channel only ships images for the standard USB board.
   if (board_supports_usb_release() && !ota_begin()) board_log("ota: failed to start");
+#elif defined(HID_DUAL)
+  ota_log_slots();  // its listener starts on `ota on` (ota_open), in either mode: BLE mode has less RAM to spare
 #endif
   arb_init(&arb);
   cli_begin();
   if (!cli_tcp_begin()) board_log("cli: Wi-Fi link failed to start");
-  ble_begin(String(BOARD_NAME_TEXT " ") + board_suffix());
+  ble_begin(receiverName + " " + board_suffix());
   startAirplay();
   xTaskCreatePinnedToCore(statusTask, "status", 4096, NULL, 1, NULL, 1);
 #ifdef M5_STOPWATCH
-  stopwatch_ui_start((String(BOARD_NAME_TEXT " ") + board_suffix()).c_str());
+  stopwatch_ui_start((receiverName + " " + board_suffix()).c_str());
 #endif
   board_log("boot %s fw %s: free internal heap %u (largest %u), PSRAM %u, reset %s\n", receiverName.c_str(), FW_VERSION,
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
@@ -710,7 +765,7 @@ void loop() {
   }
 #endif
   if (restartAt && (int32_t)(millis() - restartAt) >= 0) {
-    board_log("hidmode: restarting into the new input mode");
+    board_log("hidmode/ptrmode: restarting into the new input mode");
     delay(100);
     ESP.restart();
   }

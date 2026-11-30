@@ -8,7 +8,11 @@ cd "$(dirname "$0")/../ios"
 DEVICE=${HARNESS_IPHONE:?set HARNESS_IPHONE to the test iPhone (xcrun devicectl list devices)}
 BUILD=1 WIRED=0
 for a in "$@"; do case $a in --no-build) BUILD=0 ;; --allow-wired) WIRED=1 ;; *) echo "unknown $a"; exit 1 ;; esac; done
-transport=$(dc device info details --device "$DEVICE" 2>/dev/null | awk -F': ' '/transportType/ && !t {t=$2} END {print t}')
+# devicectl's text output changes between Xcode versions ("transportType:" became "Transport Type:"); its JSON does not
+INFO=$(mktemp -t harness-device); trap 'rm -f "$INFO"' EXIT
+dc device info details --device "$DEVICE" -j "$INFO" >/dev/null 2>&1 || true
+field() { plutil -extract "result.$1" raw -o - "$INFO" 2>/dev/null || true; }
+transport=$(field connectionProperties.transportType)
 [[ -n $transport ]] || { echo "iPhone $DEVICE not reachable (same Wi-Fi as this Mac? unlocked?)"; exit 1; }
 [[ $transport != wired || $WIRED == 1 ]] || { echo "iPhone is on the cable; unplug it or pass --allow-wired"; exit 1; }
 DD=${HARNESS_DERIVED:-/tmp/harness-ios}
@@ -16,8 +20,7 @@ DD=${HARNESS_DERIVED:-/tmp/harness-ios}
 # the first action came at 31 s against 9 s, and iOS suspended the busy app 15 times in 96 min (2026-11-27)
 if (( BUILD )); then
   xcodegen >/dev/null
-  xcodebuild -project IPhoneAgent.xcodeproj -scheme IPhoneAgent -configuration Debug -destination "id=$(
-    dc device info details --device "$DEVICE" | awk -F': ' '/udid/ {print $2; exit}')" \
+  xcodebuild -project IPhoneAgent.xcodeproj -scheme IPhoneAgent -configuration Debug -destination "id=$(field hardwareProperties.udid)" \
     -derivedDataPath "$DD" -allowProvisioningUpdates -quiet SWIFT_OPTIMIZATION_LEVEL=-O ${HARNESS_XCODE_SETTINGS:-} build
 fi
 APP=$DD/Build/Products/Debug-iphoneos/IPhoneAgent.app

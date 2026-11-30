@@ -117,10 +117,10 @@ jobs:
           arduino-cli lib install --no-deps "M5Unified@0.2.29" "M5GFX@0.2.36"  # --stopwatch; 0.3.0 changed the rotation
       - name: Build
         run: |
-          hardware/flash.sh --build-only
-          hardware/flash.sh --ble-hid --build-only
+          hardware/flash.sh --build-only            # USB and BLE HID in one image
+          hardware/flash.sh --usb-only --build-only
+          hardware/flash.sh --ble-hid --build-only  # deprecated, still built
           hardware/flash.sh --note4 --build-only
-          hardware/flash.sh --dual-hid --build-only
           hardware/flash.sh --stopwatch --build-only
           python3 hardware/tests/test_build_targets.py --built-images
       - name: Build (absolute mouse)

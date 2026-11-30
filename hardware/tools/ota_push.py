@@ -68,8 +68,15 @@ def main() -> None:
         ap.error("This OTA tool only accepts ESP32-S3 application images for the 8 MiB USB board.")
     port = serial.Serial(a.serial, 115200, timeout=0.3)
     before = status(port)
-    if before.get("board") is not None or before.get("hid") is not None or before.get("usb") is None:
-        ap.error("This OTA channel requires a recognized standard USB board.")
+    # The standard board: USB only, or USB+BLE (hidm) in either mode once it runs an OTA listener (ota 1, BoardStatus)
+    dual = before.get("hidm") is not None
+    if before.get("board") is not None or before.get("usb") is None or \
+            (before.get("ota") != 1 if dual else before.get("hid") is not None):
+        ap.error("This OTA channel requires a recognized standard USB board (a USB+BLE image without OTA: flash it).")
+    if before.get("ota") == 1:  # its listener starts on request (ota.h ota_open)
+        answer = ask(port, "0 ota on")
+        if answer != "ok":
+            raise SystemExit(f"board did not start its OTA listener: {answer}")
     net = json.loads(ask(port, "0 netinfo"))
     print(f"board fw {before.get('fw', 1)}, net {net.get('mode')} {net.get('ssid')} {net.get('ip')}")
     if a.join:

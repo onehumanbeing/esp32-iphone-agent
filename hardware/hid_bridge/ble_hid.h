@@ -3,6 +3,10 @@
 #include <Arduino.h>
 class NimBLEServer;
 
+// The Bluetooth mouse is the absolute one (USB --abs's report, ID 1) instead of the relative one; before
+// ble_hid_begin (the report map is fixed then). Off for the BLE-only images; the USB+BLE image follows `ptrmode`.
+void ble_hid_use_absolute(bool on);
+bool ble_hid_absolute();
 void ble_hid_begin(NimBLEServer *server);
 void ble_hid_disconnected(uint16_t handle);
 bool ble_hid_ready();
@@ -23,6 +27,10 @@ public:
   void move(int8_t x, int8_t y, int8_t wheel = 0, int8_t pan = 0);
   void press(uint8_t buttons);
   void release(uint8_t buttons);
+  // The absolute mouse's own calls (ble_hid_use_absolute), for `abs`
+  void moveTo(long x, long y);
+  void glideTo(long x, long y, int step, int ms);
+  bool held() const;
 };
 
 class BleHidKeyboard : public Print {

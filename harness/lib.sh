@@ -46,7 +46,13 @@ app_copy() {
       [[ $said == *"--> /$dst"* ]] && return 0
     fi
   fi
-  dc device copy "$dir" "${ON[@]}" --source "$src" --destination "$dst" >/dev/null 2>&1
+  # devicectl reads a pushed file back after copying it; when the app has already taken it from its inbox (it looks
+  # every second) that read fails with "Failed to retrieve the file node" (CoreDeviceError 7000): delivered.
+  local err
+  err=$(dc device copy "$dir" "${ON[@]}" --source "$src" --destination "$dst" 2>&1 >/dev/null) && return 0
+  [[ $dir == to && $err == *"Failed to retrieve the file node"* ]] && return 0
+  [[ $dir == to ]] && echo "harness: $err" >&2
+  return 1
 }
 
 # copy_log <name> <dest>: Documents/logs/<name> (Documents/<name> for an app from before 2026-11-16).
@@ -102,8 +108,13 @@ launch() {
   python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$@" ${extra[@]+"${extra[@]}"} >"$f"
   from=$(date -u -v-2S +%Y-%m-%dT%H:%M:%S)  # follow from here; the phone's clock may run a little behind
   if live; then mv "$f" "$LIVE/outbox/$name"; else
-    app_copy to "$f" "Documents/developer/harness-inbox/$name"
+    # Any failure: the command never arrived, so stop here instead of launching and waiting out the timeout.
+    local rc=0; app_copy to "$f" "Documents/developer/harness-inbox/$name" || rc=$?
     rm -f "$f"
+    if (( rc )); then
+      echo "harness: could not copy the command to the iPhone" >&2
+      return 1
+    fi
   fi
   [[ -n ${NO_LAUNCH:-} ]] || dc device process launch --device "$DEVICE" "$BUNDLE" >/dev/null
   echo "$from"

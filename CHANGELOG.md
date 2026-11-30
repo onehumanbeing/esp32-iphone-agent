@@ -5,6 +5,21 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 ## Unreleased (main)
 
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
+- Firmware 0.2.11 (not released yet). Release note: publish it with `min_app` set to the first app version that carries this change (`hardware/tools/fw_release.py --min-app`). App 1.0.13 and older never offer an update to a USB+BLE board, do not send its `ota on`, and treat its absolute pointer as before these fixes, so a board updated from them is stuck on this image until the app is updated.
+- Firmware: `hardware/flash.sh` builds the standard board's image with USB and Bluetooth HID in one (switched in Settings › Board › Input), on the same update channel: USB-only boards take it as their next update and stay in USB mode. It updates over Wi-Fi in both modes. `--usb-only` builds the USB-only image; `--ble-hid` and `--abs` are deprecated.
+- Firmware: a USB+BLE board reports its input in the compact status too, so the app shows its Input switch on a small Bluetooth MTU; `--crash-test` builds only, and only for images that take updates.
+- App: Settings › Board › Input is locked while a task or recording runs; a board in either mode is offered firmware updates once its firmware reports them (`ota`).
+- Firmware · App: the absolute mouse of `--abs` is a setting of the default image, in USB and Bluetooth mode alike: Settings › Board › Pointer (Absolute / Relative), or `ptrmode abs|rel`; switching restarts the board. Absolute is the default for a board that never chose: taps land where they are aimed with no calibration (AssistiveTouch on). A board that ran Bluetooth mode on earlier firmware keeps the relative mouse its phone paired with; after a switch in Bluetooth mode the board tells the phone, and if the pointer does not follow, forget the board in Settings › Bluetooth and pair it again.
+- App: a scroll with the Bluetooth absolute mouse rests with small still moves before the lift, so the list stops where the finger stops.
+- App: the absolute mouse's swipe up from the home bar starts with a move down into the bottom edge, as the relative mouse's does, and on an iPad rests a moment at the top before the lift; it now and then did nothing.
+- App: setup with the absolute mouse shows the AssistiveTouch steps and moves on once you see the pointer ("Yes, I see it") or a tap works, instead of at once: it counts as calibrated, so a new board went past the AssistiveTouch step with no pointer on screen.
+- App: when the absolute pointer is not seen twice in a row (you answer "No dot", or a run's tap changes nothing and the pointer isn't found), Home and the pointer check say so in one line with "Use Relative Pointer": one tap switches the board (`ptrmode rel`) and calibrates. It never switches without that tap.
+- App: with the absolute mouse the Pointer chip turns green and Check-up says "Seen on screen" once you answer "Yes, I see it" or a run's tap changes the screen (it never calibrates, so it stayed yellow and "Couldn't tell"); "Yes" no longer starts a calibration.
+- App: with the absolute mouse a tap no longer wiggles the pointer to find where it landed, the touch check doesn't look for it, and no landing starts a calibration (with a relative calibration still on file it did, with moves sized for the other mouse).
+- Firmware: the name from `flash.sh --name` is kept on the board, so it stays after a restart into an image built without one (an update to the release image, a rollback). Flashing over USB without `--name` goes back to "ESP32 Agent".
+- Firmware · App: the board reports its Bluetooth name in its status, and Settings › Board shows that name instead of the one iOS cached; after a reflash with another `--name` the app showed the old name.
+- App: the pointer calibration remembers whether it was made over USB or Bluetooth; after the board switches, it is redone before the next run (a USB calibration moved the Bluetooth pointer only ~85% of the way); a calibration saved before this version fits either link, so Bluetooth boards keep theirs.
+- App: when Screen Mirroring stalls before a run starts, the pointer no longer moves to the corner and back every half minute while waiting; the island says "Mirror Again".
 
 ## App 1.0.13 · firmware 0.2.10 (TestFlight)
 

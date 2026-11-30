@@ -32,6 +32,13 @@ int main() {
   // Non-Note 4 targets must run on a host without Arduino or GPIO, without touching battery or power pins.
   board_begin();
   assert(board_battery_percent() == 0);
+#ifdef HID_DUAL
+  // The default image (USB and BLE HID): the USB board's channel, its listener started on `ota on`
+  assert(strcmp(board_status_fields(), ",\"ota\":1") == 0);
+  assert(strcmp(firmware_target, "ESPA:usb-8m") == 0);
+  puts("USB+BLE image takes the USB board's release channel");
+  return 0;
+#endif
   assert(strcmp(board_status_fields(), "") == 0);
 #ifdef HID_TRANSPORT_BLE
   assert(!board_supports_usb_release());

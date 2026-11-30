@@ -88,7 +88,9 @@ static void session(int c) {
   busy = true;
   reply(c, "ok\n");
   board_log("ota: receiving %lu bytes", size);
-#ifdef M5_STOPWATCH  // in PSRAM for this session only: 4 KB of internal RAM is a lot here (Update copies it on)
+// In PSRAM for this session only: 4 KB of internal RAM is a lot on the StopWatch and in the USB+BLE image's BLE
+// mode (Update copies it on). Static, it sat in internal RAM for good.
+#if defined(M5_STOPWATCH) || defined(HID_DUAL)
   struct Buf {
     uint8_t *p = (uint8_t *)heap_caps_malloc(4096, MALLOC_CAP_SPIRAM);
     ~Buf() { heap_caps_free(p); }
@@ -200,13 +202,18 @@ static const char *stateName(esp_ota_img_states_t s) {
   }
 }
 
-bool ota_begin() {
+void ota_log_slots() {
   const esp_partition_t *run = esp_ota_get_running_partition(), *other = esp_ota_get_next_update_partition(NULL);
   esp_ota_img_states_t a = ESP_OTA_IMG_UNDEFINED, b = ESP_OTA_IMG_UNDEFINED;
   esp_ota_get_state_partition(run, &a);
   if (other) esp_ota_get_state_partition(other, &b);
   board_log("ota: running %s (%s), other %s (%s)", run->label, stateName(a), other ? other->label : "-", stateName(b));
-  return xTaskCreatePinnedToCore(otaTask, "ota", 6144, NULL, 2, NULL, 1) == pdPASS; }
+}
+
+bool ota_begin() {
+  ota_log_slots();
+  return xTaskCreatePinnedToCore(otaTask, "ota", 6144, NULL, 2, NULL, 1) == pdPASS;
+}
 
 bool ota_busy() { return busy; }
 

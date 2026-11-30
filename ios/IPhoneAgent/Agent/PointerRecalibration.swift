@@ -99,7 +99,8 @@ extension Pointer {
     /// app stays in front) and without the vision model (slow). A failed or poor result puts the old one back; the
     /// pointer is re-homed either way, so the next tap starts from the corner.
     func recalibrate() async throws {
-        guard let before = snapshot(), screen?.live == true, FrameMode.current == .stream else { return }
+        // The absolute mouse has nothing to calibrate (AutoCalibrator.run): it would overwrite the relative mouse's.
+        guard !absolute, let before = snapshot(), screen?.live == true, FrameMode.current == .stream else { return }
         let model = locate
         locate = nil
         defer { locate = model }
