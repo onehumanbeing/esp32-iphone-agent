@@ -1,0 +1,61 @@
+package ai.manina.agent
+
+import ai.manina.agent.api.ApiClient
+import ai.manina.agent.api.Auth
+import ai.manina.agent.api.SecureStore
+import ai.manina.agent.board.BoardLink
+import ai.manina.agent.board.MouseCalibration
+import ai.manina.agent.data.IntentStore
+import ai.manina.agent.data.RunStore
+import ai.manina.agent.files.AgentFiles
+import ai.manina.agent.files.MemoryStore
+import android.app.Application
+
+/** The app's single objects: settings and secrets, sign-in, the API and the board link. */
+class App : Application() {
+    val store by lazy { SecureStore(this) }
+    val auth by lazy { Auth(store, BuildConfig.DEBUG) }
+    val api by lazy { ApiClient(auth) }
+    /** Manina AI Free on the gateway (play build: Play Integrity enrollment); unavailable in the oss build. */
+    val trial by lazy { ai.manina.agent.trial.Trial(store, ai.manina.agent.trial.Attestors.create(this), scope) }
+    val board by lazy { BoardLink(this) }
+    /** Board firmware updates (Settings › Board): app-wide so an update outlives the page. */
+    val firmware by lazy { ai.manina.agent.board.FirmwareUpdater(this) }
+    /** The person's runs; [runs] is the demo's own store while demo mode is on (MockRunner), so the two never mix. */
+    val realRuns by lazy { RunStore(filesDir) }
+    private val demoRuns by lazy { RunStore(ai.manina.agent.mock.MockRunner.root(cacheDir)) }
+    val runs: RunStore get() = if (demo) demoRuns else realRuns
+    @Volatile private var demoOn = false
+    /** Demo mode (Setup › Board, Settings › Developer): a scripted run, no board, no model, nothing sent. Kept across launches. */
+    var demo: Boolean
+        get() = demoOn
+        set(v) { demoOn = v; store.setFlag(DEMO, v) }
+    /** The agent's memory, <filesDir>/Documents/memory/MEMORY.md. */
+    val memory by lazy { MemoryStore(AgentFiles.memoryFile) }
+    /** Saved plans, Files › Plans (PlanCache). */
+    val plans by lazy { ai.manina.agent.files.PlanCache(java.io.File(AgentFiles.root, ai.manina.agent.files.FilesLayout.PLANS)) }
+    /** Work that outlives a screen or the task service (judging a plan after a run). */
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    val settings by lazy { ai.manina.agent.data.AppSettings.of(this) }
+    val intents by lazy {
+        val prefs = getSharedPreferences("intents", MODE_PRIVATE)
+        IntentStore({ prefs.getString("list", null) }, { prefs.edit().putString("list", it).apply() }, java.io.File(filesDir, "intent-frames"))
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        AgentFiles.init(filesDir)
+        demoOn = store.flag(DEMO)
+        ai.manina.agent.service.RemoteLog.start(this) // polls only once Settings › Developer › Remote debug log is set
+        ai.manina.agent.net.ExtraRoots.install(this) // Android 6 only; 7+ reads res/xml/network_security_config.xml
+        trial.attach(enroll = store.flag(ai.manina.agent.ui.AppViewModel.DISCLOSURE))
+    }
+
+    /** Mouse path: the in-app calibration (MouseCalibration); null until calibrated. */
+    fun mouseCalibration() = MouseCalibration.decode(store.get("mouse_cal"))
+    fun saveMouseCalibration(c: MouseCalibration) = store.put("mouse_cal", MouseCalibration.encode(c))
+
+    private companion object {
+        const val DEMO = "demo_mode_v1"
+    }
+}

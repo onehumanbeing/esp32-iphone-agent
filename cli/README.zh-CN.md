@@ -89,6 +89,26 @@ iOS App 把用户告诉它的内容（偏好、事实、某个 App 怎么用）�
 
 `esp32agent report --intent NAME [--screenshots]` 可以帮助大家改进意图。它只能在你亲自输入的终端里运行（Agent 调用不了，也没有对应的 MCP 工具）。它会在临时目录写一个脱敏的 `.intent`：输入过的文字变成 `•••`，IP 地址会被删掉；加 `--screenshots` 时，每张截图顶部 7%（状态栏、通知）会被涂黑，并缩到 480 像素宽，画面上的其他文字仍然看得清。它会先列出文件里的全部内容（名称、提示词、提示、步骤数、截图、路径），你输入 `y` 才会继续：然后在你的邮件 App 里打开一封发给 `intents@manina.ai` 的邮件，并显示这个文件。附上文件后由你自己发送；esp32agent 不会自己发送任何东西。
 
+## Android 手机
+
+板子刷了 Android 固件（`hardware/flash.sh --android`，见 `docs/bluetooth-hid.md`）后，同样的命令可以操作装了 Manina App
+的 Android 手机。Android 不支持 AirPlay，所以由 App 自己共享屏幕：
+
+1. 在 App 里把板子和手机配对；板子上电 3 分钟内运行 `esp32agent pair`。
+2. 在 App 里打开「设置 › 板子 › 电脑（CLI）」，打开**与电脑共享屏幕**，点**开始共享**，并同意 Android 的录屏弹窗（每次都会问）。
+   共享期间会显示一条带「停止」的通知。
+3. 让电脑连接手机所在的 Wi-Fi。`esp32agent screenshot` 会连接手机并保存它的屏幕。
+
+- **信任。** 每次共享，App 都生成一个新密钥，连同手机的局域网地址，通过已绑定的蓝牙连接留在板子上。CLI 通过自己已配对的加密会话读回它，
+  所以只有和这块板子配对过的电脑能连接；画面用这次握手得到的密钥做 AES-GCM 加密（`docs/cli-protocol.md`「Android screen」）。
+  不经过任何服务器。
+- **点击**仍然通过板子。大多数手机上板子的触控笔点哪里就落在哪里：不需要校准，也不需要瞄准（`calibrate` 会说明）。
+  旧内核（Android 6，App 的鼠标模式）上，鼠标会像在 iPhone 上一样基于共享的画面校准和瞄准。`io button HOME` 发送 Meta+Enter；
+  返回用 `io keys esc`。
+- **App 优先。** 在 App 里开始任务或录制会结束共享，CLI 会收到
+  `the app said: busy: the Manina app is running a task on the phone`；之后再开始共享即可。
+- `screencapture` 只支持 `--format mjpeg`。`ESP32AGENT_SCREEN=airplay|android` 可以指定画面来源（Android 固件的板子状态里有 `abs`）。
+
 ## 限制
 
 - iOS App 优先：App 操作手机期间（以及之后 20 秒），指针和键盘命令会失败并返回 `busy: the app is using the phone`。等一会儿再试。

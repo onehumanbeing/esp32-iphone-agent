@@ -14,6 +14,7 @@ import (
 
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/audio"
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/config"
+	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/proto"
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/video"
 )
 
@@ -210,6 +211,9 @@ func (s *Server) heard(ctx context.Context, c *Conn, l config.Listen) map[string
 		}
 		var items []audio.Heard
 		for i := len(board.Lines) - 1; i >= 0; i-- { // the board sends the newest first
+			if strings.HasPrefix(board.Lines[i].Text, proto.OfferPrefix) { // the Android app's screen offer, not words
+				continue
+			}
 			at := now.Add(-time.Duration(board.Lines[i].Ago) * time.Millisecond)
 			items = append(items, audio.Heard{Start: at, End: at, Text: board.Lines[i].Text, Final: true})
 		}

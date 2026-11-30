@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The review's drawings, Steps / Video, the fix sheet and Settings › Privacy › Export run data (iOS copy). -->
+<resources>
+    <string name="rv_home">Home</string>
+    <string name="rv_back">Back</string>
+    <string name="rv_wait">Wait</string>
+    <string name="rv_fix_footer">Tap where it should have tapped. The green target marks it.</string>
+    <string name="rv_note">Note</string>
+    <string name="rv_clear_point">Clear the Point</string>
+    <string name="rv_steps">Steps</string>
+    <string name="rv_video">Video</string>
+    <string name="rv_no_video">No video for this run.</string>
+    <string name="rv_back_5">Back 5 seconds</string>
+    <string name="rv_forward_5">Forward 5 seconds</string>
+    <string name="rv_export_run_data">Export run data</string>
+    <string name="rv_prepare_export">Prepare Export</string>
+    <string name="rv_share">Share</string>
+    <string name="rv_export_summary">%1$d runs, %2$s, redacted</string>
+    <string name="rv_export_footer">A .zip with steps, metrics, screenshots, video frames and debug.log, redacted before it is written.</string>
+    <string name="step_replanned">The plan was updated</string>
+</resources>

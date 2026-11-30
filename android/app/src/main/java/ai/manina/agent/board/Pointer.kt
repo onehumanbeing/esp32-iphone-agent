@@ -1,0 +1,185 @@
+// How the board points on this phone. The board exposes a pen digitizer (absolute, `abs X Y`) and a relative mouse
+// (`move DX DY`, `home`). Linux 4.x+ kernels take the pen as a direct touch device: taps land where we say. Old
+// kernels (Android 6's 3.10) take it as a touchpad, and only the mouse works: home to the top-left corner, then move
+// by a calibrated number of units per pixel.
+package ai.manina.agent.board
+
+import android.content.Context
+import android.hardware.input.InputManager
+import android.util.Log
+import android.view.InputDevice
+import kotlin.math.roundToInt
+
+/** Points in device pixels of the screen as it is now ([w] x [h] the real display size). */
+interface PointerMode {
+    val name: String
+    suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int)
+    suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int)
+}
+
+/** The pen: absolute X/Y in 0..32767. */
+class AbsPointer(private val board: BoardLink) : PointerMode {
+    override val name = "abs"
+
+    override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) {
+        val (ax, ay) = Coords.toAbs(x, y, w, h, rotation)
+        HidCommands.tap(ax, ay).forEach { board.ok(it) }
+    }
+
+    override suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int) {
+        val (ax1, ay1) = Coords.toAbs(x1, y1, w, h, rotation)
+        val (ax2, ay2) = Coords.toAbs(x2, y2, w, h, rotation)
+        try {
+            HidCommands.swipe(ax1, ay1, ax2, ay2).forEach { board.ok(it) }
+        } catch (e: Exception) {
+            board.send(HidCommands.RELEASE) // never leave the pen down
+            throw e
+        }
+    }
+}
+
+/**
+ * Where the mouse pointer lands after `home` + `move U U`: pixel = offset + U * pxPerUnit on each axis (linear,
+ * measured on the Mi Note at ~1.9 px/unit with a small offset). Two calibration clicks give both numbers.
+ */
+data class MouseCalibration(val pxPerUnitX: Double, val pxPerUnitY: Double, val offsetX: Double, val offsetY: Double) {
+    fun unitsX(px: Double) = ((px - offsetX) / pxPerUnitX).roundToInt().coerceAtLeast(0)
+    fun unitsY(px: Double) = ((px - offsetY) / pxPerUnitY).roundToInt().coerceAtLeast(0)
+
+    fun plausible() = pxPerUnitX in 0.05..100.0 && pxPerUnitY in 0.05..100.0
+
+    companion object {
+        /** The two calibration moves from the corner, in mouse units. */
+        val UNITS = listOf(100, 300)
+
+        /** From the screen pixels where the clicks after `move 100 100` and `move 300 300` landed. */
+        fun from(p1: Pair<Float, Float>, p2: Pair<Float, Float>): MouseCalibration {
+            val span = (UNITS[1] - UNITS[0]).toDouble()
+            val sx = (p2.first - p1.first) / span
+            val sy = (p2.second - p1.second) / span
+            return MouseCalibration(sx, sy, p1.first - UNITS[0] * sx, p1.second - UNITS[0] * sy)
+        }
+
+        fun encode(c: MouseCalibration) = "${c.pxPerUnitX},${c.pxPerUnitY},${c.offsetX},${c.offsetY}"
+        fun decode(s: String?): MouseCalibration? {
+            val v = s?.split(',')?.mapNotNull { part -> part.toDoubleOrNull() } ?: return null
+            return if (v.size == 4) MouseCalibration(v[0], v[1], v[2], v[3]) else null
+        }
+    }
+}
+
+/** The mouse: `home` (top-left corner), then one paced `move` to the target (the firmware takes ~1000 units fine). */
+class MousePointer(
+    private val board: BoardLink,
+    private val cal: MouseCalibration,
+    /** A fresh full-size frame (ScreenCapture.freshFrame); null: open loop only. */
+    private val frame: (suspend () -> android.graphics.Bitmap?)? = null,
+    /** The arrow's scale on this screen: densityDpi / 480. */
+    private val arrowScale: Float = 1f,
+) : PointerMode {
+    override val name = "mouse"
+
+    override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) {
+        goTo(x, y)
+        board.ok(HidCommands.CLICK)
+    }
+
+    override suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int) {
+        goTo(x1, y1)
+        try {
+            board.ok(HidCommands.PRESS)
+            board.ok(HidCommands.move(((x2 - x1) / cal.pxPerUnitX).roundToInt(), ((y2 - y1) / cal.pxPerUnitY).roundToInt()))
+            board.ok(HidCommands.RELEASE)
+        } catch (e: Exception) {
+            board.send(HidCommands.RELEASE)
+            throw e
+        }
+    }
+
+    /**
+     * Corner, then the calibrated move, then up to [FIXES] slow corrections towards the target, measured on the
+     * screen (CursorFinder). The corner frame is the "before": anything arrow-like already there isn't the pointer.
+     */
+    private suspend fun goTo(x: Double, y: Double) {
+        board.ok(HidCommands.HOME_CORNER)
+        val grab = frame
+        val before = grab?.invoke()?.let { CursorFinder.candidates(it, arrowScale) }
+        board.ok(HidCommands.move(cal.unitsX(x), cal.unitsY(y)))
+        if (grab == null || before == null) return
+        var guessX = cal.offsetX + cal.unitsX(x) * cal.pxPerUnitX
+        var guessY = cal.offsetY + cal.unitsY(y) * cal.pxPerUnitY
+        // Slow moves get less acceleration than the calibration's: learn their pixels per unit from each fix.
+        var gainX = cal.pxPerUnitX
+        var gainY = cal.pxPerUnitY
+        var last: CursorFinder.Tip? = null
+        var lastUx = 0
+        var lastUy = 0
+        repeat(FIXES) {
+            val f = grab() ?: return
+            val tip = CursorFinder.moved(before, CursorFinder.candidates(f, arrowScale), guessX, guessY, arrowScale)
+            if (tip == null) { Log.i("Manina", "mouse: arrow not found, tapping open loop"); return }
+            last?.let { p ->
+                if (Math.abs(lastUx) >= 4) gainX = ((tip.x - p.x) / lastUx.toDouble()).coerceIn(0.2 * cal.pxPerUnitX, 3 * cal.pxPerUnitX)
+                if (Math.abs(lastUy) >= 4) gainY = ((tip.y - p.y) / lastUy.toDouble()).coerceIn(0.2 * cal.pxPerUnitY, 3 * cal.pxPerUnitY)
+            }
+            val ex = x - tip.x
+            val ey = y - tip.y
+            Log.i("Manina", "mouse: aim ${x.roundToInt()},${y.roundToInt()} arrow ${tip.x},${tip.y}")
+            if (Math.abs(ex) <= CLOSE_PX * arrowScale && Math.abs(ey) <= CLOSE_PX * arrowScale) return
+            val ux = (ex / gainX).roundToInt()
+            val uy = (ey / gainY).roundToInt()
+            if (ux == 0 && uy == 0) return
+            board.ok(HidCommands.move(ux, uy, FIX_PACE))
+            last = tip; lastUx = ux; lastUy = uy
+            guessX = x
+            guessY = y
+        }
+    }
+
+    companion object {
+        const val FIXES = 4
+        const val CLOSE_PX = 8.0
+        const val FIX_PACE = 2
+    }
+}
+
+object PointerModes {
+    /** Android has the board connected as an input device (its pointer and keyboard) right now. */
+    fun present(context: Context, boardName: String?): Boolean {
+        val im = context.getSystemService(Context.INPUT_SERVICE) as InputManager
+        return im.inputDeviceIds.toList().mapNotNull { im.getInputDevice(it) }.any { matchesBoard(it.name, boardName) }
+    }
+
+    /**
+     * Which path works on this phone: the board's input device with a touchscreen or stylus source is the pen as a
+     * direct device (abs); only a mouse source means the mouse path. Unknown (not connected yet): abs.
+     */
+    fun detect(context: Context, boardName: String?): String {
+        val im = context.getSystemService(Context.INPUT_SERVICE) as InputManager
+        val sources = im.inputDeviceIds.toList().mapNotNull { im.getInputDevice(it) }
+            .filter { matchesBoard(it.name, boardName) }.map { it.sources }
+        return choose(sources)
+    }
+
+    fun choose(sources: List<Int>): String = when {
+        sources.any { it.has(InputDevice.SOURCE_TOUCHSCREEN) || it.has(InputDevice.SOURCE_STYLUS) } -> "abs"
+        sources.any { it.has(InputDevice.SOURCE_MOUSE) } -> "mouse"
+        else -> "abs"
+    }
+
+    /** The HID device's name starts with the board's Bluetooth name ("Manina06 21DD", "ESP32 Agent 1A2B"). */
+    fun matchesBoard(deviceName: String?, boardName: String?): Boolean {
+        if (deviceName.isNullOrBlank() || boardName.isNullOrBlank()) return false
+        if (deviceName.startsWith(boardName) || boardName.startsWith(deviceName)) return true
+        // Renamed in Bluetooth settings, or the name went back to the default after re-pairing: the default name keeps
+        // the board's tag ("ESP32 Agent 21DD" for "Manina06 21DD"). Before, the board was then taken for a touch screen.
+        val a = TAG.find(deviceName)?.groupValues?.get(1)?.uppercase()
+        val b = TAG.find(boardName)?.groupValues?.get(1)?.uppercase()
+        return a != null && a == b && (deviceName.startsWith(DEFAULT_NAME) || boardName.startsWith(DEFAULT_NAME))
+    }
+
+    private const val DEFAULT_NAME = "ESP32 Agent "
+    private val TAG = Regex("""\b([0-9A-Fa-f]{4})\b(?:\s+(?:Mouse|Keyboard|Touch))?\s*$""")
+
+    private fun Int.has(source: Int) = (this and source) == source
+}

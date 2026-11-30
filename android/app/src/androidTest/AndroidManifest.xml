@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The test APK only. The emulator images with Google Play have no calculator, so the test brings a plain one
+     (SimCalculator), a separate app in the launcher that the run opens and taps like any other. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="ai.manina.agent.sim.SimCalculator"
+            android:exported="true"
+            android:label="@string/sim_calculator"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:taskAffinity="ai.manina.agent.sim.calculator">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

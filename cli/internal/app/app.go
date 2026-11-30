@@ -67,6 +67,7 @@ const usage = `esp32agent: see and drive an iPhone through an ESP32 Agent board,
   version
 
   --device ID or ESP32AGENT_DEVICE when several boards are around.
+  Android phone (board flashed --android): in the Manina app, Settings › Board › Share screen with the computer.
 `
 
 var errUnsupported = errors.New("not supported on ESP32 Agent")

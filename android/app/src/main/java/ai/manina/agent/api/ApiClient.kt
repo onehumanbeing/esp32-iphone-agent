@@ -1,0 +1,84 @@
+// The Manina API the Playground and the CLI use: the planner, /act, /locate and the account. A port of the CLI's
+// internal/api/client.go.
+package ai.manina.agent.api
+
+import ai.manina.agent.BuildConfig
+import ai.manina.agent.act.ActResult
+import ai.manina.agent.act.formatPlan
+import ai.manina.agent.act.planLines
+import ai.manina.agent.act.readAct
+import ai.manina.agent.run.Brain
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+
+/** One planner question: plan, replan, type or open. platform: "android" (alarm/timer times as one line). */
+data class Ask(val kind: String, val plan: String = "", val history: String = "", val step: String = "", val platform: String = "android")
+
+class ApiClient(private val auth: Auth) : Brain {
+
+    private suspend fun call(method: String, path: String, body: JSONObject?, timeoutMs: Int = 30_000): String {
+        val token = auth.bearer()
+        return withContext(Dispatchers.IO) {
+            val conn = URL(auth.env.api + path).openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = method
+                conn.connectTimeout = 15_000
+                conn.readTimeout = timeoutMs
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.setRequestProperty("User-Agent", "manina-android/${BuildConfig.VERSION_NAME}")
+                if (body != null) {
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                }
+                val code = conn.responseCode
+                val text = (if (code >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.readText().orEmpty()
+                if (code >= 300) throw ApiError.from(code, text)
+                text
+            } catch (e: SocketTimeoutException) {
+                throw ApiError(0, "unavailable", "timeout")
+            } catch (e: java.io.IOException) {
+                android.util.Log.w("Manina", "api $path: ${e.javaClass.simpleName}: ${e.message}")
+                throw ApiError(0, "offline", "network", e.message.orEmpty())
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
+    /** Sends an in-app report; returns false when the endpoint refused it (the caller falls back to email). */
+    suspend fun report(r: Report.Draft): Boolean = runCatching { call("POST", Report.REPORT_PATH, r.json()) }.isSuccess
+
+    suspend fun account(): JSONObject = JSONObject(call("GET", "/api/account", null))
+
+    /** Numbered steps for plan/replan, the text to type, or the app to open. */
+    override suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String {
+        val body = JSONObject().put("image", image).put("goal", goal).put("kind", ask.kind).put("run_id", runId)
+        if (ask.platform.isNotEmpty()) body.put("platform", ask.platform)
+        if (ask.kind != "plan") body.put("plan", ask.plan).put("history", nullable(ask.history))
+        if (ask.kind == "type" || ask.kind == "open") body.put("step", nullable(ask.step))
+        val out = JSONObject(call("POST", "/api/playground/plan", body))
+        return when (ask.kind) {
+            "type" -> out.optString("text")
+            "open" -> out.optString("app")
+            else -> {
+                val arr = out.optJSONArray("plan")
+                val lines = (0 until (arr?.length() ?: 0)).mapNotNull { arr!!.opt(it) as? String }
+                formatPlan(planLines(lines.joinToString("\n"))).ifEmpty { throw ApiError(200, "unavailable", "empty_plan") }
+            }
+        }
+    }
+
+    /** The next action on this screen (15 s, as the CLI). */
+    override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String): ActResult {
+        val body = JSONObject().put("image", image).put("goal", goal).put("plan", nullable(plan))
+            .put("history", nullable(history)).put("run_id", runId)
+        return readAct(call("POST", "/api/playground/act", body, timeoutMs = 15_000))
+    }
+
+    private fun nullable(s: String): Any = if (s.isEmpty()) JSONObject.NULL else s
+}

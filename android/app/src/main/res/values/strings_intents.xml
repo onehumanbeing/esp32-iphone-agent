@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Intent steps (iOS ScriptSection), Send to Developer, Look ahead, Token parameter, Remote debug log. -->
+<resources>
+    <string name="sc_footer">Moves run without the AI while the screen matches; swipe a step to let the AI do it instead. With Repeat until, the steps run again until the condition is true on screen.</string>
+    <string name="sc_let_ai">Let AI do it</string>
+    <string name="sc_add_step">Add step</string>
+    <string name="sc_ai_step">AI step</string>
+    <string name="sc_read">Read from the screen</string>
+    <string name="sc_copy_notebook">Copy the notebook</string>
+    <string name="sc_manual">Ask me to do a step</string>
+    <string name="sc_repeat_until">Repeat until</string>
+    <string name="sc_at_most">At most %1$d rounds</string>
+    <string name="sc_ai_hint">e.g. Open the next favorites folder</string>
+    <string name="sc_read_hint">e.g. video titles</string>
+    <string name="sc_manual_hint">e.g. Log in</string>
+    <string name="sc_until_hint">e.g. the list shows its end</string>
+    <string name="sc_ai_row">AI: %1$s</string>
+    <string name="sc_you_row">You: %1$s</string>
+    <string name="sc_plan_steps">Plan steps</string>
+    <string name="st_tap">Tap at %1$d, %2$d</string>
+    <string name="st_swipe">Swipe</string>
+    <string name="st_type">Type “%1$s”</string>
+    <string name="st_open">Open %1$s</string>
+    <string name="st_home">Go to the Home Screen</string>
+    <string name="st_back">Go back</string>
+    <string name="st_wait">Wait</string>
+    <string name="st_clear">Clear the field</string>
+    <string name="st_key">Press %1$s</string>
+    <string name="st_read">Read “%1$s”</string>
+    <string name="st_path">Draw a path</string>
+    <string name="st_circle">Draw a circle</string>
+    <string name="st_done">Done</string>
+
+    <string name="sd_title">Send to Developer</string>
+    <string name="sd_screens">Include blurred screenshots</string>
+    <string name="sd_screens_footer">Screenshots are your choice and off by default. If you include them, text on them is pixelated and the status bar is blacked out on your phone, and the mail asks our model to blur anything left, like faces and photos, before anyone looks. Typed text and your keys are removed. You see the mail before it is sent.</string>
+    <string name="sd_promise">We use what you send only to improve intents in Manina AI, and never for anything else.</string>
+    <string name="sd_write_mail">Write Mail</string>
+    <string name="sd_send_to">Send it to %1$s.</string>
+    <string name="sd_subject">Intent: %1$s</string>
+    <string name="sd_body">Attached: an intent shared from Manina AI. Screenshots were included only if I chose to, blurred on my phone. Use it only to improve intents in Manina AI, not for anything else.</string>
+    <string name="sd_export_footer">Share a useful intent with us by mail. Screenshots are blurred first.</string>
+    <string name="sd_preparing">Preparing…</string>
+
+    <string name="s_look_ahead">Look ahead</string>
+    <string name="s_look_ahead_footer">Look ahead starts the next model request once the screen is nearly still. It is on by default; a request is thrown away if the screen then changes, and the gesture is checked against a fresh frame before it is sent.</string>
+    <string name="m_token_param">Token parameter</string>
+    <string name="m_token_footer">Token parameter: the name an output limit in Extra body JSON (max_tokens or max_completion_tokens) is sent under. Auto sends it as written and switches to max_completion_tokens when the server asks for it. Without a limit there, none is sent.</string>
+
+    <string name="rl_title">Remote debug log</string>
+    <string name="rl_url">Endpoint URL</string>
+    <string name="rl_token">Token</string>
+    <string name="rl_status">Status</string>
+    <string name="rl_on">On</string>
+    <string name="rl_off">Off</string>
+    <string name="rl_footer">For debugging your own phone: when both are set, the app checks this server about every 30 seconds while it is open or a run is going and, when asked, uploads the end of its text debug log, with keys and tokens removed. Never screenshots. Leave empty to turn it off.</string>
+</resources>

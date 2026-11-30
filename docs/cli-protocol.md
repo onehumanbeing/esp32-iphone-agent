@@ -136,4 +136,36 @@ unchanged and never sees a new error.
 - **Video.** The CLI's video runs on its own task and buffers; it only runs while the CLI owns the board.
 - **Intents** stay in the app: what the CLI does is not recorded there.
 
+
+## Android screen
+An Android phone doesn't mirror to the board, so the Manina Android app shares its screen with the CLI over the LAN
+(Settings › Board › Share screen with the computer; `android/…/service/ShareService.kt`, `share/`). No firmware change:
+the board only relays the offer, using the existing `heard` commands.
+- **Offer.** Per sharing session the app makes a random 16-byte `S` and opens a TCP port, then sends the board
+  `heard manina-screen/1 <ip:port>[,<ip:port>…] <S hex>` over its bonded link (again every 40 s while no CLI is
+  connected: the board keeps `heard` lines 60 s). `heard` and `hear` don't count as the app using the phone. The
+  CLI reads the newest offer with `heard` over its own session and leaves it out of `listen`. Only a client paired
+  with the board (holding a `K`) can read `S`; the app itself never learns any `K`.
+- **Records** `[u32 LE length][frame]` (at most 32 MiB; zero length: keepalive).
+```
+HELLO    0x21  c_nonce[16]                                  # CLI → phone
+WELCOME  0xA1  a_nonce[16] mac[16]                          # phone proves S
+mac   = HMAC-SHA256(S, "screen-welcome" || c_nonce || a_nonce)[0:16]
+okm   = HKDF-SHA256(ikm=S, salt=c_nonce || a_nonce, info="manina-screen-session-v1", L=32)
+k_c2a = okm[0:16]   k_a2c = okm[16:32]
+DATA  0x10  ctr u32 LE, ciphertext, tag[12]                 # as above; stream 'C' CLI → phone, 'P' phone → CLI
+```
+  The CLI proves `S` with its first DATA frame (`'h'` + `{"cli":"esp32agent X"}`); until it decrypts the phone sends
+  nothing. Counters start at 1 and grow by exactly 1 (TCP loses nothing): anything else ends the link.
+- **Messages.** CLI: `'h'` hello, `'p'` ping every 2 s (the phone drops a link quiet for 6 s). Phone: `'s'` status
+  `{"w","h","rot","pointer":"abs"|"mouse"}` first; `'v'` frame `captured u64 LE (phone ms), rotation u8, JPEG` whenever
+  the screen changed; `'n'` tick `now u64 LE` 4 times a second while it didn't (the last frame is still the screen:
+  the CLI's settle and fresh-frame waits work as with AirPlay); `'e'` reason, then close (`busy: …` when the app
+  starts a task or a recording, which always stops the sharing first). One CLI at a time: a new one replaces the old.
+- **Taps** go through the board as before. `pointer` `abs`: the CLI sends `abs X Y` (0-32767 in the display's natural
+  orientation, turned back from `rotation`) then `click`; swipes glide `abs X Y 400` with the pen pressed. `mouse`
+  (old kernels): the relative pointer, calibrated and aimed on these frames. Home is `key cmd+enter`.
+
+Test vectors: `cli/testdata/screen_vectors.json` (checked by `go test ./cli/...` and the app's `ScreenProtoTest`).
+
 Test vectors: `cli/testdata/vectors.json` (checked by `hardware/tests` and `go test ./cli/...`).

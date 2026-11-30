@@ -119,6 +119,28 @@ It prints exactly what the file holds (name, prompt, hints, step count, screensh
 you type `y`: then it opens a mail to `intents@manina.ai` in your mail app and shows the file. Attach it and send
 it yourself; esp32agent never sends anything.
 
+## Android phones
+
+With a board flashed for Android (`hardware/flash.sh --android`, see `docs/bluetooth-hid.md`), the same commands
+drive an Android phone running the Manina app. The phone doesn't AirPlay, so the app shares its screen itself:
+
+1. Pair the board with the phone in the app, and `esp32agent pair` within 3 minutes of powering the board.
+2. In the app: Settings › Board › Computer (CLI), turn on **Share screen with the computer**, tap **Start sharing**
+   and accept Android's capture dialog (it asks every time). A notification with Stop shows while it shares.
+3. Put the computer on the phone's Wi-Fi. `esp32agent screenshot` connects to the phone and writes its screen.
+
+- **Trust.** For each sharing session the app makes a new key and leaves it, with the phone's LAN address, on the
+  board over its bonded Bluetooth link. The CLI reads it back over its own paired, encrypted session, so only a
+  computer paired with this board can connect; the frames are AES-GCM with keys from that handshake
+  (`docs/cli-protocol.md`, "Android screen"). Nothing goes through a server.
+- **Taps** still go through the board. On most phones the board's pen lands where it points: no calibration, no
+  aiming (`calibrate` says so). On old kernels (Android 6, the app's mouse mode) the mouse is calibrated and aimed
+  on the shared frames as on an iPhone. `io button HOME` sends Meta+Enter; Back is `io keys esc`.
+- **The app wins.** Starting a task or a recording in the app ends the sharing, and the CLI gets
+  `the app said: busy: the Manina app is running a task on the phone`; start sharing again afterwards.
+- `screencapture` streams `--format mjpeg` only. `ESP32AGENT_SCREEN=airplay|android` overrides the screen source
+  (the board's status says `abs` on an Android build).
+
 ## Limits
 
 - The iOS app has priority: while it drives the phone (and 20 s after), pointer and keyboard commands fail with
