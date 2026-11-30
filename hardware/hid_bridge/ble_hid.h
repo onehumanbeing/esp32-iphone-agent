@@ -12,6 +12,8 @@ void ble_hid_disconnected(uint16_t handle);
 bool ble_hid_ready();
 void ble_hid_poll(bool timedHold);
 uint32_t ble_hid_session();
+// The HID service's start handle (0 before the server starts), for hiding it from computers (ble_link.cpp).
+uint16_t ble_hid_service_handle();
 bool ble_hid_allows(int handle);
 void ble_hid_claim(uint16_t handle, bool subscribed);
 bool ble_hid_command_begin(uint32_t session);

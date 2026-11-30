@@ -19,6 +19,11 @@
 #include <NimBLEDevice.h>
 #include <Preferences.h>
 #include "nimble/nimble/host/include/host/ble_hs.h"
+#ifdef HID_TRANSPORT_BLE
+extern "C" {
+#include "nimble/nimble/host/src/ble_hs_priv.h"  // one link's ATT channel (hideHidFrom)
+}
+#endif
 #include "netcfg.h"
 #include "cli_link.h"
 #include "src/cli/cli_proto.h"
@@ -376,14 +381,54 @@ class CharCb : public NimBLECharacteristicCallbacks {
 
 static CharCb charCb;
 
-#if DEBUG_SERIAL
-static int onGap(ble_gap_event *e, void *) {  // NimBLEServerCallbacks has no data-length event
+#ifdef HID_TRANSPORT_BLE
+// A computer on the CLI identity must never see the keyboard service. macOS asks its user to pair with any HID
+// service it finds ("Connection Request from: Manina04"), even with nothing encrypted to read: the web Playground's
+// link waited on that dialog and dropped (no answer in 30 s), and a click on Connect bonded the Mac as a keyboard
+// (2026-11-30). The GATT table is one for both identities, so each request on a CLI-identity link runs with the HID
+// service hidden; the host task handles one ATT request at a time, so the phone's link never sees it hidden.
+static ble_l2cap_rx_fn *attRx;  // NimBLE's own ATT receive, the same for every link
+
+static int cliAttRx(ble_l2cap_chan *chan) {
+  uint16_t svc = hid_ble() ? ble_hid_service_handle() : 0;
+  if (svc) ble_gatts_svc_set_visibility(svc, 0);
+  int rc = attRx(chan);
+  if (svc) ble_gatts_svc_set_visibility(svc, 1);
+  return rc;
+}
+
+static void hideHidFrom(uint16_t h) {
+  ble_hs_lock();
+  ble_hs_conn *conn = ble_hs_conn_find(h);
+  ble_l2cap_chan *chan = conn ? ble_hs_conn_chan_find_by_scid(conn, BLE_L2CAP_CID_ATT) : nullptr;
+  if (chan && chan->rx_fn != cliAttRx) {
+    attRx = chan->rx_fn;
+    chan->rx_fn = cliAttRx;
+  }
+  ble_hs_unlock();
+}
+#endif
+
+static bool viaCli(int h);
+
+static int onGap(ble_gap_event *e, void *) {
+#ifdef HID_TRANSPORT_BLE
+  // Before the link's first ATT request: the connect event comes ahead of its data, on the same host task.
+  if (e->type == BLE_GAP_EVENT_CONNECT && e->connect.status == 0 && viaCli(e->connect.conn_handle))
+    hideHidFrom(e->connect.conn_handle);
+#endif
+#if DEBUG_SERIAL  // NimBLEServerCallbacks has no data-length, encryption-status or raw subscribe event
   if (e->type == BLE_GAP_EVENT_DATA_LEN_CHG)
     BLE_LOG("data length tx %u B / %u us, rx %u B / %u us\n", e->data_len_chg.max_tx_octets,
             e->data_len_chg.max_tx_time, e->data_len_chg.max_rx_octets, e->data_len_chg.max_rx_time);
+  if (e->type == BLE_GAP_EVENT_ENC_CHANGE) BLE_LOG("conn %u: enc change status %d\n", e->enc_change.conn_handle, e->enc_change.status);
+  if (e->type == BLE_GAP_EVENT_SUBSCRIBE)
+    BLE_LOG("conn %u: subscribe attr %u notify %d reason %d\n", e->subscribe.conn_handle, e->subscribe.attr_handle,
+            e->subscribe.cur_notify, e->subscribe.reason);
+  if (e->type == BLE_GAP_EVENT_REPEAT_PAIRING) BLE_LOG("conn %u: repeat pairing\n", e->repeat_pairing.conn_handle);
+#endif
   return 0;
 }
-#endif
 
 extern "C" uint16_t ble_hs_hci_avail_pkts;  // free controller ACL buffers (NimBLE host, ble_hs_hci.c)
 static uint16_t ctrlMax;                     // the controller's total, read at boot with no links up
@@ -586,7 +631,7 @@ static void setUpAdvertising(const std::string &name) {
   // Macs and Chrome listing the board once per restart under the same name. XOR keeps it apart from the public one.
   uint8_t mac[6], a[6];
   esp_read_mac(mac, ESP_MAC_BT);
-  for (int i = 0; i < 6; i++) a[i] = mac[5 - i] ^ 0x5A;  // NimBLE addresses are little-endian
+  for (int i = 0; i < 6; i++) a[i] = mac[5 - i] ^ 0xA5;  // NimBLE addresses are little-endian
   a[5] |= 0xC0;  // random static: top two bits set
   if (!NimBLEDevice::setOwnAddr(a)) board_log("ble: no random address for the CLI");
 }
@@ -613,9 +658,7 @@ void ble_begin(const String &name) {
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
   NimBLEDevice::setSecurityInitKey(BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID);
   NimBLEDevice::setSecurityRespKey(BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID);
-#if DEBUG_SERIAL
   NimBLEDevice::setCustomGapHandler(onGap);
-#endif
 
   for (int i = 0; i < NimBLEDevice::getNumBonds() && knownCount < 8; i++) known[knownCount++] = NimBLEDevice::getBondedAddress(i);
 #ifdef HID_TRANSPORT_BLE
