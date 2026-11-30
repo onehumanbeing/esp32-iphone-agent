@@ -21,7 +21,6 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 - Firmware: the `--name` from flashing stays on the board after updates, and the board reports its name, which Settings › Board shows.
 - Firmware 0.2.11 is published with `min_app` = this build: App 1.0.13 build 28 and older never offer an update to a USB+BLE board.
 - Harness: the unit tests' host no longer connects to the Mac's harness.
-- Waiting for the screen to settle counts a change from when it was confirmed, so a screen still moving is not taken as settled when a frame compare is slow.
 - Known: with the USB absolute pointer, swipes can go the wrong way after a landscape app (#209); fixed in the next build.
 
 ## App 1.0.13 · firmware 0.2.10 (TestFlight)
