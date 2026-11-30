@@ -458,7 +458,7 @@ import UIKit
         (!AIConsent.granted(baseURL), jevOn && JevConsent.needed(freeLine: provider == .handsyTrial))
     }
 
-    /// Jev decides steps on this line (on by default on the free line, off on one's own model).
+    /// Jev decides steps on this line (on by default; on one's own model after its consent).
     var jevOn: Bool { Trial.available && Deciders.load(freeLine: provider == .handsyTrial, defaults: defaults).isOn(.jev) }
 
     func jevActor(around actor: ChatModel) -> JevDeciderModel? {

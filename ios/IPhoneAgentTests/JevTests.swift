@@ -56,8 +56,7 @@ import XCTest
         d.set(.model, on: false, freeLine: true)  // the free line keeps the model on
         XCTAssertTrue(d.isOn(.model))
         var own = Deciders.standard(freeLine: false)
-        XCTAssertEqual(own.mode, .modelOnly)
-        own.set(.jev, on: true, freeLine: false)
+        XCTAssertEqual(own.mode, .jevFirst)  // bring your own key: Manina AI clicks on by default
         own.set(.model, on: false, freeLine: false)
         XCTAssertEqual(own.mode, .jevOnly)
         own.set(.jev, on: false, freeLine: false)  // never both off
@@ -76,6 +75,10 @@ import XCTest
         XCTAssertEqual(Deciders.load(freeLine: false).mode, .modelFirst)
         JevConsent.revoke()
         XCTAssertEqual(Deciders.load(freeLine: false).mode, .modelOnly)
+        defaults.removeObject(forKey: Deciders.key(freeLine: false))
+        defaults.set(try? JSONEncoder().encode(Deciders(order: [.jev, .model], off: [.jev])), forKey: "deciders.own")
+        XCTAssertEqual(Deciders.load(freeLine: false).mode, .jevFirst)  // the old default saved by the panel is gone
+        defaults.removeObject(forKey: "deciders.own")
     }
 
     func testParsesTheActorPrompt() {
@@ -243,6 +246,14 @@ import XCTest
             let answer = try await jev.step(JevStepInput.parse(prompt, image: jpeg)!)
             XCTAssertEqual(answer.reason, reason)
             XCTAssertNotNil(answer.userSideMessage)
+        }
+    }
+
+    func testManinaKeyRefusalsHandTheRunToTheModel() throws {
+        for reason in ["key_balance", "key_limit", "key_invalid"] {
+            let json = Data(#"{"accept":false,"reason":"\#(reason)","ms":0}"#.utf8)
+            let answer = try JSONDecoder().decode(JevAnswer.self, from: json)
+            XCTAssertTrue(answer.userSideMessage?.contains("Manina AI") == true, reason)  // no TypeSafe key set
         }
     }
 

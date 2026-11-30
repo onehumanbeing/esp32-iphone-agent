@@ -43,6 +43,10 @@ struct JevAnswer: Decodable, Equatable {
         switch reason {
         case "region_blocked":
             return String(localized: "Jev isn't available in your region, so your model takes every step of this run.")
+        case "key_invalid" where !JevConfig.ownActive:  // our gateway: the Manina AI key (store builds)
+            return String(localized: "Manina AI refused your key, so your model takes every step of this run.")
+        case "key_balance", "key_limit":
+            return String(localized: "Your Manina AI key is out of credit, so your model takes every step of this run.")
         case "key_invalid":
             return String(localized: "TypeSafe refused your Jev key. Check it in Settings; your model takes every step of this run.")
         case "no_credit":
@@ -93,6 +97,8 @@ extension JevStepping {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // A Manina AI key (store builds) pays for the steps Manina takes; without one they're free.
+        if Trial.shared.keyed { request.setValue("Bearer " + Trial.shared.key, forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
