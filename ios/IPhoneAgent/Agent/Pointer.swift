@@ -116,7 +116,8 @@ import UIKit
     private(set) var pace = 1  // the board's move pacing ("pace") when calibrated; 1 = firmware before it answered
     /// The connected board's pacing; a calibration made under another one no longer fits (iOS accelerates by speed).
     @Published var boardPace: Int?
-    /// The link the calibration was made over: usb | ble (nil: before it was kept, taken as usb).
+    /// The link the calibration was made over: usb | ble (nil: saved before it was kept, which fits either link: a
+    /// Bluetooth-only board's older calibration was made over Bluetooth, a USB board's over USB).
     private(set) var calibratedOver: String?
     /// The link the board's mouse goes over now (BoardStatus.hidTransport). A USB+BLE board switched with `hidmode`
     /// keeps its calibration file, but iOS moves a Bluetooth pointer other distances: the same moves landed ~85% of
@@ -204,7 +205,9 @@ import UIKit
     /// The absolute mouse's still move (of 32767): about one pixel of a tall iPad screen (2360 px), as `move 0 1`.
     static let absoluteStill = 16
 
-    var calibrated: Bool { absolute || span != nil && (boardPace ?? pace) == pace && (boardInput ?? (calibratedOver ?? "usb")) == (calibratedOver ?? "usb") }
+    var calibrated: Bool { absolute || span != nil && (boardPace ?? pace) == pace && linkFits }
+    /// The calibration was made over the link the mouse uses now, or one of them is unknown.
+    private var linkFits: Bool { calibratedOver == nil || boardInput == nil || boardInput == calibratedOver }
 
     /// iPad: the screen turned. Each orientation keeps its own calibration (calibration-portrait.json,
     /// calibration-landscape.json): load the one for `current` if there is one, so turning back and forth calibrates

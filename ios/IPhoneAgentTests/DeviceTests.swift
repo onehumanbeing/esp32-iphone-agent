@@ -676,14 +676,19 @@ import XCTest
         pointer.boardPace = 3
         XCTAssertTrue(pointer.calibrated)  // no status yet
         pointer.boardInput = "usb"
-        XCTAssertTrue(pointer.calibrated, "an older calibration is a USB one: standard boards keep theirs")
+        XCTAssertTrue(pointer.calibrated, "an older calibration fits a USB board")
         pointer.boardInput = "ble"
-        XCTAssertFalse(pointer.calibrated)
-        pointer.finishCalibration(x: 0.5, y: 0.25)
+        XCTAssertTrue(pointer.calibrated, "and a Bluetooth-only board: it was made over Bluetooth, no recalibration")
+        pointer.boardInput = "usb"
+        pointer.finishCalibration(x: 0.5, y: 0.25)  // now made over USB, and kept so
         XCTAssertTrue(pointer.calibrated)
         let again = Pointer(device: FakeDevice(), calibrationFile: file)  // kept with the file
         again.boardPace = 3
+        again.boardInput = "usb"
+        XCTAssertTrue(again.calibrated)
         again.boardInput = "ble"
+        XCTAssertFalse(again.calibrated, "switched to Bluetooth: calibrate again")
+        again.finishCalibration(x: 0.5, y: 0.25)
         XCTAssertTrue(again.calibrated)
         again.boardInput = "usb"
         XCTAssertFalse(again.calibrated, "switched back to USB")

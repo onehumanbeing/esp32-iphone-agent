@@ -14,7 +14,7 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 - App: with the absolute mouse a tap no longer wiggles the pointer to find where it landed, the touch check doesn't look for it, and no landing starts a calibration (with a relative calibration still on file it did, with moves sized for the other mouse).
 - Firmware: the name from `flash.sh --name` is kept on the board, so it stays after a restart into an image built without one (an update to the release image, a rollback). Flashing over USB without `--name` goes back to "ESP32 Agent".
 - Firmware · App: the board reports its Bluetooth name in its status, and Settings › Board shows that name instead of the one iOS cached; after a reflash with another `--name` the app showed the old name.
-- App: the pointer calibration remembers whether it was made over USB or Bluetooth; after the board switches, it is redone before the next run (a USB calibration moved the Bluetooth pointer only ~85% of the way).
+- App: the pointer calibration remembers whether it was made over USB or Bluetooth; after the board switches, it is redone before the next run (a USB calibration moved the Bluetooth pointer only ~85% of the way); a calibration saved before this version fits either link, so Bluetooth boards keep theirs.
 - App: when Screen Mirroring stalls before a run starts, the pointer no longer moves to the corner and back every half minute while waiting; the island says "Mirror Again".
 
 ## App 1.0.13 · firmware 0.2.10 (TestFlight)
