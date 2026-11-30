@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Quick Settings tiles need Android 7 (values-v24); the oss build also runs on Android 6. -->
+    <bool name="tiles">false</bool>
+</resources>

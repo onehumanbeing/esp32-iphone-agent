@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="demo_try">还没有板子？试试演示</string>
+    <string name="demo_mode">演示模式</string>
+    <string name="demo_banner">演示模式：不连板子、不调用模型，不会点击或发送任何东西。这里的运行都是示例，和你的运行分开存放，退出演示时删除。</string>
+    <string name="demo_leave">退出演示</string>
+    <string name="demo_footer">演示模式会播放一次带截图的示例任务，没有板子也能体验 App。不会向任何地方发送内容。演示的运行和你的运行分开存放，关闭后删除。</string>
+    <string name="demo_greet">演示模式。点开始，看我做一次示例任务。</string>
+    <string name="demo_busy">请先结束当前任务或录制。</string>
+    <string name="demo_off_here">演示模式下不可用。退出演示后再用。</string>
+    <string name="demo_example">示例：%1$s</string>
+    <string name="demo_goal">设一个每天早上 7:00 响的闹钟</string>
+    <string name="demo_answer">早上 7:00 的闹钟已打开，每天重复。</string>
+    <string name="demo_plan_1">打开时钟。</string>
+    <string name="demo_plan_2">在闹钟页点 + 新建闹钟。</string>
+    <string name="demo_plan_3">把时间设为上午 7:00，点确定。</string>
+    <string name="demo_plan_4">把重复设为每天。</string>
+    <string name="demo_plan_5">确认闹钟已打开。</string>
+    <string name="demo_step_1">从主屏幕打开时钟</string>
+    <string name="demo_step_2">点 + 新建闹钟</string>
+    <string name="demo_step_3">在表盘上点 7</string>
+    <string name="demo_step_4">时间是上午 07:00，点确定</string>
+    <string name="demo_step_5">点重复</string>
+    <string name="demo_step_6">选每天</string>
+    <string name="demo_step_7">闹钟已打开，每天重复</string>
+</resources>

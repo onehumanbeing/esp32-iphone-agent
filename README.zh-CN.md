@@ -70,6 +70,7 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 
 <p align="center"><img src="docs/images/highlights-zh.png" alt="1.0.2 和 1.0.3 新功能：能听到手机的声音、免费的 Jev 线路、长任务与逐步回放" width="100%"></p>
 
+- **安卓 App。** 同样的 Agent 跑在安卓手机上，见 [android/](android/)：板子通过蓝牙配对成指针和键盘，App 自己截屏（Android 6.0 及以上；Google Play 版需要 Android 7.0，不用账号就能用 Manina AI Free）。它是 iOS App 的移植，由 AI 编程 Agent 照着 iOS 源码几乎一次生成。即将上架 Google Play。遇到 bug？提个 issue 并附上那次运行的 trace（打开那次运行，⋯ › 导出 trace），我们来分析。
 - **蓝牙模式（1.0.8，固件 v0.2.7）。** 同一个固件里两种输入都有：板子可以是 iPhone 的 USB 鼠标键盘，也可以是蓝牙鼠标键盘，在 App 里切换。蓝牙模式下手机不用插线，Lightning 机型不需要相机转换器；这时板子要自己供电（USB 充电头或充电宝）。基于 [@cy41](https://github.com/cy41) 的蓝牙键鼠工作（[#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94)）。
 - **能听到手机的声音。** 板子转发 AirPlay 音频，iPhone 本机转成文字，听力题、语音提示都能处理。[原理](https://manina.ai/zh/docs/listen?ref=github)。
 - **免费的 Jev 线路。** 简单的步骤 Jev 不到一秒就做完，其余交给大模型；Agent loop 也重做了，每步只调一次模型。
@@ -245,6 +246,7 @@ hermes plugins install onehumanbeing/esp32-iphone-agent/integrations/hermes --en
 
 ```
 ios/        App（SwiftUI）：蓝牙连接、H.264 解码、Agent、引导、回放、实时活动、小组件；单元测试
+android/    安卓 App（Kotlin、Compose）和它的板子固件（android/firmware/）：同样的 Agent、截屏、板子作蓝牙笔
 prompts/    App 用的规划器 / 执行器提示词
 hardware/   ESP32-S3 固件（Arduino）：蓝牙 GATT、热点、AirPlay 接收端、USB HID；刷写脚本、
             主机测试、Mac 蓝牙调试工具（hardware/tools）
@@ -268,6 +270,7 @@ Debug 版 App，`harness/fw.sh` 编译固件并拷进 App，由 App 装到板子
 
 - [x] 去掉电脑：板子负责镜像和点击，手机上的 App 负责思考
 - [x] iPad 竖屏和横屏（每个方向单独校准；共用提示词，另加 `prompts/devices/ipad.md` 里自己的规则）
+- [x] 安卓手机（[android/](android/)，即将上架 Google Play）
 - [ ] iPhone 横屏 App（坐标和校准目前按竖屏）
 - [x] 中文输入（通过板子的键盘按拼音输入；ctrl+space 切换英文和拼音）
 - [ ] 更快：一次模型调用多个动作，只在需要时校正指针

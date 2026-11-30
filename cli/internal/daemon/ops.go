@@ -57,6 +57,9 @@ func (s *Server) videoState(ctx context.Context, c *Conn) error {
 			return ctx.Err()
 		}
 	}
+	if c.android() {
+		return s.phoneState(ctx, c)
+	}
 	st, _ := c.Status()
 	if num(st["fz"]) == 1 {
 		return errFrozen
@@ -168,6 +171,7 @@ func (s *Server) screenshot(ctx context.Context, c *Conn, req Request) Response 
 func (c *Conn) pointer(dir string) *pointer.Pointer {
 	st, _ := c.Status()
 	phone, _ := st["src"].(string)
+	// under mu: Span, not Calibrated (which asks c.pen, which reads the status under mu)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.ptr == nil || phone != "" && phone != c.phone {
@@ -180,9 +184,10 @@ func (c *Conn) pointer(dir string) *pointer.Pointer {
 		p.Phone = phone
 		p.Log = func(s string) { log.Printf("%s: %s", c.ID, s) }
 		p.BoardPace = c.boardPace
+		p.Pen, p.Android = c.pen, c.android
 		switch {
-		case phone == "" || p.Calibrated():
-		case old != nil && c.phone == "" && old.Calibrated(): // calibrated before the phone was known: this one's
+		case phone == "" || p.Span != nil:
+		case old != nil && c.phone == "" && old.Span != nil: // calibrated before the phone was known: this one's
 			old.TakeOver(file, phone, legacy)
 			p = old
 		default:
@@ -193,7 +198,7 @@ func (c *Conn) pointer(dir string) *pointer.Pointer {
 		}
 		c.ptr, c.phone = p, phone
 	}
-	if c.ptr.Calibrated() && !c.paceAsked { // in the background: no wait on a tap
+	if c.ptr.Span != nil && !c.paceAsked { // in the background: no wait on a tap
 		c.paceAsked = true
 		go c.askPace()
 	}
@@ -244,6 +249,9 @@ func (s *Server) calibrate(ctx context.Context, c *Conn) Response {
 		return fail(err)
 	}
 	p := c.pointer(s.Dir)
+	if _, pen := c.pen(); pen {
+		return ok(map[string]any{"pen": true, "message": "the Android pen lands where it points: nothing to calibrate"})
+	}
 	previous, started := p.Snapshot(), time.Now()
 	if err := p.Calibrate(ctx); err != nil {
 		return fail(whyNotFound(c, started, err))
@@ -301,14 +309,14 @@ func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
 		// Calibrate again when the calibration no longer fits (the app's rules), if the screen can be seen; without
 		// it an existing calibration is still the best there is. All cheap checks: no wait on a normal tap.
 		if why := p.Stale(); why != "" {
-			if s.videoState(ctx, c) == nil {
+			if verr := s.videoState(ctx, c); verr == nil {
 				p.Log("pointer: calibrating: " + why)
 				started := time.Now()
 				if err := p.Calibrate(ctx); err != nil {
 					return whyNotFound(c, started, err)
 				}
 			} else if !p.Calibrated() {
-				return errors.New("pointer not calibrated, and the screen is not visible: turn on Screen Mirroring, then run esp32agent calibrate")
+				return fmt.Errorf("pointer not calibrated, and the screen is not visible (%v); then run esp32agent calibrate", verr)
 			}
 		}
 		pt := func(i int) (float64, float64) { return req.Pts[i] / w, req.Pts[i+1] / h }
@@ -338,7 +346,10 @@ func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
 		return fail(err)
 	}
 	out := map[string]any{"message": req.Cmd + " done"}
+	_, pen := c.pen()
 	switch {
+	case pen && (req.Cmd == "tap" || req.Cmd == "longpress" || req.Cmd == "swipe"):
+		out["message"], out["pen"] = req.Cmd+" done (Android pen: it lands where it points)", true
 	// #194: say whether anything checked where it landed. "<cmd> done" stays first: scripts match it.
 	case req.Cmd == "tap" && req.Aim && p.Seen:
 		out["verified"], out["miss"] = true, p.Miss // seen this far off the target, then put on it
@@ -361,6 +372,9 @@ func (s *Server) screencapture(ctx context.Context, req Request, w io.Writer) {
 	c, err := s.conn(ctx, req.Device)
 	if err == nil {
 		err = s.videoState(ctx, c)
+	}
+	if err == nil && req.Format == "h264" && c.android() {
+		err = errors.New("an Android phone's screen comes as pictures, not H.264: use --format mjpeg")
 	}
 	if err == nil && req.Format != "h264" && req.Format != "mjpeg" {
 		err = errors.New("format must be h264 or mjpeg")

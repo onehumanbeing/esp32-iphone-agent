@@ -1,0 +1,110 @@
+// A phone frame as the model sees it (a JPEG at most 540 wide, like the web Playground and the CLI's shot.go) plus a
+// small grayscale thumbnail to tell whether the screen changed after an action.
+package ai.manina.agent.capture
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import kotlin.math.abs
+
+class Shot(
+    val base64: String,
+    /** The upload's size: the coordinates /act answers in. */
+    val width: Int,
+    val height: Int,
+    /** The frame's own size: the screen in device pixels. */
+    val frameW: Int,
+    val frameH: Int,
+    /** Display.getRotation() when the frame was taken. */
+    val rotation: Int,
+    val gray: ByteArray,
+    val jpeg: ByteArray,
+) {
+    /** A point on the upload to device pixels. */
+    fun toDevice(x: Double, y: Double): Pair<Double, Double> = x * frameW / width to y * frameH / height
+
+    companion object {
+        /** The model is evaluated on 540-wide JPEGs; more only adds upload time. */
+        const val UPLOAD_MAX_WIDTH = 540
+        const val THUMB_W = 90
+        const val THUMB_H = 195
+        /** Keeps one request under the site's 2 MB proxy limit. */
+        private const val UPLOAD_MAX_BASE64 = 1_900_000
+
+        fun uploadSize(w: Int, h: Int): Pair<Int, Int> =
+            if (w <= UPLOAD_MAX_WIDTH) w to h else UPLOAD_MAX_WIDTH to maxOf(1, (h * UPLOAD_MAX_WIDTH + w / 2) / w)
+
+        fun make(frame: Bitmap, rotation: Int): Shot {
+            val (w, h) = uploadSize(frame.width, frame.height)
+            val up = if (w == frame.width) frame else Bitmap.createScaledBitmap(frame, w, h, true)
+            var jpeg = ByteArray(0)
+            var enc = ""
+            for (q in intArrayOf(85, 75, 65, 55)) {
+                jpeg = ByteArrayOutputStream().also { up.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray()
+                enc = Base64.encodeToString(jpeg, Base64.NO_WRAP)
+                if (enc.length <= UPLOAD_MAX_BASE64) break
+            }
+            return Shot(enc, w, h, frame.width, frame.height, rotation, thumbnail(frame), jpeg)
+        }
+
+        /** The gray thumbnail [changed] and [similar] compare (also made from a saved reference frame). */
+        fun thumbnail(src: Bitmap): ByteArray {
+            val t = Bitmap.createBitmap(THUMB_W, THUMB_H, Bitmap.Config.ARGB_8888)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
+            Canvas(t).drawBitmap(src, null, android.graphics.Rect(0, 0, THUMB_W, THUMB_H), paint)
+            val px = IntArray(THUMB_W * THUMB_H)
+            t.getPixels(px, 0, THUMB_W, 0, 0, THUMB_W, THUMB_H)
+            return ByteArray(px.size) { (px[it] and 0xff).toByte() }
+        }
+
+        /**
+         * Pixels that moved by more than 24 levels, skipping the status bar (top 4%, its clock ticks). Measured on a
+         * calculator: one digit typed = 0.3-1.2% of pixels, unchanged = 0.00%; 0.1% is the line. Same as the CLI.
+         */
+        fun changed(a: ByteArray, b: ByteArray): Boolean {
+            if (a.size != b.size || a.isEmpty()) return true
+            val start = (a.size / THUMB_W * 4 + 99) / 100 * THUMB_W
+            var moved = 0
+            for (i in start until a.size) {
+                val d = (a[i].toInt() and 0xff) - (b[i].toInt() and 0xff)
+                if (d > 24 || d < -24) moved++
+            }
+            return moved.toDouble() / (a.size - start) > 0.001
+        }
+
+        /**
+         * Two frames show the same screen, loosely (iOS Vision.similar): the status bar and small things (badges, the
+         * clock, a cursor) ignored. Mean difference under 10 levels and under 4% of pixels off by more than 40.
+         */
+        fun similar(a: ByteArray, b: ByteArray): Boolean {
+            if (a.size != b.size || a.isEmpty()) return false
+            val start = (a.size / THUMB_W * 4 + 99) / 100 * THUMB_W
+            var total = 0L
+            var big = 0
+            for (i in start until a.size) {
+                val d = abs((a[i].toInt() and 0xff) - (b[i].toInt() and 0xff))
+                total += d
+                if (d > 40) big++
+            }
+            val n = (a.size - start).toDouble()
+            return total / n < 10 && big / n < 0.04
+        }
+
+        /**
+         * A frame that is all black: a secure window (FLAG_SECURE) or a DRM video. The app stops and hands back,
+         * never works around it. "All" = every thumbnail pixel under 8 levels between 8% and 90% of the height (the
+         * status and navigation bars are still drawn over a secure window).
+         */
+        fun allBlack(gray: ByteArray): Boolean {
+            val rows = gray.size / THUMB_W
+            if (rows == 0) return false
+            val from = rows * 8 / 100 * THUMB_W
+            val to = rows * 90 / 100 * THUMB_W
+            return (from until to).all { (gray[it].toInt() and 0xff) < 8 }
+        }
+    }
+}

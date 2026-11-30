@@ -1,0 +1,107 @@
+// Sign-in handoff, unchanged from the CLI: a one-shot HTTP server on 127.0.0.1:<random port>; the site's
+// /cli/login?port=P&state=S page posts the session form (state, refresh_token, api_key, email) to /callback.
+package ai.manina.agent.api
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.URLDecoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+data class LoginCallback(val email: String, val apiKey: String, val refreshToken: String)
+
+class LoginServer {
+    val state: String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    private val socket = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10 * 60_000 }
+    val port: Int get() = socket.localPort
+
+    fun url(env: Env) = "${env.site}/cli/login?port=$port&state=$state"
+
+    /** Waits (up to 10 minutes) for the page's post; wrong requests are answered 400 and waited past. */
+    suspend fun await(): LoginCallback = withContext(Dispatchers.IO) {
+        socket.use { server ->
+            while (true) {
+                server.accept().use { conn ->
+                    conn.soTimeout = 10_000
+                    val req = readRequest(BufferedInputStream(conn.getInputStream()))
+                    val cb = req?.let { parseCallback(it.first, it.second, it.third, state) }
+                    val out = conn.getOutputStream()
+                    if (cb == null) {
+                        out.write(response(400, "This sign-in link is not for this request."))
+                    } else {
+                        out.write(response(200, SIGNED_IN))
+                        out.flush()
+                        return@withContext cb
+                    }
+                }
+            }
+            @Suppress("UNREACHABLE_CODE") throw IllegalStateException()
+        }
+    }
+
+    fun close() = runCatching { socket.close() }
+
+    companion object {
+        private const val SIGNED_IN = "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">" +
+            "<title>Manina</title><body style=\"font:16px system-ui;margin:15vh auto;max-width:28em;text-align:center\">" +
+            "<h1>Signed in</h1><p>Go back to the Manina app.</p>"
+
+        /** The callback from one request (method, path, body), or null when it isn't the page's post for [state]. */
+        fun parseCallback(method: String, path: String, body: String, state: String): LoginCallback? {
+            if (method != "POST" || path.substringBefore('?') != "/callback") return null
+            val form = parseForm(body)
+            val got = form["state"] ?: return null
+            if (!MessageDigest.isEqual(got.toByteArray(), state.toByteArray())) return null
+            val refresh = form["refresh_token"].orEmpty()
+            if (refresh.isEmpty()) return null
+            return LoginCallback(form["email"].orEmpty(), form["api_key"].orEmpty(), refresh)
+        }
+
+        fun parseForm(body: String): Map<String, String> = body.split('&').filter { it.isNotEmpty() }.associate {
+            val k = it.substringBefore('=')
+            val v = if ('=' in it) it.substringAfter('=') else ""
+            URLDecoder.decode(k, "UTF-8") to URLDecoder.decode(v, "UTF-8")
+        }
+
+        private fun response(code: Int, html: String): ByteArray {
+            val body = html.toByteArray(Charsets.UTF_8)
+            val status = if (code == 200) "200 OK" else "400 Bad Request"
+            return ("HTTP/1.1 $status\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.size}\r\n" +
+                "Connection: close\r\n\r\n").toByteArray() + body
+        }
+
+        /** Reads one HTTP/1.1 request: (method, path, body). */
+        fun readRequest(input: java.io.InputStream): Triple<String, String, String>? {
+            fun line(): String? {
+                val b = ByteArrayOutputStream()
+                while (true) {
+                    val c = input.read()
+                    if (c < 0) return if (b.size() == 0) null else b.toString("UTF-8")
+                    if (c == '\n'.code) return b.toString("UTF-8").trimEnd('\r')
+                    b.write(c)
+                }
+            }
+            val first = line()?.split(' ') ?: return null
+            if (first.size < 2) return null
+            var length = 0
+            while (true) {
+                val h = line() ?: break
+                if (h.isEmpty()) break
+                if (h.lowercase().startsWith("content-length:")) length = h.substringAfter(':').trim().toIntOrNull() ?: 0
+            }
+            if (length < 0 || length > 64 * 1024) return null
+            val body = ByteArray(length)
+            var read = 0
+            while (read < length) {
+                val n = input.read(body, read, length - read)
+                if (n < 0) break
+                read += n
+            }
+            return Triple(first[0], first[1], String(body, 0, read, Charsets.UTF_8))
+        }
+    }
+}

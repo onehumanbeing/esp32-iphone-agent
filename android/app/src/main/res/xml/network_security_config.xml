@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android before 7.1.1 lacks the Let's Encrypt roots (ISRG X1/X2), and older phones lack the newer Google Trust
+     Services roots; Cloudflare serves our hosts with either. These public roots are added to the system store, not
+     instead of it. Cleartext stays off (the sign-in handoff on 127.0.0.1 is a server socket, not a client request). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/isrg_root_x1" />
+            <certificates src="@raw/isrg_root_x2" />
+            <certificates src="@raw/gts_root_r1" />
+            <certificates src="@raw/gts_root_r2" />
+            <certificates src="@raw/gts_root_r3" />
+            <certificates src="@raw/gts_root_r4" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

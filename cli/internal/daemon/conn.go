@@ -71,6 +71,11 @@ type Conn struct {
 
 	hear      *hearing    // phone audio transcribed here (listen.go); nil: never
 	rawWanted func() bool // ask each session for the raw audio
+
+	share     *phoneLink // the Android app's screen share (android.go); nil: not connected
+	shareWhy  string     // why the last one ended, as the app said
+	shareMode string     // the phone's pointer as the app last said: "abs" (pen) or "mouse"
+	shareDial sync.Mutex // one dial at a time
 }
 
 // KeyGap separates key and type commands: sent back to back, iOS dropped a backspace (2026-10-21).
@@ -161,6 +166,7 @@ func (c *Conn) close() {
 	if c.wifi != nil {
 		c.wifi.stop()
 	}
+	c.closePhone()
 	c.mu.Lock()
 	s, bl := c.sess, c.bleLink
 	c.bleLink = nil
@@ -376,22 +382,29 @@ func hashImage(img image.Image) uint64 {
 }
 
 func (c *Conn) onFrame(f video.Frame) {
+	captured := time.Now()
+	c.mu.Lock()
+	if c.offset != nil && f.TS != 0 {
+		captured = time.UnixMilli(int64(f.TS) + *c.offset)
+	}
+	c.mu.Unlock()
+	c.setFrame(f.Img, captured)
+}
+
+// setFrame shows a new picture, captured then (local clock): decoded AirPlay video, or the Android app's frames.
+func (c *Conn) setFrame(img image.Image, captured time.Time) {
 	now := time.Now()
-	hash := hashImage(f.Img)
+	hash := hashImage(img)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.updated = now
-	c.captured = now
-	if c.offset != nil && f.TS != 0 {
-		c.captured = time.UnixMilli(int64(f.TS) + *c.offset)
-	}
+	c.updated, c.captured = now, captured
 	if hash != c.frameHash || c.frame == nil {
 		c.changed = now
 	}
-	c.frame, c.frameHash = f.Img, hash
+	c.frame, c.frameHash = img, hash
 	for ch := range c.frameSubs {
 		select {
-		case ch <- f.Img:
+		case ch <- img:
 		default:
 		}
 	}
@@ -427,6 +440,9 @@ const StallAfter = 4 * time.Second
 // stalled reports a video stall since a pointer move at t: the board's last frame from AirPlay (and ours) is older
 // than t, and t is StallAfter ago. Unknown (old firmware without vage, no status yet): not stalled.
 func (c *Conn) stalled(t time.Time) (time.Duration, bool) {
+	if c.android() { // the app sends a frame when the screen changes, and says so when it didn't
+		return 0, false
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if t.IsZero() || c.airplayAt.IsZero() || time.Since(t) < StallAfter || c.status["ap"] != "streaming" ||
@@ -447,6 +463,9 @@ func (c *Conn) stalledNow() (time.Duration, bool) {
 // Screen (pointer.Screen).
 
 func (c *Conn) Live() bool {
+	if c.android() {
+		return c.phoneUp() && c.Frame() != nil
+	}
 	st, _ := c.Status()
 	return st["ap"] == "streaming" && c.Frame() != nil
 }

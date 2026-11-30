@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rv_home">主页</string>
+    <string name="rv_back">返回</string>
+    <string name="rv_wait">等待</string>
+    <string name="rv_fix_footer">点出它本该点击的位置，绿色准星会标出来。</string>
+    <string name="rv_note">备注</string>
+    <string name="rv_clear_point">清除标记点</string>
+    <string name="rv_steps">步骤</string>
+    <string name="rv_video">视频</string>
+    <string name="rv_no_video">这次运行没有录像。</string>
+    <string name="rv_back_5">后退 5 秒</string>
+    <string name="rv_forward_5">前进 5 秒</string>
+    <string name="rv_export_run_data">导出运行数据</string>
+    <string name="rv_prepare_export">准备导出</string>
+    <string name="rv_share">分享</string>
+    <string name="rv_export_summary">%1$d 个运行，%2$s，已脱敏</string>
+    <string name="rv_export_footer">一个 .zip，包含步骤、指标、截图、视频帧和 debug.log，写入前已脱敏。</string>
+    <string name="step_replanned">已重新规划</string>
+</resources>

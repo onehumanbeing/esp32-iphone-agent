@@ -12,7 +12,7 @@ anyone who writes one by hand. It is plain JSON (UTF-8).
 | Type (UTI) | `com.onehumanbeing.esp32agent.intent`, conforms to `public.json` |
 | MIME | `application/vnd.esp32agent.intent+json` |
 | Largest file | 25 MB |
-| Written by | iOS `IntentArchive.swift`, CLI `cli/internal/intent/archive.go` |
+| Written by | iOS `IntentArchive.swift`, CLI `cli/internal/intent/archive.go`, Android `data/IntentArchive.kt` |
 
 ## Adding one
 
@@ -61,6 +61,7 @@ An intent whose name and instruction (ignoring case) are already saved is skippe
 | `steps[].frame` | no | The screen before the step, base64 JPEG. Lets a step be replayed when the screen matches; without it the step is a hint for the model. Not an image: dropped. |
 | `intents[].until` | no | For a loop: the text that ends it. |
 | `intents[].maxLoops` | no | For a loop: the most rounds. |
+| `intents[].planSteps` | no | Android: the steps a run follows in order instead of asking the planner, one string each. Others ignore it. |
 
 Keys are written sorted; readers must not depend on order. Unknown keys are ignored, so a newer writer can add
 fields without breaking older apps; a change that older apps would misread raises `format`.

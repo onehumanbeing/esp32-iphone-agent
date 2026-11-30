@@ -25,8 +25,18 @@
 | 标准 8 MB 纯 USB | `hardware/flash.sh --usb-only --build-only` | `hardware/build/usb-only/` |
 | 标准 8 MB 蓝牙 HID（已弃用） | `hardware/flash.sh --ble-hid --build-only` | `hardware/build/ble-hid/` |
 | Note 4 蓝牙 HID | `hardware/flash.sh --note4 --build-only` | `hardware/build/note4/` |
+| Android（标准 8 MB） | `android/firmware/build.sh [端口]` | `android/firmware/build/` |
 
 标准蓝牙构建沿用标准 ESP32-S3 的 8 MB Flash、OPI PSRAM 配置，只用于验证蓝牙能力不依赖 Note 4。它不是所有 ESP32 板型的通用刷机包。部署前仍需匹配芯片、Flash、PSRAM 和分区，保存完整 Flash 备份，并按目标板的有线流程刷写。现有网页刷机和 App 固件更新入口只发行标准板子的镜像。
+
+## Android 目标
+
+`android/firmware/` 里是安卓手机（运行 Manina Android App，`android/`）用的固件，单独一份。它不报告普通鼠标，而是报告一支笔（报告 1）加一个相对鼠标（报告 4），键盘和消费控制报告不变。可以直接刷写，安卓流程没有需要保护的 AirPlay 步骤。
+
+- `abs X Y [STEP]`（整屏 0-32767）移动笔，之后的 `press`、`release`、`click` 在该位置触摸。Linux 4.x 及以后把笔标记为直接输入设备，安卓在该点点击，没有光标，也不用校准。笔按下时 `abs` 会滑动（即划动）。
+- `move` 和 `home` 驱动鼠标，之后的 `press`、`release`、`click` 在光标处点击。用于旧内核（Mi Note 的 Android 6，内核 3.10），它把笔识别成触控板。那里映射是线性的（Mi Note 1080x1920 上 `home` 后约 1.9 像素/单位），App 校准一次即可。
+- 返回是 `key esc`，回桌面是 `key cmd+enter`。蓝牙 HID 下 `homescreen` 会被拒绝。
+- 不使用多点触控屏描述符：没有 `hid-multitouch` 的内核不会给它绑定任何驱动，连键盘也不能用。鼠标报告第二个创建，因为 Android 6 只订阅了前三个输入报告。
 
 ## 配对与验证
 

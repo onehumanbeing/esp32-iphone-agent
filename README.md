@@ -70,6 +70,11 @@ AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, p
 
 <p align="center"><img src="docs/images/highlights.png" alt="New in 1.0.2 and 1.0.3: it hears the phone, a free Jev line, long tasks with step-by-step replay" width="100%"></p>
 
+- **Android app.** The same agent for Android phones, in [android/](android/): the board pairs over Bluetooth as a
+  pointer and keyboard, and the app captures the screen itself (Android 6.0 and newer; Android 7.0 for the Google Play
+  build, which runs Manina AI Free without an account). It is a port of the iOS app, produced almost in one shot by
+  an AI coding agent working from the iOS source. Coming to Google Play. Found a bug? Open an issue with the run's
+  trace (open the run, ⋯ › Export trace) and we'll analyse it.
 - **Bluetooth mode (1.0.8, firmware v0.2.7).** One firmware holds both inputs: the board is the iPhone's USB mouse
   and keyboard, or a Bluetooth one, switched in the app. In Bluetooth mode no cable goes into the phone, so Lightning
   iPhones work without a camera adapter; the board then needs its own power (a USB charger or power bank). Built on
@@ -291,6 +296,7 @@ Commands and options are in the [CLI reference](https://manina.ai/docs/cli) and 
 
 ```
 ios/        the app (SwiftUI): BLE link, H.264 decode, agent, setup, replay, Live Activity, widgets; tests
+android/    the Android app (Kotlin, Compose) and its board firmware (android/firmware/): the same agent, screen capture, board as a Bluetooth pen
 prompts/    planner / actor prompts used by the app
 hardware/   ESP32-S3 firmware (Arduino): BLE GATT, hotspot, AirPlay receiver, USB HID; flash script,
             host tests, Mac BLE test harness (hardware/tools)
@@ -317,6 +323,7 @@ uploads the app's text log to a server you run.
 
 - [x] Drop the computer: the board mirrors and clicks, the app on the phone thinks
 - [x] iPad, portrait and landscape (calibrated per orientation; the shared prompts plus its own rules in `prompts/devices/ipad.md`)
+- [x] Android phones ([android/](android/), Google Play coming)
 - [ ] iPhone landscape apps (coordinates and calibration assume portrait)
 - [x] Chinese text input (typed as pinyin through the board's keyboard; ctrl+space switches English and pinyin)
 - [ ] Faster steps: several actions per model call, pointer checks only when needed
