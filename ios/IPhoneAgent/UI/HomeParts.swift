@@ -90,7 +90,7 @@ struct HelpPanel: View {
                     }
                 }
                 HStack(spacing: Space.s) {
-                    if touchless && sawDot == true && !app.takingOver {
+                    if touchless && sawDot == true && !app.takingOver && !app.pointer.absolute {  // nothing to calibrate
                         Button { stopAndCalibrate() } label: { Label("Stop and Calibrate", systemImage: "scope") }
                             .buttonStyle(BigButton())
                         Button("Keep Going") { app.answerHelp(.resume) }.buttonStyle(BigButton.tinted)
@@ -142,7 +142,9 @@ struct HelpPanel: View {
     private var detail: LocalizedStringKey? {
         if app.takingOver { return "Do the step yourself, then tap Continue." }
         if touchless && sawDot == true {
-            return "The pointer is there, so my taps are landing in the wrong place. Stop and calibrate again, or keep going."
+            return app.pointer.absolute
+                ? "The pointer is there, so my taps are landing in the wrong place. Do this step yourself, or keep going."
+                : "The pointer is there, so my taps are landing in the wrong place. Stop and calibrate again, or keep going."
         }
         if asksDot { return nil }
         if touchless {  // the panel shows with the app in front: AssistiveTouch's state can be read

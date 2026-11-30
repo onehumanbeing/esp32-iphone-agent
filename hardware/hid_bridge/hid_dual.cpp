@@ -21,19 +21,17 @@
 // the --abs build's, and `ptrmode` restarts the board. NVS is read with the IDF calls: Arduino's initArduino()
 // opens it only later (its nvs_flash_init() then finds it open, and goes on as before).
 // The same choice is the Bluetooth mouse's in BLE mode (ble_hid_use_absolute): `ptrmode` is one setting for both.
-// A board that never chose (no "abs" key) gets the absolute mouse: taps land where aimed with no calibration.
-// Except a board that ran BLE mode on firmware from before (BLE mode saved, no "gen"): its phone paired with the
-// relative report map, and keeps it (hid_mode_load saves the choice, so this is decided once).
+// A board that never chose (no "abs" key) gets the absolute mouse over USB: taps land where aimed with no calibration.
+// BLE mode always the relative one: the absolute BLE mouse could leave the screen stuck (issue #203, ptr_mode.h).
 static bool absAtBoot() {
   nvs_handle_t h;
-  uint8_t on = 1, ble = 0, g = 0;
+  uint8_t on = 1, ble = 0;
   // no "hid" namespace: a new board (or one whose NVS was erased) that never chose: absolute
-  if (nvs_flash_init() != ESP_OK || nvs_open("hid", NVS_READONLY, &h) != ESP_OK) return ptr_mode_abs_at_boot(false, 0, 0, 0);
+  if (nvs_flash_init() != ESP_OK || nvs_open("hid", NVS_READONLY, &h) != ESP_OK) return ptr_mode_abs_at_boot(false, 0, 0);
   bool saved = nvs_get_u8(h, "abs", &on) == ESP_OK;  // Preferences::putBool stores a u8
   nvs_get_u8(h, "ble", &ble);
-  bool gen = nvs_get_u8(h, "gen", &g) == ESP_OK;  // this firmware has run: not a board from before
   nvs_close(h);
-  return ptr_mode_abs_at_boot(saved, on, ble, gen);
+  return ptr_mode_abs_at_boot(saved, on, ble);
 }
 alignas(USBHIDMouse) static uint8_t relStore[sizeof(USBHIDMouse)];
 alignas(AbsMouse) static uint8_t absStore[sizeof(AbsMouse)];

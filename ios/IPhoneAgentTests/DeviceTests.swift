@@ -362,12 +362,15 @@ import XCTest
         }
         let dualBLE = try status(#"{"usb":"ok","hid":"ok","hidm":"ble","abs":1,"ptr":"abs"}"#)
         XCTAssertTrue(dualBLE.pointerSwitchable)
+        XCTAssertFalse(dualBLE.pointerPickable, "Bluetooth mode: the absolute pointer is USB only, no picker")
         XCTAssertTrue(dualBLE.absolutePointer)
         let dualUSB = try status(#"{"usb":"ok","hidm":"usb","ptr":"rel"}"#)
         XCTAssertTrue(dualUSB.pointerSwitchable)
+        XCTAssertTrue(dualUSB.pointerPickable)
         XCTAssertFalse(dualUSB.absolutePointer)
         let absBuild = try status(#"{"usb":"ok","abs":1}"#)
         XCTAssertFalse(absBuild.pointerSwitchable)
+        XCTAssertFalse(absBuild.pointerPickable)
         XCTAssertTrue(absBuild.absolutePointer)
     }
 

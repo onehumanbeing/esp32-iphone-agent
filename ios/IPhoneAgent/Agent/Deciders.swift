@@ -43,8 +43,11 @@ struct Deciders: Equatable, Codable {
     static let raceKey = "jevRace"
     /// Ask both at once unless the user turned it off: a step Jev leaves then costs no time.
     static func race(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: raceKey) as? Bool ?? true }
-    static func key(freeLine: Bool) -> String { freeLine ? "deciders.free" : "deciders.own" }
-    static func standard(freeLine: Bool) -> Deciders { Deciders(order: [.jev, .model], off: freeLine ? [] : [.jev]) }
+    /// Own model: ".2" since Manina AI clicks are on by default there too (Henry 2026-11-30: bring your own key, Manina
+    /// AI takes the plain steps). The old key held the old default for everyone who opened Settings › Model (the panel
+    /// saves what it loads), so it can't tell a choice from a default; the run still asks for Jev's consent once.
+    static func key(freeLine: Bool) -> String { freeLine ? "deciders.free" : "deciders.own.2" }
+    static func standard(freeLine: Bool) -> Deciders { Deciders(order: [.jev, .model], off: []) }
 
     static func load(freeLine: Bool, defaults: UserDefaults = .standard) -> Deciders {
         guard let data = defaults.data(forKey: key(freeLine: freeLine)),

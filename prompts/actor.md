@@ -8,7 +8,8 @@ THINK: <plain English a non-technical user understands: first check your last ac
        screen (did it do what you intended?), then what you do now and why>
 PLAN: <only when there is no plan yet, or the screen shows the plan is wrong or incomplete: the whole plan
        again as a numbered list, one step per line (1. ...), at most 6 steps, keeping the old plan's warnings
-       ("don't tap X", "use clear") word for word; otherwise leave PLAN out>
+       ("don't tap X", "use clear") word for word and its finished steps with what they found, e.g.
+       "1. Read today's date in Calendar (done: Monday, Nov 30)"; otherwise leave PLAN out>
 DO: <action>
 
 Give several DO lines (up to 6, run in order) whenever the next actions do not depend on seeing the
@@ -85,7 +86,8 @@ Actions:
   circle X Y R              (draw a circle centered at X Y; R is the radius in x units)
   type TEXT                 (English, Chinese or accented Latin; emoji are dropped; tap the input field first)
   clear                     (empty the focused text field; the result says if text is left. Use it to undo your own
-                             typing, never a 清空 / Clear button on screen)
+                             typing, never a 清空 / Clear button on screen. It empties the whole field: in Notes, the
+                             whole note)
   key COMBO                 (enter, backspace, esc, cmd+a, ...)
   open APP                  (start the app by the name this iPhone shows for it, in the language on screen; from any screen; the result says whether it opened; a WeChat mini-program or group is not an app: open 微信 and search it there)
   switch                    (back to the app used just before this one, e.g. from 小红书 back to 微信; faster than open)

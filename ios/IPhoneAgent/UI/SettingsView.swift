@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Settings: Model, Board, Calibration, Language, Diagnostics, About. Logs and raw metrics live one level down.
+/// Settings: Model, Board (with Calibration), Language, Diagnostics, About. Logs and raw metrics live one level down.
 struct SettingsView: View {
     @ObservedObject var app: AppModel
     @ObservedObject var settings: Settings
@@ -22,7 +22,6 @@ struct SettingsView: View {
                         row("Board", "cable.connector", .blue,
                             value: board.connected ? "\(board.name) · \(Firmware.version(of: board.status))" : String(localized: "Not connected"))
                     }
-                    CalibrationRow(app: app, calibrator: app.calibrator, pointer: app.pointer)
                     NavigationLink { HealthCheckView(check: app.healthCheck) } label: {
                         SettingsLabel(title: "Check Up", symbol: "stethoscope", color: .teal)
                     }
@@ -287,13 +286,15 @@ extension BoardSettingsView {
                 Text("Bluetooth").tag("ble")
             }
             .disabled(switching || !board.connected || app.firmware.taskRunning)
-            if board.status?.pointerSwitchable == true, let ptr = board.status?.ptr {
+            if board.status?.pointerPickable == true, let ptr = board.status?.ptr {
                 // One setting for both inputs (docs/hid-mode-switch.md)
                 Picker("Pointer", selection: Binding(get: { pointerSwitch ?? ptr }, set: { if $0 != ptr { pointerAsk = $0 } })) {
                     Text("Absolute").tag("abs")  // the board's default
                     Text("Relative").tag("rel")
                 }
                 .disabled(switching || !board.connected || app.firmware.taskRunning || app.calibrator.busy)
+            } else if board.status?.pointerSwitchable == true {  // Bluetooth mode: always the relative pointer
+                Text("Absolute pointer works over USB only").font(.footnote).foregroundStyle(.secondary)
             }
             if switching {
                 HStack { Text("Restarting the board…"); Spacer(); ProgressView() }
@@ -309,7 +310,7 @@ extension BoardSettingsView {
                 Text(mode == "ble"
                      ? "The board is a Bluetooth mouse and keyboard: pair it once in Settings › Accessibility › Touch › AssistiveTouch › Devices › Bluetooth Devices. Its USB-C port only powers it."
                      : "The board is this \(DeviceKind.name)'s USB mouse and keyboard: plug it into its USB-C port.")
-                if board.status?.pointerSwitchable == true {
+                if board.status?.pointerPickable == true {
                     Text("Absolute: taps land where they are aimed, with no calibration. Relative: the pointer is calibrated and aimed. Both need AssistiveTouch on.")
                 }
             }
@@ -447,6 +448,7 @@ struct BoardSettingsView: View {
             }
             if board.connected {
                 Section {
+                    CalibrationRow(calibrator: app.calibrator, board: board, pointer: app.pointer)  // relative mouse only
                     NavigationLink { PointerSeeCheckPage(app: app, board: board) } label: {
                         Label("Can You See the Pointer?", systemImage: "cursorarrow.motionlines")
                     }
@@ -534,42 +536,5 @@ struct BoardSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await app.refreshHotspot() }
         .task(id: board.connected) { stuck = false; stuck = await BoardRepairHint.wait(connected: board.connected) }
-    }
-}
-
-/// Settings › Calibration: one tap calibrates on the grid board; accuracy and span in a small second line.
-struct CalibrationRow: View {
-    @ObservedObject var app: AppModel
-    @ObservedObject var calibrator: AutoCalibrator
-    @ObservedObject var pointer: Pointer
-
-    private var ready: Bool { MockMode.on || calibrator.boardReady }
-
-    var body: some View {
-        Button { calibrator.calibrate() } label: {
-            HStack {
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Calibration")
-                        if pointer.absolute {
-                            Text("Absolute mouse: no calibration needed")
-                                .font(.caption).foregroundStyle(.secondary)
-                        } else if let span = pointer.span {
-                            Text(verbatim: "\(pointer.quality.map(CalibrationText.percent) ?? "–") · \(span.w) × \(span.h)")
-                                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    }
-                } icon: { SettingsIcon(symbol: "scope", color: .orange) }
-                Spacer()
-                if ready {
-                    Text("Calibrate").foregroundStyle(Color.accentColor)
-                } else {
-                    Text("Connect the board").foregroundStyle(.secondary)
-                }
-            }
-        }
-        .tint(.primary)
-        .disabled(pointer.absolute)  // nothing to calibrate; it would only replace the relative mouse's (AutoCalibrator.run)
-        .disabled(!ready || calibrator.busy)
     }
 }

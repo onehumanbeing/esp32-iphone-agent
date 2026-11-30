@@ -1185,6 +1185,16 @@
         }
       }
     },
+    "Manina AI refused your key, so your model takes every step of this run." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manina AI 拒绝了你的 key，本次运行的每一步都由你的模型完成。"
+          }
+        }
+      }
+    },
     "May already be in your intents" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2405,6 +2415,16 @@
         }
       }
     },
+    "The pointer is there, so my taps are landing in the wrong place. Do this step yourself, or keep going." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针在，说明我的点击落错了位置。这一步你自己来，或者继续。"
+          }
+        }
+      }
+    },
     "The pointer isn't reaching this iPhone" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3117,6 +3137,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "能看到"
+          }
+        }
+      }
+    },
+    "Your Manina AI key is out of credit, so your model takes every step of this run." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Manina AI key 额度已用完，本次运行的每一步都由你的模型完成。"
           }
         }
       }
@@ -15019,6 +15049,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "绝对坐标鼠标：无需校准"
+          }
+        }
+      }
+    },
+    "Absolute pointer works over USB only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绝对指针只能通过 USB 使用"
           }
         }
       }

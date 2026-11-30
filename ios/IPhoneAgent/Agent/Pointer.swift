@@ -940,19 +940,19 @@ import UIKit
                 if await Self.onHomeScreen(before) { return }
                 log("open: an app in front; flicking up from the home bar")
             }
-            var sent = now()
             // full speed at once: the gentle flick left the app in front on 30-50% of opens, each a 5 s second try
             // (2026-11-29 suites); the gentle setting is for the flick at a run's start (Henry 2026-11-11)
             try await homeSwipe(full: true)
-            // a big change in the first frames: left (no text read). The first flick often only woke the pointer
+            // Frames from after the flick, not from before it: timed from before the swipe, its pointer moves (1-1.5 s)
+            // let a frame of the app still in front count as "after", and with the picture up to a second behind,
+            // 40 of 111 opens judged the flick missed and flicked again, ~3.5 s each (2026-11-30 suites).
+            // A big change in those frames: left (no text read). The first flick often only woke the pointer
             // (2026-11-26: Settings stayed): once more at full speed while the same app is in front
-            if let first = await screen.fresh(since: sent, timeout: 1.0), await Vision.off({ Vision.bigChange(before, first) }) { return }
-            await screen.settled(quiet: 0.2, least: 0.4, most: 1.0)
+            if await Self.leftApp(before, on: screen, since: now(), within: 1.5) { return }
             guard await Self.sameApp(before, screen.frame) else { return }
             log("open: the flick left the app in front; once more at full speed")
-            sent = now()
             try await homeSwipe(full: true)
-            _ = await screen.fresh(since: sent, timeout: 1.0)
+            _ = await Self.leftApp(before, on: screen, since: now(), within: 1.5)
         }, key: { [self] in try await key($0) }, type: { [self] query in
             // letters straight to the board: the keyboard check before them read the screen twice, 5.3 s for
             // "rednote" (2026-11-26), and the opener handles letters left composing on the pinyin keyboard itself

@@ -99,6 +99,7 @@ extension AppModel {
             return statusLines.joined(separator: "\n")
         case .calibrate:
             guard MockMode.on || board.connected else { return String(localized: "The board isn't connected.") }
+            guard !pointer.absolute else { return String(localized: "Absolute mouse: no calibration needed") }
             calibrator.calibrate()
             return String(localized: "Calibrating the pointer…")
         case .openRun(let id):
@@ -126,10 +127,11 @@ extension AppModel {
                 return String(localized: "Open the app to allow screen sharing.")
             }
             guard settings.isConfigured else { return String(localized: "Set up the model in Settings first.") }
-            guard pointer.calibrated else { return String(localized: "Calibrate the pointer in \(AppName.current) first.") }
             guard await waitReady(mirroring: true, timeout: 20) else {
                 return String(localized: "The board or Screen Mirroring isn't ready. Connect the board and start Screen Mirroring.")
             }
+            // after the board is up: its status says absolute (nothing to calibrate) or relative; before, it is unknown
+            guard pointer.calibrated else { return String(localized: "Calibrate the pointer in \(AppName.current) first.") }
         }
         await run(task, intent: intent, unattended: unattended)
         publishWidget()
@@ -149,7 +151,9 @@ extension AppModel {
             lines.append(feed.live || s?.ap == "streaming" ? String(localized: "Screen Mirroring on")
                          : String(localized: "Screen Mirroring off"))
         }
-        if pointer.calibrated {
+        if pointer.absolute {
+            // nothing to calibrate: no line (Henry 2026-11-30)
+        } else if pointer.calibrated {
             lines.append(pointer.quality.map { String(localized: "Calibrated, \(CalibrationText.percent($0))") }
                          ?? String(localized: "Calibrated"))
         } else {

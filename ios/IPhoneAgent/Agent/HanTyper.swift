@@ -498,7 +498,12 @@ enum TypeStop {
         // a long text's shown end, read in a field that grew (the same message may be in the chat above: not asked)
         let end = Self.shownEnd(want)
         let fieldGrew = Self.fieldText(after, minus: []).count > Self.fieldText(before, minus: []).count
-        if !want.isEmpty, !Self.lettersLeft(text, in: now, was: was), Self.near(want, in: now) > Self.near(want, in: was)
+        // Chinese in the text but none came: the pinyin stayed letters (the English keyboard). The ASCII parts and
+        // the text's end ("Abu Dhabi") still read back, and that passed for typed (2026-11-30: "iOSbanbenhao" in a
+        // note, cleared and typed again 8 times until the run gave up)
+        let hanMissing = text.contains { Self.isHan(String($0)) && !"一二丨".contains($0) } && !Self.hanCame(text, in: now, was: was)
+            && Self.pinyinVisible(text, in: now, was: was)  // not a field scrolled to the text's Latin end
+        if !want.isEmpty, !hanMissing, !Self.lettersLeft(text, in: now, was: was), Self.near(want, in: now) > Self.near(want, in: was)
             || (Self.holds(want, in: now) && !Self.holds(want, in: was))
             || (fieldGrew && end.map({ Self.holds($0, in: now) }) == true) {
             DebugLog.write("type: fast, \(text.count) chars in one go, read back once: ok")
@@ -573,6 +578,21 @@ enum TypeStop {
     /// as "waitao"), never an OCR slip of a Han character. `near` and `holds` allow one slip in ten, so two letters
     /// for two characters read as right and the reminder was saved with pinyin in it (2026-11-27). Only words of 2+
     /// letters that are part of the pinyin and not in `text` or the field before: a button's English is left alone.
+    /// Six letters or more of the text's pinyin, run together, new in the field: lettersLeft also on runs glued to
+    /// the Latin next to them ("iOSbanbenhao", "shijieshizhongchengshi:NewYork" read as one line).
+    static func pinyinVisible(_ text: String, in field: String, was: String = "") -> Bool {
+        let pinyin = Pointer.typeable(text.filter { isHan(String($0)) }).lowercased().filter { $0.isASCII && $0.isLetter }
+        guard pinyin.count >= 6 else { return lettersLeft(text, in: field, was: was) }
+        let letters = Array(field.lowercased().filter { $0.isASCII && $0.isLetter })
+        let before = was.lowercased().filter { $0.isASCII && $0.isLetter }
+        guard letters.count >= 6 else { return false }
+        for i in 0...(letters.count - 6) {
+            let piece = String(letters[i..<(i + 6)])
+            if pinyin.contains(piece) && !before.contains(piece) { return true }
+        }
+        return false
+    }
+
     static func lettersLeft(_ text: String, in field: String, was: String = "") -> Bool {
         guard text.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) else { return false }
         func runs(_ s: String) -> Set<String> {

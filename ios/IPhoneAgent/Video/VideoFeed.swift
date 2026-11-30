@@ -122,9 +122,7 @@ extension ScreenSource {
                                       learned.minX, learned.minY, learned.width, learned.height))
                 continue
             }
-            // From when the comparison confirmed it, not when the frame came: frames kept arriving while it ran
-            // (slow on a busy CPU or CI runner), and dating it back let a still-moving screen pass as quiet.
-            moved = now()
+            moved = checked
         }
         let stood = !Task.isCancelled && now() - started < most
         if stood { StepWaits.movingSteps = 0 }  // it stood still

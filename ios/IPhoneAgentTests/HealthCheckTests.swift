@@ -66,6 +66,22 @@ import XCTest
                        "Bluetooth that looks fine but shows no pointer: another device, pair again")
     }
 
+    func testTheAbsolutePointerNeverAsksForACalibration() {
+        var f = facts(pointer: .some(nil), calibrated: false)
+        f.absolute = true
+        XCTAssertNotEqual(HealthCheck.rows(f).first { $0.item == .pointer }?.detail, String(localized: "Not calibrated yet"))
+        XCTAssertNotEqual(HealthCheck.verdict(f).fix, .calibrate, "nothing to calibrate with the absolute mouse")
+        XCTAssertNotEqual(HealthCheck.verdict(f).text, String(localized: "The pointer isn't calibrated yet."))
+        XCTAssertEqual(HealthCheck.verdict(facts(pointer: .some(nil), calibrated: false)).fix, .calibrate,
+                       "the relative mouse without a calibration still asks for one")
+    }
+
+    func testCalibrationShowsOnlyForARelativePointerTheBoardReports() {
+        XCTAssertTrue(AutoCalibrator.showsCalibration(absolute: false, connected: true))
+        XCTAssertFalse(AutoCalibrator.showsCalibration(absolute: true, connected: true), "absolute: hidden everywhere")
+        XCTAssertFalse(AutoCalibrator.showsCalibration(absolute: false, connected: false), "no board: the pointer is unknown")
+    }
+
     func testTheModelIsLast() {
         XCTAssertEqual(HealthCheck.verdict(facts(model: false)).fix, .model)
         XCTAssertEqual(HealthCheck.verdict(facts(pointer: .some(.unseen), model: false)).fix, nil,

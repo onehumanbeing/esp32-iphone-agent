@@ -541,10 +541,12 @@ String board(const String &line, const String &id, char who) {
   }
   // `ptrmode` shows the pointer; `ptrmode abs|rel` keeps it and restarts the board into it, as `hidmode` does
   // (only one of the two mice can be in the USB descriptor, hid_dual.cpp; the Bluetooth report map is fixed at
-  // boot too); the same one answers at once. One setting for both modes. Both need AssistiveTouch on.
+  // boot too); the same one answers at once. A USB setting: BLE mode is always relative (src/hid/ptr_mode.h).
+  // Both need AssistiveTouch on.
   if (cmd == "ptrmode") {
     if (!arg.length()) return String("ok ") + (hid_abs() ? "abs" : "rel");
     if (arg != "abs" && arg != "rel") return "err usage: ptrmode [abs|rel]";
+    if (hid_ble() && arg == "abs") return "err the absolute pointer is USB only for now: over Bluetooth it can leave the screen stuck (issue #203)";
     if ((arg == "abs") == hid_abs()) return "ok " + arg;
     if (!hid_set_abs(arg == "abs")) return "err could not save the pointer mode";
     restartAt = (millis() + 500) | 1;

@@ -320,7 +320,12 @@ struct LLMError: LocalizedError {
         var content: [[String: Any]] = images.map {
             ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + $0.base64EncodedString()]]
         }
-        content.append(["type": "text", "text": text])
+        // DeepSeek: the text before the screenshot. After it, 4 of 18 replies to the same step were a THINK line with
+        // no DO (asked again, 2-3 s each; a run looped on it for 41 steps); before it, 18 of 18 had their DO
+        // (deepseek-v4.1-flash, 2026-11-30).
+        if Self.textFirst(model) { content.insert(["type": "text", "text": text], at: 0) } else {
+            content.append(["type": "text", "text": text])
+        }
         var body: [String: Any] = ["model": model]
         if sendsTemperature { body["temperature"] = temperature }
         // DeepSeek thinks at effort high when `thinking` is omitted; Extra body can turn it back on (#118).
@@ -330,6 +335,8 @@ struct LLMError: LocalizedError {
         body["stream"] = true
         return body
     }
+
+    nonisolated static func textFirst(_ model: String) -> Bool { model.lowercased().contains("deepseek") }
 
     /// OpenRouter's daily free-model quota ("free-models-per-day"), as opposed to the per-minute limit.
     static func dailyLimit(_ errorText: String) -> Bool {
