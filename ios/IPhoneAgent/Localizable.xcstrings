@@ -2415,6 +2415,16 @@
         }
       }
     },
+    "The pointer is there, so my taps are landing in the wrong place. Do this step yourself, or keep going." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针在，说明我的点击落错了位置。这一步你自己来，或者继续。"
+          }
+        }
+      }
+    },
     "The pointer isn't reaching this iPhone" : {
       "localizations" : {
         "zh-Hans" : {

@@ -7,7 +7,7 @@ import UIKit
 /// arrives it falls back to finding the pointer in the mirrored video (pixel diff, then the vision model).
 /// If both fail the board offers Try Again and "Tap the pointer yourself" (manual needs the grid behind it).
 /// It never starts by itself: when calibration is needed and the mouse and mirroring are up, the Agent page
-/// shows a Calibrate button; a run calibrates first if needed; Settings › Calibration starts it too.
+/// shows a Calibrate button; a run calibrates first if needed; Settings › Board starts it too.
 @MainActor final class AutoCalibrator: ObservableObject {
     enum Phase: Equatable {
         case idle, homing, probeA, probeB, verifying, done, needsTap, failed
@@ -74,6 +74,7 @@ import UIKit
     /// Calibration is due: never done, the screen shape changed, or the learned correction drifted.
     var needed: Bool {
         let p = app.pointer
+        guard !p.absolute else { return false }  // nothing to calibrate
         guard p.calibrated else { return true }
         if let aspect = p.aspect, abs(aspect - DeviceScreen.aspect) > 0.02 { return true }
         if rotated { return true }
@@ -88,6 +89,10 @@ import UIKit
 
     /// The calibration can be used now. iPhone: calibrated, as always; iPad: and made in this orientation.
     var hasValidCalibration: Bool { app.pointer.calibrated && !rotated }
+
+    /// Calibration is shown to the user (Settings, Home) only for a relative mouse the board reports: the absolute
+    /// one has nothing to calibrate (Henry 2026-11-30). Without a board the pointer is unknown, so nothing shows.
+    static func showsCalibration(absolute: Bool, connected: Bool) -> Bool { connected && !absolute }
 
     /// Show the Calibrate button: due, and everything it needs is up.
     var offer: Bool { (needed || MockMode.on && !app.pointer.calibrated) && (MockMode.on || boardReady && (app.onDeviceCapture || mirroring)) && !busy && !boardOpen }

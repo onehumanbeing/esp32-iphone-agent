@@ -23,9 +23,12 @@ import UIKit
         var firmwareBelowMinimum = false
         var firmwareOutdated = false
         var calibrated = false
+        var absolute = false            // the absolute mouse: nothing to calibrate, never an item or a fix
         var frames: Bool?               // a fresh mirrored frame arrived
         var pointer: PointerProof.Verdict??  // .some(nil) = looked, can't tell
         var model: Bool?
+        /// The pointer can be aimed: calibrated, or the absolute mouse (Henry 2026-11-30: no calibration shown for it).
+        var ready: Bool { calibrated || absolute }
     }
 
     @Published private(set) var rows: [Row] = []
@@ -52,6 +55,7 @@ import UIKit
         facts.firmwareBelowMinimum = app.firmware.belowMinimum
         facts.firmwareOutdated = app.firmware.outdated
         facts.calibrated = app.calibrator.hasValidCalibration
+        facts.absolute = app.pointer.absolute
         show(facts)
         async let model = modelReachable()
         if facts.connected && !facts.screenRecording && facts.status?.ap == "streaming" {
@@ -62,7 +66,7 @@ import UIKit
         show(facts)
         if app.pointer.absolute && app.calibrator.pointerProven {
             facts.pointer = .some(.seen)  // the user saw it or a run's tap worked: the look can't tell for this mouse
-        } else if lookAtPointer && facts.connected && facts.frames == true && facts.calibrated && !app.agent.running {
+        } else if lookAtPointer && facts.connected && facts.frames == true && facts.ready && !app.agent.running {
             facts.pointer = .some(await app.calibrator.prove())
         } else {
             facts.pointer = .some(nil)
@@ -161,7 +165,7 @@ import UIKit
         case .some(.seen?): out.append(row(.pointer, .ok, String(localized: "Seen on screen")))
         case .some(.unseen?): out.append(row(.pointer, .bad, String(localized: "Not seen on screen")))
         case .some(nil):
-            out.append(!f.calibrated ? row(.pointer, .warn, String(localized: "Not calibrated yet"))
+            out.append(!f.ready ? row(.pointer, .warn, String(localized: "Not calibrated yet"))
                        : f.frames != true || f.screenRecording ? row(.pointer, .skip, String(localized: "Needs the mirrored screen"))
                        : row(.pointer, .warn, String(localized: "Couldn't tell")))
         }
@@ -208,7 +212,7 @@ import UIKit
             (TouchCheck.diagnosis(assistiveTouch: nil, status: s),
              TouchCheck.cause(assistiveTouch: nil, status: s).pairs ? .pairAgain : nil)
         case (.pointer, _):
-            f.calibrated
+            f.ready
                 ? (String(localized: "Everything else looks right, but I couldn't see the pointer this time. Check that AssistiveTouch is on, then check again."), nil)
                 : (String(localized: "The pointer isn't calibrated yet."), .calibrate)
         case (.model, _):

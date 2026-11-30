@@ -24,20 +24,19 @@ struct CalibrationText: View {
 }
 
 /// A round Calibrate button under the record button, shown only when calibration is due and the mouse and
-/// mirroring are up; it wiggles every few seconds. The first time, a small hint says why. Tapping it opens
-/// the calibration board.
+/// mirroring are up (never for the absolute mouse: AutoCalibrator.needed); it wiggles every few seconds. With no
+/// valid calibration a small hint says why. Tapping it opens the calibration board.
 struct CalibrateButton: View {
     @ObservedObject var calibrator: AutoCalibrator
     @ObservedObject var board: BoardLink  // re-evaluates `offer` on status changes
     @ObservedObject var pointer: Pointer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("calibrateHintSeen") private var hintSeen = false
     @State private var wiggles = 0
 
     var body: some View {
         if calibrator.offer {
             HStack(alignment: .top, spacing: Space.s) {
-                if !hintSeen && !pointer.calibrated {
+                if !calibrator.hasValidCalibration {  // the relative mouse without one: say so (Henry 2026-11-30)
                     Text("Calibrate before first use")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, Space.m).padding(.vertical, Space.s)
@@ -45,10 +44,7 @@ struct CalibrateButton: View {
                         .padding(.top, 6)
                         .transition(.opacity.combined(with: .move(edge: .trailing)))
                 }
-                Button {
-                    hintSeen = true
-                    calibrator.calibrate()
-                } label: {
+                Button { calibrator.calibrate() } label: {
                     VStack(spacing: 2) {
                         Image(systemName: "scope")
                             .font(.system(size: 19, weight: .semibold))
@@ -71,6 +67,46 @@ struct CalibrateButton: View {
                 }
             }
             .transition(.scale.combined(with: .opacity))
+        }
+    }
+}
+
+/// Settings › Board › Calibration: one tap calibrates on the grid board; accuracy and span in a small second line,
+/// or "Not calibrated" as a plain warning. Only for the relative mouse the board reports (showsCalibration).
+struct CalibrationRow: View {
+    @ObservedObject var calibrator: AutoCalibrator
+    @ObservedObject var board: BoardLink
+    @ObservedObject var pointer: Pointer
+
+    private var ready: Bool { MockMode.on || calibrator.boardReady }
+
+    var body: some View {
+        if AutoCalibrator.showsCalibration(absolute: pointer.absolute, connected: MockMode.on || board.connected) {
+            Button { calibrator.calibrate() } label: {
+                HStack {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Calibration")
+                            if calibrator.hasValidCalibration, let span = pointer.span {
+                                Text(verbatim: "\(pointer.quality.map(CalibrationText.percent) ?? "–") · \(span.w) × \(span.h)")
+                                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            } else if !calibrator.hasValidCalibration && !calibrator.busy {
+                                Text("Not calibrated").font(.caption).foregroundStyle(Palette.warning)
+                            }
+                        }
+                    } icon: { SettingsIcon(symbol: "scope", color: .orange) }
+                    Spacer()
+                    if calibrator.busy {
+                        ProgressView()
+                    } else if ready {
+                        Text("Calibrate").foregroundStyle(Color.accentColor)
+                    } else {
+                        Text("Waiting for the mouse…").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .tint(.primary)
+            .disabled(!ready || calibrator.busy)
         }
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Settings: Model, Board, Calibration, Language, Diagnostics, About. Logs and raw metrics live one level down.
+/// Settings: Model, Board (with Calibration), Language, Diagnostics, About. Logs and raw metrics live one level down.
 struct SettingsView: View {
     @ObservedObject var app: AppModel
     @ObservedObject var settings: Settings
@@ -22,7 +22,6 @@ struct SettingsView: View {
                         row("Board", "cable.connector", .blue,
                             value: board.connected ? "\(board.name) · \(Firmware.version(of: board.status))" : String(localized: "Not connected"))
                     }
-                    CalibrationRow(app: app, calibrator: app.calibrator, pointer: app.pointer)
                     NavigationLink { HealthCheckView(check: app.healthCheck) } label: {
                         SettingsLabel(title: "Check Up", symbol: "stethoscope", color: .teal)
                     }
@@ -447,6 +446,7 @@ struct BoardSettingsView: View {
             }
             if board.connected {
                 Section {
+                    CalibrationRow(calibrator: app.calibrator, board: board, pointer: app.pointer)  // relative mouse only
                     NavigationLink { PointerSeeCheckPage(app: app, board: board) } label: {
                         Label("Can You See the Pointer?", systemImage: "cursorarrow.motionlines")
                     }
@@ -534,42 +534,5 @@ struct BoardSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await app.refreshHotspot() }
         .task(id: board.connected) { stuck = false; stuck = await BoardRepairHint.wait(connected: board.connected) }
-    }
-}
-
-/// Settings › Calibration: one tap calibrates on the grid board; accuracy and span in a small second line.
-struct CalibrationRow: View {
-    @ObservedObject var app: AppModel
-    @ObservedObject var calibrator: AutoCalibrator
-    @ObservedObject var pointer: Pointer
-
-    private var ready: Bool { MockMode.on || calibrator.boardReady }
-
-    var body: some View {
-        Button { calibrator.calibrate() } label: {
-            HStack {
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Calibration")
-                        if pointer.absolute {
-                            Text("Absolute mouse: no calibration needed")
-                                .font(.caption).foregroundStyle(.secondary)
-                        } else if let span = pointer.span {
-                            Text(verbatim: "\(pointer.quality.map(CalibrationText.percent) ?? "–") · \(span.w) × \(span.h)")
-                                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    }
-                } icon: { SettingsIcon(symbol: "scope", color: .orange) }
-                Spacer()
-                if ready {
-                    Text("Calibrate").foregroundStyle(Color.accentColor)
-                } else {
-                    Text("Connect the board").foregroundStyle(.secondary)
-                }
-            }
-        }
-        .tint(.primary)
-        .disabled(pointer.absolute)  // nothing to calibrate; it would only replace the relative mouse's (AutoCalibrator.run)
-        .disabled(!ready || calibrator.busy)
     }
 }
