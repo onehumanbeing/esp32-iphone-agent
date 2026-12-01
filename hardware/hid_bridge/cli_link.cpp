@@ -61,10 +61,15 @@ static bool notify(int slot, const uint8_t *p, size_t n, bool video, uint32_t ti
   if (slot == CLI_USB_SLOT) return cli_usb_send(p, n);
   return ble_cli_notify(slot, p, n, video, timeout_ms);
 }
+static void error(int slot, const char *why);
 static void drop(int slot) {
   if (slot == CLI_TCP_SLOT) cli_tcp_drop();
-  else if (slot == CLI_USB_SLOT) cli_usb_drop();
-  else ble_cli_drop(slot);
+  else if (slot == CLI_USB_SLOT) {
+    // A USB port stays open when the session ends (the app took the board, ...): say so, or the computer waits on a
+    // session that is gone. Its last status says why.
+    error(slot, "session dropped");
+    cli_usb_drop();
+  } else ble_cli_drop(slot);
 }
 
 void cli_begin() {
