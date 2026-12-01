@@ -25,6 +25,7 @@
 #include "video_link.h"
 #include "cli_link.h"
 #include "cli_tcp.h"
+#include "cli_usb.h"
 #include "wifi_video.h"
 #include "ota.h"
 #include "version.h"
@@ -429,9 +430,18 @@ String board(const String &line, const String &id, char who) {
     video_stream(arg == "on", who);
     return "ok";
   }
+  // A computer on the USB link with the board in USB input mode: the board's mouse and keyboard are that computer's
+  // own, so a tap would move its pointer. It may only switch the board to Bluetooth input (which restarts it with a
+  // serial-only USB port, hid_dual.cpp); no input until then.
+  bool usbLink = who == FROM_CLI && cli_slot() == CLI_USB_SLOT;
+  if (usbLink && !hid_ble() &&
+      (cmd == "move" || cmd == "click" || cmd == "press" || cmd == "release" || cmd == "abs" || cmd == "home" ||
+       cmd == "homescreen" || cmd == "flick" || cmd == "scroll" || cmd == "type" || cmd == "key"))
+    return "err switch the board to Bluetooth input first (hidmode ble)";
   // The CLI must not change what the app relies on: the mirroring format, the radio, the pairing.
   if (who == FROM_CLI && (cmd == "app" || cmd == "log" || cmd == "unpair" || cmd == "res" || cmd == "fps" ||
-                          cmd == "txpower" || cmd == "coex" || cmd == "hidmode" || cmd == "ptrmode"))
+                          cmd == "txpower" || cmd == "coex" || (cmd == "hidmode" && !(usbLink && arg == "ble")) ||
+                          cmd == "ptrmode"))
     return "err not available from the CLI";
   if (cmd == "net" && who == FROM_CLI) {  // the board's Wi-Fi for the CLI's link (docs/cli-protocol.md, "Wi-Fi link")
     if (arg.length()) {
@@ -455,7 +465,7 @@ String board(const String &line, const String &id, char who) {
 #endif
   if (cmd == "app" || cmd == "log") {  // debug relay: Mac -> app ("app run ...") and app -> Mac ("log ...")
     ble_reply(cmd + " " + arg);         // every peer sees it; each side ignores lines it doesn't handle
-    if (cmd == "log") Serial.println("log " + arg);  // and a Mac on USB serial
+    if (cmd == "log") cli_usb_print("log " + arg);  // and a Mac on USB serial
     return "ok";
   }
   // Phone audio for the CLI (docs/cli-protocol.md, "Phone audio"): the app shares what it heard, the CLI reads it
@@ -565,6 +575,8 @@ String board(const String &line, const String &id, char who) {
 // calibration. "ptr" (the default image, either mode): the pointer can be switched with `ptrmode`.
 static const char *absField() { return absPointer() ? "\"abs\":1," : ""; }
 
+static const char *cliVia() { return cli_wifi() ? "wifi" : cli_slot() == CLI_USB_SLOT ? "usb" : "ble"; }
+
 String statusJson(bool full, char who) {
   static const char *apStates[] = {"idle", "connected", "streaming"};
   VideoStats v = video_stats(who);
@@ -584,8 +596,8 @@ String statusJson(bool full, char who) {
   bool app = ble_app_active();
   if (who == FROM_CLI) {  // the CLI's own link, not the app's (ble.mtu above is the app's)
     size_t l = strlen(s);
-    snprintf(s + l - 1, sizeof s - l + 1, ",\"link\":{\"via\":\"%s\",\"mtu\":%u,\"kbps\":%lu}}", cli_wifi() ? "wifi" : "ble",
-             cli_mtu(), (unsigned long)(cli_wifi() ? cli_tcp_kbps() : ble_kbps()));
+    snprintf(s + l - 1, sizeof s - l + 1, ",\"link\":{\"via\":\"%s\",\"mtu\":%u,\"kbps\":%lu}}", cliVia(),
+             cli_mtu(), (unsigned long)(cli_wifi() ? cli_tcp_kbps() : cli_slot() == CLI_USB_SLOT ? cli_usb_kbps() : ble_kbps()));
   }
   const char *owner = arb_owner_name(arb_owner(app, cli_slot() >= 0));
   size_t len = strlen(s);
@@ -640,7 +652,7 @@ String statusJson(bool full, char who) {
   const size_t withLoss = strlen(s);
   snprintf(s + withLoss, sizeof s - withLoss, ",\"rst\":\"%s\",\"ble\":{\"mtu\":%u}", resetReason(), ble_mtu());
   if (who == FROM_CLI)
-    snprintf(s + strlen(s), sizeof s - strlen(s), ",\"link\":{\"via\":\"%s\",\"mtu\":%u}", cli_wifi() ? "wifi" : "ble", cli_mtu());
+    snprintf(s + strlen(s), sizeof s - strlen(s), ",\"link\":{\"via\":\"%s\",\"mtu\":%u}", cliVia(), cli_mtu());
   const size_t room = who == FROM_CLI ? cli_ctrl_room(cli_mtu()) : ble_mtu() - 3u;
   if (strlen(s) + 1 > room) s[withLoss + 1 <= room ? withLoss : required] = 0;
   strlcat(s, "}", sizeof s);
@@ -743,6 +755,7 @@ void setup() {
   arb_init(&arb);
   cli_begin();
   if (!cli_tcp_begin()) board_log("cli: Wi-Fi link failed to start");
+  if (!cli_usb_begin()) board_log("cli: USB link failed to start");
   ble_begin(receiverName + " " + board_suffix());
   startAirplay();
   xTaskCreatePinnedToCore(statusTask, "status", 4096, NULL, 1, NULL, 1);
@@ -778,7 +791,7 @@ void loop() {
   stopwatch_ui_net(ble_peers() > 0 && !ble_app_connected() && !ble_hid_ready(), net_peers() > 0, airplay_state());
   for (char b[32]; stopwatch_ui_next(b, sizeof b);) {
     ble_reply(b);
-    Serial.println(b);
+    cli_usb_print(b);
   }
 #endif
   bool cli = cli_slot() >= 0;
@@ -825,23 +838,24 @@ void loop() {
   String line;
   // USB serial takes the same `<id> <command>` lines, for debugging from a Mac. Never wait for the rest of a line:
   // bytes without a newline (esptool's sync, say) held the loop until the watchdog reset the board.
-  static String serialLine;
-  bool serialDone = false;
-  while (Serial.available() && !serialDone) {
-    char ch = Serial.read();
-    if (ch == '\n') serialDone = true;
-    else if (serialLine.length() < 512) serialLine += ch;
-  }
-  if (serialDone) {
-    line = serialLine;
-    serialLine = "";
+  // cli_usb.cpp's task reads USB serial: the web Playground's records go to the CLI link, typed lines come here.
+  if (cli_usb_line(line)) {
     line.trim();
-    if (line.startsWith("0 net ")) { net_request(line.substring(6)); Serial.println("0 ok"); return; }
-    if (line == "0 netinfo") { Serial.println("0 " + net_json(true)); return; }  // what the app reads over BLE (incl. vtok)
-    if (line == "0 status") { Serial.println("0 " + statusJson(true, FROM_APP)); return; }
+    if (line.startsWith("0 net ")) { net_request(line.substring(6)); cli_usb_print("0 ok"); return; }
+    if (line == "0 netinfo") { cli_usb_print("0 " + net_json(true)); return; }  // what the app reads over BLE (incl. vtok)
+    if (line == "0 status") { cli_usb_print("0 " + statusJson(true, FROM_APP)); return; }
+    if (line.startsWith("0 usbbench ") && !cli_usb_active()) {  // USB serial throughput: N KB of filler, then the time it took to queue them
+      static uint8_t fill[512];
+      memset(fill, 0xA5, sizeof fill);
+      uint32_t kb = line.substring(11).toInt(), t0 = millis();
+      for (uint32_t i = 0; i < kb * 2; i++) Serial.write(fill, sizeof fill);
+      Serial.flush();
+      Serial.printf("\n0 usbbench %lu KB in %lu ms\n", (unsigned long)kb, (unsigned long)(millis() - t0));
+      return;
+    }
     int sp = line.indexOf(' ');
     String id = sp < 0 ? line : line.substring(0, sp);
-    Serial.println(id + " " + board(sp < 0 ? "" : line.substring(sp + 1), id, FROM_APP));
+    cli_usb_print(id + " " + board(sp < 0 ? "" : line.substring(sp + 1), id, FROM_APP));
     return;
   }
   char who;

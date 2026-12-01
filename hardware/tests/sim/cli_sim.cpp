@@ -109,6 +109,9 @@ void ble_cli_drop(int) {
 bool cli_tcp_up() { return false; }
 bool cli_tcp_send(const uint8_t *, size_t, uint32_t) { return false; }
 void cli_tcp_drop() {}
+bool cli_usb_up() { return false; }
+bool cli_usb_send(const uint8_t *, size_t) { return false; }
+void cli_usb_drop() {}
 static std::vector<std::string> cmds;
 void ble_cli_push_cmd(const char *line, size_t n) { cmds.push_back(std::string(line, n)); }
 
