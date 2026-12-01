@@ -424,6 +424,19 @@ import UIKit
                 "X-Lease-ID": lease.id, "X-Lease-Token": lease.token, "X-Run-ID": lease.run]  // X-Request-ID: LLMClient
     }
 
+    /// Team dev builds (development App Attest, Xcode runs): the gateway's own chat line, any Infron model, no key
+    /// (gateway dev_chat.py). Settings › Model › Others with this Base URL and no key; a dev feature can call
+    /// `devChatBaseURL + "/chat/completions"` with `devHeaders()`. Store builds' installs are refused (403).
+    nonisolated static var devChatBaseURL: String { origin + "/dev/v1" }
+    nonisolated static func isDevChat(_ baseURL: String) -> Bool {
+        available && baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) == devChatBaseURL
+    }
+    /// Enrolls this install first when it never has (App Attest), like the free line's first run.
+    func devHeaders() async throws -> [String: String] {
+        let token = try await enrolledToken()
+        return ["Authorization": "Bearer \(token)", "X-Device-ID": deviceID, "X-Device-Model": DeviceInfo.model]
+    }
+
     /// Recording analysis, no lease: the Manina AI key (it pays per call), else the enrolled install's own token.
     func recordingHeaders() throws -> [String: String] {
         if keyed { return ["Authorization": "Bearer \(key)", "X-Device-Model": DeviceInfo.model] }

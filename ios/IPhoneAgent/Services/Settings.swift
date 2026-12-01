@@ -425,9 +425,12 @@ import UIKit
         let elements = { role == "actor" && !Trial.shared.keyed && !JevConfig.ownActive ? ElementsReport.shared.take() : [:] }
         // free line: the record reader's calls run beside the actor's on the same lease (gateway: one reader slot)
         let reader: [String: String] = role == "reader" ? ["X-Handsy-Role": "reader"] : [:]
+        // team dev builds: Others with the gateway's dev chat URL and no key (Trial.devChatBaseURL)
+        let dev = !freeLine && Trial.isDevChat(baseURL) ? try await Trial.shared.devHeaders() : nil
         let headers: (() throws -> [String: String])? = freeLine
             ? { try Trial.shared.headers().merging(jev()) { a, _ in a }.merging(tree) { a, _ in a }
-                .merging(step()) { a, _ in a }.merging(elements()) { a, _ in a }.merging(reader) { a, _ in a } } : provider == .chatGPT ? { try ChatGPTAuth.shared.headers() } : nil
+                .merging(step()) { a, _ in a }.merging(elements()) { a, _ in a }.merging(reader) { a, _ in a } }
+            : dev.map { dev in { dev } } ?? (provider == .chatGPT ? { try ChatGPTAuth.shared.headers() } : nil)
         let key = provider == .chatGPT ? try await ChatGPTAuth.shared.accessToken() : apiKey  // ChatGPT: renewed when near expiry
         return LLMClient(baseURL: freeLine ? Trial.baseURL : baseURL, model: model, apiKey: key, extra: extra,
                          tokenParam: freeLine ? "auto" : tokenParam, headers: headers)
