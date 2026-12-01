@@ -23,6 +23,17 @@
 // The same choice is the Bluetooth mouse's in BLE mode (ble_hid_use_absolute): `ptrmode` is one setting for both.
 // A board that never chose (no "abs" key) gets the relative mouse: absolute is the user's choice (ptr_mode.h).
 // BLE mode always the relative one: the absolute BLE mouse could leave the screen stuck (issue #203, ptr_mode.h).
+// Bluetooth input mode, read before app_main() like absAtBoot: then no USB HID interface is built at all, so a
+// computer the board is plugged into for power (and the web Playground's USB link) sees a serial port only, never
+// a keyboard and mouse (macOS asked to identify the keyboard; 2026-12-01 plan, Brain #1431 follow-up).
+static bool bleAtBoot() {
+  nvs_handle_t h;
+  uint8_t ble = 0;
+  if (nvs_flash_init() != ESP_OK || nvs_open("hid", NVS_READONLY, &h) != ESP_OK) return false;
+  nvs_get_u8(h, "ble", &ble);
+  nvs_close(h);
+  return ble == 1;
+}
 static bool absAtBoot() {
   nvs_handle_t h;
   uint8_t on = 1, ble = 0;
@@ -35,16 +46,25 @@ static bool absAtBoot() {
 }
 alignas(USBHIDMouse) static uint8_t relStore[sizeof(USBHIDMouse)];
 alignas(AbsMouse) static uint8_t absStore[sizeof(AbsMouse)];
-static USBHIDMouse *relDev;  // exactly one of the two is built (and so in the descriptor)
+alignas(USBHIDKeyboard) static uint8_t kbdStore[sizeof(USBHIDKeyboard)];
+alignas(USBHIDConsumerControl) static uint8_t ccStore[sizeof(USBHIDConsumerControl)];
+static USBHIDMouse *relDev;  // exactly one of the two is built (and so in the descriptor); none in BLE mode
 static AbsMouse *absDev;
-static struct PickMouse {
-  PickMouse() {
-    if (absAtBoot()) absDev = new (absStore) AbsMouse();
+static USBHIDKeyboard *usbKeyboardDev;
+static USBHIDConsumerControl *usbConsumerDev;
+static bool bleBoot;  // BLE mode at boot: no USB HID interface (absDev stays null, so hid_abs() is the BLE mouse's kind below)
+static bool bleAbs;
+static struct PickDevices {
+  PickDevices() {
+    bool abs = absAtBoot();
+    bleBoot = bleAtBoot();
+    if (bleBoot) { bleAbs = abs; return; }
+    if (abs) absDev = new (absStore) AbsMouse();
     else relDev = new (relStore) USBHIDMouse();
+    usbKeyboardDev = new (kbdStore) USBHIDKeyboard();  // after the mouse: the standard build's order
+    usbConsumerDev = new (ccStore) USBHIDConsumerControl();
   }
-} pickMouse;  // before the keyboard: the descriptor keeps the standard build's order
-static USBHIDKeyboard usbKeyboardDev;
-static USBHIDConsumerControl usbConsumerDev;
+} pickDevices;
 static USBHIDMouse *usbMouse;  // set in USB mode only: the routing below
 static USBHIDKeyboard *usbKeyboard;
 static USBHIDConsumerControl *usbConsumer;
@@ -55,18 +75,18 @@ static BleHidConsumer bleConsumer;
 void hid_dual_begin() {
   if (relDev) relDev->begin();
   if (absDev) absDev->begin();
-  usbKeyboardDev.begin();
-  usbConsumerDev.begin();
-  ble_hid_use_absolute(absDev != nullptr);  // before ble_begin(): the Bluetooth mouse is the same kind
-  if (hid_ble()) return;
+  if (usbKeyboardDev) usbKeyboardDev->begin();
+  if (usbConsumerDev) usbConsumerDev->begin();
+  ble_hid_use_absolute(hid_abs());  // before ble_begin(): the Bluetooth mouse is the same kind
+  if (hid_ble() || bleBoot) return;
   usbMouse = relDev;  // nullptr with the absolute mouse: the calls below go to absDev
-  usbKeyboard = &usbKeyboardDev;
-  usbConsumer = &usbConsumerDev;
+  usbKeyboard = usbKeyboardDev;
+  usbConsumer = usbConsumerDev;
 }
 
 static bool usbInput() { return usbKeyboard != nullptr; }  // USB mode
-bool hid_abs() { return absDev != nullptr; }  // either mode: the USB mouse and the Bluetooth one are the same kind
-bool hid_abs_boot() { return absDev != nullptr; }  // hid_mode_load: before hid_dual_begin
+bool hid_abs() { return absDev != nullptr || bleAbs; }  // either mode: the USB mouse and the Bluetooth one are the same kind
+bool hid_abs_boot() { return hid_abs(); }  // hid_mode_load: before hid_dual_begin
 
 bool hid_set_abs(bool on) { return hid_abs_save(on); }
 

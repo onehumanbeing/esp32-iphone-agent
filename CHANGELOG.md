@@ -6,6 +6,12 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
 
+## Firmware 0.2.14 (TestFlight)
+
+- The web Playground connects to a board plugged into the computer's USB port (Web Serial): about 750 KB/s against Bluetooth's ~16 KB/s, so the iPhone's screen shows within a second or two, a late join catches up in seconds instead of minutes, and a moving screen (a running stopwatch) stays live. Bluetooth stays as the fallback.
+- In Bluetooth input mode the board's USB offers only its serial port, so a computer it is plugged into no longer sees a mouse or keyboard. In USB input mode the computer link refuses mouse and keyboard commands and only switches the board to Bluetooth input (`hidmode ble`), so a board plugged into a Mac never moves its pointer.
+- Log lines no longer go to the USB serial port while a computer session is up there, so they can't break its frames.
+
 ## Firmware 0.2.13 (TestFlight)
 
 - The web Playground connects to a board in Bluetooth input mode. A Mac linking to the board as a computer no longer sees its keyboard service, so macOS stops asking to pair with it ("Connection Request") and no longer bonds it as a keyboard; the phone's link is unchanged.
