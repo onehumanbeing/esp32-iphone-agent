@@ -6,6 +6,10 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
 
+## Firmware 0.2.15 (TestFlight)
+
+- Fixes a reboot in Bluetooth mode: the board's Bluetooth send task ran out of stack while writing a log line, corrupted memory and restarted (seen on 0.2.14 while the phone and a computer were both connected). Its stack is doubled to 6 KB; the computer's `device info` now reports what is left (`txs`).
+
 ## Firmware 0.2.14 (TestFlight)
 
 - The web Playground connects to a board plugged into the computer's USB port (Web Serial): about 750 KB/s against Bluetooth's ~16 KB/s, so the iPhone's screen shows within a second or two, a late join catches up in seconds instead of minutes, and a moving screen (a running stopwatch) stays live. Bluetooth stays as the fallback.
