@@ -16812,6 +16812,1046 @@
           }
         }
       }
+    },
+    "%lld step(s) are moves the recording did not have." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有 %lld 步是录制里没有的动作。"
+          }
+        }
+      }
+    },
+    "A loop needs at least one step." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "循环里至少要有一步。"
+          }
+        }
+      }
+    },
+    "A safety limit. If the run is still getting somewhere, keep going." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是安全上限。如果任务还在推进，可以继续。"
+          }
+        }
+      }
+    },
+    "Add a Step After" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在后面添加一步"
+          }
+        }
+      }
+    },
+    "Added" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已添加"
+          }
+        }
+      }
+    },
+    "Ask for a change" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提出修改"
+          }
+        }
+      }
+    },
+    "Auto-Lock becomes 30 seconds while Low Power Mode is on, so the screen may lock." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低电量模式开着时，自动锁定会变成 30 秒，屏幕可能会锁上。"
+          }
+        }
+      }
+    },
+    "Battery is under 10% and the iPhone is unplugged. Plug it in; the run is waiting." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电量低于 10%，iPhone 没有充电。请接上电源，任务在等你。"
+          }
+        }
+      }
+    },
+    "Battery is under 30% and the iPhone is unplugged." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电量低于 30%，iPhone 没有充电。"
+          }
+        }
+      }
+    },
+    "Before a long run: plug in the iPhone, turn off Low Power Mode, set Auto-Lock to Never, and turn on a Focus so notifications don't cover the screen. Auto-Lock can't be read by the app. Look ahead starts the next model request once the screen is nearly still. It is on by default; a request is thrown away if the screen then changes, and the gesture is checked against a fresh frame before it is sent." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "长时间运行前：给 iPhone 接上电源，关闭低电量模式，把自动锁定设为“永不”，并打开一个专注模式，免得通知挡住屏幕。App 读不到自动锁定的设置。提前请求：画面快要静止时就先发出下一步的模型请求。默认开启；如果之后画面变了，这次请求会作废，动作发出前也会用最新的画面再核对一次。"
+          }
+        }
+      }
+    },
+    "Can't show this image" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法显示这张图片"
+          }
+        }
+      }
+    },
+    "Changes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修改"
+          }
+        }
+      }
+    },
+    "Continue from Here" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从这里继续"
+          }
+        }
+      }
+    },
+    "Correct This Step…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修正这一步…"
+          }
+        }
+      }
+    },
+    "Couldn't edit the plan" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法编辑计划"
+          }
+        }
+      }
+    },
+    "Couldn't find %@ in Screen Mirroring. Leave mirroring on and try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在屏幕镜像里没找到 %@。请保持镜像开着，再试一次。"
+          }
+        }
+      }
+    },
+    "Couldn't find Screen Mirroring. Add it in Control Center, large enough to show its name, and try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没找到屏幕镜像。请把它加到控制中心，调到能显示名字的大小，再试一次。"
+          }
+        }
+      }
+    },
+    "Couldn't learn Screen Mirroring taps." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没能学会屏幕镜像的点按位置。"
+          }
+        }
+      }
+    },
+    "Delete Step" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除这一步"
+          }
+        }
+      }
+    },
+    "Discard" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放弃"
+          }
+        }
+      }
+    },
+    "Edit plan" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑计划"
+          }
+        }
+      }
+    },
+    "Edit this plan" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑这个计划"
+          }
+        }
+      }
+    },
+    "Going on" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续中"
+          }
+        }
+      }
+    },
+    "Learn Screen Mirroring taps" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学习屏幕镜像的点按位置"
+          }
+        }
+      }
+    },
+    "Learn Screen Mirroring taps while mirroring is on and Control Center can be opened. The app remembers the Screen Mirroring button and the board's row for this screen size and iOS version, and uses them only while Unattended is on. It never taps Stop Mirroring while learning." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在屏幕镜像开着、能打开控制中心时学习点按位置。App 会按这台手机的屏幕尺寸和 iOS 版本，记住“屏幕镜像”按钮和板子那一行的位置，只在无人值守开着时使用。学习时绝不会点“停止镜像”。"
+          }
+        }
+      }
+    },
+    "Learned Screen Mirroring taps. The iPhone is on the Home Screen." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已学会屏幕镜像的点按位置。iPhone 现在在主屏幕。"
+          }
+        }
+      }
+    },
+    "Listening…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在听…"
+          }
+        }
+      }
+    },
+    "Locked" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已锁定"
+          }
+        }
+      }
+    },
+    "Look ahead" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提前请求"
+          }
+        }
+      }
+    },
+    "Low Power Mode is on" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低电量模式已开启"
+          }
+        }
+      }
+    },
+    "Low Power Mode is on, so Auto-Lock is 30 seconds and the screen may lock." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低电量模式已开启，自动锁定为 30 秒，屏幕可能会锁上。"
+          }
+        }
+      }
+    },
+    "Make it a loop" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改成循环"
+          }
+        }
+      }
+    },
+    "Manina AI Tools" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manina AI 工具"
+          }
+        }
+      }
+    },
+    "Median frame / verdict / LLM / HID" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中位 取帧 / 判定 / 模型 / HID"
+          }
+        }
+      }
+    },
+    "My taps may be missing. Do this step yourself, or let me try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我的点按可能没生效。你可以自己完成这一步，或者让我再试一次。"
+          }
+        }
+      }
+    },
+    "No visible change" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面没有变化"
+          }
+        }
+      }
+    },
+    "Not learned" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未学习"
+          }
+        }
+      }
+    },
+    "Plans stay inside this app's files." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计划只保存在这个 App 的文件里。"
+          }
+        }
+      }
+    },
+    "Play and transcribe" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放并转写"
+          }
+        }
+      }
+    },
+    "Plug in board" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "插上板子"
+          }
+        }
+      }
+    },
+    "Plug the board into this iPhone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把板子插到这台 iPhone 上"
+          }
+        }
+      }
+    },
+    "Plug the board into this iPhone's USB-C port; the run goes on when it is back." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请把板子插到这台 iPhone 的 USB-C 口，插回后任务会继续。"
+          }
+        }
+      }
+    },
+    "Re-run from Here" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从这里重新运行"
+          }
+        }
+      }
+    },
+    "Removed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已移除"
+          }
+        }
+      }
+    },
+    "Repeat until needs a condition that can be seen on screen." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“重复直到”需要一个能在屏幕上看到的条件。"
+          }
+        }
+      }
+    },
+    "Review changes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查修改"
+          }
+        }
+      }
+    },
+    "Review found something to check" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查发现有需要确认的地方"
+          }
+        }
+      }
+    },
+    "Review passed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查通过"
+          }
+        }
+      }
+    },
+    "Save anyway" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍然保存"
+          }
+        }
+      }
+    },
+    "Save plan" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存计划"
+          }
+        }
+      }
+    },
+    "Save the edited plan?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存编辑后的计划？"
+          }
+        }
+      }
+    },
+    "Saved" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存"
+          }
+        }
+      }
+    },
+    "Saving updates this recording's plan. The original screens stay in the folder." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存会更新这段录制的计划，原来的截图仍留在文件夹里。"
+          }
+        }
+      }
+    },
+    "Say what should change. A second pass checks the result, and you see the difference before it is saved." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "说说要改什么。改完会再检查一遍，保存前你能看到改动。"
+          }
+        }
+      }
+    },
+    "Screen Mirroring did not come back in %lld minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕镜像 %lld 分钟内没有恢复"
+          }
+        }
+      }
+    },
+    "See changes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看改动"
+          }
+        }
+      }
+    },
+    "Showing the run: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在显示任务：%@"
+          }
+        }
+      }
+    },
+    "Start Over" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新开始"
+          }
+        }
+      }
+    },
+    "Start Screen Mirroring first, then try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先打开屏幕镜像，再试一次。"
+          }
+        }
+      }
+    },
+    "Step %lld is not a step the runner knows." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 步不是可以执行的步骤。"
+          }
+        }
+      }
+    },
+    "Step %lld names a file outside the plan folder." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 步引用了计划文件夹以外的文件。"
+          }
+        }
+      }
+    },
+    "Step %lld names a screenshot that is not in the folder." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 步引用的截图不在文件夹里。"
+          }
+        }
+      }
+    },
+    "Steps in the median" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计入中位数的步数"
+          }
+        }
+      }
+    },
+    "Stop before step %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在第 %lld 步之前停下"
+          }
+        }
+      }
+    },
+    "Switch back" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切回去"
+          }
+        }
+      }
+    },
+    "Switch back to the app you were in. I'll go on from there." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请切回你刚才用的 App，我会从那里继续。"
+          }
+        }
+      }
+    },
+    "That file can't be saved here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个文件不能保存在这里。"
+          }
+        }
+      }
+    },
+    "That file is too large to edit here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个文件太大，无法在这里编辑。"
+          }
+        }
+      }
+    },
+    "That file is too large to import." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个文件太大，无法导入。"
+          }
+        }
+      }
+    },
+    "That intent isn't on this iPhone any more." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个意图已经不在这台 iPhone 上了。"
+          }
+        }
+      }
+    },
+    "That run isn't on this iPhone any more." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这次任务的记录已经不在这台 iPhone 上了。"
+          }
+        }
+      }
+    },
+    "The board isn't plugged into this iPhone. Plug it in and the run goes on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子没有插在这台 iPhone 上。插上后任务会继续。"
+          }
+        }
+      }
+    },
+    "The board's USB left this iPhone. Waiting for it to come back…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子的 USB 已经和这台 iPhone 断开，正在等它重新连上…"
+          }
+        }
+      }
+    },
+    "The file is on this iPhone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件在这台 iPhone 上。"
+          }
+        }
+      }
+    },
+    "The iPhone is locked. Unlock it and the run goes on. A passcode is never typed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 已锁屏。解锁后任务会继续。我绝不会输入锁屏密码。"
+          }
+        }
+      }
+    },
+    "The plan file is not a plan the app can run." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个计划文件不是 App 能执行的计划。"
+          }
+        }
+      }
+    },
+    "The review is ready. Closing now leaves the recording as it was." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查已完成。现在关闭，录制会保持原样。"
+          }
+        }
+      }
+    },
+    "The review pass did not answer. The check above is from the plan file." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查没有返回结果。上面的检查来自计划文件本身。"
+          }
+        }
+      }
+    },
+    "The steps parse, and every named screenshot is in the folder." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "步骤可以解析，引用的截图也都在文件夹里。"
+          }
+        }
+      }
+    },
+    "Then switch back to the app it was in." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "然后切回它原来所在的 App。"
+          }
+        }
+      }
+    },
+    "This can't be saved until the plan is one the app can run, inside this folder." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计划要能被 App 执行、并且在这个文件夹内，才能保存。"
+          }
+        }
+      }
+    },
+    "This file is too large, or it isn't text. You can still share it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个文件太大，或者不是文本。你仍然可以分享它。"
+          }
+        }
+      }
+    },
+    "This folder can't be edited" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个文件夹不能编辑"
+          }
+        }
+      }
+    },
+    "This folder has no recorded steps to edit." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个文件夹里没有可以编辑的录制步骤。"
+          }
+        }
+      }
+    },
+    "Unattended" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无人值守"
+          }
+        }
+      }
+    },
+    "Unattended run" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无人值守运行"
+          }
+        }
+      }
+    },
+    "Unattended: a run keeps going when you don't answer. Help and confirm prompts wait two minutes, then skip or stop. A risky step is never approved on its own, and a passcode is never typed. A dropped link is recovered for up to two hours instead of ending the run. Shortcuts can turn this on for one run with the Unattended parameter." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无人值守：你没有回应时，任务也会继续。求助和确认会等两分钟，然后跳过或停止。有风险的步骤绝不会自动同意，锁屏密码也绝不会输入。连接断开时，最多会尝试恢复两小时，而不是直接结束任务。快捷指令可以用“无人值守”参数，只为某一次运行打开它。"
+          }
+        }
+      }
+    },
+    "Unchanged" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未改动"
+          }
+        }
+      }
+    },
+    "Unlock iPhone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解锁 iPhone"
+          }
+        }
+      }
+    },
+    "Unlock iPhone to continue" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解锁 iPhone 以继续"
+          }
+        }
+      }
+    },
+    "Uses the Planner model when one is set in Settings › Model, otherwise the selected model." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果在 设置 › 模型 里设置了规划模型，就用规划模型，否则用当前选中的模型。"
+          }
+        }
+      }
+    },
+    "Working" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "进行中"
+          }
+        }
+      }
+    },
+    "You can still share the file." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你仍然可以分享这个文件。"
+          }
+        }
+      }
+    },
+    "iPhone is locked. Unlock it and the run goes on. A passcode is never typed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 已锁屏。解锁后任务会继续。我绝不会输入锁屏密码。"
+          }
+        }
+      }
+    },
+    "no fresh screen image arrived in %lld minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 分钟内没有收到新的画面"
+          }
+        }
+      }
+    },
+    "the Bluetooth pointer did not reconnect in %lld minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "蓝牙指针 %lld 分钟内没有重新连上"
+          }
+        }
+      }
+    },
+    "the battery stayed under 10% and the iPhone was unplugged" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电量一直低于 10%，而且 iPhone 没有充电"
+          }
+        }
+      }
+    },
+    "the board did not come back in %lld minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子 %lld 分钟内没有恢复"
+          }
+        }
+      }
+    },
+    "the board did not rejoin the Wi-Fi in %lld minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子 %lld 分钟内没有重新连上 Wi-Fi"
+          }
+        }
+      }
+    },
+    "the board was not plugged back into the iPhone in %lld minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子 %lld 分钟内没有重新插回 iPhone"
+          }
+        }
+      }
+    },
+    "the board was not plugged back into the iPhone in 5 minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子 5 分钟内没有重新插回 iPhone"
+          }
+        }
+      }
+    },
+    "the iPhone did not rejoin the board's Wi-Fi in %lld minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone %lld 分钟内没有重新连上板子的 Wi-Fi"
+          }
+        }
+      }
+    },
+    "the iPhone stayed locked for %lld minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 锁屏超过了 %lld 分钟"
+          }
+        }
+      }
+    },
+    "the iPhone stayed locked for 5 minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 锁屏超过了 5 分钟"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
