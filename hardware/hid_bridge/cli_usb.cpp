@@ -62,7 +62,8 @@ bool cli_usb_begin() {
   if (!rx) rx = (uint8_t *)malloc(RX_FRAME_MAX + 4 + CLI_USB_MTU);
   if (!lock || !lines || !rx) return false;
   tx = rx + RX_FRAME_MAX;
-  Serial.setRxBufferSize(4096);
+  // No Serial.setRxBufferSize() here: USB is up by now, and swapping the RX queue under the USB task races it
+  // (the core deletes the live queue), besides costing 4 KB of internal RAM. Frames to the board are small.
   return xTaskCreatePinnedToCore(reader, "cli_usb", 4096, NULL, 3, NULL, 1) == pdPASS;
 }
 
