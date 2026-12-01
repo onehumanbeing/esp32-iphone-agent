@@ -52,6 +52,8 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 <p align="center"><a href="https://manina.ai/zh?ref=github"><img src="docs/images/hero-zh.png" alt="Manina AI：让 AI 操作你的 iPhone。不越狱，不用电脑，只要一块 7 美元的板子。" width="100%"></a></p>
 
 <p align="center">
+  <a href="https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Manina--4B--HD--1.0-111111?style=flat-square" alt="Hugging Face Model: Manina-4B-HD-1.0"></a>
+  <a href="https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Demo%20Space-%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%94%A8-111111?style=flat-square" alt="Hugging Face Demo Space"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="License: MIT"></a>
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
@@ -77,6 +79,13 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 - **长任务。** 不再 40 步就停，停下的任务可以接着跑；每次运行都能在手机上逐步回放。
 
 在 [TestFlight](https://testflight.apple.com/join/1xQHgJcA) 安装（App Store 版本审核中）。需要板子固件 v0.2.4。[完整更新记录](https://manina.ai/zh/docs/changelog?ref=github)。
+
+## 模型
+
+- **`Manina-4B-HD-1.0`：开放权重（非商业研究许可，全程 0 用户数据）。** 4B 参数，基于 [`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B) 构建。单次前向确定性解码（`<= 1,280` 视觉 token，零多轮裁剪）下，在 `ScreenSpot-v2 mobile` 取得 **485 / 501 (96.81%)**（无文字小图标 **93.36%**，同预算较 `Qwen3.5-4B` 基座减少 **36.4%** 图标失误；公开榜单上仅有两款 72B 大模型高于此分），全量 1,272 题取得 **1,198 / 1,272 (94.18%)**（`support_kl`）/ **1,200 / 1,272 (94.34%)**（`support_kl_iou`）。
+- **`Manina-4B-Lite-1.0`：真机 App、Web Playground 与托管 API。** 640 视觉 token 闭环定位与动作模型，在线延迟 **`84 ms /v1/locate · 113 ms /v1/act (server P50, A100)`**（快于人类约 `250 ms` 视觉反应时间），已在 2,250+ TestFlight 用户中接管 50% 以上的实时动作步。可在 Web Playground 用数据线直插 Android（免额外硬件），或搭配 $7 XIAO ESP32-S3 连接未越狱 iPhone（现可用 `npm i -g esp32agent`；**Manina CLI — OpenCode for Phone-Use** 即将推出）：[manina.ai](https://manina.ai/zh?utm_source=github&utm_medium=readme&utm_campaign=model-launch)。
+
+**[🤗 模型权重](https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme&utm_campaign=model-launch)** · **[🤗 在线 Demo Space](https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme&utm_campaign=model-launch)** · **[⚡ Web Playground 与 Lite API](https://manina.ai/zh?utm_source=github&utm_medium=readme&utm_campaign=model-launch)**
 
 ## 为什么用一块板子
 

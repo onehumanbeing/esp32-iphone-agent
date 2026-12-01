@@ -52,6 +52,8 @@ AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, p
 <p align="center"><a href="https://manina.ai?ref=github"><img src="docs/images/hero.png" alt="Manina AI: let AI use your iPhone. No jailbreak, no computer, just a $7 board." width="100%"></a></p>
 
 <p align="center">
+  <a href="https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Manina--4B--HD--1.0-111111?style=flat-square" alt="Hugging Face Model: Manina-4B-HD-1.0"></a>
+  <a href="https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Demo%20Space-Live-111111?style=flat-square" alt="Hugging Face Demo Space"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="License: MIT"></a>
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
@@ -87,6 +89,22 @@ AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, p
 
 Get it on [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (App Store listing in review). Needs board firmware
 v0.2.4. [Full changelog](https://manina.ai/docs/changelog?ref=github).
+
+## Models
+
+- **`Manina-4B-HD-1.0` — open weights (`non-commercial research license`, zero user data).** 4B parameters built on
+  [`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B). In a single deterministic forward pass (`<= 1,280`
+  visual tokens, no crop-and-zoom), it reaches **485 / 501 (96.81%)** on `ScreenSpot-v2 mobile` (**93.36%** on unlabeled
+  mobile icons, cutting matched-budget `Qwen3.5-4B` icon errors by **36.4%**; on `ScreenSpot-v2 mobile`, only two 72B
+  models on the public leaderboard score higher) and **1,198 / 1,272 (94.18%)** (`support_kl`) / **1,200 / 1,272
+  (94.34%)** (`support_kl_iou`) across all 1,272 items.
+- **`Manina-4B-Lite-1.0` — live app, Web Playground, and hosted API.** 640-token Locate & Act engine running at
+  **`84 ms /v1/locate · 113 ms /v1/act (server P50, A100)`**—faster than human visual reaction time (`~250 ms`)—handling
+  50%+ of live action steps across 2,250+ TestFlight users. Try Android directly over USB in the Web Playground (no
+  extra hardware) or connect an unmodified iPhone via a $7 XIAO ESP32-S3 (`npm i -g esp32agent`; **Manina CLI — OpenCode
+  for Phone-Use** coming soon): [manina.ai](https://manina.ai/?utm_source=github&utm_medium=readme&utm_campaign=model-launch).
+
+**[🤗 Model Weights](https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme&utm_campaign=model-launch)** · **[🤗 Live Demo Space](https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme&utm_campaign=model-launch)** · **[⚡ Web Playground & Lite API](https://manina.ai/?utm_source=github&utm_medium=readme&utm_campaign=model-launch)**
 
 ## Why a board
 
