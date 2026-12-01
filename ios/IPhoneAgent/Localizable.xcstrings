@@ -17852,6 +17852,16 @@
           }
         }
       }
+    },
+    "Tasks" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
