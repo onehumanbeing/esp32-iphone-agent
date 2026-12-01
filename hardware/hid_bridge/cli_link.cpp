@@ -6,12 +6,13 @@
 #include <esp_random.h>
 #include "ble_link.h"
 #include "cli_tcp.h"
+#include "cli_usb.h"
 #include "src/cli/cli_proto.h"
 #include "logbuf.h"
 
 const int MAX_CLIENTS = 4;
 const int BLE_SLOTS = 2;                   // ble_link's MAX_PEERS
-const int SLOTS = BLE_SLOTS + 1;           // + the Wi-Fi link (cli_tcp.h)
+const int SLOTS = BLE_SLOTS + 2;           // + the Wi-Fi link (cli_tcp.h) and the USB one (cli_usb.h)
 const uint32_t VIDEO_TIMEOUT_MS = 1500;    // as for the app's video
 
 struct PairedClient {
@@ -32,11 +33,11 @@ static uint8_t boardId[6];
 static volatile uint32_t gen;  // sessions authenticated since boot
 // Frame buffers in PSRAM (~3.5 KB): one for frames from the computer per receiving task (NimBLE host, cli_tcp),
 // one per sending task.
-static uint8_t *rxText[2], *ctrlBuf, *ctrlOut, *videoOut, *audioOut;
+static uint8_t *rxText[3], *ctrlBuf, *ctrlOut, *videoOut, *audioOut;
 static volatile bool audioOn;
 const size_t RX_CAP = 520, CTRL_CAP = BOARD_STATUS_CAP, OUT_CAP = CTRL_CAP + CLI_OVERHEAD, VIDEO_CAP = CLI_TCP_MTU;
 const size_t AUDIO_CAP = 1400 + CLI_OVERHEAD;  // one record: header, times, an AAC-ELD frame
-const size_t BUF_SIZE = RX_CAP * 2 + CTRL_CAP + OUT_CAP + VIDEO_CAP + AUDIO_CAP;
+const size_t BUF_SIZE = RX_CAP * 3 + CTRL_CAP + OUT_CAP + VIDEO_CAP + AUDIO_CAP;
 
 extern "C" void cli_random(uint8_t *p, size_t n) { esp_fill_random(p, n); }
 
@@ -49,13 +50,20 @@ static void saveClients() {
 }
 
 // The radio under a slot: ble_link's peer slots, or the Wi-Fi link.
-static uint16_t mtu(int slot) { return slot == CLI_TCP_SLOT ? CLI_TCP_MTU + 3 : ble_cli_mtu(slot); }
-static bool linkUp(int slot) { return slot == CLI_TCP_SLOT ? cli_tcp_up() : ble_cli_subscribed(slot); }
+static uint16_t mtu(int slot) {
+  return slot == CLI_TCP_SLOT ? CLI_TCP_MTU + 3 : slot == CLI_USB_SLOT ? CLI_USB_MTU + 3 : ble_cli_mtu(slot);
+}
+static bool linkUp(int slot) {
+  return slot == CLI_TCP_SLOT ? cli_tcp_up() : slot == CLI_USB_SLOT ? cli_usb_up() : ble_cli_subscribed(slot);
+}
 static bool notify(int slot, const uint8_t *p, size_t n, bool video, uint32_t timeout_ms) {
-  return slot == CLI_TCP_SLOT ? cli_tcp_send(p, n, timeout_ms) : ble_cli_notify(slot, p, n, video, timeout_ms);
+  if (slot == CLI_TCP_SLOT) return cli_tcp_send(p, n, timeout_ms);
+  if (slot == CLI_USB_SLOT) return cli_usb_send(p, n);
+  return ble_cli_notify(slot, p, n, video, timeout_ms);
 }
 static void drop(int slot) {
   if (slot == CLI_TCP_SLOT) cli_tcp_drop();
+  else if (slot == CLI_USB_SLOT) cli_usb_drop();
   else ble_cli_drop(slot);
 }
 
@@ -65,7 +73,8 @@ void cli_begin() {
   if (!p) return;
   rxText[0] = p;
   rxText[1] = p + RX_CAP;
-  ctrlBuf = p + RX_CAP * 2;
+  rxText[2] = p + RX_CAP * 2;
+  ctrlBuf = p + RX_CAP * 3;
   ctrlOut = ctrlBuf + CTRL_CAP;
   videoOut = ctrlOut + OUT_CAP;
   audioOut = videoOut + VIDEO_CAP;
@@ -103,7 +112,8 @@ static void error(int slot, const char *why) { plain(slot, CLI_ERROR, (const uin
 static void pair(int slot, const uint8_t *p, size_t n) {
   if (n != 32 + CLI_ID_LEN) return error(slot, "bad pair request");
   if (slot == CLI_TCP_SLOT) return error(slot, "pair over Bluetooth");  // the pairing window is for whoever is near
-  if (!ble_pair_window_open())
+  // A computer the board is plugged into by USB is near: no window (the user picked the port in the browser).
+  if (slot != CLI_USB_SLOT && !ble_pair_window_open())
     return error(slot, "pairing window closed: unplug and replug the board, then pair within 3 minutes");
   uint8_t priv[32], pub[32], key[CLI_KEY_LEN];
   esp_fill_random(priv, sizeof priv);
@@ -147,7 +157,7 @@ static void hello(int slot, const uint8_t *p, size_t n) {
 
 static void data(int slot, const uint8_t *p, size_t n) {
   Session &s = sessions[slot];
-  uint8_t *text = rxText[slot == CLI_TCP_SLOT];
+  uint8_t *text = rxText[slot < CLI_TCP_SLOT ? 0 : slot - CLI_TCP_SLOT + 1];  // one per reading task
   uint32_t ctr;
   if (!s.welcomed || !text || n > RX_CAP + CLI_OVERHEAD) return;
   int len = cli_open(s.c2b, 'C', p, n, &ctr, text);
@@ -163,7 +173,7 @@ static void data(int slot, const uint8_t *p, size_t n) {
     s.authed = true;
     audioOn = false;  // asked again by every session
     gen++;
-    board_log(slot == CLI_TCP_SLOT ? "cli: session up (wifi)" : "cli: session up");
+    board_log(slot == CLI_TCP_SLOT ? "cli: session up (wifi)" : slot == CLI_USB_SLOT ? "cli: session up (usb)" : "cli: session up");
   }
   if (len > 1 && text[0] == 'c') ble_cli_push_cmd((const char *)text + 1, len - 1);
 }

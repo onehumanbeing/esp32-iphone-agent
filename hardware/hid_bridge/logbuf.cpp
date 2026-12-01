@@ -1,4 +1,5 @@
 #include "logbuf.h"
+#include "cli_usb.h"
 #include <stdarg.h>
 #include "esp_heap_caps.h"
 #include "src/log/logring.h"
@@ -43,7 +44,7 @@ void board_log(const char *fmt, ...) {
   va_end(ap);
   size_t n = strlen(line);
   if (n && line[n - 1] == '\n') line[--n] = 0;
-  Serial.println(line);
+  cli_usb_print(line);  // never inside a USB record; muted while the USB link runs
   board_log_keep(line);
   relayLine(line);
 }

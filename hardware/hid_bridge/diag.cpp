@@ -1,4 +1,5 @@
 // The periodic `diag` lines, see diag.h.
+#include "cli_usb.h"
 #include "diag.h"
 #include <stdarg.h>
 #include "ble_link.h"
@@ -59,7 +60,7 @@ static void line(const char *fmt, ...) {
   va_start(ap, fmt);
   vsnprintf(b, sizeof b, fmt, ap);
   va_end(ap);
-  Serial.println(b);
+  cli_usb_print(b);
   relayLine(b);
 }
 
