@@ -596,8 +596,9 @@ String statusJson(bool full, char who) {
   bool app = ble_app_active();
   if (who == FROM_CLI) {  // the CLI's own link, not the app's (ble.mtu above is the app's)
     size_t l = strlen(s);
-    snprintf(s + l - 1, sizeof s - l + 1, ",\"link\":{\"via\":\"%s\",\"mtu\":%u,\"kbps\":%lu}}", cliVia(),
-             cli_mtu(), (unsigned long)(cli_wifi() ? cli_tcp_kbps() : cli_slot() == CLI_USB_SLOT ? cli_usb_kbps() : ble_kbps()));
+    snprintf(s + l - 1, sizeof s - l + 1, ",\"link\":{\"via\":\"%s\",\"mtu\":%u,\"kbps\":%lu},\"txs\":%u}", cliVia(),
+             cli_mtu(), (unsigned long)(cli_wifi() ? cli_tcp_kbps() : cli_slot() == CLI_USB_SLOT ? cli_usb_kbps() : ble_kbps()),
+             ble_tx_stack_left());
   }
   const char *owner = arb_owner_name(arb_owner(app, cli_slot() >= 0));
   size_t len = strlen(s);

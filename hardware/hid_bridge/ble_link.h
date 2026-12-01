@@ -27,6 +27,7 @@ uint8_t ble_phy();       // 1 or 2 (Mbit)
 uint32_t ble_kbps();     // video bytes out, last second
 uint32_t ble_drops();    // video notifies we failed to send
 uint32_t ble_reply_drops();  // replies that never got out to a subscribed peer
+unsigned ble_tx_stack_left();  // the ble_tx task's smallest free stack so far, in bytes
 int ble_peers();         // connected centrals
 // For the `diag` lines: running totals since boot; maxWaitMs (the longest a notify waited for the host to take it,
 // any channel) restarts on every call.

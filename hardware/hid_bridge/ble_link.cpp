@@ -544,6 +544,9 @@ static void dropIdleLinks() {
   }
 }
 
+static TaskHandle_t txHandle;
+unsigned ble_tx_stack_left() { return txHandle ? (unsigned)uxTaskGetStackHighWaterMark(txHandle) : 0; }
+
 static void txTask(void *) {
   static Text t;
   for (;;) {
@@ -712,7 +715,9 @@ void ble_begin(const String &name) {
   advLock = xSemaphoreCreateMutex();
   setUpAdvertising(name.c_str());
   advertise();
-  xTaskCreatePinnedToCore(txTask, "ble_tx", 3072, NULL, 3, NULL, 1);
+  // 3072 overflowed (0.2.14 crash: board_log's two line buffers + vsnprintf + NimBLE's printf, under heap poisoning
+  // the next malloc found the trampled block). `txs` in the CLI status shows what is left.
+  xTaskCreatePinnedToCore(txTask, "ble_tx", 6144, NULL, 3, &txHandle, 1);
   ctrlMax = ble_hs_hci_avail_pkts;
   board_log("ble: %s, msys %d x %d (%d free), acl rx %d, controller acl tx %u, mtu %d, coc %d x %d\n",
                 NimBLEDevice::getVersion(), os_msys_count(), MYNEWT_VAL(MSYS_1_BLOCK_SIZE), os_msys_num_free(),
