@@ -125,6 +125,23 @@ the session moves there and BLE stays connected as the way back.
   lock the board to its iPhone this way), `own off` forgets it.
 - `ESP32AGENT_TRANSPORT=ble` (or `esp32agent net via ble`) keeps the session on BLE.
 
+## USB link
+A computer the board is plugged into by USB (the web Playground over Web Serial) uses the board's USB serial port
+(firmware 0.2.14). About 750 KB/s against Bluetooth's ~16 KB/s, so a late joiner gets the video it missed in seconds.
+- **Records** `[0xA5 0x5A][u16 LE length][frame]` carry the frames above, unchanged: up to 1460 bytes from the board,
+  600 to it. A record starts only at the beginning of a line; anything else is a text line, so the plain serial
+  commands (`0 status` and the like) keep working when no session is up. While a session is up the board prints no
+  log lines on the port.
+- **Open at any baud rate except 1200** (a USB CDC port ignores it; 1200 restarts the board into its download mode).
+- **PAIR needs no pairing window** on USB: whoever plugged the board in is near it. HELLO/WELCOME as over BLE.
+- **Input mode.** In Bluetooth input mode the board's USB offers only the serial port (no mouse or keyboard to this
+  computer). In USB input mode the USB link refuses mouse and keyboard commands with `err switch the board to
+  Bluetooth input first (hidmode ble)`; `hidmode ble` is allowed and restarts the board into Bluetooth input. The
+  USB product id stays 0x841F in both modes.
+- **Session end.** Closing the port ends the session. When the board drops it (the app took the board) it sends an
+  error frame `session dropped` first, since the port stays open; the status sent before says why (`owner` `app`).
+  The CLI's status has `link` `via` `usb`.
+
 ## Sharing the phone with the app
 One side drives the phone at a time, and the app wins (`hardware/hid_bridge/src/hid/arbiter.h`). The app runs
 unchanged and never sees a new error.
