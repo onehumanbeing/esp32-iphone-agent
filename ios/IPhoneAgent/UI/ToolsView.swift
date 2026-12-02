@@ -13,7 +13,7 @@ struct ToolsView: View {
 
     var body: some View {
         Form {
-            Section {
+            HeaderSection {
                 ForEach(shown) { tool in
                     ToolRow(tool: tool, store: store, keyed: trial.keyed) { editing = tool }
                 }
@@ -21,7 +21,7 @@ struct ToolsView: View {
             } footer: {
                 Text("Before acting, the agent can look up what the task names, such as a product, a brand or a place, so a misspelt name or a product that doesn't exist doesn't send it scrolling.")
             }
-            Section {
+            HeaderSection {
                 Button(action: startImport) { Label("Import Tools…", systemImage: "square.and.arrow.down") }
                 if !store.imported.isEmpty {
                     ShareLink(item: ToolsFile(data: store.export()), preview: SharePreview("Manina AI Tools")) {
@@ -130,7 +130,7 @@ private struct ToolKeySheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                HeaderSection {
                     SecureField("API key", text: $key)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 } footer: {

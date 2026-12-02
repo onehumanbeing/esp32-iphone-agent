@@ -13,7 +13,7 @@ struct ReplanSheet: View {
             if let item = intents.item(id) {
                 let steps = item.steps ?? []
                 List {
-                    Section("Name") {
+                    HeaderSection("Name") {
                         if proposal.name.isEmpty || proposal.name == item.name {
                             Text(verbatim: item.name)
                         } else {
@@ -21,7 +21,7 @@ struct ReplanSheet: View {
                             Text(verbatim: proposal.name)
                         }
                     }
-                    Section {
+                    HeaderSection {
                         ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
                             let edit = proposal.edits[safe: i] ?? .keep
                             Label { Text(verbatim: Replan.describe(edit, step: step)).lineLimit(3) } icon: {
@@ -33,7 +33,7 @@ struct ReplanSheet: View {
                         Text(proposal.changes == 0 ? "The steps still fit the new instruction." : "\(proposal.changes) steps change.")
                     }
                     if !proposal.hints.isEmpty || !item.checklist.isEmpty {
-                        Section("Checklist") {
+                        HeaderSection("Checklist") {
                             ForEach(proposal.hints, id: \.self) { Text(verbatim: $0) }
                             ForEach(item.checklist.filter { !proposal.hints.contains($0) }, id: \.self) {
                                 Text(verbatim: $0).strikethrough().foregroundStyle(.secondary)

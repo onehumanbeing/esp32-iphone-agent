@@ -42,9 +42,11 @@ final class ElementsReport: @unchecked Sendable {
 
     /// The header for the next actor request, once per look.
     func take() -> [String: String] {
-        lock.withLock {
-            defer { pending = nil }
-            return pending.map { [Self.header: $0] } ?? [:]
-        }
+        // kept until the next look's boxes replace it: a look ahead that was cancelled, or a retry, took it and the
+        // request that counted went without (2026-12-01). The gateway files boxes by their image's sha256, so the
+        // same boxes on two calls are one record.
+        let value: String? = lock.withLock { pending }
+        DebugLog.write(value.map { "elements: sent \($0.count) bytes" } ?? "elements: none for this request")
+        return value.map { [Self.header: $0] } ?? [:]
     }
 }

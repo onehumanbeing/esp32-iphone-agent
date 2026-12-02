@@ -20,7 +20,8 @@ AI コーディングアシスタント（Claude Code、Codex、Cursor、Copilot
 
 <p align="center">
   <b>人と同じように本物の iPhone を操作する AI エージェント。</b><br>
-  約 $7 の ESP32-S3 ボードが目（AirPlay）と手（USB または Bluetooth HID）になります。脱獄不要、パソコン不要、オープンソース。
+  約 $7 の ESP32-S3 ボードが目（AirPlay）と手（USB または Bluetooth HID）になります。脱獄不要、パソコン不要、オープンソース。<br>
+  <b>iPhone 8 から最新の iPhone まですべて対応（iOS 16.4+）、Android 6.0+ にも対応。</b>
 </p>
 
 <p align="center">
@@ -31,6 +32,7 @@ AI コーディングアシスタント（Claude Code、Codex、Cursor、Copilot
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
+  <img src="https://img.shields.io/badge/Android-6.0%2B-111111?style=flat-square&logo=android" alt="Android 6.0+">
 </p>
 
 <p align="center">

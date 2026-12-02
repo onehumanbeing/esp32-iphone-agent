@@ -27,7 +27,7 @@ struct DecidersPanel: View {
         Group {
             if inForm {  // the sheets come from the Form around it (ModelSettingsView), never from this row
                 PlanCard(inForm: true)
-                hooked(Section { rows } header: { header.textCase(nil) } footer: { footerText })
+                hooked(HeaderSection { rows } header: { header.textCase(nil) } footer: { footerText })
             } else {
                 hooked(VStack(alignment: .leading, spacing: Space.s) {
                     PlanCard().padding(.bottom, Space.m)
@@ -144,7 +144,7 @@ struct DecidersPanel: View {
     }
 
     private func title(_ decider: Decider) -> LocalizedStringKey {
-        decider == .jev ? "Jev (decision model)" : "Large Language Model"
+        decider == .jev ? "Manina AI" : "Large Language Model"
     }
 
     private func label(_ decider: Decider) -> some View {

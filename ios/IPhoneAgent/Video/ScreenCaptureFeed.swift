@@ -95,6 +95,12 @@ struct ScreenCaptureError: LocalizedError {
         }
         if capturing { return }
         guard !choosing, stream == nil else { throw ScreenCaptureError(message: String(localized: "Screen sharing is already starting.")) }
+        // Coming to the front (a Shortcut or the harness opening the app) passes through inactive for a moment: wait
+        // for it rather than refuse (2026-12-02: a run sent then was refused and never started). Background still is.
+        let entered = now()
+        while UIApplication.shared.applicationState == .inactive, now() - entered < 1.5 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
         guard UIApplication.shared.applicationState == .active else {
             throw ScreenCaptureError(message: String(localized: "Open the app to allow screen sharing."))
         }
@@ -120,6 +126,7 @@ struct ScreenCaptureError: LocalizedError {
             _ = try await image(timeout: 5)
             choosing = false
             DebugLog.write(String(format: "capture: authorized and ready in %.3f s", now() - began))
+            try await backInFront()
         } catch {
             if generation == id {
                 await stop()
@@ -131,6 +138,19 @@ struct ScreenCaptureError: LocalizedError {
         note = String(localized: "Screen capture requires a physical iPhone.")
         throw ScreenCaptureError(message: note)
         #endif
+    }
+
+    /// Frames start once the user taps Share, but iOS 27 keeps the sharing sheet over the app until a tap elsewhere
+    /// (or a gesture) closes it; a Home swipe sent then only closes the sheet (2026-12-02, iPhone 15). Give the sheet a
+    /// moment to close on its own; if it is still up, the start's departure swipes once more (AppModel.leaveApp).
+    private func backInFront(most: Double = 2) async throws {
+        let began = now()
+        guard UIApplication.shared.applicationState != .active else { return }
+        while UIApplication.shared.applicationState != .active, now() - began < most {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        DebugLog.write(String(format: "capture: the sharing sheet %@ after %.2f s",
+                              UIApplication.shared.applicationState == .active ? "closed" : "is still up", now() - began))
     }
 
     #if canImport(ScreenCaptureKit)

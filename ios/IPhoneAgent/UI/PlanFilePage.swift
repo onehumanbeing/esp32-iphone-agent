@@ -27,7 +27,7 @@ struct PlanFilePage: View {
             if let plan {
                 List {
                     header(plan)
-                    Section("Plan") {
+                    HeaderSection("Plan") {
                         if editing {
                             TextEditor(text: $draft).frame(minHeight: 280).font(.body)
                         } else {
@@ -60,7 +60,7 @@ struct PlanFilePage: View {
 
     @ViewBuilder private func header(_ plan: PlanFile) -> some View {
         let intent = app.intents.items.first { $0.id == plan.intent }
-        Section {
+        HeaderSection {
             HStack(spacing: Space.m) {
                 Image(systemName: intent?.symbol ?? "questionmark")
                     .font(.title3).foregroundStyle(.white)

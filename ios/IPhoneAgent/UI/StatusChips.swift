@@ -24,8 +24,11 @@ struct StatusChips: View {
             // Mouse is the board's own word; Pointer needs evidence on this iPhone (PointerProof): green once seen,
             // red when surely not seen, orange until then (checking, or mirroring can't show it yet)
             // red, too, while AssistiveTouch is off (iOS draws no pointer then), green again on its own once it's on
+            // Screen Recording: nothing is captured between runs, so no look can prove the pointer; calibrated and not
+            // surely missing is ready (the run's own start checks it on the captured screen)
             chip(calibrator.busy ? "Calibrating" : "Pointer", "scope",
-                 ok: calibrator.hasValidCalibration && calibrator.pointerProven,
+                 ok: calibrator.hasValidCalibration
+                     && (calibrator.pointerProven || app.onDeviceCapture && !calibrator.pointerMissing),
                  busy: calibrator.busy || calibrator.proving,
                  page: .act)
             chip(app.settings.provider == .handsyTrial && app.modelOK == false

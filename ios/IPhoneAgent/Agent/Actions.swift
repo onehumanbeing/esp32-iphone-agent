@@ -69,7 +69,10 @@ enum Actions {
         }
         let numbers = matches(#"-?\d+(?:\.\d+)?"#, in: rest).compactMap { Double($0) }.map { Int($0) }
         if name == "wait", let n = numbers.first {  // wait 10: up to that long (WaitFor); wait 0: until a change
-            return WaitFor.seconds(n).map { ["action": .str(name), "seconds": .num($0)] } ?? ["action": .str(name)]
+            // wait 30 full: the whole 30 s (an ad's reward), not until the first change
+            let full = rest.lowercased().contains("full")
+            return WaitFor.seconds(n).map { full ? ["action": .str(name), "seconds": .num($0), "full": .bool(true)]
+                                                 : ["action": .str(name), "seconds": .num($0)] } ?? ["action": .str(name)]
         }
         // tap 发送: words without quotes and no numbers are the words too (Qwen wrote it so; the whole reply was taken
         // as off-format and asked again, 5 s, in most runs of 2026-11-23)

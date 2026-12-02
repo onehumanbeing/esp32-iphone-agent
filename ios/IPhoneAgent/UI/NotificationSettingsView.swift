@@ -9,7 +9,7 @@ struct NotificationSettingsView: View {
     var body: some View {
         Form {
             Section { MirroringNotificationsHint() }
-            Section {
+            HeaderSection {
                 Toggle(isOn: $settings.runEndNotifications) {
                     SettingsLabel(title: "When a run ends", symbol: "bell.badge.fill", color: .red)
                 }
@@ -20,7 +20,7 @@ struct NotificationSettingsView: View {
             } footer: {
                 Text("When a run ends: a notification with the answer when it is done, or why it did not finish. Questions during a run always notify with a sound, so a run never waits for you unseen.")
             }
-            Section {
+            HeaderSection {
                 Button {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 } label: {

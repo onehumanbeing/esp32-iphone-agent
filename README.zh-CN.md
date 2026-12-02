@@ -20,7 +20,8 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 
 <p align="center">
   <b>一个像人一样操作真 iPhone 的 AI Agent。</b><br>
-  一块约 40 元的 ESP32-S3 板子当它的眼睛（AirPlay）和手（USB 或蓝牙键鼠）。不越狱，不用电脑，开源。
+  一块约 40 元的 ESP32-S3 板子当它的眼睛（AirPlay）和手（USB 或蓝牙键鼠）。不越狱，不用电脑，开源。<br>
+  <b>从 iPhone 8 到最新款 iPhone 都能用（iOS 16.4+），安卓 6.0 及以上也支持。</b>
 </p>
 
 <p align="center">
@@ -31,6 +32,7 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
+  <img src="https://img.shields.io/badge/Android-6.0%2B-111111?style=flat-square&logo=android" alt="Android 6.0+">
 </p>
 
 <p align="center">

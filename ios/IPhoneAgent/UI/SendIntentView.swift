@@ -15,7 +15,7 @@ struct SendIntentView: View {
 
     var body: some View {
         List {
-            Section {
+            HeaderSection {
                 Toggle("Include blurred screenshots", isOn: $screenshots).disabled(!hasScreens)
             } footer: {
                 Text("Screenshots are your choice and off by default. If you include them, text on them is pixelated and the status bar is blacked out on your iPhone, and the mail asks our model to blur anything left, like faces and photos, before anyone looks. Typed text, your model key and network names are removed. You see the mail before it is sent.")

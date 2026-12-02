@@ -58,17 +58,36 @@ extension AgentLoop {
     /// the model call, so waiting for it is shorter than reading the screen again. More than `FramePrep.behind` past
     /// the reply twice in a row = this phone is too slow for it: the rest of the run builds none (`treesLate`).
     func lateLookTree(for shot: Data) async -> UITree? {
-        guard shot == lookFrame, lookTree == nil, wantsTree else { return nil }
+        guard shot == lookFrame, lookTree == nil, wantsTree, treesLate < FramePrep.lateLimit else { return nil }
         let started = now()
         let tree = await framePrep.tree(for: shot, within: FramePrep.lateTreeWait)
         let waited = now() - started
         treesLate = tree != nil && waited < FramePrep.behind ? 0 : treesLate + 1
         DebugLog.write(String(format: "tree for the tap checks: %@ after %.2f s more", tree == nil ? "none" : "built", waited)
-                       + (wantsTree ? "" : "; no tree for the rest of the run (late \(treesLate) times in a row)"))
+                       + (treesLate < FramePrep.lateLimit ? "" : "; the tap checks stop waiting for it (late \(treesLate) times in a row)"))
         guard let tree else { return nil }
         lookTree = tree
         if let sent = lookSent { ElementsReport.shared.set(tree, image: sent) }
         return tree
+    }
+
+    /// The look went before its tree was built: the tree goes on building beside the model call, and once it is
+    /// there its element boxes go with the next actor request (X-Handsy-Elements, free line only; Settings). Never
+    /// waited on. A tree slower than `FramePrep.slowTree` counts toward `slowTrees` (the phone is too slow for it).
+    func reportTreeWhenBuilt(frame: Data, sent: Data) {
+        Task { [weak self] in
+            guard let self else { return }
+            let started = now()
+            guard let tree = await framePrep.tree(for: frame, within: FramePrep.reportTreeWait) else {
+                DebugLog.write(String(format: "elements: no tree within %.0f s", FramePrep.reportTreeWait))
+                return
+            }
+            slowTrees = tree.totalSeconds > FramePrep.slowTree ? slowTrees + 1 : 0
+            if !wantsTree { DebugLog.write(String(format: "tree took %.1f s: no tree for the rest of the run", tree.totalSeconds)) }
+            if lookFrame == frame, lookTree == nil { lookTree = tree }
+            ElementsReport.shared.set(tree, image: sent)
+            DebugLog.write(String(format: "elements: tree built %.2f s after the look", now() - started))
+        }
     }
 
     /// The lines of `shot` only when they are already read (the look's tree, or kept): Enter never waits for a read.

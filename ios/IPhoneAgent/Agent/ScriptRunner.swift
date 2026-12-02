@@ -12,9 +12,16 @@ import Foundation
 extension AgentLoop {
     enum ScriptResult { case next, handOver, ended }
 
-    nonisolated static let subGoalSteps = 12
+    /// A part with no budget of its own ran as long as a whole run may, or its screen stalled: the model takes the
+    /// rest of the task (not a failure).
+    struct PartOverrun: Error { let why: String }
 
     func scriptStep() async throws -> ScriptResult {
+        do { return try await scriptStepBody() }
+        catch let over as PartOverrun { return await handOver(replay.next + 1, over.why) }
+    }
+
+    private func scriptStepBody() async throws -> ScriptResult {
         guard let step = replay.current else { return try await scriptFinished() }
         let n = replay.next + 1
         let name = step.action["action"]?.str ?? ""
@@ -22,7 +29,7 @@ extension AgentLoop {
         if !replay.isScript && !Replay.replayable.contains(name) { return await handOver(n, "not a move") }
         switch name {
         case "ai":
-            guard try await subGoal(step.action["goal"]?.str ?? "", budget: step.action["budget"]?.int ?? Self.subGoalSteps,
+            guard try await subGoal(step.action["goal"]?.str ?? "", budget: step.action["budget"]?.int,
                                   endText: step.action["end_text"]?.str, endAfter: step.action["end_after"]?.str) else { return .ended }
         case "manual":
             guard try await handToUser(step.action["reason"]?.str ?? "") else { return .ended }
@@ -138,7 +145,11 @@ extension AgentLoop {
     /// The model does one sub-goal from the current screen, with no planner call. True = it said done.
     /// `endText`: a regex; once a line on screen matches (a call's "Call Ended"), the part is over without the model.
     /// `endAfter`: an action ("type") that ends the part once it went through, without a round to say done.
-    func subGoal(_ goal: String, budget: Int = AgentLoop.subGoalSteps, endText: String? = nil,
+    /// `budget`: rounds an intent's author gave the part (a call's parts); past it the part failed. Without one
+    /// there is no part limit: a 12-round default cut a 15-minute TikTok part at ~3 min and called it model_fail
+    /// (2026-12-02, 3 runs). Only a part as long as a whole run (`stepLimit`) or with a stalled screen stops, and the
+    /// model then goes on with the whole task (`PartOverrun`).
+    func subGoal(_ goal: String, budget: Int? = nil, endText: String? = nil,
                  endAfter: String? = nil) async throws -> Bool {
         let whole = task
         task = goal + "\n(This is one part of: \(whole). Say done as soon as this part is done.)"
@@ -149,7 +160,18 @@ extension AgentLoop {
         // was missed and the model went on in Control Center and Recents, about to call again (2026-11-13).
         let watch = endText.map { EndWatch(pattern: $0, frame: { [weak self] in self?.screen?.frame }) }
         defer { watch?.stop() }
-        for _ in 0..<budget {
+        var rounds = 0, stalls = 0
+        while true {
+            if let budget, rounds >= budget {
+                record(nil, ["action": .str("fail"), "reason": .str("part not done in \(budget) steps: \(goal)")])
+                return false
+            }
+            if budget == nil, rounds >= stepLimit || stalls >= maxStalls {
+                let why = stalls >= maxStalls ? "the screen did not change in \(stalls) steps" : "\(rounds) steps"
+                DebugLog.write("script: part \"\(goal.prefix(60))\" still going after \(why); the model takes the whole task")
+                throw PartOverrun(why: "part still going after \(why)")
+            }
+            rounds += 1
             if let watch, let hit = await watch.hit() {
                 record(screen?.frame, ["action": .str("ai done"), "answer": .str("ended: \"\(hit)\" showed")])
                 return true
@@ -161,29 +183,57 @@ extension AgentLoop {
                     record(screen?.frame, ["action": .str("ai done"), "answer": .str("ended after \(endAfter)")])
                     return true
                 }
+                stalls = StallCount.next(stalls, after: steps)
                 continue
             }
             guard steps.last?["action"]?.str == "done" else { return false }  // fail ends the run
             steps[steps.count - 1]["action"] = .str("ai done")
             return true
         }
-        record(nil, ["action": .str("fail"), "reason": .str("part not done in \(budget) steps: \(goal)")])
-        return false
     }
 
     /// The screen no longer matches a recorded move: the model does that step on the screen it sees, or skips it.
     /// `seen`: the text near an unlabelled tap's spot on its reference screen (`nearText`).
+    /// The model may go on past the step it repairs (it sees the whole task): it says so ("through step K") and the
+    /// script resumes after K instead of looking for, and repairing, steps already done (issue #215: three more
+    /// moves at ~3.3 s of reads and a model call each, after the repair had finished the flow).
     private func repair(_ step: Replay.Step, _ n: Int, _ why: String, seen: String? = nil) async throws -> Bool {
         replay.miss(why)
         DebugLog.write("script step \(n): \(why) → AI repairs it")
-        return try await subGoal(Self.repairGoal(step.action, n, seen: seen))
+        let later = Self.laterMoves(replay.steps, after: replay.next)
+        guard try await subGoal(Self.repairGoal(step.action, n, seen: seen, later: later)) else { return false }
+        if let answer = steps.last?["answer"]?.str, let k = Self.doneThrough(answer, after: n, last: n + later.count), k > n {
+            for _ in n..<k { replay.advance() }  // scriptStep advances past step n itself
+            DebugLog.write("script: steps \(n + 1)-\(k) done in the repair; going on from \(k + 1)")
+            record(screen?.frame, ["action": .str("skipped"), "reason": .str("recorded steps \(n + 1)-\(k) done while repairing step \(n)")])
+        }
+        return true
     }
 
     /// The step in words, never its x/y (Replay.words); subGoal adds the whole task. The model may skip a step that
     /// this screen or the task doesn't need (2026-11-13: three minutes spent looking for a Send key with nothing typed).
-    nonisolated static func repairGoal(_ action: JObject, _ n: Int, seen: String?) -> String {
-        "Recorded step \(n) was: \(Replay.words(action, seen: seen)). Do that on this screen if it still applies. "
+    /// `later`: the next recorded moves in words, so the model can say which of them it did too.
+    nonisolated static func repairGoal(_ action: JObject, _ n: Int, seen: String?, later: [String] = []) -> String {
+        var goal = "Recorded step \(n) was: \(Replay.words(action, seen: seen)). Do that on this screen if it still applies. "
             + "If it does not apply on this screen, or the task does not need it, say done to skip it."
+        guard !later.isEmpty else { return goal }
+        goal += " The next recorded steps are: "
+            + later.enumerated().map { "\(n + 1 + $0.offset)) \($0.element)" }.joined(separator: "; ")
+            + ". If you also did some of them, end your done answer with \"through step K\" (K = the last one done)."
+        return goal
+    }
+
+    /// Up to 4 recorded moves after index `i`, in words; stops at a step that is not a move (ai, manual, a note).
+    nonisolated static func laterMoves(_ steps: [Replay.Step], after i: Int) -> [String] {
+        Array(steps.dropFirst(i + 1).prefix { Replay.replayable.contains($0.action["action"]?.str ?? "") }
+            .prefix(4).map { Replay.words($0.action, seen: $0.seen) })
+    }
+
+    /// "through step K" in the model's done answer, K within (n, last]; nil otherwise.
+    nonisolated static func doneThrough(_ answer: String, after n: Int, last: Int) -> Int? {
+        guard let r = answer.range(of: #"through step (\d+)"#, options: [.regularExpression, .caseInsensitive]),
+              let k = Int(answer[r].filter(\.isNumber)), k > n, k <= last else { return nil }
+        return k
     }
 
     /// What names an unlabelled tap: the text near its spot on its reference screen (OCR). nil for other steps.

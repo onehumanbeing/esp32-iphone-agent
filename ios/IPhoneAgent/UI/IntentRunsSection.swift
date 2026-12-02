@@ -11,7 +11,7 @@ struct IntentRunsSection: View {
     var body: some View {
         let runs = Array(item.runs.reversed())
         if !runs.isEmpty {
-            Section {
+            HeaderSection {
                 ForEach(runs.prefix(Self.shown), id: \.run) { stat in
                     IntentRunRow(app: app, stat: stat)
                 }
@@ -29,7 +29,7 @@ struct IntentRunsSection: View {
             }
             .task(id: item.runs.last?.run) { files = outputs(runs) }
             if !files.isEmpty {
-                Section("Files") {
+                HeaderSection("Files") {
                     ForEach(files, id: \.self) { file in
                         Button { open = RunOutput(item: file) } label: { RunOutputLabel(item: file) }
                             .foregroundStyle(.primary)

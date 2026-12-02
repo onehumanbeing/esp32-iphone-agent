@@ -257,7 +257,11 @@ extension Gestures {
     /// Trees late in a row this run. A slow phone (iPhone X: OCR 3.4-7 s) never has it in time: each look waited
     /// 1.2 s for nothing and the OCR held the CPU (2026-11-23, 6 of 6 looks late); from `FramePrep.lateLimit` on, none is built.
     var treesLate = 0
-    var wantsTree: Bool { screenTree && !serverTree && treesLate < FramePrep.lateLimit }
+    /// Trees that took longer than `FramePrep.slowTree` to build, in a row: a phone that slow (iPhone X) builds none
+    /// for the rest of the run. Lateness against a fast reply alone no longer stops the tree (2026-12-01: with
+    /// 0.7 s replies a 13 Pro's 2 s tree was "late" twice by the third step, and the element boxes stopped for the run).
+    var slowTrees = 0
+    var wantsTree: Bool { screenTree && !serverTree && slowTrees < FramePrep.lateLimit }
     var listRead = false, backChecked = false  // the list read past the goal's dates; a scroll back up was refused once
     /// Who answered the last request (servedModel, e.g. "handsy-jev" when Jev took the step).
     var lastServed: String?
@@ -517,6 +521,7 @@ extension Gestures {
             if role == "actor" {
                 (lookTree, lookFrame, lookSent) = (tree, frame, sent)
                 if let tree, let sent { ElementsReport.shared.set(tree, image: sent) }
+                else if wantTree, let frame, let sent { reportTreeWhenBuilt(frame: frame, sent: sent) }
                 if let tree, !recordFields.isEmpty { seenLines.add(tree.lines.map(\.text)) }
             }
             if role == "actor", let frame, let sent { offerToRecorder(full: frame, sent: sent) }
@@ -850,7 +855,9 @@ extension Gestures {
         let batch = inventory.needed && mode != .never && AskMode.kind(reason) != .send
         let asks = onConfirm != nil && (always || mode.asks(reason) || batch)
         if !asks {
-            if policy.unattended {
+            // Unattended, a send the settings don't ask about goes out: a scheduled "send X to Y" is the task itself
+            // (11-30: 18 runs held by our own guards, sends among them). Payments, deletes and changes stay skipped.
+            if policy.unattended, !AskMode.plainSend(reason) {
                 record(nil, ["action": .str("skipped"), "confirmed_by": .str("policy"),
                              "reason": .str("not done unattended (a risky step is never approved on its own): \(reason)")])
                 return false
@@ -1232,7 +1239,7 @@ extension Gestures {
             }
             acts[0]["think_s"] = .num(seconds)
             if lastServed == "handsy-jev" { acts[0]["jev"] = .bool(true) }  // Jev took this step
-            if checkpoints.answered, lastServed != Trial.model { acts[0]["planner"] = .bool(true) }  // a checkpoint round
+            if checkpoints.answered, !Trial.isAgentModel(lastServed) { acts[0]["planner"] = .bool(true) }  // a checkpoint round
             return acts.map { Planned(act: $0, shot: frame) }
         }
         throw Actions.ParseError(message: "actor gave no valid action: \(reply.prefix(200))")

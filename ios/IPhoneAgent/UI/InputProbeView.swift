@@ -16,7 +16,7 @@ struct InputProbeView: View {
                     .frame(height: 260)
                     .overlay { Text(verbatim: "Tap here").font(.title2).foregroundStyle(.secondary).allowsHitTesting(false) }
                 List {
-                    Section {
+                    HeaderSection {
                         TextField(text: $log.label) { Text(verbatim: "Label (finger, board, finger+mirroring…)") }
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                         HStack {
@@ -29,8 +29,8 @@ struct InputProbeView: View {
                     } footer: {
                         Text(verbatim: "Set the label before tapping; each sample keeps the label it was taken with. Write file saves Documents/\(InputProbe.fileName).")
                     }
-                    Section { signalRows } header: { Text(verbatim: "Signals (live)") }
-                    Section {
+                    HeaderSection { signalRows } header: { Text(verbatim: "Signals (live)") }
+                    HeaderSection {
                         ForEach(log.samples.reversed(), id: \.index) { SampleRow(sample: $0) }
                     } header: { Text(verbatim: "Samples (\(log.samples.count))") }
                 }

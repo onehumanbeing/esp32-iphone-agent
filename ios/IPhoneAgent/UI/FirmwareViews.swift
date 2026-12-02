@@ -50,7 +50,7 @@ struct FirmwareSection: View {
     @State private var showing = false
 
     var body: some View {
-        Section {
+        HeaderSection {
             ValueRow(title: "Version", value: board.connected ? updater.current.description : "–")
             if updater.available, let release = updater.release {
                 Button { showing = true } label: { Label("Update to \(release.ver.description)", systemImage: "arrow.down.circle") }

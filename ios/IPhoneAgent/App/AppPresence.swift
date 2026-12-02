@@ -44,6 +44,9 @@ extension AppModel {
         if AssistiveButton.oldIPhone { departure.methods = [.assistive, .assistive] }
         // A Home-button iPhone over Bluetooth: the flick opens Control Center and the Home key is ignored
         else if AssistiveButton.viaMenu(noHomeKey: board.status?.isWirelessHID == true) { departure.methods = [.assistive, .assistive, .shortcut] }
+        // Screen Recording: the first swipe may only close iOS's sharing sheet, still over the app after Share
+        // (ScreenCaptureFeed.backInFront), so one more before the keys
+        else if onDeviceCapture { departure.methods = [.swipe, .swipe, .homeKey, .shortcut] }
         let away = try await departure.leave()
         // Which gesture really sends the app home, and how fast (a slow one shows the app switcher first).
         Analytics.capture("app_left", ["method": used?.rawValue ?? "none", "away": away,

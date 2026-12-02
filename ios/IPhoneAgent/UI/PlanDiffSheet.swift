@@ -9,7 +9,7 @@ struct PlanDiffSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                HeaderSection {
                     PlanReviewStatus(passed: proposal.verdictOK)
                     ForEach(proposal.notes) { note in
                         Text(verbatim: note.text).font(.subheadline)
@@ -19,7 +19,7 @@ struct PlanDiffSheet: View {
                 } footer: {
                     PlanDiffFooter(blocking: proposal.blocking)
                 }
-                Section("Changes") {
+                HeaderSection("Changes") {
                     if proposal.diff.isEmpty {
                         Text("No visible change").foregroundStyle(.secondary)
                     } else {

@@ -5,7 +5,7 @@ final class IntentFlowTests: XCTestCase {
     /// (CaptureBackend.Support): iOS 27+, built with Xcode 27+, the `screen-capture` background mode declared.
     @MainActor private func captureOffered(_ app: XCUIApplication) -> Bool {
         app.tabBars.buttons["Settings"].tap()
-        return app.buttons["capture-backend"].waitForExistence(timeout: 3)
+        return app.segmentedControls["capture-backend"].waitForExistence(timeout: 3)
     }
 
     @MainActor func testCaptureSelectionUpdatesHome() throws {
@@ -24,8 +24,7 @@ final class IntentFlowTests: XCTestCase {
         }
         for choice in ["AirPlay", "Screen Recording"] {
             app.tabBars.buttons["Settings"].tap()
-            app.buttons["capture-backend"].tap()
-            app.buttons[choice].tap()
+            app.segmentedControls["capture-backend"].buttons[choice].tap()
             app.tabBars.buttons["Agent"].tap()
             XCTAssertTrue(app.buttons["Model"].exists)
             XCTAssertEqual(app.buttons["Mirroring"].exists, choice == "AirPlay")
@@ -34,12 +33,14 @@ final class IntentFlowTests: XCTestCase {
                 XCTAssertTrue(source.waitForExistence(timeout: 5))
                 XCTAssertLessThan(source.frame.height, 60, "Capture chip must stay compact")
                 source.tap()
-                XCTAssertTrue(app.buttons["capture-backend"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.segmentedControls["capture-backend"].waitForExistence(timeout: 5))
             }
         }
     }
 
-    @MainActor func testSetupSkipsMirroringOnlyForOnDeviceCapture() throws {
+    /// Setup's See page: where Screen Recording is offered it is a choice there (Mirroring is not required); elsewhere
+    /// the page is mirroring only, as before.
+    @MainActor func testSetupOffersScreenRecordingWhereSupported() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-demoData", "NO", "-onboarded", "YES", "-sharePrivacyAsked", "YES",
@@ -57,8 +58,12 @@ final class IntentFlowTests: XCTestCase {
             app.buttons["Get Started"].tap()
             XCTAssertTrue(app.buttons["Later"].waitForExistence(timeout: 5))
             app.buttons["Later"].tap()
-            let expected = backend == "onDevice" && offered ? "Let Me Use the Pointer" : "Let Me See the Screen"
-            XCTAssertTrue(app.staticTexts[expected].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["Let Me See the Screen"].waitForExistence(timeout: 5))
+            let choice = app.segmentedControls["setup-capture-backend"]
+            XCTAssertEqual(choice.exists, offered)
+            if offered && backend == "onDevice" {
+                XCTAssertTrue(app.buttons["Continue"].isEnabled, "Screen Recording needs no Wi-Fi or mirroring")
+            }
             app.terminate()
         }
     }

@@ -301,6 +301,8 @@ import UIKit
         let link = app.board.commands.links
         if proof.verdict(on: link) == .seen { return .seen }
         guard !busy, !proving, app.board.connected, !app.agent.running, !MockMode.on else { return nil }
+        // Screen Recording captures only during a run: a look now has no screen and only wiggles the user's pointer
+        guard !app.onDeviceCapture else { return nil }
         proving = true
         defer { proving = false }
         // Idle on Home the board sends no video (`stream off`), so the look saw no new frame and could never tell

@@ -418,11 +418,14 @@ static void derive(const char *label, uint64_t id, const uint8_t aeskey[16], uin
 
 // The mirror task, stack in internal RAM; when that is too short (the StopWatch, 2026-11-22: screen, mic, Bluetooth and
 // the Wi-Fi link leave ~15 KB, and every mirroring setup failed), the stack comes from PSRAM instead.
+// Since 0.2.16 the stack is always in PSRAM: its 8 KB of internal RAM for the whole mirroring session left Bluetooth
+// short after hours (internal heap 16 KB, 2026-12-02); internal RAM only when PSRAM has no room.
 static bool start_task(void) {
-  if (xTaskCreatePinnedToCore(mirror_task, "mirror", 8 * 1024, NULL, 6, NULL, 0) == pdPASS) return true;
-  ap_log("mirror: no internal RAM for the task (free %u, largest %u), stack in PSRAM",
-         (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-  return xTaskCreatePinnedToCoreWithCaps(mirror_task, "mirror", 8 * 1024, NULL, 6, &ext_task, 0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS;
+  if (xTaskCreatePinnedToCoreWithCaps(mirror_task, "mirror", 8 * 1024, NULL, 6, &ext_task, 0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS)
+    return true;
+  ext_task = NULL;
+  ap_log("mirror: no PSRAM for the task stack, internal RAM (free %u)", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  return xTaskCreatePinnedToCore(mirror_task, "mirror", 8 * 1024, NULL, 6, NULL, 0) == pdPASS;
 }
 
 bool ap_mirror_start(const uint8_t aeskey[16], uint64_t stream_id, uint32_t remote_ip, uint16_t timing_rport) {

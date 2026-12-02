@@ -24,10 +24,16 @@ import XCTest
         XCTAssertTrue(value.hasSuffix("]]}"))
     }
 
-    func testTakeSendsOnce() {
+    func testTakeKeepsTheBoxesUntilTheNextLookReplacesThem() {
+        // a cancelled look ahead took them, and the request that counted went without (2026-12-01)
         let report = ElementsReport()
         report.set(UITree(w: 540, h: 1170, nodes: [UINode("icon", [0, 0, 10, 10])]), image: Data([0]))
-        XCTAssertNotNil(report.take()[ElementsReport.header])
+        let first = report.take()[ElementsReport.header]
+        XCTAssertNotNil(first)
+        XCTAssertEqual(report.take()[ElementsReport.header], first)
+        report.set(UITree(w: 540, h: 1170, nodes: [UINode("button", [0, 0, 20, 20])]), image: Data([1]))
+        XCTAssertNotEqual(report.take()[ElementsReport.header], first)
+        report.clear()
         XCTAssertTrue(report.take().isEmpty)
     }
 

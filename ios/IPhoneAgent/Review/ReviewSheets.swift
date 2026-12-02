@@ -11,7 +11,7 @@ struct FixSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                HeaderSection {
                     if let url = step.frame, let img = UIImage(contentsOfFile: url.path) {
                         GeometryReader { g in
                             Image(uiImage: img).resizable().scaledToFit()
@@ -33,7 +33,7 @@ struct FixSheet: View {
                 } footer: {
                     Text("Tap where it should have tapped. The green target marks it.")
                 }
-                Section("Note") {
+                HeaderSection("Note") {
                     TextField("e.g. Tap the + at the top right", text: $note, axis: .vertical).lineLimit(2...4)
                         .accessibilityIdentifier("intent.step.note")
                 }
@@ -72,8 +72,8 @@ struct OptimizeSheet: View {
             Group {
                 if let result {
                     List {
-                        Section("Before") { words(draft.prompt, draft.hints, muted: true) }
-                        Section("After") { words(result.prompt, result.hints, muted: false) }
+                        HeaderSection("Before") { words(draft.prompt, draft.hints, muted: true) }
+                        HeaderSection("After") { words(result.prompt, result.hints, muted: false) }
                     }
                 } else if let failure {
                     UnavailableView("Could not optimize", systemImage: "exclamationmark.triangle",
@@ -168,12 +168,12 @@ struct SaveIntentSheet: View {
                     }
                     .padding(.vertical, Space.xs)
                 }
-                Section("Instruction") {
+                HeaderSection("Instruction") {
                     TextField("What should the agent do?", text: $draft.prompt, axis: .vertical).lineLimit(2...6)
                 }
                 ChecklistSection(hints: $draft.hints)
                 if let run = draft.runID {
-                    Section("Reference run") { Label { Text(verbatim: run) } icon: { Image(systemName: "play.rectangle") } }
+                    HeaderSection("Reference run") { Label { Text(verbatim: run) } icon: { Image(systemName: "play.rectangle") } }
                 }
             }
             .navigationTitle(draft.intentID == nil ? "Save as Intent" : "Save Intent")
@@ -213,7 +213,7 @@ struct ChecklistSection: View {
     @Binding var hints: [String]
 
     var body: some View {
-        Section {
+        HeaderSection {
             ForEach(hints.indices, id: \.self) { i in
                 TextField("Hint", text: Binding(get: { hints[safe: i] ?? "" }, set: { if hints.indices.contains(i) { hints[i] = $0 } }))
             }
@@ -233,7 +233,7 @@ struct IntentWordsView: View {
 
     var body: some View {
         Form {
-            Section("Instruction") {
+            HeaderSection("Instruction") {
                 TextField("What should the agent do?", text: $draft.prompt, axis: .vertical).lineLimit(2...8)
             }
             ChecklistSection(hints: $draft.hints)

@@ -7,7 +7,7 @@ struct ProviderPicker: View {
 
     var body: some View {
         Button { showing = true } label: {
-            LabeledContent("Provider") {
+            Labeled("Provider") {
                 HStack(spacing: Space.s) {
                     ProviderLogoView(provider: settings.provider, size: 22)
                     Text(verbatim: settings.providerName).lineLimit(1).truncationMode(.middle)
@@ -57,17 +57,17 @@ struct ProviderSelectionView: View {
                 if Trial.available && !configuredOnly { TrialSection(settings: settings, dismiss: dismiss) }  // free line
                 let signIns = ModelProvider.allCases.filter { $0.signsIn && (!configuredOnly || settings.isConfigured($0)) }
                 if !signIns.isEmpty {
-                    Section("Use Your Subscription") { ForEach(signIns, content: presetRow) }
+                    HeaderSection("Use Your Subscription") { ForEach(signIns, content: presetRow) }
                 }
                 let recommended = presets.filter(\.recommended), more = presets.filter { !$0.recommended }
                 if !recommended.isEmpty {
-                    Section("Recommended") { ForEach(recommended, content: presetRow) }
+                    HeaderSection("Recommended") { ForEach(recommended, content: presetRow) }
                 }
                 if !more.isEmpty {
-                    Section("More Providers") { ForEach(more, content: presetRow) }
+                    HeaderSection("More Providers") { ForEach(more, content: presetRow) }
                 }
                 if !configuredOnly || !settings.customEndpoints.isEmpty {
-                    Section("Custom Endpoints") {
+                    HeaderSection("Custom Endpoints") {
                         ForEach(settings.customEndpoints, content: customRow)
                         if !configuredOnly { addRow }
                     }

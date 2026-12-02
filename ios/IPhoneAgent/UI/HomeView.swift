@@ -486,7 +486,7 @@ struct RenameSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                HeaderSection {
                     TextField("Name", text: $name).submitLabel(.done).onSubmit(save)
                 } footer: {
                     Text("Shown on the Agent tab, in greetings and in the Live Activity.")

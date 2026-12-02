@@ -273,7 +273,8 @@ private struct TightLabel: LabelStyle {
 
 /// 2 · Let it see the screen: join the board's Wi-Fi (one tap, the system asks), or point the board at the
 /// home Wi-Fi (LAN mode), then Screen Mirroring. The page's one action is the bottom button (OnboardingView);
-/// manual join shows only if one-tap fails. Devices without cellular get LAN mode only.
+/// manual join shows only if one-tap fails. Devices without cellular get LAN mode only. Where Screen Recording is
+/// offered (CaptureBackend.Support), the page first asks which: Screen Recording needs none of the above.
 struct SeePage: View {
     @ObservedObject var app: AppModel
     @ObservedObject var board: BoardLink
@@ -297,12 +298,27 @@ struct SeePage: View {
 
     var body: some View {
         VStack(spacing: Space.xl) {
-            PageHeader(mood: streaming ? .success : (app.join.busy || app.lanJoin.busy || joined) ? .listening : failure != nil ? .failure : .idle,
+            PageHeader(mood: streaming || app.onDeviceCapture ? .success : (app.join.busy || app.lanJoin.busy || joined) ? .listening : failure != nil ? .failure : .idle,
                        title: "Let Me See the Screen",
-                       message: lanChoice
+                       message: app.onDeviceCapture
+                           ? "This iPhone records its own screen, so no Wi-Fi or Screen Mirroring is needed."
+                           : lanChoice
                            ? "Screen Mirroring goes to the board over your Wi-Fi network."
                            : "Screen Mirroring goes to the board over its own Wi-Fi.")
-            if DeviceCaps.hasCellular {
+            if CaptureBackend.onDeviceAvailable {
+                Picker("Screen Source", selection: Binding(get: { app.captureBackend }, set: { app.setCaptureBackend($0) })) {
+                    Text("Screen Mirroring").tag(CaptureBackend.airPlay)
+                    Text("Screen Recording").tag(CaptureBackend.onDevice)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityIdentifier("setup-capture-backend")
+            }
+            if app.onDeviceCapture {
+                Label("This iPhone records its own screen while a task, a demonstration or a calibration runs: iOS asks each time and shows that it is recording. The board only moves the pointer; no Wi-Fi or Screen Mirroring is needed.",
+                      systemImage: "record.circle")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if DeviceCaps.hasCellular {
                 Picker("Network", selection: $lanChoice) {
                     Text("Board's Hotspot").tag(false)
                     Text("Home Wi-Fi").tag(true)
@@ -314,11 +330,12 @@ struct SeePage: View {
                       systemImage: "wifi")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if lanChoice { lan } else { hotspot }
+            if app.onDeviceCapture { EmptyView() } else if lanChoice { lan } else { hotspot }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: joined)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: app.join)
-        .task {  // join once by itself, then keep checking every 2 s while on this step
+        .task(id: app.onDeviceCapture) {  // join once by itself, then keep checking every 2 s while on this step
+            guard !app.onDeviceCapture else { return }  // Screen Recording: no board Wi-Fi to join
             if !joined, !lanChoice { app.startJoin(auto: true) }
             while !Task.isCancelled && !streaming {
                 await app.refreshHotspot()
@@ -382,10 +399,10 @@ struct SeePage: View {
     /// One-tap join failed: the network and its password, to join in Settings › Wi-Fi.
     private func manual(ssid: String, pass: String?) -> some View {
         Panel {
-            LabeledContent("Network") { Text(verbatim: ssid).font(.body.monospaced()).textSelection(.enabled) }
+            Labeled("Network") { Text(verbatim: ssid).font(.body.monospaced()).textSelection(.enabled) }
             if let pass {
                 Divider().padding(.vertical, Space.s)
-                LabeledContent("Password") {
+                Labeled("Password") {
                     HStack(spacing: Space.s) {
                         Text(verbatim: pass).font(.body.monospaced().weight(.semibold)).textSelection(.enabled)
                         Button {

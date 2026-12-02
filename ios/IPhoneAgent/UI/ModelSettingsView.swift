@@ -15,7 +15,7 @@ struct ModelSettingsView: View {
             if Trial.available {
                 DecidersPanel(settings: settings, inForm: true)
             } else {
-                Section {
+                HeaderSection {
                     ProviderFields(settings: settings)
                 } header: {
                     Text("Model Provider")
@@ -46,7 +46,7 @@ struct ModelSettingsView: View {
                     Text(verbatim: error).font(.footnote).foregroundStyle(Palette.stop)
                 }
             }
-            Section {
+            HeaderSection {
                 DisclosureGroup("Advanced", isExpanded: $advanced) {
                     let same = String(localized: "Same as Model")
                     ModelPicker(settings: settings, title: "Planner model", selection: $settings.plannerModel, automatic: same,

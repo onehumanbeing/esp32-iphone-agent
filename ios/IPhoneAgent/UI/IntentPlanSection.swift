@@ -10,14 +10,14 @@ struct IntentPlanSection: View {
 
     var body: some View {
         let entry = item.reusesPlan ? cache.entry(for: item) : nil
-        Section {
+        HeaderSection {
             Toggle("Reuse Plan", isOn: Binding(get: { item.reusesPlan },
                                                set: { on in var copy = item; copy.planReuse = on ? nil : false; intents.upsert(copy) }))
             if let entry {
                 DisclosureGroup(isExpanded: $showing) {
                     Text(verbatim: entry.plan).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
                 } label: {
-                    LabeledContent("Saved Plan") {
+                    Labeled("Saved Plan") {
                         Text(verbatim: entry.saved.formatted(.relative(presentation: .named)))
                     }
                 }

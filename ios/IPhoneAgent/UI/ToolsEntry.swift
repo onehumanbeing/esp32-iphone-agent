@@ -6,7 +6,7 @@ struct ToolsRowLabel: View {
     @ObservedObject private var trial = Trial.shared
 
     var body: some View {
-        LabeledContent {
+        Labeled {
             Text("\(store.active.count) on")
         } label: {
             Label {

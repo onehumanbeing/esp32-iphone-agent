@@ -35,7 +35,7 @@ struct ProviderFields: View {
                                 ForEach(levels, id: \.self) { Text(verbatim: $0).tag($0) }
                             }
                         } label: {
-                            LabeledContent("Reasoning effort") {  // laid out as the Model row above
+                            Labeled("Reasoning effort") {  // laid out as the Model row above
                                 HStack {
                                     Text(verbatim: Settings.shownReasoningEffort(settings.reasoningEffort, levels: levels))
                                     Image(systemName: "chevron.up.chevron.down").font(.footnote)

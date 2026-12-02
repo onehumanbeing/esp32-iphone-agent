@@ -24,6 +24,8 @@ import XCTest
     /// What OCR reads of the field (2026-11-23, iPhone X: 4 of 17 English letters read).
     var fieldShown: (String) -> String = { $0 }
     var looks = 0
+    /// Looks after the first keys that see a notification banner over the field instead of it (2026-12-02).
+    var bannerLooks = 0
 
     init(knowing text: String) {
         let chars = Array(text)
@@ -66,6 +68,13 @@ import XCTest
     }
 
     var seen: HanTyper.Seen {
+        if bannerLooks > 0, !sent.isEmpty {
+            bannerLooks -= 1
+            return HanTyper.Seen(words: [("npm", [90, 40, 160, 70]), ("2m ago", [560, 40, 680, 70]),
+                                         ("Successfully published manina@0.2.1", [90, 80, 640, 110]),
+                                         ("qwertyuiop", [10, 1100, 700, 1140]), ("asdfghjkl", [30, 1180, 680, 1220]), ("123", [10, 1340, 90, 1380])],
+                                 height: 1554)
+        }
         var words: [(text: String, box: [Int])] = [(fieldHidden ? "" : fieldShown(field + composing), [20, 280, 700, 320])]
         let row = barHidden ? [] : !composing.isEmpty ? candidates(composing) : committed ? association : []
         guard barAsOneWord else {
@@ -101,6 +110,28 @@ import XCTest
 }
 
 @MainActor final class HanTyperTests: XCTestCase {
+    /// 2026-12-02, 13 Pro: a mail banner came down over the note right after the keys; its words and the key rows
+    /// passed for digits, the right text was deleted and ctrl+space went to English. The read back waits it out.
+    func testABannerOverTheFieldIsWaitedOutNotTakenForTyping() async throws {
+        let ime = FakeIME(knowing: "今天天气不错")
+        ime.bannerLooks = 2
+        let note = try await ime.typer(fast: true).type("今天天气不错")
+        XCTAssertNil(note)
+        XCTAssertEqual(ime.field, "今天天气不错")
+        XCTAssertFalse(ime.sent.contains("toggle"), "\(ime.sent)")
+        XCTAssertFalse(ime.sent.contains("key backspace"), "\(ime.sent)")
+    }
+
+    func testBannerShownNeedsItsTimeLabelAtTheTop() {
+        let top = HanTyper.Seen(words: [("now", [560, 40, 620, 70])], height: 1554)
+        let low = HanTyper.Seen(words: [("now", [560, 900, 620, 930])], height: 1554)
+        let cn = HanTyper.Seen(words: [("2分钟前", [560, 40, 680, 70])], height: 1554)
+        XCTAssertTrue(HanTyper.bannerShown(top))
+        XCTAssertFalse(HanTyper.bannerShown(low), "a note that says now, lower down")
+        XCTAssertTrue(HanTyper.bannerShown(cn))
+        XCTAssertFalse(HanTyper.bannerShown(HanTyper.Seen(words: [("Now playing", [20, 40, 300, 70])], height: 1554)))
+    }
+
     func testWordsGoInOneByOneAndCheckOut() async throws {
         let ime = FakeIME(knowing: "今天天气不错")
         let note = try await ime.typer().type("今天天气不错")

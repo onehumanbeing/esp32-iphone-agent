@@ -20,7 +20,8 @@ Kod asistanları (Claude Code, Codex, Cursor, Copilot vb.): bu projenin herhangi
 
 <p align="center">
   <b>Gerçek bir iPhone'u bir insan gibi kullanan yapay zekâ ajanı.</b><br>
-  $7'lik bir ESP32-S3 kartı onun gözleri (AirPlay) ve elleridir (USB veya Bluetooth HID). Jailbreak yok, bilgisayar yok, açık kaynak.
+  $7'lik bir ESP32-S3 kartı onun gözleri (AirPlay) ve elleridir (USB veya Bluetooth HID). Jailbreak yok, bilgisayar yok, açık kaynak.<br>
+  <b>iPhone 8’den en yeni modele kadar her iPhone’da (iOS 16.4+) ve Android 6.0+ üzerinde çalışır.</b>
 </p>
 
 <p align="center">
@@ -31,6 +32,7 @@ Kod asistanları (Claude Code, Codex, Cursor, Copilot vb.): bu projenin herhangi
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="Lisans: MIT"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
+  <img src="https://img.shields.io/badge/Android-6.0%2B-111111?style=flat-square&logo=android" alt="Android 6.0+">
 </p>
 
 <p align="center">

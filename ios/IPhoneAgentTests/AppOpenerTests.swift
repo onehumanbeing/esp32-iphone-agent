@@ -245,6 +245,34 @@ import XCTest
         XCTAssertFalse(AppOpener.isTopHit(AppOpener.resultRows([("Settings", [140, 400, 400, 440])], labels: ["Settings"], size: size)))
     }
 
+    /// The device run of 2026-12-01: the small picture read Spotlight's Top Hit "Safari" as "Satan", only the web
+    /// suggestion below read "Safari", and the open said "not installed" (36 times since 11-29). The Top Hit band read
+    /// again at 3x is "Safari": Return opens it. A band that still reads something else stays "not installed".
+    func testAMisreadTopHitIsReadAgainBeforeNotInstalled() async throws {
+        let shown: [(text: String, box: [Int])] = [("Top Hit", [29, 112, 126, 142]), ("Lifestyle", [543, 239, 663, 269]),
+                                                   ("Satan", [83, 314, 149, 335]), ("Suggestions", [26, 412, 194, 442]),
+                                                   ("Safari", [101, 491, 194, 524])]
+        let size = CGSize(width: 720, height: 1558)
+        let band = AppOpener.topHitBand(shown, size: size)
+        XCTAssertEqual(band?.top, 142)
+        XCTAssertEqual(band?.bottom, 412)
+        for (again, result, keys) in [("Safari", OpenResult.opened, ["enter"]), ("Satan", OpenResult.notFound, [])] {
+            var queue: [Data?] = [home, spotlight, app]
+            var sent: [String] = [], bands: [(Int, Int)] = []
+            var opener = AppOpener(home: {}, key: { sent.append($0) }, type: { _ in }, look: { queue.isEmpty ? nil : queue.removeFirst() },
+                                   read: { [home, app] in $0 == home ? [] : $0 == app ? ["Favorites", "Privacy Report"] : ["Safari", "Safari", "Top Hit", "Suggestions"] },
+                                   same: { $0 == $1 }, pause: { _ in })
+            opener.readBoxes = { _ in (shown, size) }
+            opener.readBand = { _, top, bottom in bands.append((top, bottom)); return [(again, [83, 314, 149, 335])] }
+            opener.tapAt = { _ in XCTFail("no tap") }
+            let opened = try await opener.open("Safari")
+            XCTAssertEqual(opened, result, again)
+            XCTAssertEqual(sent.filter { $0 == "enter" }, keys, again)
+            XCTAssertEqual(bands.first?.0, 142, again)
+        }
+        XCTAssertNil(AppOpener.topHitBand([("Suggestions", [26, 412, 194, 442])], size: size))
+    }
+
     /// The first Return only put composing letters in: a frame captured after it is Spotlight still, so the second
     /// Return goes at once, without a settled look and a read first (2026-11-27: ~9 s). One that changed: no quick one.
     func testAnUnchangedFrameAfterTheFirstReturnGetsTheSecondAtOnce() async throws {

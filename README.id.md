@@ -20,7 +20,8 @@ Asisten pemrograman (Claude Code, Codex, Cursor, Copilot, dan sebagainya): jika 
 
 <p align="center">
   <b>Agen AI yang memakai iPhone sungguhan seperti orang.</b><br>
-  Papan ESP32-S3 seharga $7 adalah mata (AirPlay) dan tangannya (HID USB atau Bluetooth). Tanpa jailbreak, tanpa komputer, sumber terbuka.
+  Papan ESP32-S3 seharga $7 adalah mata (AirPlay) dan tangannya (HID USB atau Bluetooth). Tanpa jailbreak, tanpa komputer, sumber terbuka.<br>
+  <b>Berjalan di semua iPhone dari iPhone 8 hingga yang terbaru (iOS 16.4+) dan di Android 6.0+.</b>
 </p>
 
 <p align="center">
@@ -31,6 +32,7 @@ Asisten pemrograman (Claude Code, Codex, Cursor, Copilot, dan sebagainya): jika 
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="Lisensi: MIT"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
+  <img src="https://img.shields.io/badge/Android-6.0%2B-111111?style=flat-square&logo=android" alt="Android 6.0+">
 </p>
 
 <p align="center">

@@ -24,7 +24,7 @@ struct IntentFileItemSection: View {
                     .font(.subheadline)
             }
             if let steps = item.steps, !steps.isEmpty {
-                LabeledContent("Recorded steps", value: steps.count.formatted())
+                Labeled("Recorded steps", value: steps.count.formatted())
                 if !screens.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: Space.s) {

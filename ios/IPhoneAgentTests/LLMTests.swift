@@ -700,6 +700,7 @@ final class StubProtocol: URLProtocol {
     func testDeepSeekGetsTheTextBeforeTheScreenshot() {
         XCTAssertTrue(LLMClient.textFirst("deepseek-v4.1-flash"))
         XCTAssertTrue(LLMClient.textFirst("deepseek/deepseek-flash"))
+        XCTAssertFalse(LLMClient.textFirst("manina-agent"))
         XCTAssertFalse(LLMClient.textFirst("handsy-qwen"))
         XCTAssertFalse(LLMClient.textFirst("gpt-5.4-mini"))
     }

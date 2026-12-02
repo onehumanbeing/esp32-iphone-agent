@@ -52,6 +52,7 @@ enum WaitFor {
             if plain(a), let last = out.last, plain(last) {
                 let sum = last["seconds"]?.double.flatMap { s in a["seconds"]?.double.map { min(s + $0, most) } }
                 out[out.count - 1]["seconds"] = sum.map { .num($0) }
+                if a["full"]?.bool == true { out[out.count - 1]["full"] = .bool(true) }
                 continue
             }
             out.append(a)
@@ -71,7 +72,9 @@ extension AgentLoop {
     /// The wait's outcome for the model: met after how long, or not within the time.
     func waitFor(_ a: JObject) async throws -> String? {
         guard let text = a["text"]?.str, !text.isEmpty else {
-            if let seconds = a["seconds"]?.double { return try await waitForChange(upTo: seconds, timed: true) }
+            if let seconds = a["seconds"]?.double {
+                return try await waitForChange(upTo: seconds, timed: true, full: a["full"]?.bool == true)
+            }
             return try await waitForChange()
         }
         let gone = a["gone"]?.bool == true
@@ -96,7 +99,10 @@ extension AgentLoop {
     /// Plain `wait`: until the screen changes outside what moves by itself, up to WaitFor.plainMost, then settled.
     /// `limit` and `timed` (`wait N`): up to N s, what moves by itself sampled over 1.2 s (a countdown ticks once a
     /// second); with no change, "waited N s".
-    func waitForChange(upTo limit: Double? = nil, timed: Bool = false) async throws -> String? {
+    /// `full` (`wait N full`): the whole N s whatever changes. The model asks for it from what it knows of the app
+    /// (an ad's reward, a countdown): a video's cuts ended `wait N` at 1.4-1.8 s and the model swiped away before the
+    /// reward (2026-12-01, 8 runs). Plain `wait N` still ends at the first change, so nothing else waits longer.
+    func waitForChange(upTo limit: Double? = nil, timed: Bool = false, full: Bool = false) async throws -> String? {
         let started = now(), limit = limit ?? WaitFor.plainMost
         guard let first = screen?.frame else {
             if timed { try await Task.sleep(nanoseconds: UInt64(limit * 1e9)) }
@@ -110,6 +116,10 @@ extension AgentLoop {
         while now() - started < limit {
             try Task.checkCancellation()
             try await gate?()
+            if full {
+                try await Task.sleep(nanoseconds: UInt64(min(WaitFor.plainEvery, max(0, limit - (now() - started))) * 1e9))
+                continue
+            }
             if let current = screen?.frame, current != base,
                await Task.detached(priority: .userInitiated, operation: { Vision.changed(base, current, busy: moving) }).value {
                 let at = now() - started

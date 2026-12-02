@@ -2,9 +2,30 @@
 
 Full changelog with board firmware and every channel: [manina.ai/docs/changelog](https://manina.ai/docs/changelog).
 
+## App 1.0.14 · firmware 0.2.16 (TestFlight)
+
+**Long tasks keep going, Safari opens reliably, and on iOS 27 the app can see the screen itself (Screen Recording), with no Mirroring.**
+
+- Screen Recording (iOS 27): Settings › Screen Source and the setup's See page offer Screen Recording beside Screen Mirroring. The app reads the screen on the phone itself, so steps start sooner; each run asks once to Share Entire Screen.
+- Long saved intents: a part with no step count no longer stops at 12 steps. It runs while the screen keeps changing and hands the rest of the task to the model when it stalls, instead of failing ("scroll Douyin for 15 minutes" stopped after about 3).
+- Safari and other apps are no longer called "not installed" when Spotlight's top hit is misread: it is read again at 3x (Safari tasks went from failing after 173 to 192 s to finishing in 43 to 94 s on an iPhone 13 Pro).
+- Feeds and lists: swiping on through videos or a list is not treated as going back and forth; like then swipe up on each video goes on.
+- `wait N full` lets the model wait the whole N seconds while the screen moves; after going Home, an app is no longer taken as already open.
+- Typing: a notification banner over the line is waited out before the text is read back, and the pinyin keyboard is no longer taken for English (no more clear and retype loops).
+- Script repair: steps the model already did during a repair are not done again (#215).
+- Calls find their buttons by name instead of fixed spots.
+- The decision model is shown as Manina AI; the free line's model ids are now `manina-agent` and `manina-planner`.
+- Fixes two iOS 16 crashes in lists (section headers and label rows).
+- Firmware 0.2.16: more free memory during long screen mirroring (lowest 16.2 KB to 31.4 KB), so the board keeps answering Bluetooth after hours of mirroring.
+- CLI: the macOS build runs on macOS 12 again (#224). README: runs on iPhone 8 to the latest and Android 6.0+.
+
 ## Unreleased (main)
 
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
+
+## Firmware 0.2.16 (TestFlight)
+
+- More free memory during long screen mirroring: the AirPlay control and mirroring tasks keep their stacks in PSRAM instead of internal RAM (falling back to internal RAM if PSRAM is short). On a Manina04 board with an iPhone 13 Pro, the lowest free internal heap while mirroring went from 16.2 KB (0.2.15) to 31.4 KB, the median from 27.6 KB to 38.9 KB; at 16 KB the board had stopped answering Bluetooth discovery after hours of mirroring.
 
 ## Firmware 0.2.15 (TestFlight)
 

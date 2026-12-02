@@ -1,7 +1,7 @@
 import Foundation
 
 /// The rounds that need judgement go to a stronger model with the same prompt, screen and tree as the actor's;
-/// the actor answers every other round. Free line: the gateway's planner ("handsy-planner"). Own endpoint: the
+/// the actor answers every other round. Free line: the gateway's planner ("manina-planner"). Own endpoint: the
 /// Planner model in Settings › Model › Advanced, when it is set and differs from the actor's.
 /// Checkpoints: the run's first round (the plan), a run circling (only swipes and scrolls, the plan unchanged),
 /// the repeat guard's second ask, and a `done` from the actor (confirmed or overruled). A planner call that fails

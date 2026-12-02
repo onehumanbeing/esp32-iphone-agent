@@ -48,14 +48,14 @@ struct ModelSelectionView: View {
                         .disabled(customID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 if !tested.isEmpty {
-                    Section("Tested") {
+                    HeaderSection("Tested") {
                         ForEach(tested, id: \.id) { row($0.id, recommended: forPlanner ? $0.forPlanner : $0.recommended) }
                     }
                 }
                 if settings.provider == .openRouter {
                     openRouterSections(visible)
                 } else if !visible.isEmpty {
-                    Section("Models") {
+                    HeaderSection("Models") {
                         ForEach(visible, id: \.self) { id in row(id) }
                     }
                 }
@@ -99,14 +99,14 @@ struct ModelSelectionView: View {
         let paid = visible.filter { !free.contains($0) }
             .sorted { ($0 == "openrouter/auto" ? 0 : 1, $0) < ($1 == "openrouter/auto" ? 0 : 1, $1) }
         if !free.isEmpty {
-            Section {
+            HeaderSection {
                 ForEach(free, id: \.self) { id in row(id) }
             } header: { Text("Free") } footer: {
                 Text("Free models are rate-limited (about 20 requests a minute, 50 a day) and often busy; a run takes 20–40 requests, so runs can be slow or stop partway. Automatic picks a free vision model for each request.")
             }
         }
         if !paid.isEmpty {
-            Section {
+            HeaderSection {
                 ForEach(paid, id: \.self) { id in row(id) }
             } header: { Text(verbatim: "OpenRouter") } footer: {
                 Text("Billed to your OpenRouter credits. Vision models only.")

@@ -12,12 +12,12 @@ struct ModelTestTimingView: View {
                     Text(started, style: .timer).monospacedDigit()
                 }
             } else if let total = app.modelTestSeconds {
-                LabeledContent("Total request time", value: seconds(total))
+                Labeled("Total request time", value: seconds(total))
                 if let response = app.modelResponseSeconds {
-                    LabeledContent("Server response", value: seconds(response))
+                    Labeled("Server response", value: seconds(response))
                 }
                 if let first = app.modelFirstTokenSeconds {
-                    LabeledContent("First answer token", value: seconds(first))
+                    Labeled("First answer token", value: seconds(first))
                 }
                 Text("Includes network and model processing time.")
             }

@@ -43,9 +43,9 @@ struct AIConsentSection: View {
 
     var body: some View {
         if AIConsent.store {
-            Section {
+            HeaderSection {
                 if let host = AIConsent.grantedHost {
-                    LabeledContent("Allowed", value: host)
+                    Labeled("Allowed", value: host)
                     Button("Withdraw", role: .destructive) {
                         AIConsent.revoke()
                         Analytics.capture("ai_consent", ["granted": false])

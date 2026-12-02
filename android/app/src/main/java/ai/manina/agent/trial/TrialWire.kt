@@ -9,10 +9,11 @@ import org.json.JSONObject
 object TrialWire {
     /** The gateway (iOS IATrialOrigin; llm.handsy.tech is its old name). */
     const val ORIGIN = "https://llm.manina.ai"
-    /** The free line's step model (iOS TestedModels.handsyTrial); the gateway picks who answers (act arm, Hy, Qwen). */
-    const val MODEL = "handsy-qwen"
+    /** The free line's step model (iOS TestedModels.handsyTrial); the gateway picks who answers (act arm, Hy).
+     *  Was "handsy-qwen" (read as if Qwen answered); the gateway still takes the old ids. */
+    const val MODEL = "manina-agent"
     /** The plan and replans go to the gateway's planner, as on iOS (Trial.plannerModel); it falls back to MODEL itself. */
-    const val PLANNER = "handsy-planner"
+    const val PLANNER = "manina-planner"  // was "handsy-planner"
     /** How sure Manina's own model must be to take a step (iOS JevConfig.defaultThreshold); the server keeps its own floor. */
     const val JEV_THRESHOLD = "0.55"
     /** The server's recording-consent version, sent with every lease claim. */

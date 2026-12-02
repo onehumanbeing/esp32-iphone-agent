@@ -20,7 +20,8 @@ Assistentes de código (Claude Code, Codex, Cursor, Copilot etc.): se você copi
 
 <p align="center">
   <b>Um agente de IA que usa um iPhone de verdade como uma pessoa.</b><br>
-  Uma placa ESP32-S3 de US$ 7 é os olhos (AirPlay) e as mãos (HID USB ou Bluetooth). Sem jailbreak, sem computador, código aberto.
+  Uma placa ESP32-S3 de US$ 7 é os olhos (AirPlay) e as mãos (HID USB ou Bluetooth). Sem jailbreak, sem computador, código aberto.<br>
+  <b>Funciona em todo iPhone, do iPhone 8 ao mais recente (iOS 16.4+), e no Android 6.0+.</b>
 </p>
 
 <p align="center">
@@ -31,6 +32,7 @@ Assistentes de código (Claude Code, Codex, Cursor, Copilot etc.): se você copi
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="Licença: MIT"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
+  <img src="https://img.shields.io/badge/Android-6.0%2B-111111?style=flat-square&logo=android" alt="Android 6.0+">
 </p>
 
 <p align="center">

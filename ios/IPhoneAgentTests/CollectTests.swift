@@ -52,6 +52,11 @@ final class WaitForTests: XCTestCase {
     }
 
     /// 2026-11-27: one reply wrote `wait 0` 1327 times; waits in a row are one wait.
+    func testWaitFullIsTheModelsChoice() throws {
+        XCTAssertEqual(try Actions.parseCommand("wait 30 full")["full"]?.bool, true)
+        XCTAssertNil(try Actions.parseCommand("wait 30")["full"], "plain wait N still ends at the first change")
+    }
+
     func testWaitsInARowAreOneWait() throws {
         let zeros = try Actions.parseActions("THINK: loading\n" + String(repeating: "DO: wait 0\n", count: 1327))
         XCTAssertEqual(zeros.count, 1)
