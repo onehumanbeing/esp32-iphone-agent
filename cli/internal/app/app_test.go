@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -218,6 +219,24 @@ func TestSimPairScreenshotTapText(t *testing.T) {
 	for _, want := range []string{" stream on\n", " home\n", " move 200 0\n", " move 0 430\n", " click\n", " type natie\n", " key space\n", " type ok\n"} {
 		if !strings.Contains(string(logged), want) {
 			t.Errorf("the board never got %q:\n%s", strings.TrimSpace(want), logged)
+		}
+	}
+}
+
+func TestDaemonSignalsIncludeInterruptTermAndHUP(t *testing.T) {
+	want := map[os.Signal]bool{
+		os.Interrupt:    false,
+		syscall.SIGTERM: false,
+		syscall.SIGHUP:  false,
+	}
+	for _, sig := range daemonSignals {
+		if _, ok := want[sig]; ok {
+			want[sig] = true
+		}
+	}
+	for sig, found := range want {
+		if !found {
+			t.Fatalf("daemonSignals missing %v: %v", sig, daemonSignals)
 		}
 	}
 }

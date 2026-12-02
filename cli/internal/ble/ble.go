@@ -30,23 +30,92 @@ func mustUUID(s string) bluetooth.UUID {
 	return u
 }
 
+const defaultDisconnectTimeout = 1500 * time.Millisecond
+
+type bleLink struct {
+	mu           sync.Mutex
+	link         *chanLink
+	disconnected chan struct{}
+	discOnce     sync.Once
+	isDisc       bool
+}
+
+func newBLELink(l *chanLink) *bleLink {
+	return &bleLink{link: l, disconnected: make(chan struct{})}
+}
+
+func (e *bleLink) setLink(l *chanLink) {
+	e.mu.Lock()
+	e.link = l
+	alreadyDisc := e.isDisc
+	e.mu.Unlock()
+	if alreadyDisc && l != nil {
+		l.drop()
+	}
+}
+
+func (e *bleLink) markDisconnected() {
+	e.mu.Lock()
+	e.isDisc = true
+	l := e.link
+	e.mu.Unlock()
+	e.discOnce.Do(func() { close(e.disconnected) })
+	if l != nil {
+		l.drop()
+	}
+}
+
 // BLE talks to boards over the OS Bluetooth stack (CoreBluetooth, BlueZ, WinRT). No OS pairing: the board's
 // cli service sits on its own random static address and needs no link encryption, so no bond ever forms.
 type BLE struct {
-	once    sync.Once
-	err     error
-	adapter *bluetooth.Adapter
-	mu      sync.Mutex // one scan or connect at a time
-	links   sync.Map   // address → *chanLink
+	once              sync.Once
+	err               error
+	adapter           *bluetooth.Adapter
+	mu                sync.Mutex // one scan or connect at a time
+	links             sync.Map   // address → *bleLink
+	disconnectTimeout time.Duration
+}
+
+func (b *BLE) handleConnectEvent(addr string, connected bool) {
+	if connected {
+		return
+	}
+	if v, ok := b.links.Load(addr); ok {
+		v.(*bleLink).markDisconnected()
+	}
+}
+
+// disconnectAndWait requests OS BLE disconnection and waits briefly for the stack's
+// disconnect callback (bounded by disconnectTimeout, default 1.5s) so the board's
+// peripheral slot is freed before the daemon exits.
+func (b *BLE) disconnectAndWait(addr string, entry *bleLink, disconnect func() error) {
+	defer b.links.CompareAndDelete(addr, entry)
+	select {
+	case <-entry.disconnected:
+		_ = disconnect()
+		return
+	default:
+	}
+	if err := disconnect(); err != nil {
+		return
+	}
+	timeout := b.disconnectTimeout
+	if timeout <= 0 {
+		timeout = defaultDisconnectTimeout
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-entry.disconnected:
+	case <-timer.C:
+	}
 }
 
 func (b *BLE) enable() error {
 	b.once.Do(func() {
 		b.adapter = bluetooth.DefaultAdapter
 		b.adapter.SetConnectHandler(func(d bluetooth.Device, connected bool) {
-			if l, ok := b.links.Load(d.Address.String()); ok && !connected {
-				l.(*chanLink).drop()
-			}
+			b.handleConnectEvent(d.Address.String(), connected)
 		})
 		if err := b.adapter.Enable(); err != nil {
 			b.err = fmt.Errorf("bluetooth unavailable: %w (is Bluetooth on, and allowed for this terminal?)", err)
@@ -148,8 +217,11 @@ func (b *BLE) Connect(ctx context.Context, f Found) (proto.Link, error) {
 	if !connected(dev) {
 		return nil, fmt.Errorf("connect to %s: %w", f.Name, ErrNoLink)
 	}
+	addrStr := addr.String()
+	entry := newBLELink(nil)
+	b.links.Store(addrStr, entry)
 	fail := func(err error) (proto.Link, error) {
-		dev.Disconnect()
+		b.disconnectAndWait(addrStr, entry, dev.Disconnect)
 		return nil, fmt.Errorf("connect to %s: %w", f.Name, err)
 	}
 	svcs, err := dev.DiscoverServices([]bluetooth.UUID{svcUUID})
@@ -190,10 +262,9 @@ func (b *BLE) Connect(ctx context.Context, f Found) (proto.Link, error) {
 		_, err := in.Write(p)
 		return err
 	}, func() {
-		b.links.Delete(addr.String())
-		dev.Disconnect()
+		b.disconnectAndWait(addrStr, entry, dev.Disconnect)
 	})
-	b.links.Store(addr.String(), l)
+	entry.setLink(l)
 	if err := out.EnableNotifications(func(buf []byte) { l.deliver(append([]byte{}, buf...)) }); err != nil {
 		l.Close()
 		return nil, fmt.Errorf("subscribe to %s: %w", f.Name, err)

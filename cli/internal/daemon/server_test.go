@@ -257,3 +257,48 @@ func TestOwnDeadLinkIsWaitedOutNotReportedAsTaken(t *testing.T) {
 		t.Fatalf("connected without waiting (%v): the held scans were skipped", time.Since(began))
 	}
 }
+
+func TestServeContextClosesSessionsCleanly(t *testing.T) {
+	b := fakeBoard()
+	dir, err := os.MkdirTemp("/tmp", "e32ctx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("ESP32AGENT_HOME", dir)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Transport: fakeTransport{b}, Config: cfg, Dir: dir, Version: "test", ScanTime: time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- s.ServeContext(ctx, l)
+	}()
+	c := &Client{Dir: dir, Version: "test", NoSpawn: true}
+	if r, _ := call(t, c, Request{Cmd: "pair"}); r.Status != "ok" {
+		t.Fatalf("pair: %+v", r)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("ServeContext returned error on cancel: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("ServeContext did not stop after context cancel")
+	}
+	s.mu.Lock()
+	for id, conn := range s.conns {
+		if conn.connected() {
+			s.mu.Unlock()
+			t.Fatalf("connection %s still connected after ServeContext cancel", id)
+		}
+	}
+	s.mu.Unlock()
+}

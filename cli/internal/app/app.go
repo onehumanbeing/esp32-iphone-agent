@@ -2,6 +2,7 @@
 package app
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -10,8 +11,10 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/ble"
@@ -337,6 +340,12 @@ func screenshotPath(out, device, format string) (string, error) {
 	}
 }
 
+var daemonSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
+
+func daemonSignalContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(parent, daemonSignals...)
+}
+
 func (a *App) daemon(idle time.Duration) int {
 	cfg, err := config.Load()
 	if err != nil {
@@ -346,12 +355,17 @@ func (a *App) daemon(idle time.Duration) int {
 	if err != nil {
 		return a.fail(err)
 	}
+	ctx, stopSignals := daemonSignalContext(context.Background())
+	defer stopSignals()
 	log.SetFlags(log.LstdFlags)
 	log.Printf("esp32agent %s daemon on %s", Version, daemon.SocketPath(a.Dir))
 	s := &daemon.Server{Transport: ble.Default(), Config: cfg, Dir: a.Dir, Version: Version, Idle: idle}
-	if err := s.Serve(l); err != nil {
+	if err := s.ServeContext(ctx, l); err != nil {
 		log.Print(err)
 		return 1
+	}
+	if ctx.Err() != nil {
+		log.Printf("signal received, daemon stopped cleanly")
 	}
 	os.Remove(daemon.SocketPath(a.Dir))
 	return 0

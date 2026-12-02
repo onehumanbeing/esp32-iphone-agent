@@ -70,23 +70,50 @@ type Server struct {
 	hist   *history.Recorder
 }
 
+func (s *Server) stopCh() chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stop == nil {
+		s.stop = make(chan struct{})
+	}
+	return s.stop
+}
+
 func (s *Server) Serve(l net.Listener) error {
-	s.conns, s.last, s.stop = map[string]*Conn{}, time.Now(), make(chan struct{})
+	return s.ServeContext(context.Background(), l)
+}
+
+// ServeContext serves until Stop() is called or ctx is canceled, closing all
+// active BLE/Wi-Fi sessions cleanly before returning.
+func (s *Server) ServeContext(ctx context.Context, l net.Listener) error {
+	stop := s.stopCh()
+	s.mu.Lock()
+	s.conns, s.last = map[string]*Conn{}, time.Now()
+	s.mu.Unlock()
 	if s.ScanTime == 0 {
 		s.ScanTime = 4 * time.Second
 	}
+	if ctx != nil && ctx.Done() != nil {
+		go func() {
+			select {
+			case <-ctx.Done():
+				s.Stop()
+			case <-stop:
+			}
+		}()
+	}
 	go func() {
-		<-s.stop
+		<-stop
 		l.Close()
 	}()
 	if s.Idle > 0 {
-		go s.idle()
+		go s.idle(stop)
 	}
 	for {
 		nc, err := l.Accept()
 		if err != nil {
 			select {
-			case <-s.stop:
+			case <-stop:
 				s.closeAll()
 				return nil
 			default:
@@ -97,7 +124,10 @@ func (s *Server) Serve(l net.Listener) error {
 	}
 }
 
-func (s *Server) Stop() { s.once.Do(func() { close(s.stop) }) }
+func (s *Server) Stop() {
+	stop := s.stopCh()
+	s.once.Do(func() { close(stop) })
+}
 
 func (s *Server) closeAll() {
 	s.mu.Lock()
@@ -107,10 +137,10 @@ func (s *Server) closeAll() {
 	}
 }
 
-func (s *Server) idle() {
+func (s *Server) idle(stop <-chan struct{}) {
 	for {
 		select {
-		case <-s.stop:
+		case <-stop:
 			return
 		case <-time.After(10 * time.Second):
 		}
