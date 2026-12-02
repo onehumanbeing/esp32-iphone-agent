@@ -54,6 +54,7 @@ AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, p
 <p align="center">
   <a href="https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Manina--4B--HD--1.0-111111?style=flat-square" alt="Hugging Face Model: Manina-4B-HD-1.0"></a>
   <a href="https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Demo%20Space-Live-111111?style=flat-square" alt="Hugging Face Demo Space"></a>
+  <a href="https://arxiv.org/abs/2612.00985"><img src="https://img.shields.io/badge/arXiv-2612.00985-111111?style=flat-square" alt="arXiv: 2612.00985"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="License: MIT"></a>
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
@@ -104,7 +105,7 @@ v0.2.4. [Full changelog](https://manina.ai/docs/changelog?ref=github).
   extra hardware) or connect an unmodified iPhone via a $7 XIAO ESP32-S3 (`npm i -g esp32agent`; **Manina CLI — OpenCode
   for Phone-Use** coming soon): [manina.ai](https://manina.ai/?utm_source=github&utm_medium=readme&utm_campaign=model-launch).
 
-**[🤗 Model Weights](https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme&utm_campaign=model-launch)** · **[🤗 Live Demo Space](https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme&utm_campaign=model-launch)** · **[⚡ Web Playground & Lite API](https://manina.ai/?utm_source=github&utm_medium=readme&utm_campaign=model-launch)**
+**[🤗 Model Weights](https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme&utm_campaign=model-launch)** · **[🤗 Live Demo Space](https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme&utm_campaign=model-launch)** · **[📄 Paper (arXiv)](https://arxiv.org/abs/2612.00985)** · **[⚡ Web Playground & Lite API](https://manina.ai/?utm_source=github&utm_medium=readme&utm_campaign=model-launch)**
 
 ## Why a board
 
@@ -402,6 +403,22 @@ WebDriverAgent/XCUITest-based tools such as [mobile-mcp](https://github.com/mobi
 
 Bluetooth mode builds on [@cy41](https://github.com/cy41)'s Bluetooth mouse and keyboard support and the Zectrix
 Note 4 board adapter ([#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94)). Thank you.
+
+## Citation
+
+If you use `Manina-4B-HD-1.0` in your research, please cite the [technical report](https://arxiv.org/abs/2612.00985):
+
+```bibtex
+@misc{yuan2026manina4bhd,
+  title         = {Manina-4B-HD-1.0: Single-Pass Mobile GUI Grounding at a 1,280-Token Visual Budget},
+  author        = {Henry Yuan},
+  year          = {2026},
+  eprint        = {2612.00985},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2612.00985}
+}
+```
 
 ## License
 
