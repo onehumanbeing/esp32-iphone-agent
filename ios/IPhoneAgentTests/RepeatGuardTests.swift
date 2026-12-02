@@ -109,6 +109,7 @@ import XCTest
     }
 
     func testTheSameTextTypedAgainAfterItWasCommittedIsHeldBackOnce() {
+        let enter0: JObject = ["action": .str("key"), "combo": .str("enter"), "changed": .bool(true)]
         let type: JObject = ["action": .str("type"), "text": .str("买牛奶")]
         let done = tap(903, 98, changed: true)
         // + / type / Done, then + and the same text again (2026-11-26: three reminders)
@@ -119,6 +120,11 @@ import XCTest
         XCTAssertNil(RetypeGuard.repeated([type], after: [type, tap(903, 98, changed: false)]), "the commit changed nothing")
         let asked = steps + [["action": .str(RepeatGuard.action), "reason": .str(RetypeGuard.reason("买牛奶"))]]
         XCTAssertNil(RetypeGuard.repeated([type], after: asked), "its second answer stands")
+        let write: JObject = ["action": .str("write")]
+        XCTAssertNil(RetypeGuard.repeated([type], after: asked + [write]), "a notebook step in between does not re-arm it")
+        let clear: JObject = ["action": .str("clear")]
+        XCTAssertNil(RetypeGuard.repeated([type], after: [type, clear, enter0, tap(89, 80, changed: true)]),
+                     "a clear took the text out: typing it again puts it back")
         let enter: JObject = ["action": .str("key"), "combo": .str("enter"), "changed": .bool(true)]
         XCTAssertNotNil(RetypeGuard.repeated([type], after: [type, enter]), "Return committed it")
         var refused = enter

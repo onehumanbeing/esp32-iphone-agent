@@ -347,13 +347,21 @@ enum TypedGuard {
 enum RetypeGuard {
     static func repeated(_ acts: [JObject], after steps: [JObject]) -> JObject? {
         guard let new = acts.first(where: { Actions.gestures.contains($0["action"]?.str ?? "") }),
-              new["action"]?.str == "type", case let text = trim(new["text"]?.str ?? ""), !text.isEmpty,
-              steps.last?["action"]?.str != RepeatGuard.action else { return nil }  // asked once already
+              new["action"]?.str == "type", case let text = trim(new["text"]?.str ?? ""), !text.isEmpty
+        else { return nil }
+        // asked once already about this text since it was typed: the second answer stands, even with notebook or
+        // planner steps in between (2026-12-02: a write between the holds let it hold three times, then stuck)
+        if let typedAt = steps.lastIndex(where: { $0["action"]?.str == "type" && trim($0["text"]?.str ?? "") == text }),
+           steps[(typedAt + 1)...].contains(where: { $0["action"]?.str == RepeatGuard.action
+                                                      && ($0["reason"]?.str ?? "").hasPrefix("Not done: \"\(text)") }) { return nil }
         let moves = Array(steps.filter { $0["plan"] == nil && Actions.gestures.contains($0["action"]?.str ?? "") })
         // a type not read back (typedUnsure) may not be in the field: typing it again is the fix, not a repeat
         guard let at = moves.lastIndex(where: { $0["action"]?.str == "type" && trim($0["text"]?.str ?? "") == text
                                                  && $0["result"]?.str != AgentLoop.typedUnsure })
         else { return nil }
+        // a clear after it took the text out again: typing it once more puts it back (2026-12-02, Notes: type, clear,
+        // Return, then the retype was held until the run asked for help)
+        if moves[(at + 1)...].contains(where: { $0["action"]?.str == "clear" }) { return nil }
         // a Return the app did not send ("not sent: the field holds only part of the text") committed nothing: the
         // search typed again in full was held (2026-11-27, case 20: 北京昌平 typed, Return refused, retype blocked)
         let committed = moves[(at + 1)...].contains {
