@@ -68,9 +68,13 @@ extension AgentLoop {
         if !acts.isEmpty { startLimitCheck() }
         let helped = round.contains { $0["action"]?.str == "help" }
         let big = await Vision.off { Vision.bigChange(before, frame, ignore: spots) }
-        if try await touchless(big: big) { return true }
+        if try await touchless(big: big, before: before, spots: spots) { return true }
         if try await stillAgain() { return true }
-        guard progress.note(Array(acts), big: big || helped) else { return false }
+        // a round that swiped up and changed the screen went on to new content, even when the frames look alike: a
+        // video feed mirrors as a dark frame under the same buttons, and "double tap, swipe up" five times was stopped
+        // after the third video (Douyin, 2026-12-02). A swipe that changed nothing (a list's end) still counts.
+        let swept = round.contains(where: LoopGuard.onToNew)
+        guard progress.note(Array(acts), big: big || helped || swept) else { return false }
         DebugLog.write("no progress: the same action \(NoProgress.limit + 1) rounds in a row, the screen much the same")
         record(nil, ["action": .str("fail"), "reason": .str(NoProgress.reason)])
         return true

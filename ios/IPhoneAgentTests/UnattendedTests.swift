@@ -90,6 +90,26 @@ import XCTest
         XCTAssertFalse(agent.steps.contains { $0["action"]?.str == "confirmed" })
     }
 
+    func testUnattendedSendsAMessageWhenAskingIsOff() async {
+        // a scheduled "send X to Y": the send is the task (11-30: sends held by our own guard)
+        let screen = FakeScreen()
+        screen.frame = AgentTests.jpeg()
+        var round = 0
+        let model = FakeModel { _ in
+            round += 1
+            return round == 1 ? "THINK: send\nDO: confirm send the message to Alice" : "THINK: there\nDO: done ok"
+        }
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: model, planner: model, trace: nil)
+        agent.policy = .unattended(repairMirroring: false)
+        agent.askMode = .never
+        await agent.run()
+        XCTAssertTrue(agent.steps.contains { $0["action"]?.str == "confirmed" })
+        XCTAssertFalse(agent.steps.contains { $0["action"]?.str == "skipped" })
+        XCTAssertTrue(AskMode.plainSend("send the message to Alice"))
+        XCTAssertFalse(AskMode.plainSend("send the payment"), "a payment called a send")
+        XCTAssertFalse(AskMode.plainSend("pay 20 yuan"))
+    }
+
     func testABusyModelBacksOffWithoutCountingAFailure() async {
         let screen = FakeScreen()
         screen.frame = AgentTests.jpeg()

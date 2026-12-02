@@ -129,9 +129,7 @@ extension AgentLoop {
         case "tap":
             let looking = Date()
             try await moveAssistiveButton(awayFrom: CGPoint(x: p("x"), y: p("y")))
-            if -looking.timeIntervalSinceNow > 1 {
-                DebugLog.write(String(format: "tap: AssistiveTouch button check took %.1f s", -looking.timeIntervalSinceNow))
-            }
+            DebugLog.write(String(format: "tap: AssistiveTouch button check took %.0f ms", -looking.timeIntervalSinceNow * 1000))
             try await phone.tap(p("x"), p("y"), aim: aim || a["precise"]?.bool ?? false || missed || retaps(a) || backedOut)
             if a["count"]?.double == 2 { try await phone.clickAgain() }
         case "swipe" where a["hold"]?.bool == true: try await phone.pressDrag(p("x1"), p("y1"), p("x2"), p("y2"))
@@ -209,7 +207,7 @@ extension AgentLoop {
             if a["keyOnly"]?.bool == true { try await phone.homeKey() } else { try await phone.goHome(again: homeAgain) }
         case "open":
             let app = a["app"]?.str ?? ""
-            if AlreadyOpen.holds(app, steps), !appLeftFront() { return ("opened", OpenResult.already.rawValue) }
+            if AlreadyOpen.holds(app, steps), !appLeftFront(), !(await onHomeNow()) { return ("opened", OpenResult.already.rawValue) }
             if OpenRetry.given(app, after: steps) { return ("opened", OpenResult.failedBefore.rawValue) }
             if HomeSwipeGuard.onHome(steps, startsOnHome: homeAtStart), try await tapHomeIcon(app) {
                 return ("opened", OpenResult.opened.rawValue)
@@ -309,6 +307,13 @@ extension AgentLoop {
     /// 2026-11-27 open review: failed opens on builds 24/25 were "already open" with this app in front and nothing
     /// sent. Instant on purpose: an OCR here for the Home Screen cost 1-3 s per such open (13 s on an iPhone X).
     func appLeftFront() -> Bool { DeviceScreen.foreground }
+
+    /// The Home Screen is showing although no step went there (the user's hand, a swipe from the bottom edge, the app
+    /// closing): an earlier open no longer holds. 2026-12-01: 14 runs answered "already open" over the Home Screen.
+    func onHomeNow() async -> Bool {
+        guard let frame = screen?.frame else { return false }
+        return await Pointer.onHomeScreen(frame)
+    }
 }
 
 enum AlreadyOpen {
@@ -633,6 +638,7 @@ extension AgentLoop {
         guard let phone, let screen, screen.live, let jpeg = screen.frame, let image = Vision.image(jpeg) else { return }
         guard let button = await Vision.off({ AssistiveButton.find(image) }) else {
             // no button at an edge: its menu may be open (an earlier tap landed on it). A tap outside closes it.
+            DebugLog.write("tap: AssistiveTouch button not found; reading the screen for its menu")
             let lines = await UITreeOCR.lines(image, fast: true).map(\.text)
             if AssistiveButton.menuShown(lines) {
                 DebugLog.write("tap: the AssistiveTouch menu is open; closing it with a tap above it first")

@@ -27,7 +27,11 @@ import Foundation
     static let lateTreeWait = 10.0
     /// A tree still this far behind the model's reply counts as late (the old look wait, 1.2 s, now after the reply).
     static let behind = 1.2
-    static let lateLimit = 2  // trees late in a row: the rest of the run goes without (AgentLoop.treesLate)
+    static let lateLimit = 2  // trees late (or slow) in a row: AgentLoop.treesLate / slowTrees
+    /// A tree that took longer than this to build is a slow phone's (an iPhone X: 3.4-7 s; a 13 Pro ~2 s).
+    static let slowTree = 3.0
+    /// How long the element report waits for a look's tree in the background (it never holds the run).
+    static let reportTreeWait = 10.0
 
     private var imageTask: Task<(Data, Double), Never>?
     private var treeTask: Task<(UITree?, Double), Never>?

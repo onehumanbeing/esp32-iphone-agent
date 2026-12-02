@@ -62,6 +62,8 @@ enum OpenRetry {
     var readBoxes: ((Data) async -> (lines: [(text: String, box: [Int])], size: CGSize))?
     /// Taps a point (screen fractions), aimed.
     var tapAt: ((CGPoint) async throws -> Void)?
+    /// One band of a frame (pixel rows top..<bottom) read again, scaled up: lines with boxes in the frame's pixels.
+    var readBand: ((Data, Int, Int) async -> [(text: String, box: [Int])])?
     /// This run already found the input source to be Pinyin (InputSource): typed pinyin letters then compose.
     var pinyinKnown: () -> Bool = { false }
     /// This open saw its letters composing (the name in the candidate bar): Pinyin, for the run's later opens.
@@ -449,8 +451,30 @@ enum OpenRetry {
     private func spots(_ frame: Data, _ name: String, _ labels: [String]) async -> (spots: [CGPoint], web: Bool, topHit: Bool) {
         guard let readBoxes, tapAt != nil else { return ([], false, false) }
         let (found, size) = await readBoxes(frame)
-        let rows = Self.resultRows(found, labels: [name] + labels, size: size)
+        var rows = Self.resultRows(found, labels: [name] + labels, size: size)
+        // a Top Hit header over a row that is not the name: the small picture may have misread it ("Safari" as
+        // "Satan", 2026-12-01); that band once more, scaled up, before the rows below it decide
+        if !Self.isTopHit(rows), let readBand, let band = Self.topHitBand(found, size: size) {
+            let again = await readBand(frame, band.top, band.bottom)
+            let merged = found.filter { $0.box.count != 4 || $0.box[3] <= band.top || $0.box[1] >= band.bottom } + again
+            let reread = Self.resultRows(merged, labels: [name] + labels, size: size)
+            if Self.isTopHit(reread) {
+                log("open \(name) via Spotlight: the Top Hit read again at 3x is the app (\(again.map(\.text).joined(separator: ", ")))")
+                rows = reread
+            }
+        }
         return (rows.filter { !$0.web }.map(\.at), rows.first?.web == true, Self.isTopHit(rows))
+    }
+
+    /// The pixel rows between Spotlight's Top Hit header and the next header (a line as far left as it), or nil
+    /// without a Top Hit header.
+    static func topHitBand(_ lines: [(text: String, box: [Int])], size: CGSize) -> (top: Int, bottom: Int)? {
+        let boxed = lines.filter { $0.box.count == 4 }
+        guard let header = boxed.first(where: { topHitHeaders.contains(Scripts.fold($0.text)) }) else { return nil }
+        let margin = header.box[0] + Int(size.width * 0.03), top = header.box[3]
+        let next = boxed.filter { $0.box[1] > top && $0.box[0] <= margin }.map { $0.box[1] }.min()
+        let bottom = min(next ?? top + Int(size.height * 0.12), Int(size.height))
+        return bottom > top ? (top, bottom) : nil
     }
 
     /// What a "not installed" rests on, for the log: each row of the name, top first, at its height with the header
@@ -459,7 +483,10 @@ enum OpenRetry {
         guard let readBoxes else { return "?" }
         let (found, size) = await readBoxes(frame)
         let rows = Self.resultRows(found, labels: [name] + labels, size: size)
+        // every line read, for a "not installed" that is wrong (2026-12-01: Safari's Top Hit on screen, not a row)
+        let all = found.map { "\($0.text)@\($0.box.map(String.init).joined(separator: ","))" }.joined(separator: " | ")
         return rows.map { "y \(fmt($0.at.y)) under \($0.header.map { "\"\($0)\"" } ?? "none")" }.joined(separator: "; ")
+            + " [\(Int(size.width))x\(Int(size.height)): \(all)]"
     }
 
     private func fmt(_ v: Double) -> String { String(format: "%.2f", v) }

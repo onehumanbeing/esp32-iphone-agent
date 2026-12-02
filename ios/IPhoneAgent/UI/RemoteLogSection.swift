@@ -8,7 +8,7 @@ struct RemoteLogSection: View {
     private var config: RemoteLogConfig { RemoteLogConfig(url: url, token: token) }
 
     var body: some View {
-        Section {
+        HeaderSection {
             TextField("Endpoint URL", text: $url)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)

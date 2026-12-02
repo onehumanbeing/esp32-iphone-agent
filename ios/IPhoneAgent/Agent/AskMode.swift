@@ -56,6 +56,11 @@ enum AskMode: String, CaseIterable, Identifiable {
         return Kind(rawValue: first.lowercased())
     }
 
+    /// A message send and nothing else: kind send, no money or lasting word in it ("send the payment" is a payment).
+    static func plainSend(_ reason: String) -> Bool {
+        kind(reason) == .send && !names(money, in: reason) && !names(lasting, in: reason)
+    }
+
     /// Whether this confirm waits for the user.
     func asks(_ reason: String) -> Bool {
         if let kind = Self.kind(reason) {

@@ -20,7 +20,8 @@ KI-Programmierassistenten (Claude Code, Codex, Cursor, Copilot usw.): Wenn du ei
 
 <p align="center">
   <b>Ein KI-Agent, der ein echtes iPhone wie ein Mensch bedient.</b><br>
-  Ein ESP32-S3-Board für 7 $ ist seine Augen (AirPlay) und Hände (USB- oder Bluetooth-HID). Kein Jailbreak, kein Computer, Open Source.
+  Ein ESP32-S3-Board für 7 $ ist seine Augen (AirPlay) und Hände (USB- oder Bluetooth-HID). Kein Jailbreak, kein Computer, Open Source.<br>
+  <b>Läuft auf jedem iPhone vom iPhone 8 bis zum neuesten (iOS 16.4+) und auf Android 6.0+.</b>
 </p>
 
 <p align="center">
@@ -31,6 +32,7 @@ KI-Programmierassistenten (Claude Code, Codex, Cursor, Copilot usw.): Wenn du ei
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
+  <img src="https://img.shields.io/badge/Android-6.0%2B-111111?style=flat-square&logo=android" alt="Android 6.0+">
 </p>
 
 <p align="center">

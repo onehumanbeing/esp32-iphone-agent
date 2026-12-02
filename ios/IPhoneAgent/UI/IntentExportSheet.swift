@@ -27,13 +27,13 @@ struct IntentExportSheet: View {
                         }
                     }
                 }
-                Section {
+                HeaderSection {
                     Toggle("Include screenshots", isOn: $screenshots).disabled(screenCount == 0)
                 } footer: {
                     Text(screenCount == 0 ? "No screenshots to include. Steps without screenshots are hints for the model."
                          : "With screenshots, steps can be tapped again without asking the model. Screenshots can show messages, names or other personal details.")
                 }
-                Section {
+                HeaderSection {
                     if let file {
                         ShareLink(item: file) { Label("Share File", systemImage: "square.and.arrow.up") }
                     } else if let error {
@@ -45,7 +45,7 @@ struct IntentExportSheet: View {
                     Text("Instruction, checklist and \(stepCount) steps. Run history is never included.")
                 }
                 if intents.count == 1, let item = intents.first {
-                    Section {
+                    HeaderSection {
                         NavigationLink { SendIntentView(app: app, intent: item) } label: {
                             Label("Send to Developer", systemImage: "envelope")
                         }

@@ -76,7 +76,18 @@ jobs:
           version=${GITHUB_REF_NAME#cli-v}
           exe=esp32agent; [ "$GOOS" = windows ] && exe=esp32agent.exe
           mkdir -p dist/pkg
+          # pin the oldest macOS the binary runs on: unpinned it took the runner's (26.0) and quit at launch on
+          # macOS 12-15 with "Symbol not found: _SecTrustCopyCertificateChain" (issue #224). 12 = Go 1.26's minimum.
+          if [ "$GOOS" = darwin ]; then
+            export MACOSX_DEPLOYMENT_TARGET=12.0
+            export CGO_CFLAGS="-O2 -g -mmacosx-version-min=12.0" CGO_LDFLAGS="-mmacosx-version-min=12.0"
+          fi
           go build -trimpath -ldflags "-s -w -X github.com/onehumanbeing/esp32-iphone-agent/cli/internal/app.Version=$version" -o dist/pkg/$exe ./cmd/esp32agent
+          if [ "$GOOS" = darwin ]; then
+            minos=$(otool -l dist/pkg/$exe | awk '/LC_BUILD_VERSION/ {f=1} f && $1 == "minos" {print $2; exit}')
+            echo "macOS minimum: $minos"
+            [ "${minos%%.*}" -le 12 ] 2>/dev/null || { echo "built for macOS $minos, must be 12.0 or lower (issue #224)"; exit 1; }
+          fi
           name=esp32agent_${GOOS}_${GOARCH}
           if [ "$GOOS" = windows ]; then (cd dist/pkg && zip -q ../$name.zip $exe); else tar -czf dist/$name.tar.gz -C dist/pkg $exe; fi
           rm -r dist/pkg

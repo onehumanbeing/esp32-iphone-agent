@@ -95,6 +95,8 @@ Actions:
                              seconds; one wait line is enough, never repeat it)
   wait SECONDS              (up to SECONDS (at most 90) for a video, an ad or a download; ends early when the
                              screen changes)
+  wait SECONDS full         (the whole SECONDS even if the screen changes: an ad or video that pays only when
+                             watched to the end, a countdown before a reward)
   wait "WORDS" [SECONDS]    (wait until WORDS show on screen, up to SECONDS (default 5); wait gone "WORDS" waits until
                              they are gone. Only for what comes by itself (a page loading, a success message): tap,
                              wait "Paid", tap. Words further down the page never come by waiting: scroll or find them)

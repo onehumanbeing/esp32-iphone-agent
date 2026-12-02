@@ -11,14 +11,14 @@ struct DiagnosticsView: View {
 
     var body: some View {
         List {
-            SwiftUI.Section("Tests") {
+            HeaderSection("Tests") {
                 test("BLE bench (256 KB)", "speedometer") { await app.bench() }
                 test("Snap latency", "camera.viewfinder") { await app.snapTest() }
                 test("LLM ping", "bolt") { await app.pingLLM() }
                 test("Background test (10 min)", "moon.zzz") { await app.backgroundTest() }
                 Button { export() } label: { Label("Export traces", systemImage: "square.and.arrow.up") }
             }
-            SwiftUI.Section("BLE") {
+            HeaderSection("BLE") {
                 row("App-side video kbps", f(metrics.bleKbps))
                 row("Board BLE kbps", f(board.status?.ble?.kbps))
                 row("Bench kbps", f(metrics.benchKbps))
@@ -27,7 +27,7 @@ struct DiagnosticsView: View {
                 row("Drops (app / board)", "\(metrics.drops) / \(board.status?.ble?.drop.map(String.init) ?? "–")")
                 row("Status age", String(format: "%.1f s", metrics.statusAge))
             }
-            SwiftUI.Section("Video") {
+            HeaderSection("Video") {
                 row("Path", board.status?.udp?.n == 1 ? "Wi-Fi" : "BLE")
                 row("Board Wi-Fi kbps", f(board.status?.udp?.kbps))
                 row("Wi-Fi resends / drops (board)", "\(board.status?.udp?.nack.map(String.init) ?? "–") / \(board.status?.udp?.drop.map(String.init) ?? "–")")
@@ -45,7 +45,7 @@ struct DiagnosticsView: View {
                 row("Decode errors (bg)", "\(metrics.decodeErrors) (\(metrics.backgroundDecodeErrors))")
                 if !feed.note.isEmpty { Text(feed.note).font(.caption) }
             }
-            SwiftUI.Section("Agent") {
+            HeaderSection("Agent") {
                 row("LLM first token / total", "\(f(metrics.llmFirstMs)) / \(f(metrics.llmTotalMs)) ms")
                 row("LLM ping", f(metrics.llmPingMs) + " ms")
                 if !metrics.steps.isEmpty {
@@ -58,13 +58,13 @@ struct DiagnosticsView: View {
                 }
                 ForEach(metrics.hidMs.keys.sorted(), id: \.self) { k in row("HID \(k)", f(metrics.hidMs[k]) + " ms") }
             }
-            SwiftUI.Section("Background") {
+            HeaderSection("Background") {
                 row("Alive in background", String(format: "%.0f s", metrics.backgroundAlive))
                 row("Suspensions", "\(metrics.suspensions)")
                 if let line = metrics.backgroundSummary { Text(verbatim: line).font(.caption) }
                 if let line = CrashReports.last { Text(verbatim: "iOS: " + line).font(.caption) }
             }
-            SwiftUI.Section("Board") {
+            HeaderSection("Board") {
                 row("Uptime", board.status?.up.map { "\($0 / 1000) s" } ?? "–")
                 row("Reset reason", board.status?.rst ?? "–")
                 row("Heap", board.status?.heap.map { "\($0 / 1024) KB" } ?? "–")
@@ -74,7 +74,7 @@ struct DiagnosticsView: View {
                 row("Network", "\(board.status?.net ?? "–") \(board.status?.ip ?? "")")
             }
             if app.lanMode {
-                SwiftUI.Section {
+                HeaderSection {
                     row("Board's Wi-Fi", app.lanSSID ?? board.net?.ssid ?? "–")
                     row("This device on it", app.phoneOnBoardLAN ? "yes" : "no")
                     row("Video channel", app.wifiVideo.active ? "Wi-Fi" : "down (BLE)")

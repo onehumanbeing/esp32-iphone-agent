@@ -207,7 +207,7 @@ extension Pointer {
     /// (2026-11-11: it waited for a 0.3 s still screen after at least 0.6 s, up to 2 s; with an app that kept moving
     /// that was 2.2 s before the flick). Leaving an app shows as a big change in the first frames already.
     func homeKey() async throws {
-        if absolute || swipeHome { return try await homeSwipe() }
+        if absolute || swipeHome { return try await flickHome() }
         if (try? await device.send("homescreen")) == nil { try await key("cmd+h") }
     }
 
@@ -215,7 +215,7 @@ extension Pointer {
         if AssistiveButton.viaMenu(noHomeKey: absolute || swipeHome), try await assistiveHome() { return }
         // An absolute mouse (#99): iOS ignored AC Home there, and an animated screen (Weather) looked like it worked.
         // A Bluetooth HID board: iOS ignores AC Home over Bluetooth too (2026-11-19).
-        if absolute || swipeHome { return try await homeSwipe() }
+        if absolute || swipeHome { return try await flickHome() }
         let before = screen?.live == true ? screen?.frame : nil
         let sent = now()
         do {
@@ -224,7 +224,7 @@ extension Pointer {
             // 开发板明确拒绝时可尝试旧固件的快捷键，回执超时则交给上层重新观察。
             try await key("cmd+h")
             try await Task.sleep(nanoseconds: 350_000_000)
-            return try await homeSwipe()
+            return try await flickHome()
         }
         guard let screen, let before else { return }
         if let first = await screen.fresh(since: sent, timeout: 1.0), await Vision.off({ Vision.bigChange(before, first) }) { return }
@@ -240,14 +240,14 @@ extension Pointer {
         log(again ? "home: the Home key again changed little; flicking up from the home bar"
                   : stayed ? "home: the Home key left the app's words on screen; flicking up from the home bar"
                   : "home: the Home key left the screen unchanged; flicking up from the home bar")
-        try await homeSwipe()
+        try await flickHome()
         if overlayStays { return }  // its words never leave: no second flick
         // 2026-11-13: in Messages the flick scrolled the list instead (the press landed on the app, not the home
         // bar). Still the same app's words on screen: once more at full speed, and the outcome goes in the log.
         await screen.settled(quiet: 0.2, least: 0.3, most: 1.0)
         guard await Self.sameApp(before, screen.frame) else { return log("home: the flick left the app") }
         log("home: the flick left the app's words on screen (scrolled it?); once more at full speed")
-        try await homeSwipe(full: true)
+        try await flickHome(full: true)
         await screen.settled(quiet: 0.2, least: 0.3, most: 1.0)
         log(await Self.sameApp(before, screen.frame) ? "home: still in the app after two flicks" : "home: the second flick left the app")
     }
@@ -354,6 +354,16 @@ extension Pointer {
     /// Opens the AssistiveTouch menu and taps its Home. false: no button on screen, or no Home in the menu (closed
     /// again). iPhone X on iOS 16.7 (2026-11-22): five home-bar strokes from the board's mouse, none went Home; the
     /// menu's Home did at once. A mouse on an iPhone needs AssistiveTouch, so its button is on screen.
+    /// Home where the board's Home key does nothing (Bluetooth, the absolute mouse): the flick up from the home bar,
+    /// except on an iPhone with a Home button, where that flick opens Control Center (labels 2026-11-29: 5 runs; an
+    /// iPhone SE failed 6 starts in a row): there the AssistiveTouch menu's Home, else Cmd+H. Never the flick there.
+    func flickHome(full: Bool = false) async throws {
+        guard AssistiveButton.homeButton else { return try await homeSwipe(full: full) }
+        if try await assistiveHome() { return }
+        log("home: Home-button iPhone, no AssistiveTouch button found; Cmd+H instead of the flick (Control Center)")
+        try await key("cmd+h")
+    }
+
     func assistiveHome() async throws -> Bool {
         guard let screen else { return false }
         // 2026-11-22: the run left the app before the first frame came (the stream was frozen), found no button and

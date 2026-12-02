@@ -2955,6 +2955,16 @@
         }
       }
     },
+    "This iPhone records its own screen, so no Wi-Fi or Screen Mirroring is needed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 iPhone 自己录屏，不需要 Wi-Fi，也不需要屏幕镜像。"
+          }
+        }
+      }
+    },
     "Tools" : {
       "localizations" : {
         "zh-Hans" : {
@@ -17859,6 +17869,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "任务"
+          }
+        }
+      }
+    },
+    "Manina AI" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manina AI"
           }
         }
       }

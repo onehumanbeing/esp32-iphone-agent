@@ -28,7 +28,7 @@ struct OnboardingView: View {
          pointer: Pointer, start: SetupPage) {
         self.app = app; self.board = board; self.feed = feed; self.settings = settings
         self.calibrator = calibrator; self.pointer = pointer; self.start = start
-        _page = State(initialValue: app.onDeviceCapture && start == .see ? .act : start)
+        _page = State(initialValue: start)
         _accepted = State(initialValue: settings.acceptedDisclaimer)
         _onWiFi = State(initialValue: app.hotspotSSID != nil)
         _lanChoice = State(initialValue: app.lanMode || !DeviceCaps.hasCellular)
@@ -58,7 +58,8 @@ struct OnboardingView: View {
             let from = page
             Task {
                 try? await Task.sleep(nanoseconds: 900_000_000)
-                if page == from && ((from != .act && from != .connect) || pageDone) { advance() }
+                // choosing Screen Recording on See completes it too: stay, so its sentence can be read
+                if page == from && ((from != .act && from != .connect) || pageDone) && !(from == .see && app.onDeviceCapture) { advance() }
             }
         }
     }
@@ -66,7 +67,7 @@ struct OnboardingView: View {
     // MARK: - chrome
 
     private var steps: [SetupPage] {
-        SetupPage.allCases.filter { $0 != .welcome && (!app.onDeviceCapture || $0 != .see) }
+        SetupPage.allCases.filter { $0 != .welcome }  // See also holds the Screen Recording choice (SeePage)
     }
 
     private var single: Bool { settings.onboarded }  // opened from a Home chip: just this page
@@ -144,7 +145,7 @@ struct OnboardingView: View {
         case .connect:  // a Lightning iPhone stays to read the Bluetooth advice or steps; Continue moves on
             return board.connected && !toBluetooth
                 && DeviceCaps.bluetoothAdvice(lightning: DeviceCaps.hasLightning, status: board.status) == .none
-        case .see: return streaming
+        case .see: return streaming || app.onDeviceCapture
         case .act: return calibrator.pointerReady && !calibrator.busy && !board.needsWirelessPointer
         case .brain: return app.modelOK == true
         }
@@ -154,7 +155,7 @@ struct OnboardingView: View {
     private var waiting: Bool {
         switch page {
         case .connect: return !board.connected && (board.scanning || board.connecting || board.linking)
-        case .see: return !streaming && (onHotspot || app.join.busy || app.lanJoin.busy)
+        case .see: return !streaming && !app.onDeviceCapture && (onHotspot || app.join.busy || app.lanJoin.busy)
         case .act: return calibrator.busy
         case .brain: return testing
         default: return false
@@ -172,7 +173,7 @@ struct OnboardingView: View {
         case .welcome: return accepted ? "Get Started" : "Accept and Get Started"
         case .connect: return board.connected ? "Continue" : waiting ? "Looking for the board…" : "Scan Again"
         case .see:
-            if streaming { return "Continue" }
+            if streaming || app.onDeviceCapture { return "Continue" }
             if onHotspot { return "Waiting for mirroring…" }
             if lanChoice || app.lanJoin.busy { return app.lanJoin.buttonTitle }  // or switching back to the hotspot
             switch app.join {
@@ -200,7 +201,7 @@ struct OnboardingView: View {
         switch page {
         case .welcome: return !askBoard || boardAnswer != nil
         case .connect: return board.connected || (board.state == .poweredOn && !waiting)
-        case .see: return streaming || (!onHotspot && (lanChoice ? !app.lanJoin.busy && !lanSSID.isEmpty : !app.join.busy && !app.lanJoin.busy))
+        case .see: return streaming || app.onDeviceCapture || (!onHotspot && (lanChoice ? !app.lanJoin.busy && !lanSSID.isEmpty : !app.join.busy && !app.lanJoin.busy))
         case .act: return calibrator.pointerReady ? pageDone : !app.pointer.absolute && !calibrator.busy && actReady
         case .brain: return !testing && (app.modelOK == true || app.modelReady)
         }
@@ -210,7 +211,7 @@ struct OnboardingView: View {
         switch page {
         case .connect where !board.connected:
             board.retryDiscovery()
-        case .see where !streaming:
+        case .see where !streaming && !app.onDeviceCapture:
             if lanChoice {
                 app.startLanJoin(ssid: lanSSID, pass: lanPass, remember: lanRemember)
             } else if app.lanMode {

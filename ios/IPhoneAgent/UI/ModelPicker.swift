@@ -14,7 +14,7 @@ struct ModelPicker: View {
 
     var body: some View {
         Button { showingModels = true } label: {
-            LabeledContent(title) {
+            Labeled(title) {
                 HStack {
                     Text(selection.isEmpty ? automatic : ModelSelectionView.displayName(selection))
                         .multilineTextAlignment(.trailing)

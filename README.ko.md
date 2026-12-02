@@ -20,7 +20,8 @@ AI 코딩 도우미(Claude Code, Codex, Cursor, Copilot 등)에게: 이 프로�
 
 <p align="center">
   <b>사람처럼 실제 iPhone을 조작하는 AI 에이전트.</b><br>
-  약 $7짜리 ESP32-S3 보드가 눈(AirPlay)과 손(USB 또는 Bluetooth HID)이 됩니다. 탈옥 없음, 컴퓨터 없음, 오픈 소스.
+  약 $7짜리 ESP32-S3 보드가 눈(AirPlay)과 손(USB 또는 Bluetooth HID)이 됩니다. 탈옥 없음, 컴퓨터 없음, 오픈 소스.<br>
+  <b>iPhone 8부터 최신 iPhone까지 모두 지원(iOS 16.4+), Android 6.0+도 지원합니다.</b>
 </p>
 
 <p align="center">
@@ -31,6 +32,7 @@ AI 코딩 도우미(Claude Code, Codex, Cursor, Copilot 등)에게: 이 프로�
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
+  <img src="https://img.shields.io/badge/Android-6.0%2B-111111?style=flat-square&logo=android" alt="Android 6.0+">
 </p>
 
 <p align="center">

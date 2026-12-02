@@ -32,6 +32,14 @@ import XCTest
         XCTAssertFalse(unsure.probed(true))
     }
 
+    func testAPageThatChangedByTheEndOfTheProbeIsNoFail() {
+        var check = TouchCheck()
+        XCTAssertEqual(check.note(step("tap", changed: false), big: false), .probe)
+        XCTAssertFalse(check.probed(false, changedLate: true), "Notes' new note drew late and hid the pointer (#1447)")
+        XCTAssertTrue(check.works)
+        XCTAssertFalse(check.armed)
+    }
+
     func testASmallChangeOrAFarReadingIsNoSignThePointerWorks() {
         var small = TouchCheck()
         XCTAssertEqual(small.note(step("tap", changed: true), big: false), .probe, "e.g. a clock ticking")

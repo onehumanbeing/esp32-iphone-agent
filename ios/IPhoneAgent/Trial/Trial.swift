@@ -19,9 +19,13 @@ import UIKit
         .trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
     nonisolated static var available: Bool { URL(string: origin)?.host != nil }
     nonisolated static var baseURL: String { origin + "/v1" }
-    nonisolated static let model = "handsy-qwen"
-    /// The gateway's planner model for the rounds that need judgement (AgentLoop+Checkpoint).
-    nonisolated static let plannerModel = "handsy-planner"
+    /// The free line's agent model id (Hy and Manina-4B behind the gateway). Was "handsy-qwen" before 1.0.14, which
+    /// read as if Qwen answered; the gateway still takes the old ids from older apps.
+    nonisolated static let model = "manina-agent"
+    /// The gateway's planner model for the rounds that need judgement (AgentLoop+Checkpoint). Was "handsy-planner".
+    nonisolated static let plannerModel = "manina-planner"
+    /// A reply served by the agent model, under its new or its old id.
+    nonisolated static func isAgentModel(_ served: String?) -> Bool { served == model || served == "handsy-qwen" }
     /// Recording analysis (the gateway's recording.py): owner phones and, later, paying users; never the free line.
     nonisolated static var recordingBaseURL: String { origin + "/recording/v1" }
     nonisolated static let recordingModel = "handsy-recording"

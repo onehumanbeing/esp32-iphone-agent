@@ -143,7 +143,42 @@ struct ValueRow: View {
     let value: String
 
     var body: some View {
-        LabeledContent(title) { Text(verbatim: value).monospacedDigit().foregroundStyle(.secondary) }
+        Labeled(title) { Text(verbatim: value).monospacedDigit().foregroundStyle(.secondary) }
+    }
+}
+
+/// LabeledContent, but a plain HStack on iOS 16: there LabeledContent in a List crashed while its row updated
+/// (StackLayout under LeadingTrailingLabeledContentStyle, 1.0.13 Organizer C10, iPhone X iOS 16.7).
+struct Labeled<Label: View, Content: View>: View {
+    @ViewBuilder var content: Content
+    @ViewBuilder var label: Label
+
+    var body: some View {
+        if #available(iOS 17, *) {
+            LabeledContent { content } label: { label }
+        } else {
+            HStack(spacing: Space.s) {
+                label
+                Spacer(minLength: Space.s)
+                content.foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+            }
+        }
+    }
+}
+
+extension Labeled where Label == Text {
+    init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(content: content, label: { Text(title) })
+    }
+
+    init<S: StringProtocol>(verbatim title: S, @ViewBuilder content: () -> Content) {
+        self.init(content: content, label: { Text(verbatim: String(title)) })
+    }
+}
+
+extension Labeled where Label == Text, Content == Text {
+    init<S: StringProtocol>(_ title: LocalizedStringKey, value: S) {
+        self.init(content: { Text(verbatim: String(value)) }, label: { Text(title) })
     }
 }
 
@@ -229,5 +264,23 @@ struct HeaderSection<Content: View, Header: View, Footer: View>: View {
 extension HeaderSection where Footer == EmptyView {
     init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) {
         self.init(content: content, header: header, footer: { EmptyView() })
+    }
+}
+
+extension HeaderSection where Header == EmptyView {
+    init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.init(content: content, header: { EmptyView() }, footer: footer)
+    }
+}
+
+extension HeaderSection where Header == EmptyView, Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { EmptyView() }, footer: { EmptyView() })
+    }
+}
+
+extension HeaderSection where Header == Text, Footer == EmptyView {
+    init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { Text(title) })
     }
 }

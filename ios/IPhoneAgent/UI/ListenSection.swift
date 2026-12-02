@@ -11,7 +11,7 @@ struct ListenSection: View {
     @State private var choices: [String] = []
 
     var body: some View {
-        Section {
+        HeaderSection {
             Toggle(isOn: $listen) { SettingsLabel(title: "Listen to phone audio", symbol: "waveform", color: .mint) }
                 .onValueChange(of: listen) { _, on in app.setListening(on) }
             if listen {

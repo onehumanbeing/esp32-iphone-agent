@@ -85,14 +85,15 @@ extension Calls {
     static let answered = RecordedStep(action: ["action": .str("waittext"), "pattern": .str(#"^\d{1,2}:\d{2}$"#), "seconds": .num(60)],
                                        sure: true, frame: nil)
 
-    /// Where the two large buttons sit when set up as asked (side by side at the bottom of Control Center: Live
-    /// Speech left, Live Captions right), 0-1000; Settings › Developer can change them, empty = found by name.
+    /// Where the two large buttons sit, 0-1000, only when marked in Settings › Developer; otherwise found by name.
+    /// The old defaults (707 820, 290 820) were tapped blind on every phone: where Control Center is laid out
+    /// otherwise they hit the audio output and the call dropped (2026-12-02, 2 runs).
     static var spots: (captions: (x: Int, y: Int)?, speech: (x: Int, y: Int)?) {
         func read(_ key: String, _ fallback: String) -> (x: Int, y: Int)? {
             let n = (UserDefaults.standard.string(forKey: key) ?? fallback).split(whereSeparator: { $0 == " " || $0 == "," }).compactMap { Int($0) }
             return n.count == 2 ? (n[0], n[1]) : nil
         }
-        return (read("callTestCaptions", "707 820"), read("callTestSpeech", "290 820"))
+        return (read("callTestCaptions", ""), read("callTestSpeech", ""))
     }
 
     /// Nothing opens before dialing (the panels would cover the Keypad); right after, code opens both by their spots

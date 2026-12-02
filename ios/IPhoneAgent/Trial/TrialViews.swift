@@ -7,7 +7,7 @@ struct TrialSection: View {
     let dismiss: DismissAction
 
     var body: some View {
-        Section {
+        HeaderSection {
             Button {
                 settings.selectedProvider = .handsyTrial
                 dismiss()
@@ -88,7 +88,7 @@ struct TrialBadge: View {
 /// What the AI consent sheet adds for the free line: runs are recorded, and where they are processed.
 struct TrialConsentSections: View {
     var body: some View {
-        Section("Recorded") {
+        HeaderSection("Recorded") {
             Label("Each run on Manina AI Free (task, screenshots, replies, timing) is saved privately to fix problems and improve Manina AI", systemImage: "externaldrive")
             Label("Processed and kept on infrastructure operated by or on behalf of Holomix, Inc.", systemImage: "globe.asia.australia")
             Label("To decide simple steps faster, a step's screenshot, your task and the plan may go to TypeSafe, a service provider", systemImage: "bolt")
@@ -106,8 +106,8 @@ struct TrialRecordsSection: View {
     var body: some View {
         if Trial.available {
             let id = Trial.shared.installationID
-            Section {
-                LabeledContent("Installation ID") {
+            HeaderSection {
+                Labeled("Installation ID") {
                     Text(verbatim: id).font(.caption.monospaced()).textSelection(.enabled)
                 }
                 if let url = Self.mail(id) { Link("Ask to Delete My Records", destination: url) }

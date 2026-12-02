@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import UserNotifications
 
 #if DEBUG
 /// Explicit developer input, separate from UserDefaults' temporary argument overrides.
@@ -254,6 +255,17 @@ extension AppModel {
                 say("debug: saved intent already absent")
             }
         }
+        // -free-traces-through <run>: trace folders up to that run name (inclusive) go, once the harness has archived
+        // them (Debug builds never prune, and the 13 Pro filled up: 2026-12-02). The newest run always stays.
+        if let last = value(after: "-free-traces-through"), last.count == 15 {
+            let fm = FileManager.default
+            let folders = ((try? fm.contentsOfDirectory(at: traces.root, includingPropertiesForKeys: nil)) ?? [])
+                .filter(\.hasDirectoryPath).sorted { $0.lastPathComponent > $1.lastPathComponent }
+            let gone = folders.dropFirst().filter { $0.lastPathComponent <= last }
+                .filter { (try? fm.removeItem(at: $0)) != nil }
+            say("debug: freed \(gone.count) trace folders through \(last)")
+            runs.reload()
+        }
         if let requested = value(after: "-setup"),
            let page = ["connect": SetupPage.connect, "act": .act, "brain": .brain][requested] { setupPage = page }
         if args.contains("-test-model") { Task { await pingLLM() } }
@@ -289,6 +301,14 @@ extension AppModel {
         }
         #if DEBUG
         if let host = value(after: "-harness-host") { HarnessLink.shared.use(host: host) }  // harness/live.py's address
+        // harness: a notification banner now, to test reading the screen under one (HanTyper.waitOutBanner)
+        if args.contains("-test-banner") {
+            let content = UNMutableNotificationContent()
+            content.title = "Harness"
+            content.body = "A test banner over the top of the screen"
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "harness-banner-\(UUID())", content: content, trigger: nil))
+            say("debug: test banner posted")
+        }
         #endif
         // harness: a saved plan for an intent, from Documents/<file> {"intent": "<name>", "plan": "..."}, read back
         if let name = value(after: "-save-plan"), !name.contains("/"),

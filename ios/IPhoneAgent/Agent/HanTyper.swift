@@ -492,6 +492,7 @@ enum TypeStop {
             return await read(jpeg)
         }
         guard var after = await lookAgain() else { return .unread }
+        after = await waitOutBanner(after, again: lookAgain)
         // the field as it was: the frame may be from before the keys (2026-11-23, after ctrl+space); one more read
         if Self.fieldText(after, minus: []) == Self.fieldText(before, minus: []), let again = await lookAgain() { after = again }
         let was = Self.core(Self.fieldText(before, minus: [])), now = Self.core(Self.fieldText(after, minus: []))
@@ -763,6 +764,33 @@ enum TypeStop {
 
     private func erase(_ count: Int) async throws {
         for _ in 0..<count { try await key("backspace") }
+    }
+
+    /// A notification banner over the top of the screen hides the field: the read back waits (up to ~8 s, banners go
+    /// in ~5) until it is gone. 2026-12-02, 13 Pro: "215测试N1" was in the note, an npm mail banner came down over it,
+    /// the read ("publish", the key rows) passed for digits, the right text was deleted, ctrl+space went to English
+    /// and the model cleared and typed it again for 19 steps. No banner, no wait.
+    func waitOutBanner(_ seen: Seen, again: () async -> Seen?) async -> Seen {
+        guard Self.bannerShown(seen) else { return seen }
+        DebugLog.write("type: a notification banner covers the top of the screen; reading back once it is gone")
+        var last = seen
+        for _ in 0..<10 {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard let next = await again() else { break }
+            last = next
+            if !Self.bannerShown(next) { return next }
+        }
+        return last
+    }
+
+    /// A banner's time label ("now", "2m ago", "现在", "2分钟前") in the top fifth of the screen.
+    nonisolated static func bannerShown(_ seen: Seen) -> Bool {
+        let top = Double(seen.height) * 0.2
+        return seen.words.contains { w in
+            w.box.count > 1 && Double(w.box[1]) < top
+                && w.text.trimmingCharacters(in: .whitespaces).range(of: #"^(now|\d{1,2}\s?[mh] ago|现在|\d{1,2}\s?(分钟|小时)前)$"#,
+                                                                    options: [.regularExpression, .caseInsensitive]) != nil
+        }
     }
 
     /// Clears what another input method made of the keys; returns how many were deleted. English makes one letter a

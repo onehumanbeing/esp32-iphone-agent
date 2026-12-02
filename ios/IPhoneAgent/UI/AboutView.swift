@@ -55,11 +55,11 @@ struct AboutView: View {
                 .padding(.vertical, Space.s)
                 .listRowBackground(Color.clear)
             }
-            Section("Community") {
+            HeaderSection("Community") {
                 CommunityRow(logo: "GitHubMark", title: "View source on GitHub", url: Self.repo)
                 CommunityRow(logo: "XLogo", title: "Author on X", detail: "@iamhenryyuan", url: Self.author)
             }
-            Section {
+            HeaderSection {
                 LinkRow(title: "Website", symbol: "globe", color: .blue, url: Self.website)
                 LinkRow(title: "Privacy policy", symbol: "hand.raised.fill", color: .indigo, url: Self.privacyPolicy)
                 NavigationLink { AcknowledgementsView() } label: {
@@ -71,7 +71,7 @@ struct AboutView: View {
             } footer: {
                 Text("Open source. No data leaves this iPhone except the requests to the model endpoint you set up, and anonymous usage stats if you turn them on.")
             }
-            Section {
+            HeaderSection {
                 LinkRow(title: "Report a bug", symbol: "ladybug.fill", color: .red, url: bugReport)
                 NavigationLink { LogsView(app: app) } label: {
                     SettingsLabel(title: "Logs", symbol: "text.alignleft", color: .gray)
@@ -185,7 +185,7 @@ struct LogsView: View {
     var body: some View {
         List {
             if Trial.available {
-                Section {
+                HeaderSection {
                     Button { confirmSend = true } label: {
                         HStack {
                             Label("Send diagnostics to the developer", systemImage: "paperplane")
@@ -198,7 +198,7 @@ struct LogsView: View {
                     Text("One tap sends the debug log, the board's state and log, and crash reports, so a problem can be looked into. No runs, screenshots or API keys.")
                 }
             }
-            Section {
+            HeaderSection {
                 Button { exportAll() } label: {
                     HStack {
                         Label("Export all logs", systemImage: "archivebox")

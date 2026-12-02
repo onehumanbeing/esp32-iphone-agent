@@ -32,7 +32,7 @@ struct JevFieldsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                HeaderSection {
                     Picker("Runs on", selection: $ownKey) {
                         Text(verbatim: "Manina AI").tag(false)
                         Text("TypeSafe, your key").tag(true)
@@ -50,9 +50,9 @@ struct JevFieldsSheet: View {
                          : "Steps go to Jev on Manina AI's server, free of charge.")
                 }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                Section {
+                HeaderSection {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        LabeledContent("Confidence needed", value: threshold.formatted(.percent.precision(.fractionLength(0))))
+                        Labeled("Confidence needed", value: threshold.formatted(.percent.precision(.fractionLength(0))))
                         Slider(value: $threshold, in: JevConfig.thresholdRange, step: 0.05)
                             .accessibilityLabel(Text("Confidence needed"))
                         Text("Suggested: \(JevConfig.suggestedRange.lowerBound.formatted(.percent.precision(.fractionLength(0))))–\(JevConfig.suggestedRange.upperBound.formatted(.percent.precision(.fractionLength(0))))")
@@ -114,8 +114,8 @@ struct JevConsentSection: View {
 
     var body: some View {
         if Trial.available, granted || JevConsent.granted {
-            Section {
-                LabeledContent("Jev", value: String(localized: "Allowed"))
+            HeaderSection {
+                Labeled("Jev", value: String(localized: "Allowed"))
                 Button("Withdraw", role: .destructive) {
                     JevConsent.revoke()
                     Analytics.capture("jev_consent", ["granted": false])

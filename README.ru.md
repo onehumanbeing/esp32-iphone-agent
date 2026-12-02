@@ -20,7 +20,8 @@
 
 <p align="center">
   <b>ИИ-агент, который пользуется настоящим iPhone как человек.</b><br>
-  Плата ESP32-S3 за 7 $ — его глаза (AirPlay) и руки (USB или Bluetooth HID). Без джейлбрейка, без компьютера, открытый исходный код.
+  Плата ESP32-S3 за 7 $ — его глаза (AirPlay) и руки (USB или Bluetooth HID). Без джейлбрейка, без компьютера, открытый исходный код.<br>
+  <b>Работает на любом iPhone от iPhone 8 до самого нового (iOS 16.4+) и на Android 6.0+.</b>
 </p>
 
 <p align="center">
@@ -31,6 +32,7 @@
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="Лицензия: MIT"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
+  <img src="https://img.shields.io/badge/Android-6.0%2B-111111?style=flat-square&logo=android" alt="Android 6.0+">
 </p>
 
 <p align="center">

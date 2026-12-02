@@ -14,7 +14,7 @@ struct SettingsView: View {
         let captureAvailable = CaptureBackend.onDeviceAvailable
         NavigationStack {
             List {
-                Section {
+                HeaderSection {
                     NavigationLink { ModelSettingsView(app: app, settings: settings) } label: {
                         row("Model", "brain", .pink, value: app.modelReady ? modelName : nil)
                     }
@@ -37,14 +37,20 @@ struct SettingsView: View {
                     Text("\(AppName.current) follows your iPhone's language. To change it just for this app, open Settings › \(AppName.current) › Language.")
                 }
                 if captureAvailable {  // iOS 27+ only (CaptureBackend.Support): before that, AirPlay is the one way
-                    Section {
-                        Picker(selection: Binding(get: { app.captureBackend }, set: { app.setCaptureBackend($0) })) {
-                            Text("AirPlay").tag(CaptureBackend.airPlay)
-                            Text("Screen Recording").tag(CaptureBackend.onDevice)
-                        } label: {
+                    HeaderSection {
+                        // The title above two segments: as a menu beside the title, "Screen Recording" wrapped on
+                        // narrow iPhones
+                        VStack(alignment: .leading, spacing: Space.s) {
                             SettingsLabel(title: "Screen Source", symbol: "rectangle.inset.filled", color: .blue)
+                            Picker("Screen Source", selection: Binding(get: { app.captureBackend }, set: { app.setCaptureBackend($0) })) {
+                                Text("AirPlay").tag(CaptureBackend.airPlay)
+                                Text("Screen Recording").tag(CaptureBackend.onDevice)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .accessibilityIdentifier("capture-backend")
                         }
-                        .accessibilityIdentifier("capture-backend")
+                        .padding(.vertical, 4)
                         .disabled(app.agent.running || app.startingAgent || app.recorder.busy || app.calibrator.busy)
                     } footer: {
                         Text(app.onDeviceCapture
@@ -52,7 +58,7 @@ struct SettingsView: View {
                              : "The board receives the screen through Screen Mirroring over its Wi-Fi.")
                     }
                 }
-                Section {
+                HeaderSection {
                     NavigationLink { NotificationSettingsView(settings: settings) } label: {
                         row("Notifications", "bell.badge.fill", .red, value: settings.runEndNotifications
                             ? (settings.runEndSound ? String(localized: "With Sound") : String(localized: "Silent")) : String(localized: "Off"))
@@ -88,7 +94,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Ask me first: the agent always stops and asks you in a notification before a step that can't be undone, such as deleting for good, approving a request, a phone call or accepting terms. It also asks before paying, and with the widest choice before sending a message. Every run keeps a low-frame-rate video of the mirrored screen for the review.")
                 }
-                Section {
+                HeaderSection {
                     Toggle(isOn: $settings.restoreKeyboardAfterRun) {
                         SettingsLabel(title: "Restore on-screen keyboard after runs", symbol: "keyboard", color: .blue)
                     }
@@ -109,7 +115,7 @@ struct SettingsView: View {
                     Text("The model checks a screenshot when a run ends. If it restores the keyboard, it checks a second screenshot. Gentle Home swipe: the swipe up to the Home Screen at a run's start goes at half the board's top speed. Intents learn from runs: when an intent's saved steps miss and the AI finishes the task, that run's steps replace them; Wrong on the finished run undoes it. Blur screens in reviews: a review's screenshots stay blurred until you tap one, so chats and messages do not show in a screen recording.")
                     + Text(verbatim: " ") + Text("Standby in Dynamic Island: between runs the island shows your three most used intents and New Task; an intent tapped there runs on the app you are in.")
                 }
-                Section {
+                HeaderSection {
                     Toggle(isOn: $settings.unattendedMode) {
                         SettingsLabel(title: "Unattended", symbol: "moon.zzz.fill", color: .indigo)
                     }
@@ -160,7 +166,7 @@ struct SettingsView: View {
         }
     }
 
-    /// What the user picked, never the free line's internal model id (handsy-qwen).
+    /// What the user picked, never the free line's internal model id (manina-agent).
     private var modelName: String {
         if MockMode.on { return "Demo" }
         if settings.provider == .handsyTrial {
@@ -189,17 +195,17 @@ struct DeveloperView: View {
     @State private var testing = false
     @State private var callNumber = ""
     @State private var callLine = "Hello, this is a call test. Can you hear me?"
-    @AppStorage("callTestCaptions") private var captionsAt = "707 820"  // Control Center spots, 0-1000; empty = by name
-    @AppStorage("callTestSpeech") private var speechAt = "290 820"
+    @AppStorage("callTestCaptions") private var captionsAt = ""  // Control Center spots, 0-1000; empty = by name
+    @AppStorage("callTestSpeech") private var speechAt = ""
 
     var body: some View {
         List {
-            Section {
+            HeaderSection {
                 Toggle(isOn: $demoData) { SettingsLabel(title: "Demo data", symbol: "theatermasks", color: .purple) }
             } footer: {
                 Text("Demo data fakes a board, a finished run and the whole setup, to try the app without hardware. Takes effect after you quit and reopen the app.")
             }
-            Section {
+            HeaderSection {
                 Toggle(isOn: $developerFiles) {
                     SettingsLabel(title: "Show developer files", symbol: "hammer", color: .gray)
                 }
@@ -207,7 +213,7 @@ struct DeveloperView: View {
                 Text("The Files tab also lists the app's own data (runs, chats, intent screens) and test tools. Deleting those can break runs and intents.")
             }
             #if DEBUG
-            Section {
+            HeaderSection {
                 Picker(selection: $treeSource) {
                     Text(verbatim: "Server (Spark)").tag(TreeSource.server.rawValue)
                     Text(verbatim: "On-device").tag(TreeSource.device.rawValue)
@@ -215,7 +221,7 @@ struct DeveloperView: View {
             } footer: {
                 Text(verbatim: "Free line: where the screen tree for the actor is built. Takes effect on the next run.")
             }
-            Section {
+            HeaderSection {
                 TextField(text: $callNumber) { Text(verbatim: "Number to call") }.keyboardType(.phonePad)
                 TextField(text: $callLine) { Text(verbatim: "Line to say") }
                 TextField(text: $captionsAt) { Text(verbatim: "Live Captions at (x y, empty = by name)") }
@@ -233,7 +239,7 @@ struct DeveloperView: View {
                 Text(verbatim: "Debug builds only. Before: Live Speech and Live Captions on (Settings › Accessibility), Live Speech in Control Center, Listen to phone audio on. Steps: dial, you answer on the other phone, open Live Speech, say the line, you reply, read the reply, hang up. Each step is in the run's trace.")
             }
             #endif
-            Section {
+            HeaderSection {
                 Button { app.inputProbe = true } label: {
                     Label { Text(verbatim: "Input probe") } icon: { SettingsIcon(symbol: "hand.tap", color: .orange) }
                 }
@@ -242,7 +248,7 @@ struct DeveloperView: View {
                 Text(verbatim: "What any app can read about a tap (touch type, radius, force, hover) and about the phone (screen capture, AssistiveTouch, mouse). See docs/input-probe.md.")
             }
             RemoteLogSection()
-            Section {
+            HeaderSection {
                 Picker("Phrase", selection: $language) {
                     ForEach(AudioTest.phrases.keys.sorted(), id: \.self) { Text(verbatim: SpeechLanguages.name($0)).tag($0) }
                 }
@@ -280,7 +286,7 @@ struct DeveloperView: View {
 extension BoardSettingsView {
     /// A board that carries both inputs (--dual-hid): USB or Bluetooth mouse and keyboard. Switching restarts it.
     @ViewBuilder func inputSection(_ mode: String) -> some View {
-        Section {
+        HeaderSection {
             Picker("Input", selection: Binding(get: { inputSwitch ?? mode }, set: { if $0 != mode { inputAsk = $0 } })) {
                 Text("USB").tag("usb")
                 Text("Bluetooth").tag("ble")
@@ -447,7 +453,7 @@ struct BoardSettingsView: View {
                 }
             }
             if board.connected {
-                Section {
+                HeaderSection {
                     CalibrationRow(calibrator: app.calibrator, board: board, pointer: app.pointer)  // relative mouse only
                     NavigationLink { PointerSeeCheckPage(app: app, board: board) } label: {
                         Label("Can You See the Pointer?", systemImage: "cursorarrow.motionlines")
@@ -459,10 +465,10 @@ struct BoardSettingsView: View {
             if let mode = board.status?.hidm, board.connected || inputSwitch != nil { inputSection(mode) }
             if bluetoothSteps { Section { BluetoothSteps(board: board) } }
             if board.pairedID == nil || !board.connected {
-                Section {
+                HeaderSection {
                     ForEach(board.found.filter { $0.id != board.pairedID }) { f in
                         Button { Haptics.tick(); board.pair(f.id) } label: {
-                            LabeledContent { Text(verbatim: "\(f.rssi) dBm") } label: { Text(verbatim: f.name) }
+                            Labeled { Text(verbatim: "\(f.rssi) dBm") } label: { Text(verbatim: f.name) }
                         }
                         .tint(.primary)
                     }
@@ -478,7 +484,7 @@ struct BoardSettingsView: View {
                     Text("Nearby")
                 }
             }
-            Section {
+            HeaderSection {
                 if app.networkSwitched && board.status?.ap != "streaming" { MirroringRestartHint(app: app) }
                 if app.lanMode {
                     ValueRow(title: "Mode", value: String(localized: "Home Wi-Fi (LAN)"))
@@ -524,7 +530,7 @@ struct BoardSettingsView: View {
             .sheet(isPresented: $lanSheet) { LanSheet(app: app) }
             FirmwareSection(app: app, updater: app.firmware, board: board)
             if board.pairedID != nil {
-                Section {
+                HeaderSection {
                     Button("Unpair Board", role: .destructive) { Task { await board.unpair() } }
                     Button("Forget in This App", role: .destructive) { board.forget() }
                 } footer: {

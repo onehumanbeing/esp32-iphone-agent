@@ -97,7 +97,7 @@ struct LocalFilesView: View {
                 ResultsSection(app: app, folders: results, delete: askDeleteFolder)
             }
             if PlanFolder.looksLike(directory) {
-                Section {
+                HeaderSection {
                     Button("Edit plan with AI", systemImage: "text.bubble", action: showPlanEditor)
                 } footer: {
                     Text("Change this recording in a chat. Nothing is kept until you accept the review.")
@@ -109,7 +109,7 @@ struct LocalFilesView: View {
                                message: "Add a folder or a note, or import a file, from the ⋯ menu.")
                 }
             } else if !entries.isEmpty {
-                Section {
+                HeaderSection {
                     ForEach(entries) { entry in row(entry) }
                 } header: {
                     if atRoot { Text("Files") }
@@ -123,7 +123,7 @@ struct LocalFilesView: View {
         if hits.isEmpty {
             Section { Text("No matches").foregroundStyle(.secondary) }
         } else {
-            Section {
+            HeaderSection {
                 ForEach(hits) { entry in row(entry) }
             } header: {
                 Text("\(hits.count) matches")

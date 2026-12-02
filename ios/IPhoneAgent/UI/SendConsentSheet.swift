@@ -88,7 +88,7 @@ struct SendConsentParts: View {
 
     private var jevPart: some View {
         Section {
-            recipient("bolt", "Jev (decision model)",
+            recipient("bolt", "Manina AI",
                       jevOwnKey ? String(localized: "TypeSafe, on your own key")
                                 : String(localized: "Holomix, Inc. (Manina AI) and its provider TypeSafe"))
             item("photo", "A screenshot of your mirrored screen at every step")

@@ -47,7 +47,7 @@ struct QuickAskSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                HeaderSection {
                     TextField(running ? "Add to the running task" : "What should I do?", text: $text, axis: .vertical)
                         .lineLimit(2...5)
                         .focused($focused)
@@ -57,7 +57,7 @@ struct QuickAskSheet: View {
                     if running { Text(verbatim: app.agent.task).lineLimit(2) }
                 }
                 if !running && !picks.isEmpty {
-                    Section("Intents") {
+                    HeaderSection("Intents") {
                         ForEach(picks) { item in
                             Button { start(item.prompt, item) } label: {
                                 Label { Text(verbatim: item.name) } icon: {

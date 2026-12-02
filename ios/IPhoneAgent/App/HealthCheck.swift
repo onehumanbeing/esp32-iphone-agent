@@ -166,7 +166,9 @@ import UIKit
         case .some(.unseen?): out.append(row(.pointer, .bad, String(localized: "Not seen on screen")))
         case .some(nil):
             out.append(!f.ready ? row(.pointer, .warn, String(localized: "Not calibrated yet"))
-                       : f.frames != true || f.screenRecording ? row(.pointer, .skip, String(localized: "Needs the mirrored screen"))
+                       // Screen Recording: no screen between runs to look at, as on Home's Pointer chip
+                       : f.screenRecording ? row(.pointer, .ok, String(localized: "Calibrated"))
+                       : f.frames != true ? row(.pointer, .skip, String(localized: "Needs the mirrored screen"))
                        : row(.pointer, .warn, String(localized: "Couldn't tell")))
         }
         out.append(modelRow(f))

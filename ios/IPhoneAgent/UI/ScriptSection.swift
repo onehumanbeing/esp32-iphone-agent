@@ -15,7 +15,7 @@ struct ScriptSection: View {
     }
 
     var body: some View {
-        Section {
+        HeaderSection {
             ForEach(Array((item.steps ?? []).enumerated()), id: \.offset) { i, step in
                 let act = step.object ?? [:]
                 Label { Text(verbatim: describe(act)).lineLimit(2) } icon: { Image(systemName: symbol(act)) }
@@ -35,7 +35,7 @@ struct ScriptSection: View {
                 Button("Ask me to do a step", systemImage: "hand.raised") { text = ""; adding = .manual }
             } label: { Label("Add step", systemImage: "plus") }
             Button { text = item.until ?? ""; adding = .until } label: {
-                LabeledContent("Repeat until") { Text(verbatim: item.until ?? "–").lineLimit(1) }
+                Labeled("Repeat until") { Text(verbatim: item.until ?? "–").lineLimit(1) }
             }
             if item.until != nil {
                 Stepper(value: Binding(get: { item.maxLoops ?? 5 }, set: { v in save { $0.maxLoops = v } }), in: 1...20) {

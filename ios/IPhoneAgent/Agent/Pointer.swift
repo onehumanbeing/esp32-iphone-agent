@@ -942,7 +942,7 @@ import UIKit
             }
             // full speed at once: the gentle flick left the app in front on 30-50% of opens, each a 5 s second try
             // (2026-11-29 suites); the gentle setting is for the flick at a run's start (Henry 2026-11-11)
-            try await homeSwipe(full: true)
+            try await flickHome(full: true)
             // Frames from after the flick, not from before it: timed from before the swipe, its pointer moves (1-1.5 s)
             // let a frame of the app still in front count as "after", and with the picture up to a second behind,
             // 40 of 111 opens judged the flick missed and flicked again, ~3.5 s each (2026-11-30 suites).
@@ -951,7 +951,7 @@ import UIKit
             if await Self.leftApp(before, on: screen, since: now(), within: 1.5) { return }
             guard await Self.sameApp(before, screen.frame) else { return }
             log("open: the flick left the app in front; once more at full speed")
-            try await homeSwipe(full: true)
+            try await flickHome(full: true)
             _ = await Self.leftApp(before, on: screen, since: now(), within: 1.5)
         }, key: { [self] in try await key($0) }, type: { [self] query in
             // letters straight to the board: the keyboard check before them read the screen twice, 5.3 s for
@@ -969,6 +969,8 @@ import UIKit
         }, ownAppInFront: { [weak self] in self?.ownAppInFront?() ?? false }, paste: nil,
            searchButton: { [weak self] in try await self?.tapSearchButton() ?? false },  // no clipboard: pasting into Spotlight asks for permission, a box the board can rarely reach (Henry 2026-11-12)
            readBoxes: { jpeg in await ocr.lines(jpeg) }, tapAt: { [self] p in try await tap(p.x, p.y, aim: true) })
+        let latinName = name.unicodeScalars.allSatisfy(\.isASCII)
+        opener.readBand = { jpeg, top, bottom in await ocr.band(jpeg, top: top, bottom: bottom, latin: latinName) }
         opener.glance = { [weak self] in self?.screen?.live == true ? self?.screen?.frame : nil }
         // the letters, not the Han name through HanTyper: its reads cost 1-3 s (13 s on an iPhone X) and a Han query
         // gets no Return on the Top Hit, only the slower tap; the opener reads the results after the space anyway
@@ -1146,5 +1148,29 @@ final class OpenOCR: @unchecked Sendable {
         }
         let (lines, size) = await task.value
         return (lines, size)
+    }
+
+    /// The lines of one band of `jpeg` (pixel rows `top..<bottom`), read again at 3x with English first for a Latin
+    /// name, boxes in the frame's pixels. 2026-12-01: on the 720 px picture Spotlight's Top Hit "Safari" read as
+    /// "Satan", so Safari was "not installed" 36 times since 11-29 (6 opens); the band is a fraction of the frame.
+    func band(_ jpeg: Data, top: Int, bottom: Int, latin: Bool) async -> [(text: String, box: [Int])] {
+        let languages = latin ? ["en-US"] + UITreeOCR.chinese.filter { $0 != "en-US" } : self.languages
+        let scale = 3
+        let scaled: CGImage? = await Vision.off {
+            guard let image = Vision.image(jpeg), bottom > top,
+                  let cut = image.cropping(to: CGRect(x: 0, y: top, width: image.width, height: min(bottom, image.height) - top))
+            else { return nil }
+            let w = cut.width * scale, h = cut.height * scale
+            guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { return nil }
+            ctx.interpolationQuality = .high
+            ctx.draw(cut, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return ctx.makeImage()
+        }
+        guard let scaled else { return [] }
+        return await UITreeOCR.lines(scaled, languages: languages, whole: true).map { line in
+            (line.text, [line.box[0] / scale, line.box[1] / scale + top, line.box[2] / scale, line.box[3] / scale + top])
+        }
     }
 }

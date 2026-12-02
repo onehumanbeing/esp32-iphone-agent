@@ -52,7 +52,7 @@ struct ResultsSection: View {
     var delete: (URL) -> Void = { _ in }
 
     var body: some View {
-        Section {
+        HeaderSection {
             ForEach(folders) { folder in
                 NavigationLink { LocalFilesView(app: app, directory: folder.url) } label: {
                     Label {

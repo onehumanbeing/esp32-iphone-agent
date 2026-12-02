@@ -48,7 +48,7 @@ struct IntentDetailView: View {
                 }
                 IntentRunsSection(app: app, item: item)
                 IntentPlanSection(cache: app.planCache, intents: intents, item: item)
-                Section {
+                HeaderSection {
                     // Edited in place (Henry 2026-11-13): tap the words and type; the first [blank] is selected, so
                     // typing replaces it. Saved when the keyboard goes away or the page closes.
                     instructionField(item)
@@ -70,7 +70,7 @@ struct IntentDetailView: View {
                 }
                 ScriptSection(intents: intents, item: item)
                 if !item.checklist.isEmpty {
-                    Section("Checklist") {
+                    HeaderSection("Checklist") {
                         ForEach(item.checklist, id: \.self) { h in
                             Label { Text(verbatim: h) } icon: { Image(systemName: "checkmark.circle").foregroundStyle(Palette.ok) }
                         }
@@ -82,7 +82,7 @@ struct IntentDetailView: View {
                     }
                 }
                 if let run = item.learnedFrom {  // IntentLearner: the steps came from a run (that worked, or not: demoted)
-                    Section {
+                    HeaderSection {
                         Button { app.openReview(run: run) } label: {
                             Label("Steps learned from the run \(run)", systemImage: "wand.and.stars")
                         }
@@ -155,7 +155,7 @@ struct IntentDetailView: View {
     }
 
     private func stat(_ title: LocalizedStringKey, _ value: String?) -> some View {
-        LabeledContent(title) { Text(verbatim: value ?? "–").monospacedDigit() }
+        Labeled(title) { Text(verbatim: value ?? "–").monospacedDigit() }
     }
 
     /// iOS 16 has no text selection: the field opens with the caret at the end instead of the blank selected.

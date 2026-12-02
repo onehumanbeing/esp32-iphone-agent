@@ -45,10 +45,12 @@ struct TouchCheck {
     }
 
     /// The probe's answer: true = the pointer is not reaching the iPhone (stop and say so); nil = could not tell.
-    mutating func probed(_ seen: Bool?) -> Bool {
+    /// `changedLate`: the screen changed a lot by the time the probe was done, so the tap did land: a page drawn after
+    /// the early look, with iOS hiding the pointer once a text field took focus (2026-12-02, Notes' new note: #1447).
+    mutating func probed(_ seen: Bool?, changedLate: Bool = false) -> Bool {
         armed = false  // one verdict per run (re-armed when the user says to go on)
-        if seen == true { works = true }
-        return seen == false
+        if seen == true || changedLate { works = true }
+        return seen == false && !changedLate
     }
 
     /// Armed again (a new run). Not after the user's Keep Going: one diagnosis per run.

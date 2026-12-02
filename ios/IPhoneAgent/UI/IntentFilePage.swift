@@ -28,7 +28,7 @@ struct IntentFilePage: View {
                                       picked: binding(i), pickable: items.count > 1)
             }
             if !items.isEmpty {
-                Section {} footer: { Text("Adds a copy to the Agent tab. This file stays where it is.") }
+                HeaderSection {} footer: { Text("Adds a copy to the Agent tab. This file stays where it is.") }
             }
         }
         .safeAreaInset(edge: .bottom) {

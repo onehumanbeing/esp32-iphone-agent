@@ -64,7 +64,9 @@ enum ThirdTapGuard {
 /// guide: 9 taps on 开始使用, each bringing up its consent dialog (拒绝/同意) and the next closing it. Held once
 /// every `after` taps on one spot; the model's next answer stands, so a stepper's + tapped on purpose goes on.
 enum SameTapGuard {
-    static let after = 3  // the new tap would be the fourth on that spot
+    // the new tap would be the seventh on that spot: 2026-12-01 "浇 5 次" was held at the fourth; the 9-tap consent
+    // loop of 11-28 is still held
+    static let after = 6
 
     static func repeated(_ acts: [JObject], after steps: [JObject]) -> JObject? {
         guard let new = RepeatGuard.first(acts), new["action"]?.str == "tap" else { return nil }
@@ -82,7 +84,7 @@ enum SameTapGuard {
         return same >= after ? new : nil
     }
 
-    static let reason = "Not done: the same tap a fourth time in a row. The screen changes each time, but you are going "
+    static let reason = "Not done: the same tap a seventh time in a row. The screen changes each time, but you are going "
         + "around in a circle (a dialog that comes back, an animation). If a dialog asks to agree to terms, a privacy "
         + "policy or a permission, do not tap around it: use confirm with what it asks, and the user decides. "
         + "Otherwise choose another element, scroll, go back, or ask for help."
@@ -131,7 +133,18 @@ enum LoopGuard {
         let (a, b, c) = (steps[ia], steps[ib], steps[ic])
         func same(_ p: JObject, _ q: JObject) -> Bool { NoProgress.same([p], [q]) }
         guard same(a, c), same(b, new), !same(a, b), sameScreen(ia, ic) else { return nil }
+        // "like, next video": a tap and a swipe up that brought new content repeat on a feed without undoing each
+        // other; a mirrored feed looks alike from video to video, so `sameScreen` was fooled (Douyin, 2026-12-02)
+        if [a, b].filter(Self.onToNew).count == 1 { return nil }
         return new
+    }
+
+    /// A swipe up that changed the screen: on to the next item (a feed, a list), not back. A swipe down may close a
+    /// sheet a tap opened, so it is not one.
+    static func onToNew(_ step: JObject) -> Bool {
+        guard step["action"]?.str == "swipe", step["changed"] == .bool(true),
+              let y1 = step["y1"]?.double, let y2 = step["y2"]?.double else { return false }
+        return y1 - y2 >= 200
     }
 
     static let reason = "Not done: this would go back and forth between the same two moves (A, B, A, B) without "
@@ -185,22 +198,32 @@ enum PingPongGuard {
 /// Swipe after swipe with nothing read, noted or tapped in between: what is looked for may be above, or the page
 /// scrolled past the item into other content (recommendations under an order). Henry 2026-11-18: a detail page
 /// scrolled into the feed below it and the model kept scrolling down. Held back once per run of swipes.
+/// A task that is about scrolling (a video feed, comments, a long list) gets `browsing` swipes before the hold:
+/// 2026-12-01, 33 runs held at the fourth swipe while paging on purpose, 6 of them then reported done early.
 enum ScrollGuard {
     static let after = 3
+    static let browsing = 12
+    private static let browseWords = ["刷", "浏览", "翻", "视频", "评论", "车次", "列表", "scroll", "browse", "feed",
+                                      "swipe", "comments", "video"]
 
-    static func repeated(_ acts: [JObject], after steps: [JObject]) -> JObject? {
+    static func limit(_ goal: String) -> Int {
+        let g = goal.lowercased()
+        return SwipeClamp.feed(goal) || browseWords.contains { g.contains($0) } ? browsing : after
+    }
+
+    static func repeated(_ acts: [JObject], after steps: [JObject], goal: String = "") -> JObject? {
         guard let new = RepeatGuard.first(acts), new["action"]?.str == "swipe" else { return nil }
         var swipes = 0
         for step in steps.reversed() {
             let name = step["action"]?.str ?? ""
             if name == RepeatGuard.action, (step["reason"]?.str ?? "") == reason { return nil }  // asked once already
             if name == "swipe" { swipes += 1; continue }
-            if Actions.gestures.contains(name) || ["read", "note", "collect", "find", "each"].contains(name) { break }
+            if Actions.gestures.contains(name) || ["read", "note", "collect", "find", "each", "snap"].contains(name) { break }
         }
-        return swipes >= after ? new : nil
+        return swipes >= limit(goal) ? new : nil
     }
 
-    static let reason = "Not done: this is another scroll after \(after) in a row with nothing read or tapped. "
+    static let reason = "Not done: this is another scroll after several in a row with nothing read or tapped. "
         + "Check the screen: if it shows content that is not what you are looking for (recommendations, another "
         + "list, the end of the item), you scrolled past it: scroll back up. If what you want is not on this page, "
         + "go back or use find \"WORDS\"."
@@ -454,7 +477,7 @@ extension AgentLoop {
             DebugLog.write("third tap guard: the same tap a third time on a much unchanged screen; asking once more")
             reason = ThirdTapGuard.reason
         } else if SameTapGuard.repeated(acts.map(\.act), after: steps) != nil {
-            DebugLog.write("same tap guard: the same tap a fourth time in a row while the screen changes; asking once more")
+            DebugLog.write("same tap guard: the same tap a seventh time in a row while the screen changes; asking once more")
             reason = SameTapGuard.reason
         } else if CommitGuard.repeated(acts.map(\.act), after: steps) != nil {
             DebugLog.write("commit guard: a tap on the confirmed step's spot again; asking once more")
@@ -469,8 +492,8 @@ extension AgentLoop {
             }
             DebugLog.write("ping-pong guard: the same two taps in turn \(PingPongGuard.cycles) times; asking once more")
             reason = PingPongGuard.reason
-        } else if ScrollGuard.repeated(acts.map(\.act), after: steps) != nil {
-            DebugLog.write("scroll guard: \(ScrollGuard.after) scrolls in a row with nothing read or tapped; asking once more")
+        } else if ScrollGuard.repeated(acts.map(\.act), after: steps, goal: task) != nil {
+            DebugLog.write("scroll guard: \(ScrollGuard.limit(task)) scrolls in a row with nothing read or tapped; asking once more")
             reason = ScrollGuard.reason
         } else if HomeSwipeGuard.repeated(acts.map(\.act), after: steps, startsOnHome: homeAtStart) != nil {
             DebugLog.write("home swipe guard: a swipe on the Home Screen; asking once more")

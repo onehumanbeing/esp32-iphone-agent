@@ -66,6 +66,19 @@ import XCTest
                        "Bluetooth that looks fine but shows no pointer: another device, pair again")
     }
 
+    func testScreenRecordingNeedsNoMirroringAndACalibratedPointerIsReady() {
+        var f = facts(ap: "idle", frames: nil, pointer: .some(nil))
+        f.screenRecording = true
+        XCTAssertEqual(level(f, .mirroring), .skip)
+        XCTAssertEqual(level(f, .pointer), .ok, "no screen between runs to look at: calibrated is ready")
+        XCTAssertEqual(HealthCheck.verdict(f).level, .ok)
+        f.calibrated = false
+        XCTAssertEqual(level(f, .pointer), .warn)
+        XCTAssertEqual(HealthCheck.verdict(f).fix, .calibrate)
+        f.calibrated = true; f.pointer = .some(.unseen)
+        XCTAssertEqual(level(f, .pointer), .bad, "a sure miss is still red")
+    }
+
     func testTheAbsolutePointerNeverAsksForACalibration() {
         var f = facts(pointer: .some(nil), calibrated: false)
         f.absolute = true

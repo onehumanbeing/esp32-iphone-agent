@@ -28,7 +28,7 @@ struct RecordSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                HeaderSection {
                     Button(action: record) {
                         IntentSourceRow(title: "Record me doing it", symbol: "record",
                                         detail: "Do the task yourself after a 5-second countdown.")
@@ -54,7 +54,7 @@ struct RecordSheet: View {
                         Text("Steps are worked out from screen changes, not touches. Check the uncertain ones before saving.")
                     }
                 }
-                Section {
+                HeaderSection {
                     Button(action: saveRun) {
                         IntentSourceRow(title: "Save last run as intent", symbol: "bookmark",
                                         detail: "Turn your latest run into a reusable task.")

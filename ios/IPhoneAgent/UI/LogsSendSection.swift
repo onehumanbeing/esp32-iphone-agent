@@ -13,7 +13,7 @@ struct LogsSendSection: View {
     static let address = "support@manina.ai"
 
     var body: some View {
-        Section {
+        HeaderSection {
             Button(action: send) {
                 HStack {
                     Label("Send to Developer", systemImage: "paperplane")
