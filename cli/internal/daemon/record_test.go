@@ -9,6 +9,7 @@ import (
 
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/config"
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/history"
+	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/pointer"
 )
 
 func TestActionsAreRecordedAndKeysPaced(t *testing.T) {
@@ -66,5 +67,54 @@ func TestActionsAreRecordedAndKeysPaced(t *testing.T) {
 		`{"action": "type", "text": "拿铁"}`, `{"action": "type", "text": "ok"}`, `{"action": "swipe", "x1": 500, "x2": 500, "y1": 865, "y2": 192}`}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("recorded:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestOutOfBoundsCoordinatesRejectedWithoutMovingPointer(t *testing.T) {
+	b := fakeBoard()
+	var mu sync.Mutex
+	var cmds []string
+	b.Handle = func(cmd string) string {
+		mu.Lock()
+		cmds = append(cmds, cmd)
+		mu.Unlock()
+		return "ok"
+	}
+	c, s := start(t, fakeTransport{b})
+	call(t, c, Request{Cmd: "pair"})
+	b.Status(`{"up":5000,"ap":"idle","w":360,"h":780}`)
+	time.Sleep(50 * time.Millisecond)
+	os.WriteFile(config.CalibrationPath(s.Dir, "246f28aa6ad5"), []byte(`{"w":566,"h":1207,"quality":0.0114,"moves":"`+pointer.MovesAxis+`"}`), 0o600)
+
+	mu.Lock()
+	before := len(cmds)
+	mu.Unlock()
+
+	r, _ := call(t, c, Request{Cmd: "tap", Pts: []float64{897, 936}})
+	if r.Status != "error" || !strings.Contains(r.Error, "outside current screenshot size 360x780") {
+		t.Fatalf("expected out-of-bounds error, got %+v", r)
+	}
+	r, _ = call(t, c, Request{Cmd: "swipe", Pts: []float64{180, 400, 180, 900}})
+	if r.Status != "error" || !strings.Contains(r.Error, "outside current screenshot size 360x780") {
+		t.Fatalf("expected out-of-bounds swipe error, got %+v", r)
+	}
+	r, _ = call(t, c, Request{Cmd: "tap", Pts: []float64{-1, 100}})
+	if r.Status != "error" {
+		t.Fatalf("expected negative coordinate error, got %+v", r)
+	}
+
+	mu.Lock()
+	after := append([]string(nil), cmds[before:]...)
+	mu.Unlock()
+	if len(after) != 0 {
+		t.Fatalf("out-of-bounds requests sent board commands: %v", after)
+	}
+
+	// Valid boundary and interior points still succeed.
+	if r, _ := call(t, c, Request{Cmd: "tap", Pts: []float64{323, 730}}); r.Status != "ok" {
+		t.Fatalf("valid tap failed: %+v", r)
+	}
+	if r, _ := call(t, c, Request{Cmd: "tap", Pts: []float64{360, 780}}); r.Status != "ok" {
+		t.Fatalf("boundary tap (360,780) failed: %+v", r)
 	}
 }

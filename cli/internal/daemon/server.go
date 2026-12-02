@@ -25,18 +25,21 @@ import (
 
 // Request is one command from the CLI.
 type Request struct {
-	Cmd     string    `json:"cmd"`
-	Device  string    `json:"device,omitempty"`
-	Pts     []float64 `json:"pts,omitempty"` // screenshot pixel coordinates
-	Text    string    `json:"text,omitempty"`
-	Ms      int       `json:"ms,omitempty"`
-	Format  string    `json:"format,omitempty"`
-	Quality int       `json:"quality,omitempty"`
-	Scale   float64   `json:"scale,omitempty"`
-	MaxSize int       `json:"max_size,omitempty"`
-	Aim     bool      `json:"aim,omitempty"`
-	Strict  bool      `json:"strict,omitempty"` // with Aim: no tap when the pointer isn't seen
-	Count   int       `json:"count,omitempty"`  // taps in a row at one point (2: double tap)
+	Cmd                string    `json:"cmd"`
+	Device             string    `json:"device,omitempty"`
+	Pts                []float64 `json:"pts,omitempty"` // screenshot pixel coordinates
+	Text               string    `json:"text,omitempty"`
+	Ms                 int       `json:"ms,omitempty"`
+	Format             string    `json:"format,omitempty"`
+	Quality            int       `json:"quality,omitempty"`
+	Scale              float64   `json:"scale,omitempty"`
+	MaxSize            int       `json:"max_size,omitempty"`
+	PreserveCoordSpace bool      `json:"preserve_coord_space,omitempty"`
+	CoordSpace         string    `json:"coord_space,omitempty"`
+	Norm               bool      `json:"norm,omitempty"`
+	Aim                bool      `json:"aim,omitempty"`
+	Strict             bool      `json:"strict,omitempty"` // with Aim: no tap when the pointer isn't seen
+	Count              int       `json:"count,omitempty"`  // taps in a row at one point (2: double tap)
 }
 
 // Response is the CLI's JSON output, as mobilecli's: {"status":"ok","data":…} or {"status":"error","error":"…"}.
@@ -192,9 +195,11 @@ func (s *Server) Do(ctx context.Context, req Request) Response {
 		return s.screenshot(ctx, c, req)
 	case "calibrate":
 		return s.calibrate(ctx, c)
-	case "tap", "longpress", "swipe", "text", "keys", "button":
+	case "tap", "longpress", "swipe", "drag", "text", "keys", "button":
 		return s.io(ctx, c, req)
 	case "send": // debugging: one raw board command; afterwards the pointer position is unknown
+		c.screenMu.Lock()
+		defer c.screenMu.Unlock()
 		reply, err := c.Send(ctx, req.Text)
 		c.pointer(s.Dir).Forget()
 		if err != nil {

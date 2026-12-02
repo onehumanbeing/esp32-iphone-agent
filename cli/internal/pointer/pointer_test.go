@@ -293,3 +293,125 @@ func TestCalibrationHalvesTheStopsWhenThePointerRunsIntoTheEdge(t *testing.T) {
 		t.Fatalf("origin %v", p.Origin)
 	}
 }
+
+// clampedDevice models a real iPhone screen whose physical pointer clamps at [0..maxX, 0..maxY].
+type clampedDevice struct {
+	sent       []string
+	x, y       int
+	maxX, maxY int
+}
+
+func (d *clampedDevice) Links() int { return 1 }
+func (d *clampedDevice) Send(_ context.Context, line string) error {
+	d.sent = append(d.sent, line)
+	cmd, arg, _ := strings.Cut(line, " ")
+	switch cmd {
+	case "home":
+		d.x, d.y = 0, 0
+	case "move":
+		var dx, dy int
+		fmt.Sscanf(arg, "%d %d", &dx, &dy)
+		d.x = min(d.maxX, max(0, d.x+dx))
+		d.y = min(d.maxY, max(0, d.y+dy))
+	}
+	return nil
+}
+
+// offsetAimScreen draws the pointer shifted by a constant (ox, oy) from the device's physical position.
+type offsetAimScreen struct {
+	d      *clampedDevice
+	sw, sh float64
+	ox, oy float64
+}
+
+func (s *offsetAimScreen) Live() bool                                                           { return true }
+func (s *offsetAimScreen) Settled(context.Context, time.Duration, time.Duration, time.Duration) {}
+func (s *offsetAimScreen) Fresh(context.Context, time.Time, time.Duration) image.Image {
+	return s.Frame()
+}
+func (s *offsetAimScreen) Frame() image.Image {
+	fx := float64(s.d.x)/s.sw + s.ox
+	fy := float64(s.d.y)/s.sh + s.oy
+	return frame(fx*W, fy*H)
+}
+
+func TestEdgeAndOutOfBoundsTapDoesNotPoisonNextOpenLoopX(t *testing.T) {
+	d := &clampedDevice{maxX: 505, maxY: 1200}
+	screen := &offsetAimScreen{d: d, sw: 566, sh: 1207, ox: 0.089}
+	p := newPointer(t, d, screen)
+	p.Span = &Span{566, 1207}
+	for _, v := range [][2]float64{
+		{0.26501766784452296, 0.35488888888888886},
+		{0.6007067137809188, 0.6905555555555556},
+		{0.8073871591439431, 0.9175670482613434},
+		{0.16122439171540826, 0.2588507877071636},
+	} {
+		p.remember("x", v)
+	}
+	for _, v := range [][2]float64{
+		{0.231980115990058, 0.22520325203252034},
+		{0.5633802816901409, 0.5566110397946085},
+		{0.9400939109765876, 0.9207724215891021},
+		{0.9941068612021595, 0.9762494248768513},
+	} {
+		p.remember("y", v)
+	}
+
+	// 1. dx clamps screen fraction to [0, 1] before Fix: dx(2.492) equals dx(1.0) (< Span.W).
+	if got, want := p.dx(2.492), p.dx(1.0); got != want || got >= p.Span.W {
+		t.Fatalf("dx(2.492) = %d, want dx(1.0)=%d (< Span.W=%d)", got, want, p.Span.W)
+	}
+
+	// 2. Interior tap keeps p.pos tracked.
+	if err := p.Tap(context.Background(), 0.897, 0.936, false, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	if p.pos == nil {
+		t.Fatal("interior tap (0.897, 0.936) unexpectedly cleared p.pos")
+	}
+
+	// 3. Out-of-bounds bare tap clears p.pos so it cannot poison subsequent moves.
+	if err := p.Tap(context.Background(), 2.492, 1.200, false, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	if p.pos != nil {
+		t.Fatalf("out-of-bounds tap kept p.pos=%v; want nil", *p.pos)
+	}
+
+	// 4. Relative aimed tap at an edge/out-of-bounds target also leaves p.pos == nil.
+	if err := p.Tap(context.Background(), 0.50, 0.50, false, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Tap(context.Background(), 2.492, 1.200, true, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	if p.pos != nil {
+		t.Fatalf("post-edge aimed tap kept p.pos=%v; want nil", *p.pos)
+	}
+
+	// 5. Next open-loop tap re-homes and lands dead-on.
+	beforeNext := len(d.sent)
+	if err := p.Tap(context.Background(), 0.897, 0.936, false, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	if d.sent[beforeNext] != "home" {
+		t.Fatalf("follow-up tap did not re-home after corner clamp: %v", d.sent[beforeNext:])
+	}
+	if d.x != p.dx(0.897) || d.y != p.dy(0.936) {
+		t.Fatalf("follow-up tap landed at (%d,%d), want (%d,%d)", d.x, d.y, p.dx(0.897), p.dy(0.936))
+	}
+
+	// 6. Valid corner tap (0.98, 0.98) and LongPress also clear p.pos on return.
+	if err := p.Tap(context.Background(), 0.98, 0.98, false, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	if p.pos != nil {
+		t.Fatalf("corner tap (0.98, 0.98) kept p.pos=%v; want nil", *p.pos)
+	}
+	if err := p.LongPress(context.Background(), 0.02, 0.50, time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if p.pos != nil {
+		t.Fatalf("edge longpress (0.02, 0.50) kept p.pos=%v; want nil", *p.pos)
+	}
+}

@@ -63,6 +63,8 @@ type Conn struct {
 	paceAsked  bool
 	lastAction time.Time
 	lastShot   time.Time
+	shotSize   image.Point // dimensions of the last screenshot returned to a caller
+	screenMu   sync.Mutex  // serialize screenshots and pointer operations
 
 	keyMu   sync.Mutex // held across the gap and the send of key/type commands
 	lastKey time.Time  // when the board acknowledged the last one
