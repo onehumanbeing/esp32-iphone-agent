@@ -21,8 +21,10 @@ import (
 
 const (
 	CalibrationMove = 200                    // mouse units moved diagonally for a one-point calibration
+	FlickSpeed      = 40                     // per-report step for firmware flick (Pointer.flickSpeed, firmware 0.2.5+ pace 3)
 	RehomeEvery     = 10                     // gestures between re-homing
-	Hold            = 250 * time.Millisecond // rest before lifting, so iOS adds no momentum
+	Hold            = 350 * time.Millisecond // same window as Pointer.hold; the rest is reports, not an empty sleep
+	stillReports    = 4                      // one-unit pairs before a held drag lifts (Pointer.restStill)
 	TapGap          = 150 * time.Millisecond // stay still after a click, so iOS sees a finished tap
 	Nudge           = 12                     // mouse units the pointer is wiggled by to find it on screen
 	AimTolerance    = 0.008                  // screen fraction; a bigger miss is corrected before pressing
@@ -43,6 +45,10 @@ const (
 
 // CalibrationStops are the distances at which calibration finds the pointer.
 var CalibrationStops = []int{150, 350}
+
+// relativeEase is where a held relative stroke has reached, as a share of the finger travel
+// (Pointer.relativeEase). The pieces are 0.7, then 0.2, then 0.1, so the last part is the slowest.
+var relativeEase = []float64{0.7, 0.9, 1.0}
 
 // A high Tracking Speed (or a narrow phone: XS Max, #200) carries 350 units past the right edge, where the pointer
 // sits stuck and the wiggle finds nothing. Like the app's touch probes (TouchCalibration roughStops, Wiki #1177), the
@@ -91,13 +97,14 @@ type saved struct {
 const MovesAxis = "axis"
 
 type Pointer struct {
-	dev    Device
-	screen Screen
-	file   string
-	Span   *Span // mouse units needed to cross the full screen width / height
-	pos    *[2]int
-	moves  int
-	link   int
+	dev        Device
+	screen     Screen
+	file       string
+	Span       *Span // mouse units needed to cross the full screen width / height
+	pos        *[2]int
+	moves      int
+	link       int
+	flickInOne *bool // nil until tried: board supports single-command flick (firmware 0.2.5+); reset on reconnect
 	// where the pointer really landed (seen on screen) for the fraction aimed at, per axis; a line fit through
 	// them corrects every later move, so taps get better as the agent works
 	seen    map[string][][2]float64
@@ -609,7 +616,7 @@ func (p *Pointer) moveTo(ctx context.Context, tx, ty int, rehome bool) error {
 		if err := p.send(ctx, "release"); err != nil {
 			return err
 		}
-		p.pos, p.link = nil, l
+		p.pos, p.link, p.flickInOne = nil, l, nil
 	}
 	if p.pos == nil || rehome && p.moves >= RehomeEvery {
 		if err := p.send(ctx, "home"); err != nil {
@@ -732,12 +739,19 @@ func (p *Pointer) Swipe(ctx context.Context, x1, y1, x2, y2 float64, hold bool) 
 	return p.Drag(ctx, []Point{{x1, y1}, {x2, y2}}, hold)
 }
 
-// Drag presses at the first point, moves through the rest, releases: one continuous stroke. hold rests at the
-// end first, so lists and pickers stop exactly there; system gestures (home, back) need the flick.
+// Drag presses at the first point, moves through the rest, releases: one continuous stroke. hold slows the
+// last part and sends one-unit pairs before lifting, so a list stops where the finger stopped. A mouse at
+// rest sends nothing, and iOS then keeps the drag's last speed (Pointer.swift). System gestures pass
+// hold=false and stay one flick.
+//
+// Any relative drag invalidates p.pos on return: edge clamping (e.g. left-edge back swipes), segmented
+// relativeEase moves and restStill under a held button, or a cancelled stroke can leave the physical
+// pointer away from the nominal end point, so the next open-loop gesture must re-home first.
 func (p *Pointer) Drag(ctx context.Context, pts []Point, hold bool) error {
 	if rot, ok := p.pen(); ok {
 		return p.penDrag(ctx, pts, hold, rot)
 	}
+	defer func() { p.pos = nil }()
 	if err := p.Point(ctx, pts[0].X, pts[0].Y, false); err != nil {
 		return err
 	}
@@ -745,20 +759,56 @@ func (p *Pointer) Drag(ctx context.Context, pts []Point, hold bool) error {
 		return err
 	}
 	err := func() error {
+		from := pts[0]
 		for _, pt := range pts[1:] {
-			if err := p.moveTo(ctx, p.dx(pt.X), p.dy(pt.Y), false); err != nil { // never home mid-drag
-				return err
+			targets := []Point{pt}
+			if hold {
+				targets = make([]Point, len(relativeEase))
+				for i, share := range relativeEase {
+					targets[i] = Point{
+						X: from.X + (pt.X-from.X)*share,
+						Y: from.Y + (pt.Y-from.Y)*share,
+					}
+				}
 			}
+			for _, e := range targets {
+				if err := p.moveTo(ctx, p.dx(e.X), p.dy(e.Y), false); err != nil { // never home mid-drag
+					return err
+				}
+			}
+			from = pt
 		}
-		if hold {
-			return p.Sleep(ctx, Hold)
+		if !hold {
+			return nil
 		}
-		return nil
+		return p.restStill(ctx)
 	}()
 	if rerr := p.send(context.WithoutCancel(ctx), "release"); err == nil {
 		err = rerr
 	}
 	return err
+}
+
+// restStill is the rest before lifting, for the relative mouse. The pairs cancel in mouse units, and Drag
+// clears p.pos on return so the next gesture re-homes cleanly. A cancelled context stops the rest; Drag
+// still releases.
+func (p *Pointer) restStill(ctx context.Context) error {
+	gap := Hold / time.Duration(stillReports*2)
+	for i := 0; i < stillReports; i++ {
+		if err := p.send(ctx, "move 0 1"); err != nil {
+			return err
+		}
+		if err := p.Sleep(ctx, gap); err != nil {
+			return err
+		}
+		if err := p.send(ctx, "move 0 -1"); err != nil {
+			return err
+		}
+		if err := p.Sleep(ctx, gap); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Type types text as the board can (see Typeable).
@@ -859,17 +909,66 @@ func later(a, b time.Time) time.Time {
 	return b
 }
 
+func isUnknownCommandErr(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "unknown command")
+}
+
 // HomeSwipe is a real home-bar flick (a flick, not a rest: resting opens the app switcher).
+// Port of iOS Pointer.swift homeSwipe: point to (0.5, 0.995), push past the bottom edge by
+// Span.H/10 so edge-fit error cannot leave the pointer above the home bar, then run the
+// single-command firmware `flick` (falling back to press/move/release on firmware < 0.2.5).
 func (p *Pointer) HomeSwipe(ctx context.Context) error {
-	defer func() { p.pos = nil }() // edge clamping invalidates the tracked position
-	return p.Swipe(ctx, 0.5, 0.995, 0.5, 0.15, false)
+	if _, ok := p.pen(); ok {
+		return p.Swipe(ctx, 0.5, 0.995, 0.5, 0.15, false)
+	}
+	defer func() { p.pos = nil }() // edge clamping or a cancelled stroke invalidates the tracked position
+	if err := p.Point(ctx, 0.5, 0.995, false); err != nil {
+		return err
+	}
+	// Push past the bottom edge, where the pointer physically stops: the calibration fit is
+	// weakest at the edges and can otherwise leave the pointer above the home bar.
+	if overshoot := p.Span.H / 10; overshoot > 0 {
+		if err := p.send(ctx, "move 0 %d", overshoot); err != nil {
+			return err
+		}
+	}
+	up := -int(float64(p.Span.H) * 0.85)
+	// Firmware 0.2.5+: press, move, and release in one command. Three commands left a pause
+	// before release over BLE, and iOS took the lingering stroke for the App Switcher.
+	if p.flickInOne == nil || *p.flickInOne {
+		err := p.send(ctx, "flick 0 %d %d", up, FlickSpeed)
+		if err == nil {
+			supported := true
+			p.flickInOne = &supported
+			return nil
+		}
+		if !isUnknownCommandErr(err) {
+			return err
+		}
+		supported := false
+		p.flickInOne = &supported
+	}
+	if err := p.send(ctx, "press"); err != nil {
+		return err
+	}
+	err := p.send(ctx, "move 0 %d", up)
+	if rerr := p.send(context.WithoutCancel(ctx), "release"); err == nil {
+		err = rerr
+	}
+	return err
+}
+
+func clampUnit(v float64) float64 {
+	return math.Min(math.Max(v, 0), 1)
 }
 
 // dx, dy: mouse units from home for a target, less the origin home really leaves the pointer at.
+// Allow modest margin past [0, 1] (-0.15 on x, 1.15 on y) after Fix so edge-offset corrections can
+// still reach the physical bezel and home bar, while clamping out-of-range inputs before Fix.
 func (p *Pointer) dx(x float64) int {
-	return int(math.RoundToEven((math.Min(math.Max(p.Fix(x, "x"), 0), 1) - p.Origin[0]) * float64(p.Span.W)))
+	return int(math.RoundToEven((math.Min(math.Max(p.Fix(clampUnit(x), "x"), -0.15), 1) - p.Origin[0]) * float64(p.Span.W)))
 }
 
 func (p *Pointer) dy(y float64) int {
-	return int(math.RoundToEven((math.Min(math.Max(p.Fix(y, "y"), 0), 1) - p.Origin[1]) * float64(p.Span.H)))
+	return int(math.RoundToEven((math.Min(math.Max(p.Fix(clampUnit(y), "y"), 0), 1.15) - p.Origin[1]) * float64(p.Span.H)))
 }
