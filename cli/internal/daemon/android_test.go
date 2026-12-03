@@ -131,7 +131,7 @@ func TestAndroidScreenAndPen(t *testing.T) {
 		t.Fatalf("screenshot after a tap: %+v in %v", r, time.Since(started))
 	}
 	got := strings.Join(b.Commands, ",")
-	want := "stream on,heard,heard,abs 16384 16384,click,abs 16384 24575,press,abs 16384 8192 400,release,key cmd+enter"
+	want := "stream on at 0,heard,heard,abs 16384 16384,click,abs 16384 24575,press,abs 16384 8192 400,release,key cmd+enter"
 	if got != want {
 		t.Fatalf("board got\n%s\nwant\n%s", got, want)
 	}
