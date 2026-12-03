@@ -11,7 +11,7 @@
 <p align="center"><img src="docs/cover.png" alt="Manina AI for Android" width="640"></p>
 
 <p align="center">
-  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.5/manina-ai-android-0.2.5-oss.apk"><img src="https://img.shields.io/badge/Download%20APK-0.2.5-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
+  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.6/manina-ai-android-0.2.6-oss.apk"><img src="https://img.shields.io/badge/Download%20APK-0.2.6-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
   <sub>Open-source build, Android 6.0+. Use it with your own model provider's key (Settings › Model). Google Play build (no key needed) is in review.</sub>
 </p>
 
@@ -54,12 +54,13 @@ Real phones with a real board, end to end (pair, then run tasks):
 | --- | --- | --- | --- |
 | 6.0.1 | Xiaomi Mi Note (MIUI 9) | 0.2.4 | Pairing (in Bluetooth settings), Settings and Calculator tasks, firmware update, CLI |
 | 11 | Redmi Note 11 5G (MIUI 12.5, no Google services) | 0.2.5 | Pairing in the app, Calculator 12+34 (8 steps), Settings search with Chinese typing |
+| 12 | Redmi Note 11 5G (MIUI 13) | 0.2.6 | Pairing in the app, then 15 different tasks, 14 passed: Calculator, Android version and storage in Settings, dark mode, a timer and an alarm (Clock), Calendar, a note in Chinese, a browser search, Weather, Files, Gallery, an app store search. Not yet: dragging the brightness slider |
 
-Android 12 and 13 are being tested on the same Redmi next; this table is updated after each one.
+Android 13 is being tested on the same Redmi next; this table is updated after each one.
 
 ## Quick start
 
-1. [Download the APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.5/manina-ai-android-0.2.5-oss.apk) and open it on the phone (allow installing from your browser when Android asks), or build it yourself (see [Build](#build)). Google Play once the release is out.
+1. [Download the APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.6/manina-ai-android-0.2.6-oss.apk) and open it on the phone (allow installing from your browser when Android asks), or build it yourself (see [Build](#build)). Google Play once the release is out.
 2. Open it and read the disclosure: tap **Agree and continue**.
 3. **Settings › Model**: pick a provider and paste its key (the Play build needs none).
 4. **Settings › Board › Pair a board**: turn the board on near the phone, pick it in Android's list and confirm.

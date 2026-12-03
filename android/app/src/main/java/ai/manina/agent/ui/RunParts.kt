@@ -159,6 +159,7 @@ fun stepLine(s: Step): String {
     val what = when {
         s.op == ai.manina.agent.run.RunLoop.REPLAY -> s.value
         s.op == ai.manina.agent.record.DemoRun.OP -> if (s.action == "note") s.text else s.value
+        s.text == ai.manina.agent.model.JevRules.OTHER -> stringResource(R.string.step_other)
         else -> s.text.ifBlank { s.value }
     }
     return if (what.isBlank()) stepVerb(s.action) else "${stepVerb(s.action)} · $what"
