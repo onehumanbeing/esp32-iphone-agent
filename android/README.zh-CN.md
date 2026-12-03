@@ -43,6 +43,17 @@
 - Google Play 版：不需要别的。Manina AI Free 不用账号就能用（手机经过 Play Integrity 校验）。
 - `oss` 版（本仓库）：你自己的模型服务商 key（设置 › 模型），任何支持图片输入的 OpenAI 兼容接口都行。
 
+## 已实测的手机
+
+真手机加真板子，从配对到跑任务全流程：
+
+| Android | 手机 | App | 测了什么 |
+| --- | --- | --- | --- |
+| 6.0.1 | 小米 Mi Note（MIUI 9） | 0.2.4 | 配对（在系统蓝牙设置里）、设置和计算器任务、固件升级、CLI |
+| 11 | 红米 Note 11 5G（MIUI 12.5，无谷歌服务） | 0.2.5 | App 内配对、计算器 12+34（8 步）、设置里搜索并输入中文 |
+
+接下来在同一台红米上测 Android 12 和 13，每测完一个就更新这张表。
+
 ## 快速上手
 
 1. [下载 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.5/manina-ai-android-0.2.5-oss.apk)，在手机上打开安装（系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。Google Play 版上架后也可以直接装。
