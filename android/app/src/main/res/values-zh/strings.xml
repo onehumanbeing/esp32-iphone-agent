@@ -79,11 +79,12 @@
     <string name="notif_stopped">任务已停止</string>
     <string name="notif_needs">Manina 需要你</string>
     <string name="pair_board">配对板子</string>
-    <string name="pair_bonding">正在配对…如果 Android 弹出确认，请点确认。</string>
+    <string name="pair_bonding">正在配对…请在安卓的提示里点「配对」。没看到提示？下拉通知栏，点「配对请求」，再点「配对」。</string>
     <string name="pair_connecting">正在连接板子…</string>
     <string name="pair_ok">已配对，板子已作为这台手机的指针和键盘连接。</string>
     <string name="pair_hid_off">已配对，但 Android 还没有把板子连接为指针和键盘。请把板子关掉再打开后重试；如果还是不行，在手机的蓝牙列表里删除板子，再回到这里重新配对。</string>
-    <string name="pair_declined">配对已取消。</string>
+    <string name="pair_declined">配对没有完成。板子只在开机后 3 分钟内接受新手机：把板子关掉再打开（手机蓝牙也关掉再打开），然后点「配对板子」，在安卓的提示里点「配对」。</string>
+    <string name="miui_popups_off">让 Manina 直接打开应用：点这里，打开「后台弹出界面」。不开的话，它要在桌面上找应用图标（更慢）。</string>
     <string name="pair_failed">连不上板子。它通电了吗？离手机近吗？</string>
     <string name="found_devices">附近的板子</string>
     <string name="pointer">指针</string>

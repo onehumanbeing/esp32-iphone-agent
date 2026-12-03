@@ -211,6 +211,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         ai.manina.agent.record.DemoRecorder.appVisible = true
         vm.refreshPointerMode()
+        vm.refreshMiuiPopups()
         vm.reloadRuns()
         listPaired()
     }
