@@ -28,4 +28,13 @@ final class AssistiveTouchGuardTests: XCTestCase {
         XCTAssertNil(AssistiveTouchGuard.held(700, 470, hits: hits))
         XCTAssertNil(AssistiveTouchGuard.held(910, 487, hits: []))  // spots of earlier runs are not guarded
     }
+
+    /// 2026-12-03: the button sat on Phone's Contacts tab; a tab bar does not scroll, so the tap goes and the button
+    /// is dragged aside from where it was hit instead.
+    func testATapInTheBottomBarIsNotHeld() {
+        let hits = [CGPoint(x: 497, y: 943)]
+        XCTAssertNil(AssistiveTouchGuard.held(500, 945, hits: hits))
+        XCTAssertTrue(AssistiveTouchGuard.bar(945))
+        XCTAssertFalse(AssistiveTouchGuard.bar(487))
+    }
 }

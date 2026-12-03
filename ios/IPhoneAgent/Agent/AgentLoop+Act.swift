@@ -639,7 +639,11 @@ extension AgentLoop {
     /// Before a tap at `p`: the AssistiveTouch button on the current frame over it is moved aside.
     func moveAssistiveButton(awayFrom p: CGPoint) async throws {
         guard let phone, let screen, screen.live, let jpeg = screen.frame, let image = Vision.image(jpeg) else { return }
-        guard let button = await Vision.off({ AssistiveButton.find(image) }) else {
+        // a faded button over busy content can escape the match; a tap of this run that opened its menu says where it
+        // is (2026-12-03: the faded button sat on Phone's Contacts tab, unseen, and two taps opened the menu)
+        let known = assistiveHits.map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }
+            .first { AssistiveButton.covers($0, tap: p, aspect: screen.aspect) }
+        guard let button = await Vision.off({ AssistiveButton.find(image) }) ?? known else {
             // no button at an edge: its menu may be open (an earlier tap landed on it). A tap outside closes it.
             DebugLog.write("tap: AssistiveTouch button not found; reading the screen for its menu")
             let lines = await UITreeOCR.lines(image, fast: true).map(\.text)
