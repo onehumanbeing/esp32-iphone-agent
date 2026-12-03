@@ -21,17 +21,35 @@ enum PayGuard {
     /// in a slightly longer label ("立即支付 ¥41"). "支付方式" (a picker) is not a payment.
     static func kind(_ label: String?) -> Kind? {
         guard let label = label?.lowercased().trimmingCharacters(in: .whitespaces), label.count >= 2 else { return nil }
-        func names(_ words: [String]) -> Bool {
-            words.contains { w in
-                if label == w { return true }
-                if label.hasPrefix(w), label.dropFirst(w.count).allSatisfy({ " ¥￥$.,:：".contains($0) || $0.isNumber }) { return true }
-                let long = w.allSatisfy(\.isASCII) ? w.count >= 6 : w.count >= 3
-                return long && label.count <= w.count + 6 && label.contains(w)
-            }
-        }
-        if names(money) { return .money }
-        return names(irreversible) ? .irreversible : nil
+        if names(label, money) { return .money }
+        return names(label, irreversible) ? .irreversible : nil
     }
+
+    private static func names(_ label: String, _ words: [String]) -> Bool {
+        words.contains { w in
+            if label == w { return true }
+            if label.hasPrefix(w), label.dropFirst(w.count).allSatisfy({ " ¥￥$.,:：".contains($0) || $0.isNumber }) { return true }
+            let long = w.allSatisfy(\.isASCII) ? w.count >= 6 : w.count >= 3
+            return long && label.count <= w.count + 6 && label.contains(w)
+        }
+    }
+
+    /// An App Store Get / Install button (or an ad's 下载 / 安装): it puts an app on the phone. Asked only when the
+    /// task does not ask for a download or an install itself (2026-12-03: an App Store ad's free download was tapped).
+    static let install = ["获取", "免费下载", "立即下载", "下载安装", "下载", "安装", "get", "install", "download"]
+
+    static func installs(_ label: String?) -> Bool {
+        guard let label = label?.lowercased().trimmingCharacters(in: .whitespaces), label.count >= 2
+        else { return false }
+        return names(label, install)
+    }
+
+    static func wantsInstall(_ goal: String) -> Bool {
+        let g = goal.lowercased()
+        return ["下载", "安装", "装一个", "装个", "获取", "install", "download", "get the app"].contains { g.contains($0) }
+    }
+
+    static func installReason(_ label: String) -> String { "tap “\(label)”: this downloads and installs an app" }
 
     /// Whether the code asks: by the mode, and not when the user already said yes (a payment: in the last few
     /// steps; a delete: once in the run covers a bulk delete) or no to this very label.
@@ -69,6 +87,18 @@ extension AgentLoop {
             under = await tapLabel(x, y, on: shot)
         }
         let mode = askMode ?? .current
+        if mode != .never, !PayGuard.wantsInstall(task),
+           let label = [under, act["text"]?.str].compactMap({ $0 }).first(where: { PayGuard.installs($0) }) {
+            let why = PayGuard.installReason(label.trimmingCharacters(in: .whitespaces))
+            // only a yes lets it through; after a no it asks again rather than tapping unasked
+            let yes = steps.suffix(PayGuard.recent).contains {
+                $0["action"]?.str == "confirmed" && ($0["reason"]?.str ?? "").contains(why)
+            }
+            if !yes {
+                DebugLog.write("pay guard: a tap on \"\(label)\" installs an app the task did not ask for; asking the user")
+                return why
+            }
+        }
         guard let hit = PayGuard.guarded([under, act["text"]?.str]),
               PayGuard.asks(hit.kind, mode: mode, steps: steps, label: hit.label) else { return nil }
         DebugLog.write("pay guard: a tap on \"\(hit.label)\" without confirm; asking the user")

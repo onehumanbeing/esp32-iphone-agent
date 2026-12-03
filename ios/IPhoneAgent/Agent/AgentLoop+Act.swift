@@ -329,6 +329,9 @@ enum AlreadyOpen {
             case "home": return false
             case "open":
                 guard same(s["app"]?.str ?? "", app) else { return false }
+                // "already open" once per real open: the model asking again after it means the app is not in front
+                // (2026-12-03: a Xianyu coin task linked over to Taobao, and 13 opens in a row said "already open")
+                if s["opened"]?.str == OpenResult.already.rawValue { return false }
                 if s["opened"]?.str == OpenResult.opened.rawValue { return true }
             default: continue
             }

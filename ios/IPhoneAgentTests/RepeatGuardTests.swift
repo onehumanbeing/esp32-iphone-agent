@@ -637,6 +637,16 @@ final class AlreadyOpenTests: XCTestCase {
         XCTAssertFalse(AlreadyOpen.holds("美团外卖", [opened("美团外卖"), opened("美团外卖", .already)]))
     }
 
+    /// 2026-12-03: a Xianyu task linked over to Taobao; with taps between the opens, "already open" came 13 times.
+    func testAlreadyOpenIsSaidOncePerRealOpen() {
+        let tap: JObject = ["action": .str("tap"), "x": .int(500), "y": .int(500)]
+        XCTAssertTrue(AlreadyOpen.holds("闲鱼", [opened("闲鱼"), tap]), "first ask after a tap: still the cached open")
+        XCTAssertFalse(AlreadyOpen.holds("闲鱼", [opened("闲鱼"), tap, opened("闲鱼", .already), tap]),
+                       "asked again after an already-open: opened for real")
+        XCTAssertTrue(AlreadyOpen.holds("闲鱼", [opened("闲鱼", .already), tap, opened("闲鱼"), tap]),
+                      "a real open after it arms it again")
+    }
+
     /// Right after "opened" the model asks again (by another name): it does not see the app, so it is opened for real.
     func testAskedAgainRightAfterOpenedItReallyOpens() {
         XCTAssertFalse(AlreadyOpen.holds("Reminders", [opened("提醒事项")]))
