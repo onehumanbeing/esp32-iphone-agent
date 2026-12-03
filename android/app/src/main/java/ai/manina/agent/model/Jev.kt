@@ -34,6 +34,9 @@ fun interface JevStepping {
 object JevRules {
     data class Step(val key: String, val text: String)
 
+    /** The "other" choice's text; it comes back as the step's text, shown localized (step_other). */
+    const val OTHER = "Something the plan does not cover."
+
     /** The server's minimum for every operation but TAP (TAP: the person's setting). */
     const val ACCEPT = 0.7
     const val RECENT_TAPS = 4
@@ -93,7 +96,7 @@ object JevRules {
         val ref = "screenshot-1"
         val criteria = JSONObject()
         steps.forEach { criteria.put("step ${it.key}", it.text) }
-        criteria.put("done", "The goal is visibly complete.").put("other", "Something the plan does not cover.")
+        criteria.put("done", "The goal is visibly complete.").put("other", OTHER)
         val ops = JSONObject().apply { OPERATIONS.forEach { (k, v) -> put(k, v) } }
         val questions = JSONObject()
             .put("step", JSONObject().put("type", "choice").put("criteria", criteria).put("instructions", JSONObject().put("goal", goal).put("rules", STEP_RULES)))

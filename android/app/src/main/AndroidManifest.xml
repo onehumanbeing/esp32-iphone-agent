@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- AlarmClock.ACTION_SET_ALARM (the planner's "设置闹钟 07:30" line, ClockLine.kt); a normal permission -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Bluetooth: the board (the hand). Location only for the BLE scan on Android 11 and older. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />

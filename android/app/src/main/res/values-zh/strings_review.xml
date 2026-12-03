@@ -17,4 +17,5 @@
     <string name="rv_export_summary">%1$d 个运行，%2$s，已脱敏</string>
     <string name="rv_export_footer">一个 .zip，包含步骤、指标、截图、视频帧和 debug.log，写入前已脱敏。</string>
     <string name="step_replanned">已重新规划</string>
+    <string name="step_other">计划外的情况</string>
 </resources>

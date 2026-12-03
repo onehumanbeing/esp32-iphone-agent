@@ -27,6 +27,8 @@ interface Phone {
     /** Opens the app with this name; false when no installed app matches. */
     suspend fun open(app: String): Boolean
     fun isInstalled(app: String): Boolean
+    /** A planner clock line ("设置闹钟 07:30"): the clock's editor with that time; false when the phone can't. */
+    suspend fun setClock(line: ClockLine): Boolean = false
     /** Lets go of everything the board holds (task end, stop, failure). */
     suspend fun reset()
 }
@@ -77,12 +79,19 @@ class BoardPhone(
         val pkg = matchInstalled(app, apps) ?: return false
         if (!Miui.backgroundStartAllowed(context)) return false // dropped silently: the run goes Home and finds the icon
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
-        startActivity(intent)
+        // CLEAR_TASK: the app opens on its first page, as plans assume, not where it was left (Settings came back
+        // scrolled down, "我的设备" wasn't there and the run handed back; Redmi Note 11, Android 12).
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
         return true
     }
 
     private suspend fun startActivity(intent: Intent) = withContext(Dispatchers.Main) {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+    }
+
+    override suspend fun setClock(line: ClockLine): Boolean {
+        if (!Miui.backgroundStartAllowed(context)) return false
+        return withContext(Dispatchers.Main) { line.start(context) }
     }
 
     override suspend fun reset() = board.reset()

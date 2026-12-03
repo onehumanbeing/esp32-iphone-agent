@@ -162,7 +162,8 @@ fun StepCard(d: DraftStep, readOnly: Boolean, a: StepCardActions) {
         // replayed and recorded steps' text is prompt English (their value line says it); a recorded note's text is localized
         val promptText = step.op == ai.manina.agent.run.RunLoop.REPLAY || (step.op == ai.manina.agent.record.DemoRun.OP && step.action != "note")
         // what the model said: two lines, a tap opens it with the step's THINK / DO / CHANGED / TIME (iOS)
-        if (step.text.isNotBlank() && !promptText) Text(step.text, style = Type.subheadline, color = p.muted, maxLines = if (expanded) Int.MAX_VALUE else 2,
+        val said = if (step.text == ai.manina.agent.model.JevRules.OTHER) stringResource(R.string.step_other) else step.text
+        if (step.text.isNotBlank() && !promptText) Text(said, style = Type.subheadline, color = p.muted, maxLines = if (expanded) Int.MAX_VALUE else 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { expanded = !expanded })
         // "replanned" marks a handback that made a new plan (RunLoop); the person reads that, not the marker
         val value = if (step.value == "replanned") stringResource(R.string.step_replanned) else "“${step.value}”"
