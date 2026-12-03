@@ -381,7 +381,8 @@ func (c *Conn) onVideo(chunk []byte, gap bool) {
 		return
 	}
 	c.gaps = c.re.Gaps
-	if c.dec != nil && c.inStep && int32(au.TS-c.lastTS) <= 0 {
+	// a config unit carries the IDR's timestamp (the simulated board: the same one): it neither counts nor is dropped
+	if c.dec != nil && c.inStep && au.Flags&video.Config == 0 && int32(au.TS-c.lastTS) <= 0 {
 		return // the decoder has it: sent again after a reconnect or a retried send
 	}
 	c.gapAt = time.Time{}
@@ -422,7 +423,9 @@ func (c *Conn) onVideo(chunk []byte, gap bool) {
 		c.gaps, c.gapAt = c.re.Gaps, time.Now() // askResume asks for the IDR now
 		return
 	}
-	c.lastTS, c.inStep = au.TS, true
+	if au.Flags&video.Config == 0 {
+		c.lastTS, c.inStep = au.TS, true
+	}
 }
 
 func hashImage(img image.Image) uint64 {
