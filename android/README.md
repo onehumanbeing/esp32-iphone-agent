@@ -46,6 +46,17 @@ notification; you do it and tap Next. Nothing is tapped for you.
 - Google Play build: nothing else. Manina AI Free runs without an account (the phone is checked with Play Integrity).
 - `oss` build (this repository): your own model provider's key (Settings › Model), any OpenAI-compatible endpoint with image input.
 
+## Tested phones
+
+Real phones with a real board, end to end (pair, then run tasks):
+
+| Android | Phone | App | Checked |
+| --- | --- | --- | --- |
+| 6.0.1 | Xiaomi Mi Note (MIUI 9) | 0.2.4 | Pairing (in Bluetooth settings), Settings and Calculator tasks, firmware update, CLI |
+| 11 | Redmi Note 11 5G (MIUI 12.5, no Google services) | 0.2.5 | Pairing in the app, Calculator 12+34 (8 steps), Settings search with Chinese typing |
+
+Android 12 and 13 are being tested on the same Redmi next; this table is updated after each one.
+
 ## Quick start
 
 1. [Download the APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.5/manina-ai-android-0.2.5-oss.apk) and open it on the phone (allow installing from your browser when Android asks), or build it yourself (see [Build](#build)). Google Play once the release is out.
