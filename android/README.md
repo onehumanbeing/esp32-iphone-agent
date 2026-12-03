@@ -11,7 +11,7 @@
 <p align="center"><img src="docs/cover.png" alt="Manina AI for Android" width="640"></p>
 
 <p align="center">
-  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.4/manina-ai-android-0.2.4-oss.apk"><img src="https://img.shields.io/badge/Download%20APK-0.2.4-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
+  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.5/manina-ai-android-0.2.5-oss.apk"><img src="https://img.shields.io/badge/Download%20APK-0.2.5-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
   <sub>Open-source build, Android 6.0+. Use it with your own model provider's key (Settings › Model). Google Play build (no key needed) is in review.</sub>
 </p>
 
@@ -48,7 +48,7 @@ notification; you do it and tap Next. Nothing is tapped for you.
 
 ## Quick start
 
-1. [Download the APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.4/manina-ai-android-0.2.4-oss.apk) and open it on the phone (allow installing from your browser when Android asks), or build it yourself (see [Build](#build)). Google Play once the release is out.
+1. [Download the APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.5/manina-ai-android-0.2.5-oss.apk) and open it on the phone (allow installing from your browser when Android asks), or build it yourself (see [Build](#build)). Google Play once the release is out.
 2. Open it and read the disclosure: tap **Agree and continue**.
 3. **Settings › Model**: pick a provider and paste its key (the Play build needs none).
 4. **Settings › Board › Pair a board**: turn the board on near the phone, pick it in Android's list and confirm.
@@ -86,6 +86,9 @@ Play build until then. Keys and tokens are stored encrypted with an Android Keys
    - **Later** skips any step; Home shows what's still missing.
 3. **Model** (`oss`): Settings › Model, pick a provider and paste the key. The Play build is ready without this.
 4. **Home** shows four chips: *Board*, *Screen capture*, *Pointer*, *Model*. A grey one is a step left; tap it to fix it.
+5. **Xiaomi / Redmi / POCO**: MIUI blocks apps from opening other apps in the background. Tap the line on Home (or
+   Settings › Apps › Manina AI › Other permissions) and turn on **Display pop-up windows while running in the background**,
+   so Manina can open apps directly instead of looking for their icons.
 
 ## Everyday use
 

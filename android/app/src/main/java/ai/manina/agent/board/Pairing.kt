@@ -31,7 +31,10 @@ object Pairing {
                 }
             }
         }
-        ContextCompat.registerReceiver(context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        // EXPORTED: below Android 13, ContextCompat's NOT_EXPORTED adds an app-only permission that the Bluetooth process
+        // lacks, so the bond result never arrived and in-app pairing hung (Redmi Note 11, Android 11). Only the system
+        // sends this protected broadcast.
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
         return try {
             if (!device.createBond()) return device.bondState == BluetoothDevice.BOND_BONDED
             withTimeoutOrNull(60_000) { done.await() } ?: false

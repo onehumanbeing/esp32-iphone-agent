@@ -174,6 +174,15 @@ private fun WelcomePage(vm: AppViewModel, a: SetupActions) {
     }
 }
 
+/** What to tell the person about a pairing state (Setup and Settings › Board), or null. */
+fun pairingNote(state: String?): Int? = when (state) {
+    "bonding" -> R.string.pair_bonding  // MIUI may put Android's prompt in a notification (Redmi Note 11, Android 11)
+    "hid_off" -> R.string.pair_hid_off
+    "declined" -> R.string.pair_declined
+    "failed" -> R.string.pair_failed
+    else -> null
+}
+
 @Composable
 private fun BoardPage(vm: AppViewModel, a: SetupActions) {
     val paired = vm.boardAddress != null
@@ -196,15 +205,7 @@ private fun BoardPage(vm: AppViewModel, a: SetupActions) {
                 onClick = { vm.push(Route.Calibrate) })
         }
     }
-    vm.pairing?.let { st ->
-        val text = when (st) {
-            "hid_off" -> R.string.pair_hid_off
-            "declined" -> R.string.pair_declined
-            "failed" -> R.string.pair_failed
-            else -> null
-        }
-        if (text != null) Notice(stringResource(text))
-    }
+    pairingNote(vm.pairing)?.let { Notice(stringResource(it)) }
     val boards = a.pairedBoards.filter { looksLikeBoard(it.name) && it.address != vm.boardAddress }
     if (boards.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.choose_other_board).uppercase(), style = Type.footnote, color = p.muted, modifier = Modifier.padding(start = Space.l))

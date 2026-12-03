@@ -11,7 +11,7 @@
 <p align="center"><img src="docs/cover.png" alt="Manina AI 安卓版" width="640"></p>
 
 <p align="center">
-  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.4/manina-ai-android-0.2.4-oss.apk"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-0.2.4-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
+  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.5/manina-ai-android-0.2.5-oss.apk"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-0.2.5-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
   <sub>开源版，Android 6.0 及以上，需要配你自己的模型服务商 key（设置 › 模型）。不用 key 的 Google Play 版正在审核。</sub>
 </p>
 
@@ -45,7 +45,7 @@
 
 ## 快速上手
 
-1. [下载 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.4/manina-ai-android-0.2.4-oss.apk)，在手机上打开安装（系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。Google Play 版上架后也可以直接装。
+1. [下载 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.5/manina-ai-android-0.2.5-oss.apk)，在手机上打开安装（系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。Google Play 版上架后也可以直接装。
 2. 打开它，阅读说明后点 **同意并继续**。
 3. **设置 › 模型**：选一个服务商，填它的 key（Play 版不需要）。
 4. **设置 › 板子 › 配对板子**：在手机旁打开板子，在 Android 的列表里选中并确认。App 会检查 Android 是否把它连接成指针和键盘。
@@ -79,6 +79,8 @@ Keystore 加密，只存在这台手机上。
    - 每一步都可以点 **稍后**，首页会显示还差什么。
 3. **模型**（`oss` 版）：设置 › 模型，选服务商，填 key。Play 版不需要这一步。
 4. **首页** 有四个标签：*开发板*、*录屏*、*指针*、*模型*。灰色的就是还没完成的，点它去补上。
+5. **小米 / 红米 / POCO**：MIUI 默认不让应用在后台打开别的应用。点首页上的提示（或 设置 › 应用设置 › Manina AI › 其他权限），
+   打开 **后台弹出界面**，Manina 就能直接打开应用，不用在桌面上找图标。
 
 ## 日常使用
 

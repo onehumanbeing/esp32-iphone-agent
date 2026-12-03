@@ -75,6 +75,7 @@ class BoardPhone(
 
     override suspend fun open(app: String): Boolean {
         val pkg = matchInstalled(app, apps) ?: return false
+        if (!Miui.backgroundStartAllowed(context)) return false // dropped silently: the run goes Home and finds the icon
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         startActivity(intent)
         return true
