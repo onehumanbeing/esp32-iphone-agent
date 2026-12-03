@@ -641,25 +641,35 @@ extension AgentLoop {
         guard let phone, let screen, screen.live, let jpeg = screen.frame, let image = Vision.image(jpeg) else { return }
         // a faded button over busy content can escape the match; a tap of this run that opened its menu says where it
         // is (2026-12-03: the faded button sat on Phone's Contacts tab, unseen, and two taps opened the menu)
-        let known = assistiveHits.map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }
-            .first { AssistiveButton.covers($0, tap: p, aspect: screen.aspect) }
-        guard let button = await Vision.off({ AssistiveButton.find(image) }) ?? known else {
+        func known() -> CGPoint? {
+            assistiveHits.map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }.first { AssistiveButton.covers($0, tap: p, aspect: screen.aspect) }
+        }
+        var found = await Vision.off({ AssistiveButton.find(image) })
+        if found == nil, known() == nil {
             // no button at an edge: its menu may be open (an earlier tap landed on it). A tap outside closes it.
             DebugLog.write("tap: AssistiveTouch button not found; reading the screen for its menu")
             let lines = await UITreeOCR.lines(image, fast: true).map(\.text)
-            if AssistiveButton.menuShown(lines) {
-                DebugLog.write("tap: the AssistiveTouch menu is open; closing it with a tap above it first")
-                try await phone.tap(0.5, 0.12, aim: false)
-                try await Task.sleep(nanoseconds: 400_000_000)
+            guard AssistiveButton.menuShown(lines) else { return }
+            DebugLog.write("tap: the AssistiveTouch menu is open; closing it with a tap above it first")
+            try await phone.tap(0.5, 0.12, aim: false)
+            try await Task.sleep(nanoseconds: 400_000_000)
+            // the last tap opened it, so the button is there; the menu came up after that step's own check (2026-12-03,
+            // 13 Pro: the button on Phone's Contacts tab opened the menu twice before its spot was known)
+            if let x = steps.last(where: { $0["action"]?.str == "tap" })?["x"]?.double,
+               let y = steps.last(where: { $0["action"]?.str == "tap" })?["y"]?.double {
+                assistiveHits.append(CGPoint(x: x, y: y))
             }
-            return
         }
+        found = found ?? known()
+        guard let button = found else { return }
         guard AssistiveButton.covers(button, tap: p, aspect: screen.aspect) else { return }
         let to = AssistiveButton.aside(button, from: p)
         DebugLog.write(String(format: "tap (%.3f, %.3f): the AssistiveTouch button is there (%.3f, %.3f); dragged to (%.3f, %.3f) first",
                    p.x, p.y, button.x, button.y, to.x, to.y))
         try await phone.drag([button, to], hold: true)
         AssistiveButton.lastSpot = to
+        // the button left that spot: a later tap there is a plain tap, not another drag from empty content
+        assistiveHits.removeAll { AssistiveButton.covers(CGPoint(x: $0.x / 1000, y: $0.y / 1000), tap: button, aspect: screen.aspect) }
         try await Task.sleep(nanoseconds: 400_000_000)  // the button settles against the edge
     }
 }
