@@ -184,9 +184,9 @@ cd android/firmware
 ## 隐私
 
 - 只在你启动的任务运行期间、并在 Android 为该任务征得同意后截屏。
-- 截图和任务发送到 Manina 的模型服务器来决定每一步。见[隐私政策](https://manina.ai/privacy)。
+- 截图和任务发送到 Manina 的模型服务器来决定每一步。见[隐私政策](https://manina.ai/privacy?ref=github)。
 - 受保护的画面（截屏为黑色）会让任务停止并交还给你，App 从不绕过。
-- 不在后台、开机或定时运行。登录凭据和密钥用 Android Keystore 的密钥加密。删除账号：[manina.ai/delete-account](https://manina.ai/delete-account)。
+- 不在后台、开机或定时运行。登录凭据和密钥用 Android Keystore 的密钥加密。删除账号：[manina.ai/delete-account](https://manina.ai/delete-account?ref=github)。
 
 ## Google Play 说明
 

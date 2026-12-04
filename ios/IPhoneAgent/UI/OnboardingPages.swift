@@ -244,7 +244,7 @@ struct DemoOffer: View {
 }
 
 struct FirmwareLinks: View {
-    static let install = URL(string: "https://manina.ai/install")!
+    static let install = URL(string: "https://manina.ai/install?from=app")!
 
     /// One line, so both links stay above the bottom button on every iPhone.
     var body: some View {

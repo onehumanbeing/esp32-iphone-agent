@@ -10,7 +10,7 @@ import SwiftUI
     /// manina.ai's Phone calls page (the setup video and these steps), in the app's language.
     static var page: URL {
         let zh = Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true  // the language the app shows
-        return URL(string: "https://manina.ai/" + (zh ? "zh/" : "") + "docs/phone-calls")!
+        return URL(string: "https://manina.ai/" + (zh ? "zh/" : "") + "docs/phone-calls?from=app")!
     }
 
     struct Pending: Identifiable {
