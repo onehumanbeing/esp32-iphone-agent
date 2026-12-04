@@ -11,7 +11,7 @@
 <p align="center"><img src="docs/cover.png" alt="Manina AI 安卓版" width="640"></p>
 
 <p align="center">
-  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.6/manina-ai-android-0.2.6-oss.apk"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-0.2.6-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
+  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.7/manina-ai-android-0.2.7-oss.apk"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-0.2.7-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
   <sub>开源版，Android 6.0 及以上，需要配你自己的模型服务商 key（设置 › 模型）。不用 key 的 Google Play 版正在审核。</sub>
 </p>
 
@@ -52,12 +52,11 @@
 | 6.0.1 | 小米 Mi Note（MIUI 9） | 0.2.4 | 配对（在系统蓝牙设置里）、设置和计算器任务、固件升级、CLI |
 | 11 | 红米 Note 11 5G（MIUI 12.5，无谷歌服务） | 0.2.5 | App 内配对、计算器 12+34（8 步）、设置里搜索并输入中文 |
 | 12 | 红米 Note 11 5G（MIUI 13） | 0.2.6 | App 内配对，然后 15 个不同任务，通过 14 个：计算器、设置里看 Android 版本和存储空间、深色模式、计时器和闹钟（时钟）、日历、中文便签、浏览器搜索、天气、文件管理、相册、应用商店搜索。还不行：拖动亮度滑块 |
-
-接下来在同一台红米上测 Android 13，每测完一个就更新这张表。
+| 13 | 红米 Note 11 5G（澎湃 OS 1.0） | 0.2.7 | App 内从头配对（约 25 秒），然后 15 个不同任务，通过 14 个：计算器（5 道算式）、设置里看 Android 版本和存储空间、深色模式、计时器和闹钟、日历、中文便签、浏览器搜索、天气、文件管理、应用商店搜索、深色模式下跑任务、通知权限弹窗。相册里没有照片，「最近一张照片」没有答案 |
 
 ## 快速上手
 
-1. [下载 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.6/manina-ai-android-0.2.6-oss.apk)，在手机上打开安装（系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。Google Play 版上架后也可以直接装。
+1. [下载 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.7/manina-ai-android-0.2.7-oss.apk)，在手机上打开安装（系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。Google Play 版上架后也可以直接装。
 2. 打开它，阅读说明后点 **同意并继续**。
 3. **设置 › 模型**：选一个服务商，填它的 key（Play 版不需要）。
 4. **设置 › 板子 › 配对板子**：在手机旁打开板子，在 Android 的列表里选中并确认。App 会检查 Android 是否把它连接成指针和键盘。
