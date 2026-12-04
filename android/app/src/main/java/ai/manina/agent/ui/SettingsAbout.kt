@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val AUTHOR = "https://x.com/iamhenryyuan"
-private const val WEBSITE = "https://manina.ai"
+private const val WEBSITE = "https://manina.ai/?from=app"
 private val version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 
 @Composable

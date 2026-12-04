@@ -55,7 +55,7 @@ struct ToolsView: View {
     /// The tool file format, on manina.ai's docs (the Chinese page on a Chinese iPhone).
     private var docsURL: URL {
         let zh = locale.language.languageCode == .chinese
-        return URL(string: zh ? "https://manina.ai/zh/docs/tools" : "https://manina.ai/docs/tools")!
+        return URL(string: zh ? "https://manina.ai/zh/docs/tools?from=app" : "https://manina.ai/docs/tools?from=app")!
     }
 
     private func startImport() { importing = true }

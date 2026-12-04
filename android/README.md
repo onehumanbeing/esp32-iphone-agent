@@ -211,10 +211,10 @@ Protocol details: [docs/bluetooth-hid.md](../docs/bluetooth-hid.md#android-targe
 
 - The screen is captured only while a task you started runs, after Android's consent for that task.
 - Screenshots and your task go to Manina's model servers to decide each step. See the
-  [privacy policy](https://manina.ai/privacy).
+  [privacy policy](https://manina.ai/privacy?ref=github).
 - Protected screens (black in capture) stop the task and hand back to you. The app never works around them.
 - Nothing runs in the background, at boot or on a schedule. Sign-in tokens and keys are encrypted with an Android
-  Keystore key. Delete your account at [manina.ai/delete-account](https://manina.ai/delete-account).
+  Keystore key. Delete your account at [manina.ai/delete-account](https://manina.ai/delete-account?ref=github).
 
 ## Google Play notes
 

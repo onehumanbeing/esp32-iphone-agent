@@ -14,8 +14,8 @@ receives its AirPlay screen mirroring. It is a portable Agent Plugins v1 package
 [![Manina AI drives a real iPhone (YouTube)](https://img.youtube.com/vi/Ly4im-P4jYg/maxresdefault.jpg)](https://www.youtube.com/watch?v=Ly4im-P4jYg)
 
 **[▶ Watch the demo](https://www.youtube.com/watch?v=Ly4im-P4jYg)** ·
-**[⚡ Flash the firmware in your browser](https://manina.ai/install?build=testflight)** ·
-**[📖 Setup guide](https://manina.ai/docs/cli)**
+**[⚡ Flash the firmware in your browser](https://manina.ai/install?build=testflight&ref=github)** ·
+**[📖 Setup guide](https://manina.ai/docs/cli?ref=github)**
 
 Based on [ESP32 iPhone Agent](https://github.com/onehumanbeing/esp32-iphone-agent) by Henry Yuan (MIT).
 
@@ -23,9 +23,9 @@ Based on [ESP32 iPhone Agent](https://github.com/onehumanbeing/esp32-iphone-agen
 
 1. **Get a board.** Seeed Studio XIAO ESP32S3 (standard 8 MB flash / 8 MB PSRAM) with its antenna, and a short
    USB-C data cable (Lightning iPhones XS to 14: Bluetooth mode, the board on any USB power, no cable to the phone):
-   [hardware guide](https://manina.ai/docs/hardware).
+   [hardware guide](https://manina.ai/docs/hardware?ref=github).
 2. **Flash the firmware** from your browser (Chrome or Edge, board on USB):
-   [manina.ai/install?build=testflight](https://manina.ai/install?build=testflight). Firmware v0.2.3 or
+   [manina.ai/install?build=testflight](https://manina.ai/install?build=testflight&ref=github). Firmware v0.2.3 or
    later (v0.2.2 works over Bluetooth only).
 3. **Pair the computer** within 3 minutes of powering the board up (USB mode: plugging it into the iPhone; needs
    Node.js 18+ and `ffmpeg`). In Bluetooth mode, pair the board on the iPhone in the same window
@@ -51,7 +51,7 @@ Based on [ESP32 iPhone Agent](https://github.com/onehumanbeing/esp32-iphone-agen
    > Use the esp32agent tools to control my iPhone. Take a screenshot first, then open Settings, go into WLAN, and
    > tell me which Wi-Fi network the phone is connected to. Finally press Home.
 
-Full setup, troubleshooting and every command: [manina.ai/docs/cli](https://manina.ai/docs/cli).
+Full setup, troubleshooting and every command: [manina.ai/docs/cli](https://manina.ai/docs/cli?ref=github).
 
 Check that it loaded: `hermes plugins list` shows `manina` as enabled, and the session start lists the
 `esp32agent` MCP tools. With several boards, set `ESP32AGENT_DEVICE` to the board id (in your shell or the Hermes

@@ -85,7 +85,7 @@ fun ToolsScreen(vm: AppViewModel, a: SettingsActions) {
         }
         Text(stringResource(R.string.tools_how), style = Type.footnote, color = p.accent,
             modifier = Modifier.padding(horizontal = Space.xxl).clip(RoundedCornerShape(4.dp)).clickable {
-                a.openUrl(if (Locale.getDefault().language == "zh") "https://manina.ai/zh/docs/tools" else "https://manina.ai/docs/tools")
+                a.openUrl(if (Locale.getDefault().language == "zh") "https://manina.ai/zh/docs/tools?from=app" else "https://manina.ai/docs/tools?from=app")
             })
     }
     editing?.let { t -> ToolDialog(t, store, onClose = { editing = null; revision++ }) }

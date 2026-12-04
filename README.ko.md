@@ -83,7 +83,7 @@ AI 코딩 도우미(Claude Code, Codex, Cursor, Copilot 등)에게: 이 프로�
 
 ## 동작 방식
 
-처음 오셨나요? [AI로 iPhone 조작하기](https://manina.ai/ai-control-iphone)와 [Manina AI 동작 방식](https://manina.ai/how-it-works)을 읽어 보세요.
+처음 오셨나요? [AI로 iPhone 조작하기](https://manina.ai/ai-control-iphone?ref=github)와 [Manina AI 동작 방식](https://manina.ai/how-it-works?ref=github)을 읽어 보세요.
 
 ```text
 iPhone ──화면 미러링 (Wi-Fi)──▶ ESP32-S3 (AirPlay 수신, H.264 TCP :7201)
@@ -107,14 +107,14 @@ iPhone ──화면 미러링 (Wi-Fi)──▶ ESP32-S3 (AirPlay 수신, H.264 T
 
 | 부품 | 설명 |
 |---|---|
-| **ESP32-S3 보드** | 일반 [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)(8 MB PSRAM; Sense나 Plus **아님**), 약 $7([Amazon](https://amzn.to/3U6QKiz)\* · [구매 안내](https://manina.ai/docs/hardware)). |
+| **ESP32-S3 보드** | 일반 [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)(8 MB PSRAM; Sense나 Plus **아님**), 약 $7([Amazon](https://amzn.to/3U6QKiz)\* · [구매 안내](https://manina.ai/docs/hardware?ref=github)). |
 | **USB-C 케이블** | 짧은 데이터용 USB-C 케이블, 예: [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\*(Bluetooth 모드에서는 외부 USB 전원 사용). |
 | **iPhone** | iOS 18+(App Store) 또는 [TestFlight](https://testflight.apple.com/join/1xQHgJcA)에서 iOS 16.4+(iPhone 8 / X 포함). USB-C는 바로 연결, Lightning은 Bluetooth 모드 또는 카메라 어댑터 사용. |
 | **비전 모델** | 내장 무료 라인, [Manina API](https://manina.ai/ko?ref=github), 또는 임의의 OpenAI 호환 비전 엔드포인트. |
 
-<sub>\* 제휴 링크(Amazon Associate). 전체 하드웨어 및 어댑터 안내: <a href="https://manina.ai/docs/hardware">하드웨어 가이드</a> · <a href="https://manina.ai/esp32-iphone-agent-setup">설정 가이드</a>.</sub>
+<sub>\* 제휴 링크(Amazon Associate). 전체 하드웨어 및 어댑터 안내: <a href="https://manina.ai/docs/hardware?ref=github">하드웨어 가이드</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">설정 가이드</a>.</sub>
 
-1. **보드 플래시:** Chrome/Edge에서 **[manina.ai/ko/install](https://manina.ai/ko/install)**을 열고 USB로 플래시합니다(약 30초).
+1. **보드 플래시:** Chrome/Edge에서 **[manina.ai/ko/install](https://manina.ai/ko/install?ref=github)**을 열고 USB로 플래시합니다(약 30초).
 2. **ESP32 Agent 설치:** **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**에서 앱을 설치합니다.
 3. **앱 내 4단계 안내 완료:** BLE 페어링 → *ESP32 Agent*로 화면 미러링 → AssistiveTouch 켜기(자동 보정) → 무료 AI 라인 선택 또는 API 키 입력.
 4. **작업 실행:** 목표(예: *"Open Settings and go to Wi-Fi"*)를 입력하고 **Start**를 탭합니다(Siri, 단축어, 위젯, 제어 센터에서도 실행 가능).
@@ -122,7 +122,7 @@ iPhone ──화면 미러링 (Wi-Fi)──▶ ESP32-S3 (AirPlay 수신, H.264 T
 <details>
 <summary><b>실험적 보드 및 소스에서 펌웨어 / iOS 앱 빌드(Xcode & arduino-cli)</b></summary>
 
-- **실험적 보드:** **M5Stack StopWatch**(배터리 내장 원형 화면 ESP32-S3, Bluetooth 전용; [manina.ai/ko/install?board=m5stopwatch](https://manina.ai/ko/install?board=m5stopwatch)에서 플래시, TestFlight 1.0.9+ 필요). 커스텀 Bluetooth HID 및 Zectrix Note 4 문서: [docs/bluetooth-hid.md](docs/bluetooth-hid.md) · [docs/note4-bluetooth.md](docs/note4-bluetooth.md).
+- **실험적 보드:** **M5Stack StopWatch**(배터리 내장 원형 화면 ESP32-S3, Bluetooth 전용; [manina.ai/ko/install?board=m5stopwatch](https://manina.ai/ko/install?board=m5stopwatch&ref=github)에서 플래시, TestFlight 1.0.9+ 필요). 커스텀 Bluetooth HID 및 Zectrix Note 4 문서: [docs/bluetooth-hid.md](docs/bluetooth-hid.md) · [docs/note4-bluetooth.md](docs/note4-bluetooth.md).
 - **소스에서 펌웨어 빌드 및 플래시**([arduino-cli](https://arduino.github.io/arduino-cli/) + ESP32 core 3.3.x + `NimBLE-Arduino@2.5.1`; `nimble_cfg.h` BLE 버퍼 크기가 적용되도록 반드시 `flash.sh` 사용):
   ```bash
   arduino-cli lib install "NimBLE-Arduino@2.5.1"
@@ -140,7 +140,7 @@ iPhone ──화면 미러링 (Wi-Fi)──▶ ESP32-S3 (AirPlay 수신, H.264 T
 
 ## 코딩 에이전트에서 사용(MCP & CLI)
 
-iOS 앱 없이 컴퓨터에서 Bluetooth 또는 Wi-Fi(`esp32agent net join`)로 [`esp32agent`](https://manina.ai/docs/cli)(보드 fw v0.2.2+, MCP Registry `io.github.onehumanbeing/esp32agent`)를 통해 실제 iPhone을 조작할 수 있습니다. 가이드: [iPhone MCP 서버](https://manina.ai/iphone-mcp) · [Claude Code 가이드](https://manina.ai/claude-code-iphone) · [CLI 문서](cli/README.md) · [에이전트 스킬](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt)([전체본](https://manina.ai/llms-full.txt)) · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="Glama의 esp32-iphone-agent MCP 서버" height="18" align="absmiddle"></a>
+iOS 앱 없이 컴퓨터에서 Bluetooth 또는 Wi-Fi(`esp32agent net join`)로 [`esp32agent`](https://manina.ai/docs/cli?ref=github)(보드 fw v0.2.2+, MCP Registry `io.github.onehumanbeing/esp32agent`)를 통해 실제 iPhone을 조작할 수 있습니다. 가이드: [iPhone MCP 서버](https://manina.ai/iphone-mcp?ref=github) · [Claude Code 가이드](https://manina.ai/claude-code-iphone?ref=github) · [CLI 문서](cli/README.md) · [에이전트 스킬](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt)([전체본](https://manina.ai/llms-full.txt)) · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="Glama의 esp32-iphone-agent MCP 서버" height="18" align="absmiddle"></a>
 
 ```bash
 # Claude Code 플러그인 (MCP 서버 + 스킬)
@@ -176,7 +176,7 @@ hermes plugins install \
 
 ### 사례: Midscene으로 자연어 E2E 테스트
 
-[`@midscene/ios-esp32`](https://github.com/web-infra-dev/midscene-test-everything/tree/main/packages/ios-esp32)(`esp32agent` 기반 Midscene Connect 어댑터)를 통해 [Midscene](https://github.com/web-infra-dev/midscene)이 이 보드로 수정되지 않은 iPhone에서 `aiAct` / `aiAssert` / `aiQuery` 테스트를 실행하고 단계별 재생 리포트를 만듭니다. 개발자 모드, Xcode 서명, WebDriverAgent가 필요 없습니다. [@await-ovo](https://github.com/await-ovo) 제작([#227](https://github.com/onehumanbeing/esp32-iphone-agent/issues/227)). [전체 가이드](https://manina.ai/docs/midscene).
+[`@midscene/ios-esp32`](https://github.com/web-infra-dev/midscene-test-everything/tree/main/packages/ios-esp32)(`esp32agent` 기반 Midscene Connect 어댑터)를 통해 [Midscene](https://github.com/web-infra-dev/midscene)이 이 보드로 수정되지 않은 iPhone에서 `aiAct` / `aiAssert` / `aiQuery` 테스트를 실행하고 단계별 재생 리포트를 만듭니다. 개발자 모드, Xcode 서명, WebDriverAgent가 필요 없습니다. [@await-ovo](https://github.com/await-ovo) 제작([#227](https://github.com/onehumanbeing/esp32-iphone-agent/issues/227)). [전체 가이드](https://manina.ai/docs/midscene?ref=github).
 
 ```bash
 npx @midscene/ios-esp32   # http://127.0.0.1:5820 에서 Midscene Connect 시작
@@ -201,7 +201,7 @@ harness/    무선 devicectl 루프 (Mac → iPhone 앱 → 보드 OTA → 로�
 docs/       BLE 프로토콜 (ble-protocol.md), 트레이스 내보내기, 보드 문서
 ```
 
-- **주요 제한 사항:** AirPlay 원본은 반드시 **iPhone/iPad**여야 합니다(macOS 화면 미러링 미지원). 미러링 스트림은 `480×1040`, 최대 5 fps이며, iOS는 AirPlay에서 암호 입력, Apple Pay, DRM 영상을 숨깁니다. 전화는 잠금 해제된 세로 모드로 유지하세요(iPad는 가로·세로 전체 화면 모두 지원). 중국어 입력은 `Ctrl+Space`로 병음을 입력합니다(이모지 미지원). 문제가 생기면 [문제 해결](https://manina.ai/troubleshooting)을 참고하세요.
+- **주요 제한 사항:** AirPlay 원본은 반드시 **iPhone/iPad**여야 합니다(macOS 화면 미러링 미지원). 미러링 스트림은 `480×1040`, 최대 5 fps이며, iOS는 AirPlay에서 암호 입력, Apple Pay, DRM 영상을 숨깁니다. 전화는 잠금 해제된 세로 모드로 유지하세요(iPad는 가로·세로 전체 화면 모두 지원). 중국어 입력은 `Ctrl+Space`로 병음을 입력합니다(이모지 미지원). 문제가 생기면 [문제 해결](https://manina.ai/troubleshooting?ref=github)을 참고하세요.
 
 <details>
 <summary><b>커스텀 모델, 프롬프트, 무선 개발 하네스 및 로드맵</b></summary>

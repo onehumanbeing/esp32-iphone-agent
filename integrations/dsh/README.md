@@ -13,8 +13,8 @@ a real iPhone through an ESP32 Agent (Manina AI) board. It adds:
 [![DeepSeek Harness drives a real iPhone over Wi-Fi (YouTube)](https://img.youtube.com/vi/DzYv0QVk_No/maxresdefault.jpg)](https://www.youtube.com/watch?v=DzYv0QVk_No)
 
 **[▶ Watch the demo](https://www.youtube.com/watch?v=DzYv0QVk_No)** ·
-**[⚡ Flash the firmware in your browser](https://manina.ai/install?build=testflight)** ·
-**[📖 Setup guide](https://manina.ai/docs/cli)**
+**[⚡ Flash the firmware in your browser](https://manina.ai/install?build=testflight&ref=github)** ·
+**[📖 Setup guide](https://manina.ai/docs/cli?ref=github)**
 
 Based on [ESP32 iPhone Agent](https://github.com/onehumanbeing/esp32-iphone-agent) by Henry Yuan (MIT).
 
@@ -22,9 +22,9 @@ Based on [ESP32 iPhone Agent](https://github.com/onehumanbeing/esp32-iphone-agen
 
 1. **Get a board.** Seeed Studio XIAO ESP32S3 (standard 8 MB flash / 8 MB PSRAM) with its antenna, and a short
    USB-C data cable (Lightning iPhones XS to 14: Bluetooth mode, the board on any USB power, no cable to the phone):
-   [hardware guide](https://manina.ai/docs/hardware).
+   [hardware guide](https://manina.ai/docs/hardware?ref=github).
 2. **Flash the firmware** from your browser (Chrome or Edge, board on USB):
-   [manina.ai/install?build=testflight](https://manina.ai/install?build=testflight). Firmware v0.2.3 or
+   [manina.ai/install?build=testflight](https://manina.ai/install?build=testflight&ref=github). Firmware v0.2.3 or
    later (v0.2.2 works over Bluetooth only).
 3. **Pair the computer** within 3 minutes of powering the board up (USB mode: plugging it into the iPhone; needs
    Node.js 18+ and `ffmpeg`). In Bluetooth mode, pair the board on the iPhone in the same window
@@ -52,7 +52,7 @@ Based on [ESP32 iPhone Agent](https://github.com/onehumanbeing/esp32-iphone-agen
    > Use the esp32agent tools to control my iPhone. Take a screenshot first, then open Settings, go into WLAN, and
    > tell me which Wi-Fi network the phone is connected to. Finally press Home.
 
-Full setup, troubleshooting and every command: [manina.ai/docs/cli](https://manina.ai/docs/cli).
+Full setup, troubleshooting and every command: [manina.ai/docs/cli](https://manina.ai/docs/cli?ref=github).
 
 Check that the layer is loaded (use your own profile name):
 
