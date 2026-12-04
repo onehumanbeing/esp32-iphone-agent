@@ -178,7 +178,7 @@ hermes plugins install \
 
 ### Showcase: natural-language E2E tests with Midscene
 
-[Midscene](https://github.com/web-infra-dev/midscene) runs `aiAct` / `aiAssert` / `aiQuery` tests with step-by-step replay reports on a stock iPhone through this board, via [`@midscene/ios-esp32`](https://github.com/web-infra-dev/midscene-test-everything/tree/main/packages/ios-esp32) (a Midscene Connect adapter over `esp32agent`). No Developer Mode, Xcode signing, or WebDriverAgent. Built by [@await-ovo](https://github.com/await-ovo) ([#227](https://github.com/onehumanbeing/esp32-iphone-agent/issues/227)).
+[Midscene](https://github.com/web-infra-dev/midscene) runs `aiAct` / `aiAssert` / `aiQuery` tests with step-by-step replay reports on a stock iPhone through this board, via [`@midscene/ios-esp32`](https://github.com/web-infra-dev/midscene-test-everything/tree/main/packages/ios-esp32) (a Midscene Connect adapter over `esp32agent`). No Developer Mode, Xcode signing, or WebDriverAgent. Built by [@await-ovo](https://github.com/await-ovo) ([#227](https://github.com/onehumanbeing/esp32-iphone-agent/issues/227)). [Full guide](https://manina.ai/docs/midscene).
 
 ```bash
 npx @midscene/ios-esp32   # start Midscene Connect at http://127.0.0.1:5820
