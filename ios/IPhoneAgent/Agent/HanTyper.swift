@@ -295,7 +295,7 @@ enum TypeStop {
                 }
                 moved(seen)
             case .han(let word):
-                let pinyin = Pointer.typeable(word)
+                let pinyin = Self.pinyinKeys(word)
                 do { try await emit(pinyin) }
                 catch let halt as TypeHalted {
                     return Stop(note: "typing stopped (\(halt.why)); typed \"\(typed)\", not typed: \"\(rest(piece))\"")
@@ -418,7 +418,7 @@ enum TypeStop {
         for piece in Self.fastPieces(text) {
             switch piece {
             case .han(let run):
-                let pinyin = Pointer.typeable(run)
+                let pinyin = Self.pinyinKeys(run)
                 try await emit(pinyin)
                 try await key("space")
                 keys += pinyin.count + 1  // the space: a character itself when the keyboard is English
@@ -890,6 +890,16 @@ enum TypeStop {
         return words.flatMap { w -> [String] in
             stride(from: 0, to: w.count, by: segment).map { String(w.dropFirst($0).prefix(segment)) }
         }
+    }
+
+    /// The keys for a Han word on the Pinyin keyboard: its pinyin without the syllable mark (di'er → dier). With the
+    /// hardware keyboard the ' key types the full-width ‘ there (Pointer+Keys maps ‘ to it), which ends the composition: the space
+    /// after it committed nothing and the field kept "jianchadi‘erketang" as letters, read as pinyin left, deleted and
+    /// typed again until the run gave up (2026-12-04, 13 Pro, iOS 27: every failed run had a ', "jiancha" alone went
+    /// in). Run together the letters can parse another way (xian: 先 or 西安); the read back and the careful way's
+    /// candidate pick still check the word.
+    nonisolated static func pinyinKeys(_ word: String) -> String {
+        Pointer.typeable(word).replacingOccurrences(of: "'", with: "")
     }
 
     nonisolated static func isHan(_ s: String) -> Bool {
