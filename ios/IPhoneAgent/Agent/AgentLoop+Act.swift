@@ -144,11 +144,20 @@ extension AgentLoop {
             DebugLog.write(String(format: "tap: AssistiveTouch button check took %.0f ms", -looking.timeIntervalSinceNow * 1000))
             try await phone.tap(p("x"), p("y"), aim: aim || a["precise"]?.bool ?? false || missed || retaps(a) || backedOut)
             if a["count"]?.double == 2 { try await phone.clickAgain() }
-        case "swipe" where a["hold"]?.bool == true: try await phone.pressDrag(p("x1"), p("y1"), p("x2"), p("y2"))
+        case "swipe" where a["hold"]?.bool == true:
+            try await moveAssistiveButton(awayFrom: [CGPoint(x: p("x1"), y: p("y1")), CGPoint(x: p("x2"), y: p("y2"))])
+            try await phone.pressDrag(p("x1"), p("y1"), p("x2"), p("y2"))
         case "switch": try await phone.switchApp()
         case "swipe": try await phone.swipe(p("x1"), p("y1"), p("x2"), p("y2"), hold: true)
-        case "path": try await phone.drag(points(a).map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }, hold: true)
-        case "circle": try await phone.drag(circle(p("x"), p("y"), p("r"), aspect: geometry?.screenAspect ?? screen?.aspect ?? 9 / 19.5), hold: true)
+        // a drawing's stroke under the button (Notes' canvas, 2026-12-04 user runs) starts on it or runs into it
+        case "path":
+            let line = points(a).map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }
+            try await moveAssistiveButton(awayFrom: line)
+            try await phone.drag(line, hold: true)
+        case "circle":
+            let ring = circle(p("x"), p("y"), p("r"), aspect: geometry?.screenAspect ?? screen?.aspect ?? 9 / 19.5)
+            try await moveAssistiveButton(awayFrom: ring)
+            try await phone.drag(ring, hold: true)
         case "type":
             let text = a["text"]?.str ?? ""
             if let note = Self.typedAlready(text, after: steps) {
@@ -649,12 +658,18 @@ extension AssistiveButton {
 
 extension AgentLoop {
     /// Before a tap at `p`: the AssistiveTouch button on the current frame over it is moved aside.
-    func moveAssistiveButton(awayFrom p: CGPoint) async throws {
+    func moveAssistiveButton(awayFrom p: CGPoint) async throws { try await moveAssistiveButton(awayFrom: [p]) }
+
+    /// Before a drag or a stroke through `points`: the button over any of them is moved aside.
+    func moveAssistiveButton(awayFrom points: [CGPoint]) async throws {
+        guard var p = points.first else { return }
         guard let phone, let screen, screen.live, let jpeg = screen.frame, let image = Vision.image(jpeg) else { return }
         // a faded button over busy content can escape the match; a tap of this run that opened its menu says where it
         // is (2026-12-03: the faded button sat on Phone's Contacts tab, unseen, and two taps opened the menu)
         func known() -> CGPoint? {
-            assistiveHits.map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }.first { AssistiveButton.covers($0, tap: p, aspect: screen.aspect) }
+            assistiveHits.map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }.first { hit in
+                points.contains { AssistiveButton.covers(hit, tap: $0, aspect: screen.aspect) }
+            }
         }
         var found = await Vision.off({ AssistiveButton.find(image) })
         if found == nil, known() == nil {
@@ -673,9 +688,13 @@ extension AgentLoop {
             }
         }
         found = found ?? known()
-        guard let button = found else { return }
-        guard AssistiveButton.covers(button, tap: p, aspect: screen.aspect) else { return }
-        let to = AssistiveButton.aside(button, from: p)
+        guard let button = found,
+              let hit = points.first(where: { AssistiveButton.covers(button, tap: $0, aspect: screen.aspect) }) else { return }
+        p = hit
+        // the other half of the edge, unless a stroke runs there too
+        let to = [AssistiveButton.aside(button, from: p), AssistiveButton.aside(button, from: CGPoint(x: p.x, y: 1 - p.y))]
+            .first { spot in !points.contains { AssistiveButton.covers(spot, tap: $0, aspect: screen.aspect) } }
+            ?? AssistiveButton.aside(button, from: p)
         DebugLog.write(String(format: "tap (%.3f, %.3f): the AssistiveTouch button is there (%.3f, %.3f); dragged to (%.3f, %.3f) first",
                    p.x, p.y, button.x, button.y, to.x, to.y))
         try await phone.drag([button, to], hold: true)

@@ -1153,7 +1153,11 @@ extension Gestures {
             } else {
                 near = false
             }
-            let needsLanding = !big && target != nil && !Self.changedNearTarget(near)
+            // as in tapResult, a change near the target counts only with a change beyond the pointer: a pointer that
+            // landed just off the target shows up in its box alone, and the look-ahead skipped the landing check and
+            // the aimed press again; the model asked for the same tap and the repeat guard held it twice (12-04,
+            // 13 Pro Notes; user runs: Clock's tab tapped 45 off, twice)
+            let needsLanding = !big && target != nil && !(small && Self.changedNearTarget(near))
             if !needsLanding { DebugLog.write("look-ahead: early settle \(stood ? "stood" : "moving")") }
             if needsLanding { DebugLog.write("look-ahead off this round: the tap needs its landing checked") }
             if !needsLanding, lookAheadStands(stood: stood) {
