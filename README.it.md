@@ -174,8 +174,7 @@ hermes plugins install \
 
 </details>
 
-<details>
-<summary><b>Test E2E in linguaggio naturale con Midscene (integrazione della community)</b></summary>
+### Caso d'uso: test E2E in linguaggio naturale con Midscene
 
 [Midscene](https://github.com/web-infra-dev/midscene) esegue test `aiAct` / `aiAssert` / `aiQuery` con report di replay passo passo su un iPhone non modificato tramite questa scheda, con [`@midscene/ios-esp32`](https://github.com/web-infra-dev/midscene-test-everything/tree/main/packages/ios-esp32) (adattatore Midscene Connect basato su `esp32agent`). Niente modalità sviluppatore, firma Xcode o WebDriverAgent. Realizzato da [@await-ovo](https://github.com/await-ovo) ([#227](https://github.com/onehumanbeing/esp32-iphone-agent/issues/227)).
 
@@ -190,8 +189,6 @@ const agent = await agentOverConnectProtocol({ url: 'http://127.0.0.1:5820' });
 await agent.aiAct('Open Settings and tap General');
 await agent.aiAssert('The General settings page is visible');
 ```
-
-</details>
 
 ## Architettura, Limiti e Riferimenti
 
