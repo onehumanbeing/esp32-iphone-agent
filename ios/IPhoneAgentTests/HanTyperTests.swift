@@ -107,6 +107,7 @@ import XCTest
                  toggle: { self.sent.append("toggle"); self.committed = false; if self.toggles { self.pinyin.toggle() } },
                  look: { self.looks += 1; return screen ? self.seen : nil })
         typer.fastFirst = fast
+        typer.paced = false  // the fake keyboard has no lag
         return typer
     }
 }
