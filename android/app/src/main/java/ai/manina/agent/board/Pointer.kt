@@ -104,7 +104,16 @@ class MousePointer(
         board.ok(HidCommands.HOME_CORNER)
         val grab = frame
         val before = grab?.invoke()?.let { CursorFinder.candidates(it, arrowScale) }
-        board.ok(HidCommands.move(cal.unitsX(x), cal.unitsY(y)))
+        // In moves no longer than the calibration's: one long move fell short (Redmi Note 11: ~1,000 units down
+        // stopped near y 1040 whatever the target), so bottom-row taps started from the wrong half of the screen.
+        var restX = cal.unitsX(x)
+        var restY = cal.unitsY(y)
+        while (restX > 0 || restY > 0) {
+            val mx = minOf(restX, MouseCalibration.UNITS.last())
+            val my = minOf(restY, MouseCalibration.UNITS.last())
+            board.ok(HidCommands.move(mx, my))
+            restX -= mx; restY -= my
+        }
         if (grab == null || before == null) return
         var guessX = cal.offsetX + cal.unitsX(x) * cal.pxPerUnitX
         var guessY = cal.offsetY + cal.unitsY(y) * cal.pxPerUnitY
@@ -114,9 +123,19 @@ class MousePointer(
         var last: CursorFinder.Tip? = null
         var lastUx = 0
         var lastUy = 0
+        var nudged = false
         repeat(FIXES) {
             val f = grab() ?: return
-            val tip = CursorFinder.moved(before, CursorFinder.candidates(f, arrowScale), guessX, guessY, arrowScale)
+            var tip = CursorFinder.moved(before, CursorFinder.candidates(f, arrowScale), guessX, guessY, arrowScale)
+            if (tip == null && !nudged) {
+                // The arrow on dark content (a calculator's digits) isn't found: a small move and one more look, not a
+                // click where it stands (it typed into the display and scrambled the sum, Android 13).
+                nudged = true
+                board.ok(HidCommands.move(NUDGE, NUDGE, FIX_PACE))
+                guessX += NUDGE * cal.pxPerUnitX; guessY += NUDGE * cal.pxPerUnitY
+                val g = grab() ?: return
+                tip = CursorFinder.moved(before, CursorFinder.candidates(g, arrowScale), guessX, guessY, arrowScale)
+            }
             if (tip == null) { Log.i("Manina", "mouse: arrow not found, tapping open loop"); return }
             last?.let { p ->
                 if (Math.abs(lastUx) >= 4) gainX = ((tip.x - p.x) / lastUx.toDouble()).coerceIn(0.2 * cal.pxPerUnitX, 3 * cal.pxPerUnitX)
@@ -140,6 +159,8 @@ class MousePointer(
         const val FIXES = 4
         const val CLOSE_PX = 8.0
         const val FIX_PACE = 2
+        /** Units of the one small move made when the arrow isn't found. */
+        const val NUDGE = 20
     }
 }
 
