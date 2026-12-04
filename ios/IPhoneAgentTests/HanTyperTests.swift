@@ -26,6 +26,8 @@ import XCTest
     var looks = 0
     /// Looks after the first keys that see a notification banner over the field instead of it (2026-12-02).
     var bannerLooks = 0
+    /// A search page under the field: these suggestions while it is empty, one short line once it holds text.
+    var suggestions: [String] = []
 
     init(knowing text: String) {
         let chars = Array(text)
@@ -76,6 +78,10 @@ import XCTest
                                  height: 1554)
         }
         var words: [(text: String, box: [Int])] = [(fieldHidden ? "" : fieldShown(field + composing), [20, 280, 700, 320])]
+        if !suggestions.isEmpty {
+            let page = field.isEmpty && composing.isEmpty ? suggestions : ["No Results"]
+            for (i, w) in page.enumerated() { words.append((w, [20, 400 + 50 * i, 600, 440 + 50 * i])) }
+        }
         let row = barHidden ? [] : !composing.isEmpty ? candidates(composing) : committed ? association : []
         guard barAsOneWord else {
             for (i, w) in row.enumerated() { words.append((w, [20 + 80 * i, 1400, 80 + 80 * i, 1440])) }
@@ -206,6 +212,19 @@ import XCTest
         let stop = try await ime.typer(fast: true).attempt("你好")
         XCTAssertNil(stop)
         XCTAssertEqual(ime.field, "你好", "the letters and the space deleted, then typed in pinyin")
+    }
+
+    /// 2026-12-04, 13 Pro Settings search (user runs: 面板, 电动车, 收纳盒): on an English keyboard the letters went in
+    /// and the page swapped its suggestions for a short "No Results", so the screen's text shrank and the typer said
+    /// "unread"; the model was told to look and the pinyin stayed. The letters show: deleted, ctrl+space, again.
+    func testPinyinLettersOnASearchPageThatShrankAreTheEnglishKeyboard() async throws {
+        let ime = FakeIME(knowing: "面板")
+        ime.pinyin = false
+        ime.suggestions = ["Wi-Fi", "Bluetooth", "Mobile Service", "Personal Hotspot", "Notifications"]
+        let stop = try await ime.typer(fast: true).attempt("面板")
+        XCTAssertNil(stop, "\(ime.sent)")
+        XCTAssertEqual(ime.field, "面板", "\(ime.sent)")
+        XCTAssertEqual(ime.sent.filter { $0 == "toggle" }.count, 1)
     }
 
     /// 2026-11-23, iPhone X: the keyboard was English and OCR read only a few of the letters; a few were deleted,
