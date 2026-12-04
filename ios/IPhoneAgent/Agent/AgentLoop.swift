@@ -1053,7 +1053,11 @@ extension Gestures {
                     let checked = now()
                     if earlierTap { timing.frameMs += await settle(ignoring: spots, busy: await still()) }
                     let (frame, at, mask) = (screen?.frame, CGPoint(x: x / 1000, y: y / 1000), spots)
-                    let moved = await Vision.off { Vision.changed(seen, frame, at: at, ignore: mask, unknown: !checkFirst) }
+                    var moved = await Vision.off { Vision.changed(seen, frame, at: at, ignore: mask, unknown: !checkFirst) }
+                    if moved, checkFirst, await targetKeepsChanging(seen, frame, at: at, ignore: mask) {
+                        DebugLog.write("step: the target of tap \(i + 1) keeps changing by itself (a countdown, a video); tapping as looked")
+                        moved = false
+                    }
                     DebugLog.write(String(format: "step: target check before tap %d took %.1f s", i + 1, now() - checked))
                     if moved {
                         DebugLog.write("step: the target of tap \(i + 1) changed since the model looked; looking again")

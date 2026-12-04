@@ -97,6 +97,18 @@ extension AgentLoop {
         }
     }
 
+    /// The first tap's target changed after the look, but in place, and it changes again a moment later: a countdown
+    /// ring, a timer, a video under the button. Not a page that loaded more and moved the target (that is one big
+    /// change, then still). 12-04, a WePoker run: a countdown ring around the seat cancelled the first tap of two
+    /// rounds, each costing a whole look. Asked only after the check found a change: one frame ~0.15 s later, never a
+    /// look. No newer frame in time (snap mode): false, the look is repeated as before.
+    func targetKeepsChanging(_ seen: Data?, _ frame: Data?, at p: CGPoint, ignore: [CGPoint]) async -> Bool {
+        guard !(await Vision.off({ Vision.bigChange(seen, frame, ignore: ignore) })),
+              let next = await screen?.fresh(since: now() + Self.targetRecheckAfter, timeout: 0.5) else { return false }
+        return await Vision.off { Vision.changed(frame, next, at: p, ignore: ignore, unknown: false) }
+    }
+    static let targetRecheckAfter = 0.15
+
     static let typedWhole = "typed and read back: the field holds all of it (a long text shows only its end there, the start scrolled out of view); go on (do not clear it or type it again)"
     /// The fast way typed it but could not read it back (HanTyper.Fast.trusted): 2026-11-30 its pinyin stayed as letters
     /// in Notes and typedWhole told the model not to touch it.
