@@ -121,6 +121,19 @@ import UIKit
     var pendingClipboard: String?
     var clipboardWritten = false
     let live = LiveActivityController()
+    /// Opening an app mid-run without Spotlight (AgentLoop.openInFront): iOS opens another app's URL only for the
+    /// app in front, so the agent brings this app up for a moment (the status bar's back link, else the Live
+    /// Activity's card) and it opens `openTarget` the moment it is in front. `openedInFrontAt`: when it last did.
+    var openTarget: (url: URL, at: Double)?
+    var openedInFrontAt = 0.0
+    func openTargetInFront() {
+        guard let target = openTarget else { return }
+        openTarget = nil
+        guard now() - target.at < 4 else { return }
+        openedInFrontAt = now()
+        DebugLog.write("open in front: opening \(target.url.scheme ?? "?")://")
+        UIApplication.shared.open(target.url, options: [:]) { ok in DebugLog.write("open in front: -> \(ok)") }
+    }
     let notifier = Notifier()
     private(set) lazy var recorder = DemoRecorder(app: self)
     private(set) lazy var firmware = FirmwareUpdater(app: self)
@@ -197,6 +210,9 @@ import UIKit
         OSUpdate.note()
         agent.metrics = metrics
         agent.island = { DeviceScreen.island }
+        agent.setOpenTarget = { [weak self] url in self?.openTarget = url.map { ($0, now()) } }
+        agent.openedInFrontAt = { [weak self] in self?.openedInFrontAt ?? 0 }
+        agent.setCardOpens = { [weak self] on in self?.live.setOpensApp(on) ?? false }
         agent.heard = { [weak self] in self?.audio.heard() ?? "" }
         feed.device = board.commands
         feed.metrics = metrics
@@ -412,7 +428,7 @@ import UIKit
             }
         }
         center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.metrics.enteredForeground(); DebugLog.write("app: foreground"); self?.wifiVideo.kick(); self?.prewarmStream() }
+            MainActor.assumeIsolated { self?.metrics.enteredForeground(); DebugLog.write("app: foreground"); self?.openTargetInFront(); self?.wifiVideo.kick(); self?.prewarmStream() }
         }
         center.addObserver(forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
