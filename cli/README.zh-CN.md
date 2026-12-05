@@ -58,6 +58,7 @@ npm：`npm install -g esp32agent`。安装脚本读取 `https://manina.ai/cli/ve
 | `report --intent NAME [--screenshots]` | 准备一封邮件，把一个意图发给开发者（见下文）；需要交互 |
 | `upgrade [--check] [--force]` | 安装最新版本（`--check`：`current`、`latest`、`update_available`） |
 | `mcp` | stdio 上的 MCP 服务器 |
+| `serve [--listen ADDR] [--relay URL]`、`serve token` | 让另一台电脑上的 Agent 使用这些 MCP 工具（见[远程 Agent](#远程-agent)） |
 | `skill install` | 把 Agent 技能写到 `~/.claude/skills/esp32agent/` |
 | `daemon [stop]`、`version` | |
 
@@ -74,6 +75,24 @@ esp32agent skill install                         # Claude Code 技能（操作�
 ```
 
 MCP 工具：`screenshot`（返回图片）、`tap`、`longpress`、`swipe`、`type_text`、`press_key`、`press_button`、`device_info`，以及 `history`、`intent_list`、`intent_show`、`intent_save`、`memory_recall`、`memory_add`。操作循环是：截图、判断、做一步、再截图，见 [SKILL.md](SKILL.md)。
+
+## 远程 Agent
+
+板子通过蓝牙连接手机旁边那台电脑，所以 CLI 跑在那台电脑上。`esp32agent serve` 让别处的 Agent（另一台电脑、云端 Agent）也能用同样的 MCP 工具：
+
+```sh
+esp32agent serve                                  # HTTP 上的 MCP：http://127.0.0.1:7300/mcp
+esp32agent serve --listen 0.0.0.0:7300            # 局域网可访问（或放在你的 VPN 后面）
+esp32agent serve --relay https://relay.example/p  # 主动连到中继：不开端口，NAT 后面也能用
+esp32agent serve token                            # 每个请求都要带的 token
+claude mcp add --transport http esp32agent http://HOST:7300/mcp --header "Authorization: Bearer TOKEN"
+```
+
+- 每个请求都要带 `Authorization: Bearer <token>`。token 取 `ESP32AGENT_SERVE_TOKEN`，没有就第一次运行时生成，存在配置目录的 `serve-token`（只有你能读）。浏览器发来的、`Origin` 不是 localhost 的请求会被拒绝。
+- HTTP 用的是 MCP 的 Streamable HTTP 传输：往 `/mcp` POST 一条 JSON-RPC 消息，回复是 JSON。
+- 中继：CLI 长轮询 `GET URL/next`（200 返回 `{"id": "...", "message": <JSON-RPC>}`，超时没有消息返回 204），执行后把回复 POST 到 `URL/reply/<id>`，都带 token。任何遵守这个约定的服务器都可以当中继。中继不可用时 1 秒后重试，每次翻倍，最多 30 秒。
+- 同一时间只执行一个工具调用，两个 Agent 的点击不会交错；所有操作照常记进 `history`。
+- Agent 会看到手机屏幕：给它一台你不介意它看到的手机和账号。
 
 ## 历史记录和意图
 
