@@ -300,7 +300,10 @@ func (p *Pointer) frameAspect() (float64, bool) {
 }
 
 // ErrNotFound: calibration could not see the pointer on screen.
-var ErrNotFound = errors.New("calibration: pointer not found on screen (is the mouse pointer visible, AssistiveTouch on, Screen Mirroring on?)")
+// The second half is the common cause when the pointer is on screen but never moves (#200, #199): the board's
+// Bluetooth mouse went to another bonded device (an iPad, a Mac or PC) when the board powered up.
+var ErrNotFound = errors.New("calibration: pointer not found on screen (is the mouse pointer visible, AssistiveTouch on, Screen Mirroring on? " +
+	"If the pointer shows but doesn't move, the board's mouse is likely connected to another device: forget the board in that device's Bluetooth settings or turn its Bluetooth off, then replug the board)")
 
 // ErrAimNotFound: aim could not see the pointer. A strict tap is then not sent; otherwise it taps at the calibrated
 // position, as before, and Seen stays false (#194: it used to look like a checked tap).

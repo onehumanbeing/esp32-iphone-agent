@@ -45,12 +45,23 @@ final class TapTextTests: XCTestCase {
 
     func testTabLabelAimsAtItsIcon() {
         let size = CGSize(width: 1000, height: 2000)
-        let found = TapText.find("订单", in: [("订单", [580, 1915, 660, 1945])], size: size)
+        let bar: [(text: String, box: [Int])] = [("首页", [80, 1915, 160, 1945]), ("发现", [330, 1915, 410, 1945]),
+                                                 ("订单", [580, 1915, 660, 1945]), ("我的", [830, 1915, 910, 1945])]
+        let found = TapText.find("订单", in: bar, size: size)
         guard case .at(_, let y) = found else { return XCTFail("\(found)") }
         XCTAssertLessThan(y, 950, "above the label, on the icon")
         XCTAssertGreaterThanOrEqual(y, 880)
         let mid = TapText.find("订单", in: [("订单", [580, 1000, 660, 1030])], size: size)
         XCTAssertEqual(mid, .at(x: 620, y: 507), "mid screen: on the words")
+    }
+
+    /// 2026-12-05: Duolingo's lone 继续 button at the foot (words at 914) was taken for a tab label and moved to 880,
+    /// above the button's top edge: 13 missed taps in 3 user runs. Alone on its row, the tap goes on the words.
+    func testALoneButtonAtTheFootIsTappedOnItsWords() {
+        let found = TapText.find("继续", in: [("继续", [470, 1813, 530, 1843]), ("Unit 3", [40, 300, 200, 330])], size: size)
+        XCTAssertEqual(found, .at(x: 500, y: 914))
+        let no = TapText.find("不，谢谢", in: [("领取更多奖励", [400, 1745, 700, 1775]), ("不，谢谢", [450, 1829, 550, 1859])], size: size)
+        XCTAssertEqual(no, .at(x: 500, y: 922), "the button above is not a tab beside it")
     }
 }
 

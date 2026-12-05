@@ -461,6 +461,23 @@ import XCTest
         XCTAssertEqual(again.steps.last?["changed"], .bool(true))
     }
 
+    /// 12-04 (13 Pro Notes; user runs: Clock's tab 45 off): with the look-ahead on, a pointer that landed just off
+    /// the target shows in the target's box alone. That is no change: the landing is checked, the tap pressed again.
+    func testWithTheLookAheadAPointerJustOffTheTargetIsNotAChange() async throws {
+        let v = VisionTests(), phone = FakeGestures(), screen = FakeScreen()
+        screen.frame = v.screen(pointer: (249, 518))
+        phone.onTap = { screen.frame = v.screen(pointer: (220, 879)) }  // 29 px left of the target, in its box
+        phone.landed = v.p(220, 879)
+        let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: Search\nDO: tap 500 814" },
+                              planner: nil, trace: nil)
+        agent.speculate = true
+        agent.pointerAt = v.p(249, 518)
+        _ = try await agent.step()
+        agent.cancelSpeculative("test end")
+        XCTAssertNotNil(agent.steps.last?["landed"], "the landing is checked \(agent.steps) \(phone.calls)")
+        XCTAssertEqual(phone.aims.last, true, "pressed again with the pointer aimed")
+    }
+
     func testATapTwiceIsOneAimAndASecondClickInPlace() async throws {
         XCTAssertEqual(try Actions.parseCommand("tap 348 395 twice")["count"], .int(2))
         XCTAssertEqual(try Actions.parseCommand("tap 350 750 hold")["hold"], .bool(true))
@@ -560,6 +577,77 @@ import XCTest
         _ = try await agent.step()  // looked at once more, then tapped even though it moves by itself: never a loop
         XCTAssertEqual(phone.aims, [false])
         XCTAssertEqual(agent.steps.last?["changed"], .bool(false))
+    }
+
+    /// 12-04 (WePoker): a countdown ring around the target kept changing; the first tap was cancelled for a whole new
+    /// look. A target that changes again a moment later is tapped as looked.
+    func testATargetThatKeepsChangingByItselfIsTappedWithoutAnotherLook() async throws {
+        let v = VisionTests(), phone = FakeGestures(), screen = FakeScreen()
+        screen.frame = v.screen(spinner: 230)
+        var looks = 0
+        let model = FakeModel { _ in looks += 1; return "THINK: bar\nDO: tap 720 289" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil)
+        agent.onDoing = {
+            guard case .acting = $0, looks == 1, screen.updated == 0 else { return }
+            screen.frame = v.screen(spinner: 90)
+            Task { @MainActor in  // the next frames: still turning
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                screen.frame = v.screen(spinner: 160)
+                screen.updated = now()
+            }
+        }
+        phone.onTap = { screen.frame = v.screen(spinner: 200) }
+        _ = try await agent.step()
+        XCTAssertEqual(looks, 1)
+        XCTAssertEqual(phone.aims.count, 1, "tapped in the same round")
+        XCTAssertNotEqual(agent.steps.last?["action"], .str("stale_look"))
+    }
+
+    /// 12-04 user runs: Notes' drawing strokes ran under the AssistiveTouch button, only taps moved it aside. A
+    /// stroke through the button moves it first (one drag), then draws (another).
+    func testAStrokeIsDrawnAtOnceWithTheSwitchOff() async throws {
+        let phone = FakeGestures(), screen = FakeScreen()
+        screen.frame = Self.jpeg(withAssistiveButtonAt: CGPoint(x: 0.89, y: 0.5))
+        let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: draw\nDO: path 400 500 650 500 890 500" },
+                              planner: nil, trace: nil)
+        _ = try await agent.step()
+        XCTAssertEqual(Array(phone.calls.prefix(1)), ["drag"], "\(phone.calls)")
+        XCTAssertNotEqual(Array(phone.calls.prefix(2)), ["drag", "drag"], "off by default: no move-aside drag first")
+    }
+
+    func testAStrokeUnderTheAssistiveButtonMovesItFirst() async throws {
+        UserDefaults.standard.set(true, forKey: "assistiveMoveAsideStrokes")
+        defer { UserDefaults.standard.removeObject(forKey: "assistiveMoveAsideStrokes") }
+        let phone = FakeGestures(), screen = FakeScreen()
+        screen.frame = Self.jpeg(withAssistiveButtonAt: CGPoint(x: 0.89, y: 0.5))
+        let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: draw\nDO: path 400 500 650 500 890 500" },
+                              planner: nil, trace: nil)
+        _ = try await agent.step()
+        XCTAssertEqual(Array(phone.calls.prefix(2)), ["drag", "drag"], "\(phone.calls)")
+        let away = FakeGestures()  // a stroke elsewhere: drawn at once
+        let other = AgentLoop(phone: away, screen: screen, actor: FakeModel { _ in "THINK: draw\nDO: path 200 300 400 300 500 350" },
+                              planner: nil, trace: nil)
+        _ = try await other.step()
+        XCTAssertEqual(away.calls.first, "drag")
+        XCTAssertEqual(away.calls.filter { $0 == "drag" }.count, 1, "\(away.calls)")
+    }
+
+    static func jpeg(withAssistiveButtonAt at: CGPoint) -> Data {
+        let w = 750, h = 1624, k = AssistiveButton.size, scale = 5
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(gray: 0.95, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let raw = Data(base64Encoded: AssistiveButton.templateBase64)!
+        for ty in 0..<k { for tx in 0..<k {
+            ctx.setFillColor(CGColor(gray: Double(raw[ty * k + tx]) / 255, alpha: 1))
+            let x = at.x * Double(w) + Double((tx - k / 2) * scale), y = (1 - at.y) * Double(h) - Double((ty - k / 2) * scale)
+            ctx.fill(CGRect(x: x - 2.5, y: y - 2.5, width: Double(scale), height: Double(scale)))
+        } }
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+        CGImageDestinationFinalize(dest)
+        return out as Data
     }
 
     /// Settings loaded its account row after the look and pushed the list down: the first tap is not sent onto

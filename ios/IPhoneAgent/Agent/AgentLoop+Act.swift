@@ -55,8 +55,12 @@ extension AgentLoop {
             + " for it, the app is not installed"
         case .notOpened?: out += "; \(app) did not open (Spotlight stayed up after tapping its row and Return):"
             + " if Spotlight still lists it, tap its icon there"
-        case .already?: out += "; \(app) is already open (this screen is one of its pages), so nothing was sent:"
-            + " tap back (top left) or its tabs to reach the page you need"
+        // the steps' word, not the screen's: a tap on the status bar's back link, a link to another app or a swipe
+        // home leaves the app unseen, and "this screen is one of its pages" kept the model over Safari, WeChat and the
+        // Home Screen (2026-12-05: 3 of 4 user runs), so the model, who sees the screen, decides
+        case .already?: out += "; nothing was sent: the steps say \(app) is still open (no Home or other open since)."
+            + " If this screen is \(app), tap back (top left) or its tabs to reach the page you need;"
+            + " if it shows another app or the Home Screen, `open \(app)` again and it opens for real"
         case .store?: out += "; \(app) is not installed: Spotlight's row opened its App Store page (back on the Home"
             + " Screen now). Do not download it: tell the user it is not installed"
         case .failedBefore?: out += "; \(app) already failed to open twice by name, so it was not searched again: look"
@@ -97,6 +101,18 @@ extension AgentLoop {
         }
     }
 
+    /// The first tap's target changed after the look, but in place, and it changes again a moment later: a countdown
+    /// ring, a timer, a video under the button. Not a page that loaded more and moved the target (that is one big
+    /// change, then still). 12-04, a WePoker run: a countdown ring around the seat cancelled the first tap of two
+    /// rounds, each costing a whole look. Asked only after the check found a change: one frame ~0.15 s later, never a
+    /// look. No newer frame in time (snap mode): false, the look is repeated as before.
+    func targetKeepsChanging(_ seen: Data?, _ frame: Data?, at p: CGPoint, ignore: [CGPoint]) async -> Bool {
+        guard !(await Vision.off({ Vision.bigChange(seen, frame, ignore: ignore) })),
+              let next = await screen?.fresh(since: now() + Self.targetRecheckAfter, timeout: 0.5) else { return false }
+        return await Vision.off { Vision.changed(frame, next, at: p, ignore: ignore, unknown: false) }
+    }
+    static let targetRecheckAfter = 0.15
+
     static let typedWhole = "typed and read back: the field holds all of it (a long text shows only its end there, the start scrolled out of view); go on (do not clear it or type it again)"
     /// The fast way typed it but could not read it back (HanTyper.Fast.trusted): 2026-11-30 its pinyin stayed as letters
     /// in Notes and typedWhole told the model not to touch it.
@@ -132,11 +148,20 @@ extension AgentLoop {
             DebugLog.write(String(format: "tap: AssistiveTouch button check took %.0f ms", -looking.timeIntervalSinceNow * 1000))
             try await phone.tap(p("x"), p("y"), aim: aim || a["precise"]?.bool ?? false || missed || retaps(a) || backedOut)
             if a["count"]?.double == 2 { try await phone.clickAgain() }
-        case "swipe" where a["hold"]?.bool == true: try await phone.pressDrag(p("x1"), p("y1"), p("x2"), p("y2"))
+        case "swipe" where a["hold"]?.bool == true:
+            if Self.moveAsideForStrokes { try await moveAssistiveButton(awayFrom: [CGPoint(x: p("x1"), y: p("y1")), CGPoint(x: p("x2"), y: p("y2"))]) }
+            try await phone.pressDrag(p("x1"), p("y1"), p("x2"), p("y2"))
         case "switch": try await phone.switchApp()
         case "swipe": try await phone.swipe(p("x1"), p("y1"), p("x2"), p("y2"), hold: true)
-        case "path": try await phone.drag(points(a).map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }, hold: true)
-        case "circle": try await phone.drag(circle(p("x"), p("y"), p("r"), aspect: geometry?.screenAspect ?? screen?.aspect ?? 9 / 19.5), hold: true)
+        // a drawing's stroke under the button (Notes' canvas, 2026-12-04 user runs) starts on it or runs into it
+        case "path":
+            let line = points(a).map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }
+            if Self.moveAsideForStrokes { try await moveAssistiveButton(awayFrom: line) }
+            try await phone.drag(line, hold: true)
+        case "circle":
+            let ring = circle(p("x"), p("y"), p("r"), aspect: geometry?.screenAspect ?? screen?.aspect ?? 9 / 19.5)
+            if Self.moveAsideForStrokes { try await moveAssistiveButton(awayFrom: ring) }
+            try await phone.drag(ring, hold: true)
         case "type":
             let text = a["text"]?.str ?? ""
             if let note = Self.typedAlready(text, after: steps) {
@@ -329,6 +354,9 @@ enum AlreadyOpen {
             case "home": return false
             case "open":
                 guard same(s["app"]?.str ?? "", app) else { return false }
+                // "already open" once per real open: the model asking again after it means the app is not in front
+                // (2026-12-03: a Xianyu coin task linked over to Taobao, and 13 opens in a row said "already open")
+                if s["opened"]?.str == OpenResult.already.rawValue { return false }
                 if s["opened"]?.str == OpenResult.opened.rawValue { return true }
             default: continue
             }
@@ -634,25 +662,54 @@ extension AssistiveButton {
 
 extension AgentLoop {
     /// Before a tap at `p`: the AssistiveTouch button on the current frame over it is moved aside.
-    func moveAssistiveButton(awayFrom p: CGPoint) async throws {
+    func moveAssistiveButton(awayFrom p: CGPoint) async throws { try await moveAssistiveButton(awayFrom: [p]) }
+
+    /// Moving the button aside before a long-press drag, a path or a circle (as before a tap) costs a button check on
+    /// every such stroke. Off until its time is measured on the 13 Pro (Henry 2026-12-05); on with the launch argument
+    /// `-assistiveMoveAsideStrokes YES` or the defaults key.
+    static var moveAsideForStrokes: Bool { UserDefaults.standard.bool(forKey: "assistiveMoveAsideStrokes") }
+
+    /// Before a drag or a stroke through `points`: the button over any of them is moved aside.
+    func moveAssistiveButton(awayFrom points: [CGPoint]) async throws {
+        guard var p = points.first else { return }
         guard let phone, let screen, screen.live, let jpeg = screen.frame, let image = Vision.image(jpeg) else { return }
-        guard let button = await Vision.off({ AssistiveButton.find(image) }) else {
+        // a faded button over busy content can escape the match; a tap of this run that opened its menu says where it
+        // is (2026-12-03: the faded button sat on Phone's Contacts tab, unseen, and two taps opened the menu)
+        func known() -> CGPoint? {
+            assistiveHits.map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }.first { hit in
+                points.contains { AssistiveButton.covers(hit, tap: $0, aspect: screen.aspect) }
+            }
+        }
+        var found = await Vision.off({ AssistiveButton.find(image) })
+        if found == nil, known() == nil {
             // no button at an edge: its menu may be open (an earlier tap landed on it). A tap outside closes it.
             DebugLog.write("tap: AssistiveTouch button not found; reading the screen for its menu")
             let lines = await UITreeOCR.lines(image, fast: true).map(\.text)
-            if AssistiveButton.menuShown(lines) {
-                DebugLog.write("tap: the AssistiveTouch menu is open; closing it with a tap above it first")
-                try await phone.tap(0.5, 0.12, aim: false)
-                try await Task.sleep(nanoseconds: 400_000_000)
+            guard AssistiveButton.menuShown(lines) else { return }
+            DebugLog.write("tap: the AssistiveTouch menu is open; closing it with a tap above it first")
+            try await phone.tap(0.5, 0.12, aim: false)
+            try await Task.sleep(nanoseconds: 400_000_000)
+            // the last tap opened it, so the button is there; the menu came up after that step's own check (2026-12-03,
+            // 13 Pro: the button on Phone's Contacts tab opened the menu twice before its spot was known)
+            if let x = steps.last(where: { $0["action"]?.str == "tap" })?["x"]?.double,
+               let y = steps.last(where: { $0["action"]?.str == "tap" })?["y"]?.double {
+                assistiveHits.append(CGPoint(x: x, y: y))
             }
-            return
         }
-        guard AssistiveButton.covers(button, tap: p, aspect: screen.aspect) else { return }
-        let to = AssistiveButton.aside(button, from: p)
+        found = found ?? known()
+        guard let button = found,
+              let hit = points.first(where: { AssistiveButton.covers(button, tap: $0, aspect: screen.aspect) }) else { return }
+        p = hit
+        // the other half of the edge, unless a stroke runs there too
+        let to = [AssistiveButton.aside(button, from: p), AssistiveButton.aside(button, from: CGPoint(x: p.x, y: 1 - p.y))]
+            .first { spot in !points.contains { AssistiveButton.covers(spot, tap: $0, aspect: screen.aspect) } }
+            ?? AssistiveButton.aside(button, from: p)
         DebugLog.write(String(format: "tap (%.3f, %.3f): the AssistiveTouch button is there (%.3f, %.3f); dragged to (%.3f, %.3f) first",
                    p.x, p.y, button.x, button.y, to.x, to.y))
         try await phone.drag([button, to], hold: true)
         AssistiveButton.lastSpot = to
+        // the button left that spot: a later tap there is a plain tap, not another drag from empty content
+        assistiveHits.removeAll { AssistiveButton.covers(CGPoint(x: $0.x / 1000, y: $0.y / 1000), tap: button, aspect: screen.aspect) }
         try await Task.sleep(nanoseconds: 400_000_000)  // the button settles against the edge
     }
 }

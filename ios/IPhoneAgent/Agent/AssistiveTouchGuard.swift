@@ -15,6 +15,9 @@ enum AssistiveTouchGuard {
     /// Only taps near an edge can hit the button (it docks there): the OCR runs for those only.
     static func nearEdge(_ x: Double, _ y: Double) -> Bool { x < 150 || x > 850 || y < 100 || y > 900 }
 
+    /// The bottom tab bar or toolbar band (0-1000), which stays put while the content scrolls.
+    static func bar(_ y: Double) -> Bool { y >= 900 }
+
     /// The AssistiveTouch menu is on screen: two or more of its items, in the middle of the screen.
     static func menuShown(_ lines: [(text: String, box: [Int])], size: CGSize) -> Bool {
         guard size.height > 0 else { return false }
@@ -29,6 +32,9 @@ enum AssistiveTouchGuard {
 
     /// Why a tap at x, y is not sent: it is on a spot this run found the button at. nil = send it.
     static func held(_ x: Double, _ y: Double, hits: [CGPoint]) -> String? {
+        // a tab bar or toolbar does not scroll, so "swipe the content" cannot uncover it: the tap goes, and the
+        // button is dragged aside from the spot it was hit at first (moveAssistiveButton)
+        guard !bar(y) else { return nil }
         guard let hit = hits.first(where: { hypot($0.x - x, $0.y - y) <= radius }) else { return nil }
         return "not tapped: \(Int(x)), \(Int(y)) is on the AssistiveTouch button (found at \(Int(hit.x)), \(Int(hit.y)) "
             + "earlier in this run). " + reach
