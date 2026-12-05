@@ -104,6 +104,13 @@ enum TypeStop {
     var fastFirst = true
     /// The run's input method (InputSource.shared); nil in tests that do not look at it.
     var source: InputSource? = nil
+    /// Pauses around each Han run's commit on the fast way (`composeGap` before its space, `commitGap` after it); off
+    /// in tests (the fake keyboard has no lag). Without them all 11 commands of "12月6日:检查第二课堂" went in within
+    /// 0.5 s: the space came before the keyboard composed "yue", the 6 after it picked a candidate, the rest stayed
+    /// letters, and the read back took them for the English keyboard (2026-12-05, 13 Pro, iOS 27, the user watching a
+    /// Chinese keyboard). About 0.35 s per Han run.
+    var paced = true
+    static let composeGap = 0.15, commitGap = 0.2
     static let segment = 4
     /// Words committed unread before the field is read back. Each costs about 0.3 s of typing, a read 1–2 s; a
     /// wrong word costs retyping the words after it, so four keeps a repair short.
@@ -295,7 +302,7 @@ enum TypeStop {
                 }
                 moved(seen)
             case .han(let word):
-                let pinyin = Pointer.typeable(word)
+                let pinyin = Self.pinyinKeys(word)
                 do { try await emit(pinyin) }
                 catch let halt as TypeHalted {
                     return Stop(note: "typing stopped (\(halt.why)); typed \"\(typed)\", not typed: \"\(rest(piece))\"")
@@ -418,9 +425,11 @@ enum TypeStop {
         for piece in Self.fastPieces(text) {
             switch piece {
             case .han(let run):
-                let pinyin = Pointer.typeable(run)
+                let pinyin = Self.pinyinKeys(run)
                 try await emit(pinyin)
+                if paced { try await Task.sleep(nanoseconds: UInt64(Self.composeGap * 1e9)) }  // the keyboard composes it
                 try await key("space")
+                if paced { try await Task.sleep(nanoseconds: UInt64(Self.commitGap * 1e9)) }  // committed before what follows
                 keys += pinyin.count + 1  // the space: a character itself when the keyboard is English
                 spaces += 1
                 letters += pinyin.filter(\.isLetter).count
@@ -890,6 +899,16 @@ enum TypeStop {
         return words.flatMap { w -> [String] in
             stride(from: 0, to: w.count, by: segment).map { String(w.dropFirst($0).prefix(segment)) }
         }
+    }
+
+    /// The keys for a Han word on the Pinyin keyboard: its pinyin without the syllable mark (di'er → dier). With the
+    /// hardware keyboard the ' key types the full-width ‘ there (Pointer+Keys maps ‘ to it), which ends the composition: the space
+    /// after it committed nothing and the field kept "jianchadi‘erketang" as letters, read as pinyin left, deleted and
+    /// typed again until the run gave up (2026-12-04, 13 Pro, iOS 27: every failed run had a ', "jiancha" alone went
+    /// in). Run together the letters can parse another way (xian: 先 or 西安); the read back and the careful way's
+    /// candidate pick still check the word.
+    nonisolated static func pinyinKeys(_ word: String) -> String {
+        Pointer.typeable(word).replacingOccurrences(of: "'", with: "")
     }
 
     nonisolated static func isHan(_ s: String) -> Bool {

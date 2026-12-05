@@ -35,7 +35,9 @@ import XCTest
     func candidates(_ p: String) -> [String] {
         if let only = only[p] { return only }
         // Han only: a real keyboard offers no "日 " for ri (spaces in the text made candidates of their own)
-        let spelled = known.filter { $0.allSatisfy { HanTyper.isHan(String($0)) } && Pointer.typeable($0) == p }.sorted { $0.count > $1.count || ($0.count == $1.count && $0 < $1) }
+        // matched without the syllable mark, as the board types it (HanTyper.pinyinKeys): on a real Pinyin keyboard xian
+        // offers 西岸 among others, and its ' key is the full-width ‘ (2026-12-04)
+        let spelled = known.filter { $0.allSatisfy { HanTyper.isHan(String($0)) } && HanTyper.pinyinKeys($0) == p }.sorted { $0.count > $1.count || ($0.count == $1.count && $0 < $1) }
         let found = (decoys[p] ?? []) + spelled
         return found.isEmpty ? ["阿", "啊"] : found
     }
@@ -105,6 +107,7 @@ import XCTest
                  toggle: { self.sent.append("toggle"); self.committed = false; if self.toggles { self.pinyin.toggle() } },
                  look: { self.looks += 1; return screen ? self.seen : nil })
         typer.fastFirst = fast
+        typer.paced = false  // the fake keyboard has no lag
         return typer
     }
 }
@@ -169,7 +172,7 @@ import XCTest
         XCTAssertTrue(text.contains("龘") && text.contains("typed \"好\""), text)
     }
 
-    /// 2026-11-20: 西岸 not offered (now typed as xi'an; here the keyboard still lacks it), then 西 not read among xi's candidates. What went in stays, the
+    /// 2026-11-20: 西岸 not offered (now typed as xian; here the keyboard still lacks it), then 西 not read among xi's candidates. What went in stays, the
     /// letters are cleared, and the stop says what is left to paste.
     /// 2026-11-23 (Henry: Chinese in one go is as fast as English): each group its pinyin and a space, punctuation by
     /// its key, one read before and one after; no backspace, no read in between.
@@ -425,7 +428,7 @@ import XCTest
 
     func testTheFastWayFallsBackToTheCarefulWayOnAWrongWord() async throws {
         let ime = FakeIME(knowing: "上海西岸艺术中心")
-        ime.decoys["shanghaixi'an"] = ["上海西安"]
+        ime.decoys["shanghaixian"] = ["上海西安"]
         let stop = try await ime.typer(fast: true).attempt("上海西岸艺术中心")
         XCTAssertNil(stop)
         XCTAssertEqual(ime.field, "上海西岸艺术中心", "\(ime.sent)")
@@ -433,7 +436,7 @@ import XCTest
 
     func testAWordTheKeyboardDoesNotOfferLeavesTheRestToPaste() async throws {
         let ime = FakeIME(knowing: "上海西岸艺术中心")
-        ime.only["xi'an"] = ["西安", "先"]
+        ime.only["xian"] = ["西安", "先"]  // typed without the ' (HanTyper.pinyinKeys)
         ime.only["xi"] = ["系", "洗"]
         let stop = try await ime.typer().attempt("上海西岸艺术中心")
         XCTAssertEqual(ime.field, "上海")
@@ -505,13 +508,13 @@ import XCTest
         XCTAssertFalse(ime.sent.contains { $0.hasPrefix("type ") && $0.dropFirst(5).allSatisfy(\.isNumber) }, "no digit picks: \(ime.sent)")
     }
 
-    /// A first candidate that is another word (西安 for xi'an) is read in the field, deleted with the words after
+    /// A first candidate that is another word (西安 for xian) is read in the field, deleted with the words after
     /// it, and typed again by halves.
     func testAWrongFirstCandidateIsRepaired() async throws {
         for hidden in [false, true] {
             let ime = FakeIME(knowing: "上海西岸艺术中心")
             ime.barHidden = hidden
-            ime.decoys["xi'an"] = ["西安"]
+            ime.decoys["xian"] = ["西安"]  // typed without the ' (HanTyper.pinyinKeys)
             let stop = try await ime.typer().attempt("上海西岸艺术中心")
             XCTAssertNil(stop, "bar hidden \(hidden)")
             XCTAssertEqual(ime.field, "上海西岸艺术中心", "bar hidden \(hidden)")
@@ -542,6 +545,15 @@ import XCTest
         XCTAssertNil(note)
         XCTAssertEqual(ime.field, "你好")
         XCTAssertEqual(ime.sent.filter { $0 == "toggle" }.count, 1)
+    }
+
+    /// The ' between syllables is the full-width ‘ on the Pinyin keyboard: it is never typed (2026-12-04).
+    func testPinyinIsTypedWithoutTheSyllableMark() {
+        XCTAssertEqual(HanTyper.pinyinKeys("第二课堂"), "dierketang")
+        XCTAssertEqual(HanTyper.pinyinKeys("检查第二课堂"), "jianchadierketang")
+        XCTAssertEqual(HanTyper.pinyinKeys("西安"), "xian")
+        XCTAssertEqual(HanTyper.pinyinKeys("检查"), "jiancha")
+        XCTAssertFalse(HanTyper.pinyinKeys("天安门").contains("'"))
     }
 
     func testAKeyboardThatNeverTurnsPinyinIsReportedWithNothingLeftBehind() async throws {
