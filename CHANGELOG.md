@@ -2,6 +2,20 @@
 
 Full changelog with board firmware and every channel: [manina.ai/docs/changelog](https://manina.ai/docs/changelog?ref=github).
 
+## App 1.0.15 · firmware 0.2.17 (TestFlight)
+
+**Fewer wasted steps: the agent taps a screen that keeps moving instead of looking again, and it opens an app for real when it was switched away.**
+
+- A first target that keeps changing by itself (carousels, animations) is tapped instead of looked at again and again.
+- "Already open" is no longer taken on the steps' word alone: when the screen shows another app or the Home Screen, the model opens it again for real.
+- A lone button at the foot of the screen (Continue and the like) is tapped on its words; only a real tab bar's labels are lifted.
+- AssistiveTouch: moved aside for swipes too, and a menu found open before a tap is closed first.
+- App Store Get / Install is handled, and "already open" is said once per real open.
+- Pinyin left as letters on a page is recognised and fixed; diagnostics are asked for only after the review cover is gone.
+- Notifications: a tap on one no longer crashes the app (#245).
+- Chinese typing: pinyin goes in without the ' syllable mark, with a short pause around each committed run, so fewer single characters and wrong homophones (#246).
+- Firmware 0.2.17: the CLI's video goes on from its last unit after a gap (#102).
+
 ## App 1.0.14 · firmware 0.2.16 (TestFlight)
 
 **Long tasks keep going, Safari opens reliably, and on iOS 27 the app can see the screen itself (Screen Recording), with no Mirroring.**
