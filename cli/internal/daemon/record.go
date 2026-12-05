@@ -26,14 +26,26 @@ func (s *Server) recordShot(img image.Image, w, h int) {
 }
 
 // recordAction writes one io command as the app's action, in 0-1000 screen units.
-func (s *Server) recordAction(c *Conn, req Request, err error) {
+func (s *Server) recordAction(c *Conn, req Request, basis coordBasis, basisErr, err error) {
 	rec := map[string]any{}
 	unit := func(v, size float64) int { return int(math.Round(v / size * 1000)) }
-	w, h, serr := c.size()
+	finite := func(vals ...float64) bool {
+		for _, v := range vals {
+			if math.IsNaN(v) || math.IsInf(v, 0) {
+				return false
+			}
+		}
+		return true
+	}
+	w, h := basis.w, basis.h
+	serr := basisErr
+	if serr == nil && (w <= 0 || h <= 0) {
+		w, h, serr = c.size()
+	}
 	pts := len(req.Pts)
 	switch req.Cmd {
 	case "tap", "longpress":
-		if serr != nil || pts < 2 {
+		if serr != nil || pts < 2 || !finite(req.Pts[0], req.Pts[1]) {
 			return
 		}
 		rec["action"], rec["x"], rec["y"] = req.Cmd, unit(req.Pts[0], w), unit(req.Pts[1], h)
@@ -41,11 +53,22 @@ func (s *Server) recordAction(c *Conn, req Request, err error) {
 			rec["ms"] = req.Ms
 		}
 	case "swipe":
-		if serr != nil || pts < 4 {
+		if serr != nil || pts < 4 || !finite(req.Pts[0], req.Pts[1], req.Pts[2], req.Pts[3]) {
 			return
 		}
 		rec["action"] = "swipe"
 		rec["x1"], rec["y1"], rec["x2"], rec["y2"] = unit(req.Pts[0], w), unit(req.Pts[1], h), unit(req.Pts[2], w), unit(req.Pts[3], h)
+	case "drag":
+		if serr != nil || pts < 4 || pts%2 != 0 || !finite(req.Pts...) {
+			return
+		}
+		rec["action"] = "drag"
+		rec["x1"], rec["y1"], rec["x2"], rec["y2"] = unit(req.Pts[0], w), unit(req.Pts[1], h), unit(req.Pts[pts-2], w), unit(req.Pts[pts-1], h)
+		waypoints := make([][2]int, 0, pts/2)
+		for i := 0; i+1 < pts; i += 2 {
+			waypoints = append(waypoints, [2]int{unit(req.Pts[i], w), unit(req.Pts[i+1], h)})
+		}
+		rec["points"] = waypoints
 	case "text":
 		rec["action"], rec["text"] = "type", req.Text
 	case "keys":

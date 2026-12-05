@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"io"
 	"log"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -144,6 +145,8 @@ func encode(img image.Image, format string, quality int, scale float64, maxSize 
 }
 
 func (s *Server) screenshot(ctx context.Context, c *Conn, req Request) Response {
+	c.screenMu.Lock()
+	defer c.screenMu.Unlock()
 	img, err := s.frame(ctx, c)
 	if err != nil {
 		return fail(err)
@@ -156,9 +159,21 @@ func (s *Server) screenshot(ctx context.Context, c *Conn, req Request) Response 
 	if req.Format == "jpeg" || req.Format == "jpg" {
 		format = "jpeg"
 	}
+	if !req.PreserveCoordSpace {
+		c.mu.Lock()
+		c.shotSize = r.Size()
+		c.mu.Unlock()
+	}
 	s.recordShot(img, r.Dx(), r.Dy())
 	out := map[string]any{"format": format, "data": base64.StdEncoding.EncodeToString(data),
 		"width": r.Dx(), "height": r.Dy(), "device": c.ID}
+	if req.PreserveCoordSpace {
+		out["coord_space_preserved"] = true
+		if cw, ch, szErr := c.size(); szErr == nil {
+			out["coord_width"] = int(math.Round(cw))
+			out["coord_height"] = int(math.Round(ch))
+		}
+	}
 	if age, stale := c.stalledNow(); stale { // marked, not refused: the last picture is still the best there is
 		out["stale"], out["video_age_ms"], out["warning"] = true, age.Milliseconds(), staleVideo(age).Error()
 	}
@@ -229,8 +244,14 @@ func (c *Conn) askPace() {
 	}
 }
 
-// size is the screenshot size coordinates refer to: the latest frame, else the AirPlay resolution.
+// size is the coordinate space last returned to the caller, falling back to the latest frame or AirPlay status.
 func (c *Conn) size() (float64, float64, error) {
+	c.mu.Lock()
+	shot := c.shotSize
+	c.mu.Unlock()
+	if shot.X > 0 && shot.Y > 0 {
+		return float64(shot.X), float64(shot.Y), nil
+	}
 	if f := c.Frame(); f != nil {
 		return float64(f.Bounds().Dx()), float64(f.Bounds().Dy()), nil
 	}
@@ -242,6 +263,8 @@ func (c *Conn) size() (float64, float64, error) {
 }
 
 func (s *Server) calibrate(ctx context.Context, c *Conn) Response {
+	c.screenMu.Lock()
+	defer c.screenMu.Unlock()
 	if err := s.videoState(ctx, c); err != nil {
 		return fail(err)
 	}
@@ -273,14 +296,117 @@ func (s *Server) calibrate(ctx context.Context, c *Conn) Response {
 	return ok(out)
 }
 
+const maxCoordSpaceDim = 65535
+
+// ParseCoordSpace parses "WxH" (or "W×H") positive integer dimensions in [1, 65535].
+func ParseCoordSpace(raw string) (int, int, error) {
+	s := strings.TrimSpace(raw)
+	s = strings.ReplaceAll(s, "×", "x")
+	s = strings.ReplaceAll(s, "X", "x")
+	parts := strings.Split(s, "x")
+	if len(parts) != 2 {
+		return 0, 0, fmt.Errorf("invalid coord-space %q: expected WxH positive integers (e.g. 360x780)", raw)
+	}
+	w, errW := strconv.Atoi(strings.TrimSpace(parts[0]))
+	h, errH := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if errW != nil || errH != nil || w < 1 || h < 1 || w > maxCoordSpaceDim || h > maxCoordSpaceDim {
+		return 0, 0, fmt.Errorf("invalid coord-space %q: width and height must be integers in 1..%d", raw, maxCoordSpaceDim)
+	}
+	return w, h, nil
+}
+
+type coordBasis struct {
+	w, h float64
+	kind string // "screenshot", "coord_space", or "norm"
+}
+
+func resolveCoordBasis(c *Conn, req Request) (coordBasis, error) {
+	cs := strings.TrimSpace(req.CoordSpace)
+	if req.Norm && cs != "" {
+		return coordBasis{}, errors.New("cannot use both --coord-space and --norm")
+	}
+	if req.Norm {
+		return coordBasis{w: 1000, h: 1000, kind: "norm"}, nil
+	}
+	if cs != "" {
+		cw, ch, err := ParseCoordSpace(cs)
+		if err != nil {
+			return coordBasis{}, err
+		}
+		return coordBasis{w: float64(cw), h: float64(ch), kind: "coord_space"}, nil
+	}
+	w, h, err := c.size()
+	if err != nil {
+		return coordBasis{}, err
+	}
+	return coordBasis{w: w, h: h, kind: "screenshot"}, nil
+}
+
+func validatePointCount(cmd string, pts []float64) error {
+	switch cmd {
+	case "tap", "longpress":
+		if len(pts) != 2 {
+			return fmt.Errorf("%s requires 2 coordinates (x,y), got %d", cmd, len(pts))
+		}
+	case "swipe":
+		if len(pts) != 4 {
+			return fmt.Errorf("swipe requires 4 coordinates (x1,y1,x2,y2), got %d", len(pts))
+		}
+	case "drag":
+		if len(pts) < 4 || len(pts)%2 != 0 {
+			return fmt.Errorf("drag requires an even number of at least 4 coordinates (x1,y1,x2,y2,...), got %d", len(pts))
+		}
+	}
+	return nil
+}
+
+// validatePointsInBasis rejects coordinates outside [0, basis.w] x [0, basis.h] before moving
+// the pointer, preventing mismatched screenshot scales from slamming the cursor into a rounded
+// corner and poisoning tracked pointer state.
+func validatePointsInBasis(cmd string, pts []float64, basis coordBasis) error {
+	if err := validatePointCount(cmd, pts); err != nil {
+		return err
+	}
+	w, h := basis.w, basis.h
+	for i := 0; i+1 < len(pts); i += 2 {
+		px, py := pts[i], pts[i+1]
+		if math.IsNaN(px) || math.IsInf(px, 0) || math.IsNaN(py) || math.IsInf(py, 0) {
+			return fmt.Errorf("%s coordinate (%v, %v) must be finite", cmd, px, py)
+		}
+		if px < 0 || px > w || py < 0 || py > h {
+			switch basis.kind {
+			case "norm":
+				return fmt.Errorf("%s normalized coordinate (%v, %v) is outside 0..1000", cmd, px, py)
+			case "coord_space":
+				return fmt.Errorf("%s coordinate (%.0f, %.0f) is outside declared coord-space %.0fx%.0f",
+					cmd, px, py, w, h)
+			default:
+				return fmt.Errorf("%s coordinate (%.0f, %.0f) is outside current screenshot size %.0fx%.0f (take a fresh screenshot or scale coordinates to match)",
+					cmd, px, py, w, h)
+			}
+		}
+	}
+	return nil
+}
+
+func validatePoints(cmd string, pts []float64, w, h float64) error {
+	return validatePointsInBasis(cmd, pts, coordBasis{w: w, h: h, kind: "screenshot"})
+}
+
 // textChunk keeps one `type` line well inside a single BLE write.
 const textChunk = 160
 
 func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
-	p := c.pointer(s.Dir)
+	c.screenMu.Lock()
+	defer c.screenMu.Unlock()
+	var p *pointer.Pointer
+	var basis coordBasis
+	var basisErr error
+	acted := false
 	err := func() error {
 		switch req.Cmd {
 		case "text":
+			p = c.pointer(s.Dir)
 			typed, err := "", error(nil)
 			for rest := pointer.Typeable(req.Text); rest != "" && err == nil; {
 				n := min(len(rest), textChunk)
@@ -293,19 +419,28 @@ func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
 			if typed == "" && err == nil {
 				err = errors.New("nothing typeable in that text (the board types ASCII only)")
 			}
+			acted = typed != ""
 			return err
 		case "keys":
+			p = c.pointer(s.Dir)
+			acted = true
 			return p.Key(ctx, strings.ToLower(req.Text))
 		case "button":
 			if !strings.EqualFold(req.Text, "HOME") {
 				return fmt.Errorf("button %s not supported on ESP32 Agent (only HOME)", req.Text)
 			}
+			p = c.pointer(s.Dir)
+			acted = true
 			return p.GoHome(ctx)
 		}
-		w, h, err := c.size()
-		if err != nil {
+		basis, basisErr = resolveCoordBasis(c, req)
+		if basisErr != nil {
+			return basisErr
+		}
+		if err := validatePointsInBasis(req.Cmd, req.Pts, basis); err != nil {
 			return err
 		}
+		p = c.pointer(s.Dir)
 		// Calibrate again when the calibration no longer fits (the app's rules), if the screen can be seen; without
 		// it an existing calibration is still the best there is. All cheap checks: no wait on a normal tap.
 		if why := p.Stale(); why != "" {
@@ -319,6 +454,8 @@ func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
 				return fmt.Errorf("pointer not calibrated, and the screen is not visible (%v); then run esp32agent calibrate", verr)
 			}
 		}
+		acted = true
+		w, h := basis.w, basis.h
 		pt := func(i int) (float64, float64) { return req.Pts[i] / w, req.Pts[i+1] / h }
 		switch req.Cmd {
 		case "tap":
@@ -335,20 +472,29 @@ func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
 			x1, y1 := pt(0)
 			x2, y2 := pt(2)
 			return p.Swipe(ctx, x1, y1, x2, y2, true)
+		case "drag":
+			pts := make([]pointer.Point, 0, len(req.Pts)/2)
+			for i := 0; i+1 < len(req.Pts); i += 2 {
+				x, y := pt(i)
+				pts = append(pts, pointer.Point{X: x, Y: y})
+			}
+			return p.Drag(ctx, pts, true)
 		}
 		return nil
 	}()
-	c.mu.Lock()
-	c.lastAction = time.Now()
-	c.mu.Unlock()
-	s.recordAction(c, req, err)
+	if acted {
+		c.mu.Lock()
+		c.lastAction = time.Now()
+		c.mu.Unlock()
+	}
+	s.recordAction(c, req, basis, basisErr, err)
 	if err != nil {
 		return fail(err)
 	}
 	out := map[string]any{"message": req.Cmd + " done"}
 	_, pen := c.pen()
 	switch {
-	case pen && (req.Cmd == "tap" || req.Cmd == "longpress" || req.Cmd == "swipe"):
+	case pen && (req.Cmd == "tap" || req.Cmd == "longpress" || req.Cmd == "swipe" || req.Cmd == "drag"):
 		out["message"], out["pen"] = req.Cmd+" done (Android pen: it lands where it points)", true
 	// #194: say whether anything checked where it landed. "<cmd> done" stays first: scripts match it.
 	case req.Cmd == "tap" && req.Aim && p.Seen:
@@ -356,7 +502,7 @@ func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
 	case req.Cmd == "tap" && req.Aim:
 		const why = "pointer not found, tapped at the calibrated position"
 		out["message"], out["verified"], out["warning"] = "tap done (not verified: "+why+")", false, why
-	case req.Cmd == "tap" || req.Cmd == "longpress" || req.Cmd == "swipe":
+	case req.Cmd == "tap" || req.Cmd == "longpress" || req.Cmd == "swipe" || req.Cmd == "drag":
 		out["message"], out["verified"] = req.Cmd+" done (not verified: nothing checked where it landed; take a screenshot, or tap with --aim)", false
 	}
 	if req.Cmd == "text" && pointer.HasHan(req.Text) {

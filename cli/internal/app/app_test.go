@@ -2,20 +2,26 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/ble"
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/config"
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/daemon"
+	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/pointer"
+	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/proto"
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/video"
 )
 
@@ -181,6 +187,11 @@ func TestSimPairScreenshotTapText(t *testing.T) {
 		o.Data["height"] != 520.0 || o.Data["width"] != 240.0 {
 		t.Fatalf("jpeg screenshot: %+v", o)
 	}
+	if o := run(t, a, "screenshot", "--format", "png", "--preserve-coord-space", "--output", filepath.Join(dir, "hd.png")); o.Status != "ok" ||
+		o.Data["height"] != 1040.0 || o.Data["width"] != 480.0 || o.Data["coord_space_preserved"] != true ||
+		o.Data["coord_width"] != 240.0 || o.Data["coord_height"] != 520.0 {
+		t.Fatalf("preserve-coord-space screenshot: %+v", o)
+	}
 
 	// the board's RAM log, read in pages through the daemon, and a file for support with everything
 	if o := run(t, a, "logs", "--board"); o.Status != "ok" || !strings.Contains(fmt.Sprint(o.Data["log"]), "boot sim fw 0.2.3\n") ||
@@ -219,5 +230,180 @@ func TestSimPairScreenshotTapText(t *testing.T) {
 		if !strings.Contains(string(logged), want) {
 			t.Errorf("the board never got %q:\n%s", strings.TrimSpace(want), logged)
 		}
+	}
+}
+
+type appFakeTransport struct{ b *proto.FakeBoard }
+
+func (f appFakeTransport) Scan(context.Context, time.Duration) ([]ble.Found, error) {
+	return []ble.Found{{Name: "ESP32 Agent 6AD5", Addr: "fake"}}, nil
+}
+
+func (f appFakeTransport) Connect(context.Context, ble.Found) (proto.Link, error) {
+	return f.b.Connect(), nil
+}
+
+func TestCLICoordSpaceNormPreserveAndDrag(t *testing.T) {
+	aNoDaemon := &App{Err: io.Discard}
+	if o := run(t, aNoDaemon, "io", "tap", "100,200", "--coord-space", "360x780", "--norm"); o.Status != "error" || !strings.Contains(o.Error, "cannot use both") {
+		t.Fatalf("expected conflicting flag error, got %+v", o)
+	}
+	if o := run(t, aNoDaemon, "io", "tap", "100,200", "--coord-space", "0x780"); o.Status != "error" || !strings.Contains(o.Error, "invalid coord-space") {
+		t.Fatalf("expected invalid coord-space error, got %+v", o)
+	}
+	if o := run(t, aNoDaemon, "io", "drag", "10,20"); o.Status != "error" || !strings.Contains(o.Error, "at least 4") {
+		t.Fatalf("expected drag count error, got %+v", o)
+	}
+	if o := run(t, aNoDaemon, "io", "drag", "10,20,30,40,50"); o.Status != "error" || !strings.Contains(o.Error, "even number") {
+		t.Fatalf("expected drag even error, got %+v", o)
+	}
+
+	dir, err := os.MkdirTemp("/tmp", "e32c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("ESP32AGENT_HOME", dir)
+
+	idBytes, _ := hex.DecodeString("246f28aa6ad5")
+	fb := proto.NewFakeBoard(idBytes)
+	var mu sync.Mutex
+	var cmds []string
+	fb.Handle = func(cmd string) string {
+		mu.Lock()
+		cmds = append(cmds, cmd)
+		mu.Unlock()
+		return "ok"
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := daemon.Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &daemon.Server{
+		Transport: appFakeTransport{b: fb},
+		Config:    cfg,
+		Dir:       dir,
+		Version:   "test",
+		ScanTime:  time.Millisecond,
+	}
+	go s.Serve(l)
+	defer s.Stop()
+
+	a := &App{Err: io.Discard, Dir: dir, Client: &daemon.Client{Dir: dir, Version: "test", NoSpawn: true}}
+	if o := run(t, a, "pair"); o.Status != "ok" {
+		t.Fatalf("pair: %+v", o)
+	}
+	fb.Status(`{"up":5000,"ap":"idle","w":360,"h":780}`)
+	time.Sleep(40 * time.Millisecond)
+	os.WriteFile(config.CalibrationPath(dir, "246f28aa6ad5"),
+		[]byte(`{"w":558,"h":1226,"quality":0.015,"moves":"`+pointer.MovesAxis+`"}`), 0o600)
+
+	if o := run(t, a, "io", "tap", "585,1266", "--coord-space", "1170x2532"); o.Status != "ok" {
+		t.Fatalf("cli tap --coord-space: %+v", o)
+	}
+	if o := run(t, a, "io", "tap", "500,500", "--norm"); o.Status != "ok" {
+		t.Fatalf("cli tap --norm: %+v", o)
+	}
+	if o := run(t, a, "io", "swipe", "500,800,500,200", "--norm"); o.Status != "ok" {
+		t.Fatalf("cli swipe --norm: %+v", o)
+	}
+	if o := run(t, a, "io", "drag", "90,195,180,390,270,585", "--coord-space", "360x780"); o.Status != "ok" {
+		t.Fatalf("cli drag --coord-space: %+v", o)
+	}
+	if o := run(t, a, "io", "tap", "361,390", "--coord-space", "360x780"); o.Status != "error" || !strings.Contains(o.Error, "outside declared coord-space 360x780") {
+		t.Fatalf("expected OOB error, got %+v", o)
+	}
+	if o := run(t, a, "screenshot", "--preserve-coord-space", "--output", filepath.Join(dir, "nope.png")); o.Status != "error" {
+		t.Fatalf("expected mirroring off error, got %+v", o)
+	}
+
+	var mcpBuf bytes.Buffer
+	a.Out = &mcpBuf
+	mcpIn := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tap","arguments":{"x":585,"y":1266,"coord_space":"1170x2532"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"drag","arguments":{"points":[100,200,500,500,800,800],"norm":true}}}
+`
+	a.mcp(strings.NewReader(mcpIn))
+	if strings.Contains(mcpBuf.String(), `"isError":true`) {
+		t.Fatalf("mcp tap/drag failed:\n%s", mcpBuf.String())
+	}
+}
+
+func TestCLIScreenshotPreserveCoordSpaceJSON(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "e32shot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+
+	l, err := daemon.Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+
+	var pngBuf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 1170, 2532))
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatal(err)
+	}
+	b64 := base64.StdEncoding.EncodeToString(pngBuf.Bytes())
+
+	var lastReq daemon.Request
+	go func() {
+		for {
+			nc, err := l.Accept()
+			if err != nil {
+				return
+			}
+			var req daemon.Request
+			if json.NewDecoder(nc).Decode(&req) == nil {
+				lastReq = req
+				data := map[string]any{
+					"format": "png",
+					"data":   b64,
+					"width":  1170,
+					"height": 2532,
+					"device": "246f28aa6ad5",
+				}
+				if req.PreserveCoordSpace {
+					data["coord_space_preserved"] = true
+					data["coord_width"] = 360
+					data["coord_height"] = 780
+				}
+				_ = json.NewEncoder(nc).Encode(daemon.Response{Status: "ok", Data: data})
+			}
+			nc.Close()
+		}
+	}()
+
+	a := &App{Err: io.Discard, Dir: dir, Client: &daemon.Client{Dir: dir, Version: "test", NoSpawn: true}}
+
+	outDefault := filepath.Join(dir, "default.png")
+	o1 := run(t, a, "screenshot", "--output", outDefault)
+	if o1.Status != "ok" || lastReq.PreserveCoordSpace {
+		t.Fatalf("default screenshot failed: %+v (req=%+v)", o1, lastReq)
+	}
+	if _, has := o1.Data["coord_space_preserved"]; has {
+		t.Fatalf("default screenshot leaked coord_space_preserved: %+v", o1.Data)
+	}
+
+	outPreserve := filepath.Join(dir, "preserve.png")
+	o2 := run(t, a, "screenshot", "--preserve-coord-space", "--output", outPreserve)
+	if o2.Status != "ok" || !lastReq.PreserveCoordSpace {
+		t.Fatalf("preserve screenshot failed: %+v (req=%+v)", o2, lastReq)
+	}
+	if o2.Data["coord_space_preserved"] != true || o2.Data["coord_width"] != 360.0 || o2.Data["coord_height"] != 780.0 {
+		t.Fatalf("preserve screenshot metadata mismatch: %+v", o2.Data)
+	}
+
+	var mcpBuf bytes.Buffer
+	a.Out = &mcpBuf
+	a.mcp(strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"screenshot","arguments":{"preserve_coord_space":true}}}` + "\n"))
+	if !strings.Contains(mcpBuf.String(), "coord space preserved at 360x780") || strings.Contains(mcpBuf.String(), `"isError":true`) {
+		t.Fatalf("mcp preserve screenshot mismatch: %.300s", mcpBuf.String())
 	}
 }

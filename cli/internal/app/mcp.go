@@ -41,17 +41,34 @@ func schema(required []string, props map[string]any) map[string]any {
 }
 
 var (
-	numProp = map[string]any{"type": "number"}
-	tools   = []tool{
-		{"screenshot", "The iPhone's screen now (after the last action has settled). Coordinates for the other tools are pixels of this image.", schema(nil, map[string]any{})},
-		{"tap", "Tap at x, y (screenshot pixels). The reply says verified false unless aim checked the pointer's position first.", schema([]string{"x", "y"}, map[string]any{"x": numProp, "y": numProp,
-			"count":  map[string]any{"type": "integer", "description": "taps in a row at the point; 2 is a double tap (default 1)"},
-			"aim":    map[string]any{"type": "boolean", "description": "find the pointer on screen and put it on the target before tapping (slower; use after a missed tap). If it is not seen, it taps at the calibrated position and says verified false"},
-			"strict": map[string]any{"type": "boolean", "description": "with aim: don't tap when the pointer is not seen (an error instead)"}})},
+	numProp        = map[string]any{"type": "number"}
+	coordSpaceProp = map[string]any{"type": "string", "description": "optional explicit coordinate space WxH (e.g. 360x780 or 1170x2532)"}
+	normProp       = map[string]any{"type": "boolean", "description": "when true, coordinates are normalized 0..1000 screen units"}
+	tools          = []tool{
+		{"screenshot", "The iPhone's screen now (after the last action has settled). Coordinates for the other tools are pixels of this image unless preserve_coord_space, coord_space, or norm is used.", schema(nil, map[string]any{
+			"format":               map[string]any{"type": "string", "enum": []string{"png", "jpeg"}},
+			"quality":              map[string]any{"type": "integer", "description": "JPEG quality 1-100 (default 90)"},
+			"max_size":             map[string]any{"type": "integer", "description": "max(width, height) in pixels (0: full size)"},
+			"preserve_coord_space": map[string]any{"type": "boolean", "description": "do not overwrite the active tap/swipe coordinate space"},
+		})},
+		{"tap", "Tap at x, y (screenshot pixels by default, or coord_space / norm). The reply says verified false unless aim checked the pointer's position first.", schema([]string{"x", "y"}, map[string]any{"x": numProp, "y": numProp,
+			"count":       map[string]any{"type": "integer", "description": "taps in a row at the point; 2 is a double tap (default 1)"},
+			"aim":         map[string]any{"type": "boolean", "description": "find the pointer on screen and put it on the target before tapping (slower; use after a missed tap). If it is not seen, it taps at the calibrated position and says verified false"},
+			"strict":      map[string]any{"type": "boolean", "description": "with aim: don't tap when the pointer is not seen (an error instead)"},
+			"coord_space": coordSpaceProp,
+			"norm":        normProp})},
 		{"longpress", "Press and hold at x, y.", schema([]string{"x", "y"}, map[string]any{"x": numProp, "y": numProp,
-			"duration_ms": map[string]any{"type": "integer", "description": "default 1000"}})},
+			"duration_ms": map[string]any{"type": "integer", "description": "default 1000"},
+			"coord_space": coordSpaceProp,
+			"norm":        normProp})},
 		{"swipe", "Swipe from x1, y1 to x2, y2 (rests at the end, so lists stop there).", schema([]string{"x1", "y1", "x2", "y2"},
-			map[string]any{"x1": numProp, "y1": numProp, "x2": numProp, "y2": numProp})},
+			map[string]any{"x1": numProp, "y1": numProp, "x2": numProp, "y2": numProp,
+				"coord_space": coordSpaceProp,
+				"norm":        normProp})},
+		{"drag", "Drag continuously through [x1, y1, x2, y2, ...] waypoints.", schema([]string{"points"},
+			map[string]any{"points": map[string]any{"type": "array", "items": numProp, "minItems": 4, "description": "flat [x1, y1, x2, y2, ...] coordinates"},
+				"coord_space": coordSpaceProp,
+				"norm":        normProp})},
 		{"type_text", "Type text into the focused field. ASCII only: Chinese is typed as pinyin (then commit a candidate with press_key space or a tap).",
 			schema([]string{"text"}, map[string]any{"text": map[string]any{"type": "string"}})},
 		{"press_key", "Press a key or combo: enter, esc, tab, backspace, space, up, down, left, right, cmd+a, shift+tab ...",
@@ -135,6 +152,7 @@ func (a *App) callTool(name string, args map[string]any) map[string]any {
 	}
 	f := func(k string) float64 { v, _ := args[k].(float64); return v }
 	s := func(k string) string { v, _ := args[k].(string); return v }
+	b := func(k string) bool { v, _ := args[k].(bool); return v }
 	dev := s("device")
 	if dev == "" {
 		dev = os.Getenv("ESP32AGENT_DEVICE")
@@ -143,11 +161,30 @@ func (a *App) callTool(name string, args map[string]any) map[string]any {
 	switch name {
 	case "screenshot":
 		req.Cmd = "screenshot"
+		req.Format, req.Quality, req.MaxSize = s("format"), int(f("quality")), int(f("max_size"))
+		req.PreserveCoordSpace = b("preserve_coord_space")
 	case "tap", "longpress":
 		req.Cmd, req.Pts, req.Ms, req.Count = name, []float64{f("x"), f("y")}, int(f("duration_ms")), int(f("count"))
-		req.Aim, req.Strict = name == "tap" && args["aim"] == true, name == "tap" && args["strict"] == true
+		req.Aim, req.Strict = name == "tap" && b("aim"), name == "tap" && b("strict")
+		req.CoordSpace, req.Norm = s("coord_space"), b("norm")
 	case "swipe":
 		req.Cmd, req.Pts = "swipe", []float64{f("x1"), f("y1"), f("x2"), f("y2")}
+		req.CoordSpace, req.Norm = s("coord_space"), b("norm")
+	case "drag":
+		rawPts, ok := args["points"].([]any)
+		if !ok || len(rawPts) < 4 || len(rawPts)%2 != 0 {
+			return textResult("drag requires an even-length points array with at least 4 numbers", true)
+		}
+		pts := make([]float64, len(rawPts))
+		for i, v := range rawPts {
+			n, ok := v.(float64)
+			if !ok {
+				return textResult("drag points must be numbers", true)
+			}
+			pts[i] = n
+		}
+		req.Cmd, req.Pts = "drag", pts
+		req.CoordSpace, req.Norm = s("coord_space"), b("norm")
 	case "type_text":
 		req.Cmd, req.Text = "text", s("text")
 	case "press_key":
@@ -179,9 +216,19 @@ func (a *App) callTool(name string, args map[string]any) map[string]any {
 		var d struct {
 			Format, Data, Warning string
 			Width, Height         int
+			CoordSpacePreserved   bool `json:"coord_space_preserved"`
+			CoordWidth            int  `json:"coord_width"`
+			CoordHeight           int  `json:"coord_height"`
 		}
 		json.Unmarshal(r.Raw, &d)
 		text := fmt.Sprintf("%dx%d screenshot; tap coordinates are pixels of this image", d.Width, d.Height)
+		if d.CoordSpacePreserved {
+			if d.CoordWidth > 0 && d.CoordHeight > 0 {
+				text = fmt.Sprintf("%dx%d screenshot (coord space preserved at %dx%d)", d.Width, d.Height, d.CoordWidth, d.CoordHeight)
+			} else {
+				text = fmt.Sprintf("%dx%d screenshot (coord space preserved)", d.Width, d.Height)
+			}
+		}
 		if d.Warning != "" {
 			text = "STALE: " + d.Warning + "\n" + text
 		}

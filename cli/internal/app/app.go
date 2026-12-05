@@ -26,10 +26,11 @@ const usage = `esp32agent: see and drive an iPhone through an ESP32 Agent board,
 
   devices                          boards nearby
   pair | unpair                    pair this computer (within 3 min of plugging the board in)
-  screenshot [--format png|jpeg] [--quality N] [--scale F] [--max-size N] [--output PATH|-]
-  io tap X,Y [--aim [--strict]] [--count N]   coordinates are screenshot pixels; --count 2 double-taps
-  io longpress X,Y [--duration MS]
-  io swipe X1,Y1,X2,Y2
+  screenshot [--format png|jpeg] [--quality N] [--scale F] [--max-size N] [--output PATH|-] [--preserve-coord-space]
+  io tap X,Y [--aim [--strict]] [--count N] [--coord-space WxH | --norm]   screenshot pixels by default, WxH, or 0..1000
+  io longpress X,Y [--duration MS] [--coord-space WxH | --norm]
+  io swipe X1,Y1,X2,Y2 [--coord-space WxH | --norm]
+  io drag X1,Y1,X2,Y2[,X3,Y3,...] [--coord-space WxH | --norm]
   io text 'TEXT'                   ASCII; Chinese is typed as pinyin
   io keys COMBO                    enter, esc, tab, backspace, space, up, cmd+a, ...
   io button HOME
@@ -233,22 +234,48 @@ func (a *App) io(fs *flag.FlagSet, dev *string, args []string) int {
 	strict := fs.Bool("strict", false, "with --aim: don't tap when the pointer isn't found (default: tap at the calibrated position)")
 	ms := fs.Int("duration", 1000, "long press, ms")
 	count := fs.Int("count", 1, "taps in a row at the point (2: double tap)")
+	coordSpace := fs.String("coord-space", "", "explicit coordinate space WxH (e.g. 360x780 or 1170x2532)")
+	norm := fs.Bool("norm", false, "coordinates are normalized 0..1000 screen units")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return a.fail(err)
 	}
 	if len(pos) == 0 {
-		return a.fail(errors.New("usage: esp32agent io tap|longpress|swipe|text|keys|button ..."))
+		return a.fail(errors.New("usage: esp32agent io tap|longpress|swipe|drag|text|keys|button ..."))
 	}
 	sub, arg := pos[0], strings.Join(pos[1:], " ")
-	req := daemon.Request{Cmd: sub, Device: *dev, Aim: *aim, Strict: *strict, Ms: *ms, Count: *count, Text: arg}
+	cs := strings.TrimSpace(*coordSpace)
+	req := daemon.Request{
+		Cmd:        sub,
+		Device:     *dev,
+		Aim:        *aim,
+		Strict:     *strict,
+		Ms:         *ms,
+		Count:      *count,
+		CoordSpace: cs,
+		Norm:       *norm,
+		Text:       arg,
+	}
 	switch sub {
-	case "tap", "longpress", "swipe":
-		n := 2
-		if sub == "swipe" {
-			n = 4
+	case "tap", "longpress", "swipe", "drag":
+		if *norm && cs != "" {
+			return a.fail(errors.New("cannot use both --coord-space and --norm"))
 		}
-		if req.Pts, err = coords(arg, n); err != nil {
+		if cs != "" {
+			if _, _, err := daemon.ParseCoordSpace(cs); err != nil {
+				return a.fail(err)
+			}
+		}
+		if sub == "drag" {
+			req.Pts, err = coordsEvenMin(arg, 4)
+		} else {
+			n := 2
+			if sub == "swipe" {
+				n = 4
+			}
+			req.Pts, err = coords(arg, n)
+		}
+		if err != nil {
 			return a.fail(err)
 		}
 	case "text", "keys", "button":
@@ -267,6 +294,7 @@ func (a *App) screenshot(fs *flag.FlagSet, dev *string, args []string) int {
 	scale := fs.Float64("scale", 1, "0-1")
 	maxSize := fs.Int("max-size", 0, "max(width, height) in pixels")
 	output := fs.String("output", "", "file, directory/, or - for stdout")
+	preserveCoord := fs.Bool("preserve-coord-space", false, "do not update the active click coordinate space")
 	if _, err := parse(fs, args); err != nil {
 		return a.fail(err)
 	}
@@ -274,7 +302,7 @@ func (a *App) screenshot(fs *flag.FlagSet, dev *string, args []string) int {
 		*format = "jpeg"
 	}
 	line, err := a.Client.Call(daemon.Request{Cmd: "screenshot", Device: *dev, Format: *format, Quality: *quality,
-		Scale: *scale, MaxSize: *maxSize})
+		Scale: *scale, MaxSize: *maxSize, PreserveCoordSpace: *preserveCoord})
 	if err != nil {
 		return a.fail(err)
 	}
@@ -283,6 +311,9 @@ func (a *App) screenshot(fs *flag.FlagSet, dev *string, args []string) int {
 		Data struct {
 			Format, Data, Device string
 			Width, Height        int
+			CoordSpacePreserved  bool `json:"coord_space_preserved"`
+			CoordWidth           int  `json:"coord_width"`
+			CoordHeight          int  `json:"coord_height"`
 			Warning              string
 			VideoAgeMs           int64 `json:"video_age_ms"`
 		} `json:"data"`
@@ -309,6 +340,13 @@ func (a *App) screenshot(fs *flag.FlagSet, dev *string, args []string) int {
 		return a.fail(err)
 	}
 	out := map[string]any{"format": r.Data.Format, "filePath": path, "width": r.Data.Width, "height": r.Data.Height}
+	if r.Data.CoordSpacePreserved {
+		out["coord_space_preserved"] = true
+		if r.Data.CoordWidth > 0 && r.Data.CoordHeight > 0 {
+			out["coord_width"] = r.Data.CoordWidth
+			out["coord_height"] = r.Data.CoordHeight
+		}
+	}
 	if r.Data.Warning != "" { // a stale frame (#192): the agent must not act on it as the screen now
 		out["stale"], out["video_age_ms"], out["warning"] = true, r.Data.VideoAgeMs, r.Data.Warning
 	}

@@ -62,3 +62,20 @@ func coords(s string, n int) ([]float64, error) {
 	}
 	return out, nil
 }
+
+// coordsEvenMin parses "X1,Y1,X2,Y2[,X3,Y3,...]" with an even count >= minCount.
+func coordsEvenMin(s string, minCount int) ([]float64, error) {
+	parts := strings.Split(s, ",")
+	if len(parts) < minCount || len(parts)%2 != 0 {
+		return nil, fmt.Errorf("expected an even number of at least %d comma-separated numbers, got %q", minCount, s)
+	}
+	out := make([]float64, len(parts))
+	for i, p := range parts {
+		v, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
+		if err != nil {
+			return nil, fmt.Errorf("bad coordinate %q", p)
+		}
+		out[i] = v
+	}
+	return out, nil
+}
