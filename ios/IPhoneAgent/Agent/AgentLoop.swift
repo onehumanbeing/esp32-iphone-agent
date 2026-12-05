@@ -185,6 +185,11 @@ extension Gestures {
     /// The text put on the clipboard at the run's start (ClipboardCarry), and the clipboard's changeCount now.
     var carried: ClipboardCarry?
     var clipboardCount: (() -> Int)?
+    /// Opt-in: route non-ASCII / multiline `type` through the verified on-device Shortcut instead of default typing.
+    var useLocalUnicodeInput: () -> Bool = { false }
+    var onUnicodeInput: ((String) async throws -> (field: String, value: String))?
+    var localInput: LocalInput?
+    var pasteApprovalReader: (Data) async -> Bool = PasteApproval.read
     /// "Needs your help": asked when the actor gives up or errors repeat; nil = end the run as before.
     var onHelp: ((String) async -> HelpChoice)?
     /// The words for the user while help is asked, when the reason is only for the record (errorsReason).
@@ -278,6 +283,8 @@ extension Gestures {
         if running { throw DeviceError(message: "agent already running") }
         guard screen?.live == true else { throw DeviceError(message: "no phone screen: start Screen Mirroring first") }
         let resuming = resume && task == self.task && !steps.isEmpty
+        // A resumed run may still have an unknown paste result; never forget its single-use guard.
+        if !resuming { localInput = nil }
         JevGate.hold = false
         if !resuming {
             self.task = task; plan = ""; steps = []; shots = [:]
@@ -345,6 +352,7 @@ extension Gestures {
     func restore(task: String, steps: [JObject]) {
         guard !running else { return }
         self.task = task; self.steps = steps; shots = [:]
+        localInput = LocalInput.restored(from: steps)
         plan = steps.last { $0["action"]?.str == "plan" }?["plan"]?.str ?? ""
         notebook = Self.savedNotebook(steps); learned = []
     }
@@ -360,6 +368,7 @@ extension Gestures {
     func clear() throws {
         if running { throw DeviceError(message: "stop the agent first") }
         task = ""; plan = ""; steps = []; shots = [:]
+        localInput = nil
         acceptedLookLinks = nil
         acceptedLookGeometry = nil
     }
@@ -473,6 +482,14 @@ extension Gestures {
                 acceptedLookLinks = restoredLinks
             }
             guard let screen, screen.live else { throw BlindError() }  // never let the model act blind
+            if role == "actor", localInput?.state == .attempted, let frame = screen.frame,
+               await pasteApprovalReader(frame) {
+                let reason = "iOS is asking to allow paste. Handle this prompt yourself, then Continue. The agent will not grant permission or send another paste."
+                record(frame, ["action": .str("help"), "reason": .str(reason)])
+                guard let onHelp, await onHelp(reason) == .resume else { throw CancellationError() }
+                try Task.checkCancellation()
+                continue
+            }
             var frame = screen.frame
             let frameAt = screen.capturedAt, started = now(), requestLinks = phone?.device.links
             let requestGeometry = screen.geometry
@@ -525,6 +542,9 @@ extension Gestures {
                 if let tree, !recordFields.isEmpty { seenLines.add(tree.lines.map(\.text)) }
             }
             if role == "actor", let frame, let sent { offerToRecorder(full: frame, sent: sent) }
+            let heldJev = JevGate.hold
+            if role == "actor", localInput != nil { JevGate.hold = true }
+            defer { JevGate.hold = heldJev }
             let text = prompt + (tree == nil ? "" : screenDiff ?? "") + (tree.map { compactTree ? $0.compactListing : $0.listing } ?? "")
             // Henry 2026-11-18: Wait until the first token, then Think, flipped twice per call (68 times in one run).
             // Think from the start; Wait only when the line is slow to answer.
@@ -889,6 +909,7 @@ extension Gestures {
     var actorPrompt: String {
         let base = BriefThink.apply(Prompts.actor) + "\n" + AssistiveTouchSpots.rule(geometry: screen?.geometry) + background
             + ToolStore.prompt(tools) + AppGuides.prompt(guides) + resultsSection + Calls.prompt(task)
+            + (useLocalUnicodeInput() ? "\n\n" + LocalInput.systemRule : "")
         let all = hints + replay.hints + (restartNote.isEmpty ? [] : [restartNote])
         return all.isEmpty ? base : base + "\n\nHints for this task:\n" + all.map { "- " + $0 }.joined(separator: "\n")
     }
@@ -972,6 +993,7 @@ extension Gestures {
             lastStepEnded = now()
         }
         await handBackIfCollected(acts)
+        let priorLocalInput = localInput
         for (i, planned) in acts.enumerated() {
             var act = planned.act
             let name = act["action"]?.str ?? ""
@@ -990,10 +1012,12 @@ extension Gestures {
                 }
             }
             if name == "confirm" {
+                if priorLocalInput != nil { localInput = nil }
                 record(planned.shot, act)
                 return try await confirm(act["reason"]?.str ?? "")
             }
             if name == "collect" || name == "find" || name == "each" {  // works the list itself; the next look starts where it ended
+                if priorLocalInput != nil { localInput = nil }
                 onDoing?(.acting(act))
                 switch name {
                 case "collect": try await collect(&act)
@@ -1006,6 +1030,7 @@ extension Gestures {
             if Actions.notebookActions.contains(name) {
                 if name == "tool" || name == "guide" { onDoing?(.acting(act)) }  // the island says what it looks up while it waits
                 try await notebookAction(&act)
+                if priorLocalInput != nil { localInput = nil }
                 record(planned.shot, act)
                 if name == "write" { return false }
                 // a file or snap that did not work: the model sees why before a done in the same round ends the run
@@ -1013,6 +1038,11 @@ extension Gestures {
                 continue
             }
             fileView = nil  // read once; a gesture changes the subject
+            if name == "done", let localInput, localInput.state != .attempted {
+                record(planned.shot, ["action": .str("wait"),
+                                     "reason": .str("Local input did not send a paste. Resolve its error or fail; copying alone is not completion.")])
+                return false
+            }
             if name == "done" { attachNotebook(&act) }
             if name != "done" && name != "fail" {
                 let gating = now()
@@ -1107,8 +1137,19 @@ extension Gestures {
                 spots += pointerPath(act, geometry: screen?.geometry)
                 pointerAt = spots.last!
             }
+            let ranLocalType = name == "type" && useLocalUnicodeInput() && LocalInput.needsClipboard(act["text"]?.str ?? "")
             record(planned.shot, act)
-            if name == "done" || name == "fail" { return true }
+            if name == "done" || name == "fail" {
+                localInput = nil
+                return true
+            }
+            if !ranLocalType, priorLocalInput != nil { localInput = nil }
+            if ranLocalType || (useLocalUnicodeInput() && Actions.isPaste(act)) {
+                timing.frameMs += await settle(ignoring: spots)
+                let (frame, mask) = (screen?.frame, spots)
+                verdict(await Vision.off { Vision.changed(seen, frame, ignore: mask) })
+                return false  // never execute the rest of a batch after local copy/paste
+            }
             let following = i < acts.count - 1 ? acts[i + 1].act["action"]?.str : nil
             if name == "tap" && (following == "type" || following == "key" || following == "clear") {  // a missed tap never opened the field
                 timing.frameMs += await settle(ignoring: spots, busy: await still())
@@ -1221,14 +1262,15 @@ extension Gestures {
             var (text, seconds, frame) = try await askRound(attempt == 0 ? checkpoint : nil, actor,
                                                             attempt == 0 ? prompt : Self.formatAgain + prompt, temperature: 0)
             var acts: [JObject]
-            do { acts = try Actions.parseActions(text) } catch {
+            let localUnicode = useLocalUnicodeInput()
+            do { acts = try Actions.parseActions(text, localUnicode: localUnicode) } catch {
                 reply = text
                 DebugLog.write("actor reply off-format (try \(attempt + 1)): \(text.prefix(120).replacingOccurrences(of: "\n", with: " "))")
                 continue
             }
             if acts[0]["repaired"] != nil { DebugLog.write("actor reply repaired into DO lines") }
             if checkpoint == nil, !inPart, let checked = try await confirmDone(acts, prompt),
-               let theirs = try? Actions.parseActions(checked.0) {
+               let theirs = try? Actions.parseActions(checked.0, localUnicode: localUnicode) {
                 (text, seconds, frame, acts) = (checked.0, seconds + checked.1, checked.2 ?? frame, theirs)
             }
             reply = text
