@@ -55,8 +55,12 @@ extension AgentLoop {
             + " for it, the app is not installed"
         case .notOpened?: out += "; \(app) did not open (Spotlight stayed up after tapping its row and Return):"
             + " if Spotlight still lists it, tap its icon there"
-        case .already?: out += "; \(app) is already open (this screen is one of its pages), so nothing was sent:"
-            + " tap back (top left) or its tabs to reach the page you need"
+        // the steps' word, not the screen's: a tap on the status bar's back link, a link to another app or a swipe
+        // home leaves the app unseen, and "this screen is one of its pages" kept the model over Safari, WeChat and the
+        // Home Screen (2026-12-05: 3 of 4 user runs), so the model, who sees the screen, decides
+        case .already?: out += "; nothing was sent: the steps say \(app) is still open (no Home or other open since)."
+            + " If this screen is \(app), tap back (top left) or its tabs to reach the page you need;"
+            + " if it shows another app or the Home Screen, `open \(app)` again and it opens for real"
         case .store?: out += "; \(app) is not installed: Spotlight's row opened its App Store page (back on the Home"
             + " Screen now). Do not download it: tell the user it is not installed"
         case .failedBefore?: out += "; \(app) already failed to open twice by name, so it was not searched again: look"

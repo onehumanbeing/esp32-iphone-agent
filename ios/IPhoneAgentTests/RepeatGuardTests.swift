@@ -647,6 +647,15 @@ final class AlreadyOpenTests: XCTestCase {
                       "a real open after it arms it again")
     }
 
+    /// 2026-12-05: "already open (this screen is one of its pages)" over Safari, WeChat and the Home Screen kept the
+    /// model from opening the app. The result gives the steps' word and leaves the call to the model, who sees the screen.
+    @MainActor func testAlreadyOpenLetsTheModelOpenAgainWhenTheScreenIsAnotherApp() {
+        let said = AgentLoop.effect(["changed": .bool(false), "app": .str("WhatsApp"), "opened": .str(OpenResult.already.rawValue)])
+        XCTAssertFalse(said.contains("this screen is one of its pages"), said)
+        XCTAssertTrue(said.contains("`open WhatsApp` again"), said)
+        XCTAssertTrue(said.contains("nothing was sent"), said)
+    }
+
     /// Right after "opened" the model asks again (by another name): it does not see the app, so it is opened for real.
     func testAskedAgainRightAfterOpenedItReallyOpens() {
         XCTAssertFalse(AlreadyOpen.holds("Reminders", [opened("提醒事项")]))
