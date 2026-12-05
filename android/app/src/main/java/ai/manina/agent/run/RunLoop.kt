@@ -1,6 +1,7 @@
 // One task on this phone: the planner writes the steps, Manina's /act picks each action from the screen, the board
 // does it. A port of the Manina CLI's internal/run (run.go, do.go), itself the web Playground's loop; keep them in step.
-// Differences: no time-wheel setter (it needs uiautomator; the act model sets times, as the CLI does when unreadable),
+// Differences: no time-wheel setter (it needs uiautomator); the planner's one-line alarm/timer times go to the clock
+// app's editor (ClockLine.kt), other wheels are the act model's,
 // unattended only (a step only a person can do replans once, then ends as "needs"). An intent's recorded steps and
 // scripts run first (ScriptRun.kt); Look ahead is LookAhead.kt.
 package ai.manina.agent.run
@@ -123,6 +124,8 @@ class RunLoop(
     private var cur: Shot? = null
     private var action: Action? = null
     private var same = 0
+    /** Clock lines (ClockLine.kt) already set in this run. */
+    private val clockLines = mutableSetOf<String>()
     private var retried = false
     internal var lastOpen = ""
     internal var prev = ""
@@ -506,6 +509,21 @@ class RunLoop(
         }
         val ocrStep = if (ocrRunner != null) OcrStep.parse(text, recorder?.fields.orEmpty()) else null
         if (ocrStep != null) runOcrStep(ocrStep, s, value)?.let { return it }
+        // The planner's alarm/timer line: the clock's own editor opens with the time set (ClockLine.start clears the
+        // clock's task, so the editor the plan's "+" line opened is gone) and the plan's next line saves it. Once per
+        // line: with an editor left under it the model picked this line again (Redmi Note 11, Android 12: 45 saves).
+        ClockLine.parse(text)?.let { line ->
+            if (text in clockLines) history += "\"$text\" is already done (the clock app's editor opened with that time). Do the next plan line."
+            else {
+                clockLines += text
+                if (runCatching { phone.setClock(line) }.getOrDefault(false)) {
+                    history += "{\"action\": \"clock\", \"text\": ${org.json.JSONObject.quote(text)}} -> the clock app's editor opened with that time set; save or start it next"
+                    value(text); action = null; ocrKind = "clock"
+                    delay(OPEN_MS)
+                    return true
+                }
+            }
+        }
         val known = { name: String -> phone.isInstalled(name) }
         // A step "打开X" naming an app we know always goes through Open, whatever op the model picked. Not twice in a row.
         val stepApp = appFromStep(text, known)

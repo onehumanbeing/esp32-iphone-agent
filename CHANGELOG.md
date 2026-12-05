@@ -1,6 +1,6 @@
 # Changelog
 
-Full changelog with board firmware and every channel: [manina.ai/docs/changelog](https://manina.ai/docs/changelog).
+Full changelog with board firmware and every channel: [manina.ai/docs/changelog](https://manina.ai/docs/changelog?ref=github).
 
 ## App 1.0.14 · firmware 0.2.16 (TestFlight)
 
@@ -225,7 +225,7 @@ More in this build:
 - Agent: a done after only writing (snap, note, file, progress) ends the run, unless that file or snap failed.
 - App: a free-line lease request that never reached the server is asked again (five times) and says the connection failed instead of "busy".
 - App: Files lists every result once under Results and the rest under Files, and searches names and the text of README, notes, csv and txt. A swipe deletes at once (deleting the open folder from ⋯ still asks).
-- Rebrand: Handsy is now Manina AI, at [manina.ai](https://manina.ai) (handsy.tech redirects there). App text,
+- Rebrand: Handsy is now Manina AI, at [manina.ai](https://manina.ai/?ref=github) (handsy.tech redirects there). App text,
   docs, plugin and skill names (`manina`, `manina-run-tasks`) and support addresses use the new name.
 - The name is Manina AI everywhere (App Store has a different app called Manina).
 

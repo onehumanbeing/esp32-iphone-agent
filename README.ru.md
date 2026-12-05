@@ -83,7 +83,7 @@
 
 ## Как это устроено
 
-Впервые здесь? Прочитайте [управление iPhone с помощью ИИ](https://manina.ai/ai-control-iphone) и [как устроена Manina AI](https://manina.ai/how-it-works).
+Впервые здесь? Прочитайте [управление iPhone с помощью ИИ](https://manina.ai/ai-control-iphone?ref=github) и [как устроена Manina AI](https://manina.ai/how-it-works?ref=github).
 
 ```text
 iPhone ──Повтор экрана (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :7201)
@@ -107,14 +107,14 @@ iPhone ──Повтор экрана (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264
 
 | Часть | Примечания |
 |---|---|
-| **Плата ESP32-S3** | Обычная [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 МБ PSRAM; **не** Sense и не Plus), ~7 $ ([Amazon](https://amzn.to/3U6QKiz)\* · [где купить](https://manina.ai/docs/hardware)). |
+| **Плата ESP32-S3** | Обычная [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 МБ PSRAM; **не** Sense и не Plus), ~7 $ ([Amazon](https://amzn.to/3U6QKiz)\* · [где купить](https://manina.ai/docs/hardware?ref=github)). |
 | **Кабель USB-C** | Короткий кабель данных USB-C, например [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (или внешнее USB-питание в режиме Bluetooth). |
 | **iPhone** | iOS 18+ (App Store) или iOS 16.4+ в [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (включая iPhone 8 / X). USB-C подключается напрямую; Lightning работает по Bluetooth или через переходник для камеры. |
 | **Модель зрения** | Встроенная бесплатная линия, [Manina API](https://manina.ai/ru?ref=github) или любой OpenAI-совместимый endpoint зрения. |
 
-<sub>\* Партнёрская ссылка (Amazon Associate). Подробности по платам и переходникам: <a href="https://manina.ai/docs/hardware">руководство по оборудованию</a> · <a href="https://manina.ai/esp32-iphone-agent-setup">руководство по настройке</a>.</sub>
+<sub>\* Партнёрская ссылка (Amazon Associate). Подробности по платам и переходникам: <a href="https://manina.ai/docs/hardware?ref=github">руководство по оборудованию</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">руководство по настройке</a>.</sub>
 
-1. **Прошейте плату** в Chrome/Edge на **[manina.ai/ru/install](https://manina.ai/ru/install)** по USB (~30 секунд).
+1. **Прошейте плату** в Chrome/Edge на **[manina.ai/ru/install](https://manina.ai/ru/install?ref=github)** по USB (~30 секунд).
 2. **Установите ESP32 Agent** из **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**.
 3. **Пройдите 4 шага в приложении:** сопряжение BLE → «Повтор экрана» на *ESP32 Agent* → включите AssistiveTouch (калибруется автоматически) → выберите бесплатную линию ИИ или добавьте ключ API.
 4. **Запустите задачу:** введите цель (*«Open Settings and go to Wi-Fi»*) и нажмите **Start** (также запускается через Siri, «Команды», виджеты или Пункт управления).
@@ -122,7 +122,7 @@ iPhone ──Повтор экрана (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264
 <details>
 <summary><b>Экспериментальные платы и сборка прошивки / iOS-приложения из исходников (Xcode и arduino-cli)</b></summary>
 
-- **Экспериментальные платы:** **M5Stack StopWatch** (круглый экран на ESP32-S3 с батареей, только Bluetooth; прошивка на [manina.ai/ru/install?board=m5stopwatch](https://manina.ai/ru/install?board=m5stopwatch), TestFlight 1.0.9+). Документация по Bluetooth HID и Zectrix Note 4: [docs/bluetooth-hid.md](docs/bluetooth-hid.md) · [docs/note4-bluetooth.md](docs/note4-bluetooth.md).
+- **Экспериментальные платы:** **M5Stack StopWatch** (круглый экран на ESP32-S3 с батареей, только Bluetooth; прошивка на [manina.ai/ru/install?board=m5stopwatch](https://manina.ai/ru/install?board=m5stopwatch&ref=github), TestFlight 1.0.9+). Документация по Bluetooth HID и Zectrix Note 4: [docs/bluetooth-hid.md](docs/bluetooth-hid.md) · [docs/note4-bluetooth.md](docs/note4-bluetooth.md).
 - **Сборка и прошивка из исходников** ([arduino-cli](https://arduino.github.io/arduino-cli/) + ядро ESP32 3.3.x + `NimBLE-Arduino@2.5.1`; всегда запускайте `flash.sh`, чтобы применились размеры буферов BLE из `nimble_cfg.h`):
   ```bash
   arduino-cli lib install "NimBLE-Arduino@2.5.1"
@@ -140,7 +140,7 @@ iPhone ──Повтор экрана (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264
 
 ## Управление из агента для кода (MCP и CLI)
 
-Управляйте настоящим iPhone с компьютера по Bluetooth или Wi-Fi (`esp32agent net join`) через [`esp32agent`](https://manina.ai/docs/cli) (прошивка платы v0.2.2+, MCP Registry `io.github.onehumanbeing/esp32agent`, iOS-приложение не требуется). Руководства: [MCP-сервер для iPhone](https://manina.ai/iphone-mcp) · [разбор для Claude Code](https://manina.ai/claude-code-iphone) · [док. CLI](cli/README.md) · [навык агента](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt) ([полный](https://manina.ai/llms-full.txt)) · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="MCP-сервер esp32-iphone-agent на Glama" height="18" align="absmiddle"></a>
+Управляйте настоящим iPhone с компьютера по Bluetooth или Wi-Fi (`esp32agent net join`) через [`esp32agent`](https://manina.ai/docs/cli?ref=github) (прошивка платы v0.2.2+, MCP Registry `io.github.onehumanbeing/esp32agent`, iOS-приложение не требуется). Руководства: [MCP-сервер для iPhone](https://manina.ai/iphone-mcp?ref=github) · [разбор для Claude Code](https://manina.ai/claude-code-iphone?ref=github) · [док. CLI](cli/README.md) · [навык агента](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt) ([полный](https://manina.ai/llms-full.txt)) · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="MCP-сервер esp32-iphone-agent на Glama" height="18" align="absmiddle"></a>
 
 ```bash
 # Плагин Claude Code (MCP-сервер + навык)
@@ -174,6 +174,22 @@ hermes plugins install \
 
 </details>
 
+### Кейс: E2E-тесты на естественном языке с Midscene
+
+[Midscene](https://github.com/web-infra-dev/midscene) запускает тесты `aiAct` / `aiAssert` / `aiQuery` с пошаговыми отчётами-реплеями на немодифицированном iPhone через эту плату с помощью [`@midscene/ios-esp32`](https://github.com/web-infra-dev/midscene-test-everything/tree/main/packages/ios-esp32) (адаптер Midscene Connect поверх `esp32agent`). Без режима разработчика, подписи Xcode и WebDriverAgent. Автор — [@await-ovo](https://github.com/await-ovo) ([#227](https://github.com/onehumanbeing/esp32-iphone-agent/issues/227)). [Полное руководство](https://manina.ai/docs/midscene?ref=github).
+
+```bash
+npx @midscene/ios-esp32   # запускает Midscene Connect на http://127.0.0.1:5820
+```
+
+```ts
+import { agentOverConnectProtocol } from '@midscene/connect';
+
+const agent = await agentOverConnectProtocol({ url: 'http://127.0.0.1:5820' });
+await agent.aiAct('Open Settings and tap General');
+await agent.aiAssert('The General settings page is visible');
+```
+
 ## Архитектура, ограничения и справка
 
 ```text
@@ -185,7 +201,7 @@ harness/    Беспроводной цикл devicectl (Mac → iPhone → OTA 
 docs/       Протокол BLE (ble-protocol.md), экспорт трасс, заметки о платах
 ```
 
-- **Ключевые ограничения:** источником AirPlay должен быть **iPhone/iPad** («Повтор экрана» с macOS не поддерживается); зеркальный поток — `480×1040` до 5 fps; iOS скрывает код-пароль, Apple Pay и DRM-видео при передаче по AirPlay; держите телефон разблокированным в портретной ориентации (iPad поддерживает обе ориентации на весь экран); китайский вводится пиньинем через `Ctrl+Space` (без эмодзи). Застряли? См. [устранение неполадок](https://manina.ai/troubleshooting).
+- **Ключевые ограничения:** источником AirPlay должен быть **iPhone/iPad** («Повтор экрана» с macOS не поддерживается); зеркальный поток — `480×1040` до 5 fps; iOS скрывает код-пароль, Apple Pay и DRM-видео при передаче по AirPlay; держите телефон разблокированным в портретной ориентации (iPad поддерживает обе ориентации на весь экран); китайский вводится пиньинем через `Ctrl+Space` (без эмодзи). Застряли? См. [устранение неполадок](https://manina.ai/troubleshooting?ref=github).
 
 <details>
 <summary><b>Свои модели, промпты, беспроводной стенд разработки и план работ</b></summary>
@@ -240,7 +256,7 @@ docs/       Протокол BLE (ble-protocol.md), экспорт трасс, �
 ```
 
 - **Ответственное использование:** автоматизируйте только устройства и аккаунты, которыми вы владеете или имеете разрешение управлять, и держите кнопку остановки под рукой.
-- **Участие и контакты:** PR направляются в `main` ([CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md); ветка [`release-1.0`](https://github.com/onehumanbeing/esp32-iphone-agent/tree/release-1.0) сохранена для проверки). Контакты: [support@manina.ai](mailto:support@manina.ai) · [manina.ai](https://manina.ai/ru).
+- **Участие и контакты:** PR направляются в `main` ([CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md); ветка [`release-1.0`](https://github.com/onehumanbeing/esp32-iphone-agent/tree/release-1.0) сохранена для проверки). Контакты: [support@manina.ai](mailto:support@manina.ai) · [manina.ai](https://manina.ai/ru?ref=github).
 - **Благодарности:** [UxPlay](https://github.com/FDH2/UxPlay) · [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) · [M5Unified](https://github.com/m5stack/M5Unified) и [M5GFX](https://github.com/m5stack/M5GFX) · [Arduino ESP32](https://github.com/espressif/arduino-esp32) и [TinyUSB](https://github.com/hathach/tinyusb) · [@cy41](https://github.com/cy41) ([#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94)).
 - **Лицензия и указание авторства:** [MIT](LICENSE), кроме `hardware/hid_bridge/src/airplay/` ([GPL-3.0](hardware/hid_bridge/src/airplay/LICENSE-GPL.md), поэтому собранные бинарные файлы прошивки распространяются под GPL-3.0) и [`skills/`](skills/) ([MIT-0](skills/LICENSE)). **Строите на базе этого проекта?** Сохраните [LICENSE](LICENSE) и укажите **[ESP32 iPhone Agent by Henry Yuan](https://github.com/onehumanbeing/esp32-iphone-agent)** в README, демо и публикациях ([NOTICE](NOTICE)).
 

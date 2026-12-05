@@ -10,15 +10,15 @@
 [![Manina AI 控制真实 iPhone（YouTube）](https://img.youtube.com/vi/Ly4im-P4jYg/maxresdefault.jpg)](https://www.youtube.com/watch?v=Ly4im-P4jYg)
 
 **[▶ 看演示视频](https://www.youtube.com/watch?v=Ly4im-P4jYg)** ·
-**[⚡ 在浏览器里烧录固件](https://manina.ai/zh/install?build=testflight)** ·
-**[📖 设置指南](https://manina.ai/zh/docs/cli)**
+**[⚡ 在浏览器里烧录固件](https://manina.ai/zh/install?build=testflight&ref=github)** ·
+**[📖 设置指南](https://manina.ai/zh/docs/cli?ref=github)**
 
 基于 Henry Yuan 的 [ESP32 iPhone Agent](https://github.com/onehumanbeing/esp32-iphone-agent)（MIT）。
 
 ## 快速上手
 
-1. **准备板子。** Seeed Studio XIAO ESP32S3（标准版，8 MB 闪存 / 8 MB PSRAM），接好天线；再准备一根短的 USB-C 数据线（Lightning 接口的 iPhone XS 到 14 用蓝牙模式：板子接任意 USB 电源，不用连手机）。见[硬件购买指南](https://manina.ai/zh/docs/hardware)。
-2. **在浏览器里烧录固件**（Chrome 或 Edge，板子用 USB 连电脑）：[manina.ai/zh/install?build=testflight](https://manina.ai/zh/install?build=testflight)。需要固件 v0.2.3 或更新版本（v0.2.2 只能走蓝牙）。
+1. **准备板子。** Seeed Studio XIAO ESP32S3（标准版，8 MB 闪存 / 8 MB PSRAM），接好天线；再准备一根短的 USB-C 数据线（Lightning 接口的 iPhone XS 到 14 用蓝牙模式：板子接任意 USB 电源，不用连手机）。见[硬件购买指南](https://manina.ai/zh/docs/hardware?ref=github)。
+2. **在浏览器里烧录固件**（Chrome 或 Edge，板子用 USB 连电脑）：[manina.ai/zh/install?build=testflight](https://manina.ai/zh/install?build=testflight&ref=github)。需要固件 v0.2.3 或更新版本（v0.2.2 只能走蓝牙）。
 3. **配对电脑**：板子通电（USB 模式：插到 iPhone 上）后三分钟内运行（电脑需要 Node.js 18+ 和 `ffmpeg`）。蓝牙模式下，在同一个三分钟内在 iPhone 上配对板子（设置 → 辅助功能 → 触控 → 辅助触控 → 设备 → 蓝牙设备）：
 
    ```sh
@@ -38,7 +38,7 @@
    > Use the esp32agent tools to control my iPhone. Take a screenshot first, then open Settings, go into WLAN, and
    > tell me which Wi-Fi network the phone is connected to. Finally press Home.
 
-完整设置、排错和所有命令见 [manina.ai/zh/docs/cli](https://manina.ai/zh/docs/cli)。
+完整设置、排错和所有命令见 [manina.ai/zh/docs/cli](https://manina.ai/zh/docs/cli?ref=github)。
 
 检查是否加载成功：`hermes plugins list` 里 `manina` 显示为 enabled，会话启动时会列出 `esp32agent` 的 MCP 工具。有多块板子时，把 `ESP32AGENT_DEVICE` 设为板子的 ID（写在 shell 里或 Hermes profile 的 `.env` 里），插件会把它传给 MCP 服务器。
 

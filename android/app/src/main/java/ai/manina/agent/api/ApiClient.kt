@@ -77,7 +77,11 @@ class ApiClient(private val auth: Auth) : Brain {
     override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String): ActResult {
         val body = JSONObject().put("image", image).put("goal", goal).put("plan", nullable(plan))
             .put("history", nullable(history)).put("run_id", runId)
-        return readAct(call("POST", "/api/playground/act", body, timeoutMs = 15_000))
+        val reply = call("POST", "/api/playground/act", body, timeoutMs = 15_000)
+        return try { readAct(reply) } catch (e: ai.manina.agent.act.InvalidAnswer) {
+            android.util.Log.w("Manina", "act: invalid answer: ${reply.take(600)}") // what the server sent, to fix it there
+            throw e
+        }
     }
 
     private fun nullable(s: String): Any = if (s.isEmpty()) JSONObject.NULL else s

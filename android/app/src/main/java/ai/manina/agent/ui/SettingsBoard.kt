@@ -131,7 +131,7 @@ fun BoardSettingsScreen(vm: AppViewModel, a: SettingsActions) {
             status?.board?.let { ValueRow(stringResource(R.string.s_model), it) }
         }
         if (paired) FirmwareSection(app, status, connected)
-        Section(footer = view.error ?: note ?: if (vm.pairing == "none_found") stringResource(R.string.none_found) else null) {
+        Section(footer = view.error ?: note ?: if (vm.pairing == "none_found") stringResource(R.string.none_found) else pairingNote(vm.pairing)?.let { stringResource(it) }) {
             if (!paired) ActionRow(stringResource(R.string.pair_board), first = true, busy = vm.pairing in setOf("scanning", "bonding", "connecting"), onClick = a.findBoard)
             else {
                 if (!connected) ActionRow(stringResource(R.string.s_connect), first = true, busy = view.connecting) {

@@ -79,11 +79,12 @@
     <string name="notif_stopped">Task stopped</string>
     <string name="notif_needs">Manina needs you</string>
     <string name="pair_board">Pair a board</string>
-    <string name="pair_bonding">Pairing… confirm on the phone if Android asks.</string>
+    <string name="pair_bonding">Pairing… confirm Android\'s prompt. No prompt? Pull down the notifications and tap the pairing request, then Pair.</string>
     <string name="pair_connecting">Connecting to the board…</string>
     <string name="pair_ok">Paired. The board is connected as this phone\'s pointer and keyboard.</string>
     <string name="pair_hid_off">Paired, but Android hasn\'t connected the board as a pointer and keyboard yet. Turn the board off and on, then try again; if it stays off, remove the board from the phone\'s Bluetooth list and pair it here again.</string>
-    <string name="pair_declined">Pairing was cancelled.</string>
+    <string name="pair_declined">Pairing didn\'t finish. The board takes a new phone only in the first 3 minutes after it turns on: turn it off and on (and the phone\'s Bluetooth too), then tap Pair a board and confirm Android\'s prompt.</string>
+    <string name="miui_popups_off">Let Manina open apps: tap here, then turn on "Display pop-up windows while running in the background". Without it, it finds each app on the Home screen (slower).</string>
     <string name="pair_failed">Couldn\'t connect to the board. Is it powered on and near the phone?</string>
     <string name="found_devices">Boards nearby</string>
     <string name="pointer">Pointer</string>

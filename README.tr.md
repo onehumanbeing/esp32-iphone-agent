@@ -83,7 +83,7 @@ iPhone ajanlarının çoğu telefonu Xcode, Geliştirici Modu ve WebDriverAgent 
 
 ## Nasıl Çalışır
 
-Burada yeni misiniz? [iPhone için yapay zekâ kontrolü](https://manina.ai/ai-control-iphone) ve [Manina AI nasıl çalışır](https://manina.ai/how-it-works) yazılarıyla başlayın.
+Burada yeni misiniz? [iPhone için yapay zekâ kontrolü](https://manina.ai/ai-control-iphone?ref=github) ve [Manina AI nasıl çalışır](https://manina.ai/how-it-works?ref=github) yazılarıyla başlayın.
 
 ```text
 iPhone ──Ekran Yansıtma (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :7201)
@@ -107,14 +107,14 @@ iPhone ──Ekran Yansıtma (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :7201
 
 | Parça | Notlar |
 |---|---|
-| **ESP32-S3 kartı** | Düz [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; Sense veya Plus **değil**), ~$7 ([Amazon](https://amzn.to/3U6QKiz)\* · [nereden alınır](https://manina.ai/docs/hardware)). |
+| **ESP32-S3 kartı** | Düz [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; Sense veya Plus **değil**), ~$7 ([Amazon](https://amzn.to/3U6QKiz)\* · [nereden alınır](https://manina.ai/docs/hardware?ref=github)). |
 | **USB-C kablo** | Kısa USB-C veri kablosu, örn. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (veya Bluetooth modunda harici USB gücü). |
 | **iPhone** | iOS 18+ (App Store) veya [TestFlight](https://testflight.apple.com/join/1xQHgJcA) üzerinde iOS 16.4+ (iPhone 8 / X dahil). USB-C doğrudan takılır; Lightning, Bluetooth modunu veya Kamera Adaptörünü kullanır. |
 | **Görme modeli** | Yerleşik ücretsiz hat, [Manina API](https://manina.ai/tr?ref=github) veya OpenAI uyumlu herhangi bir görme uç noktası. |
 
-<sub>\* Satış ortaklığı bağlantısı (Amazon Associate). Tam donanım ve adaptör notları: <a href="https://manina.ai/docs/hardware">donanım rehberi</a> · <a href="https://manina.ai/esp32-iphone-agent-setup">kurulum rehberi</a>.</sub>
+<sub>\* Satış ortaklığı bağlantısı (Amazon Associate). Tam donanım ve adaptör notları: <a href="https://manina.ai/docs/hardware?ref=github">donanım rehberi</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">kurulum rehberi</a>.</sub>
 
-1. **Kartı flash'leyin:** Chrome/Edge içinde **[manina.ai/tr/install](https://manina.ai/tr/install)** adresinden USB ile (~30 saniye).
+1. **Kartı flash'leyin:** Chrome/Edge içinde **[manina.ai/tr/install](https://manina.ai/tr/install?ref=github)** adresinden USB ile (~30 saniye).
 2. **ESP32 Agent'ı kurun:** **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** üzerinden indirin.
 3. **Uygulamadaki 4 yönlendirmeli adımı tamamlayın:** BLE eşle → *ESP32 Agent*'a Ekran Yansıtma → AssistiveTouch'u aç (otomatik kalibre edilir) → ücretsiz yapay zekâ hattını seçin veya API anahtarı ekleyin.
 4. **Bir görev çalıştırın:** hedef yazın (*"Open Settings and go to Wi-Fi"*) ve **Start**'a dokunun (Siri, Kestirmeler, widget'lar veya Denetim Merkezi ile de tetiklenebilir).
@@ -122,7 +122,7 @@ iPhone ──Ekran Yansıtma (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :7201
 <details>
 <summary><b>Deneysel kartlar ve firmware / iOS uygulamasını kaynaktan derleme (Xcode ve arduino-cli)</b></summary>
 
-- **Deneysel kartlar:** **M5Stack StopWatch** (yuvarlak ekranlı, pilli ESP32-S3, yalnızca Bluetooth; [manina.ai/tr/install?board=m5stopwatch](https://manina.ai/tr/install?board=m5stopwatch) adresinden flash'leyin, TestFlight 1.0.9+). Özel Bluetooth HID ve Zectrix Note 4 belgeleri: [docs/bluetooth-hid.md](docs/bluetooth-hid.md) · [docs/note4-bluetooth.md](docs/note4-bluetooth.md).
+- **Deneysel kartlar:** **M5Stack StopWatch** (yuvarlak ekranlı, pilli ESP32-S3, yalnızca Bluetooth; [manina.ai/tr/install?board=m5stopwatch](https://manina.ai/tr/install?board=m5stopwatch&ref=github) adresinden flash'leyin, TestFlight 1.0.9+). Özel Bluetooth HID ve Zectrix Note 4 belgeleri: [docs/bluetooth-hid.md](docs/bluetooth-hid.md) · [docs/note4-bluetooth.md](docs/note4-bluetooth.md).
 - **Firmware'i kaynaktan derleme ve flash'leme** ([arduino-cli](https://arduino.github.io/arduino-cli/) + ESP32 core 3.3.x + `NimBLE-Arduino@2.5.1`; `nimble_cfg.h` BLE tampon boyutlarının uygulanması için her zaman `flash.sh` kullanın):
   ```bash
   arduino-cli lib install "NimBLE-Arduino@2.5.1"
@@ -140,7 +140,7 @@ iPhone ──Ekran Yansıtma (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :7201
 
 ## Bir Kod Ajanından Kullanmak (MCP ve CLI)
 
-[`esp32agent`](https://manina.ai/docs/cli) ile bilgisayarınızdan Bluetooth veya Wi-Fi (`esp32agent net join`) üzerinden gerçek bir iPhone'u sürün (kart fw v0.2.2+, MCP Registry `io.github.onehumanbeing/esp32agent`, iOS uygulaması gerekmez). Rehberler: [iPhone MCP sunucusu](https://manina.ai/iphone-mcp) · [Claude Code anlatımı](https://manina.ai/claude-code-iphone) · [CLI belgeleri](cli/README.md) · [Ajan skill'i](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt) ([tam](https://manina.ai/llms-full.txt)) · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="Glama'da esp32-iphone-agent MCP sunucusu" height="18" align="absmiddle"></a>
+[`esp32agent`](https://manina.ai/docs/cli?ref=github) ile bilgisayarınızdan Bluetooth veya Wi-Fi (`esp32agent net join`) üzerinden gerçek bir iPhone'u sürün (kart fw v0.2.2+, MCP Registry `io.github.onehumanbeing/esp32agent`, iOS uygulaması gerekmez). Rehberler: [iPhone MCP sunucusu](https://manina.ai/iphone-mcp?ref=github) · [Claude Code anlatımı](https://manina.ai/claude-code-iphone?ref=github) · [CLI belgeleri](cli/README.md) · [Ajan skill'i](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt) ([tam](https://manina.ai/llms-full.txt)) · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="Glama'da esp32-iphone-agent MCP sunucusu" height="18" align="absmiddle"></a>
 
 ```bash
 # Claude Code eklentisi (MCP sunucusu + skill)
@@ -174,6 +174,22 @@ hermes plugins install \
 
 </details>
 
+### Örnek: Midscene ile doğal dilde E2E testleri
+
+[Midscene](https://github.com/web-infra-dev/midscene), [`@midscene/ios-esp32`](https://github.com/web-infra-dev/midscene-test-everything/tree/main/packages/ios-esp32) (`esp32agent` üzerinde bir Midscene Connect adaptörü) ile bu kart üzerinden değiştirilmemiş bir iPhone'da `aiAct` / `aiAssert` / `aiQuery` testlerini adım adım tekrar oynatma raporlarıyla çalıştırır. Geliştirici Modu, Xcode imzalama veya WebDriverAgent gerekmez. Geliştiren: [@await-ovo](https://github.com/await-ovo) ([#227](https://github.com/onehumanbeing/esp32-iphone-agent/issues/227)). [Ayrıntılı kılavuz](https://manina.ai/docs/midscene?ref=github).
+
+```bash
+npx @midscene/ios-esp32   # Midscene Connect'i http://127.0.0.1:5820 adresinde başlatır
+```
+
+```ts
+import { agentOverConnectProtocol } from '@midscene/connect';
+
+const agent = await agentOverConnectProtocol({ url: 'http://127.0.0.1:5820' });
+await agent.aiAct('Open Settings and tap General');
+await agent.aiAssert('The General settings page is visible');
+```
+
 ## Mimari, Sınırlar ve Başvuru
 
 ```text
@@ -185,7 +201,7 @@ harness/    Kablosuz devicectl döngüsü (Mac → iPhone → kart OTA → günl
 docs/       BLE protokolü (ble-protocol.md), iz dışa aktarma, kart notları
 ```
 
-- **Temel sınırlar:** AirPlay kaynağı bir **iPhone/iPad** olmalıdır (macOS Ekran Yansıtma desteklenmez); yansıtılan akış en çok 5 fps'de `480×1040` çözünürlüktedir; iOS parola, Apple Pay ve DRM videoyu AirPlay'de gizler; telefonu dikey modda kilitsiz tutun (iPad tam ekranda iki yönü de destekler); Çince giriş `Ctrl+Space` ile pinyin yazar (emoji yok). Takıldınız mı? [Sorun giderme](https://manina.ai/troubleshooting) sayfasına bakın.
+- **Temel sınırlar:** AirPlay kaynağı bir **iPhone/iPad** olmalıdır (macOS Ekran Yansıtma desteklenmez); yansıtılan akış en çok 5 fps'de `480×1040` çözünürlüktedir; iOS parola, Apple Pay ve DRM videoyu AirPlay'de gizler; telefonu dikey modda kilitsiz tutun (iPad tam ekranda iki yönü de destekler); Çince giriş `Ctrl+Space` ile pinyin yazar (emoji yok). Takıldınız mı? [Sorun giderme](https://manina.ai/troubleshooting?ref=github) sayfasına bakın.
 
 <details>
 <summary><b>Özel modeller, prompt'lar, kablosuz geliştirme koşumu ve yol haritası</b></summary>
@@ -240,7 +256,7 @@ Araştırmanızda `Manina-4B-HD-1.0` kullanırsanız lütfen [teknik raporumuza 
 ```
 
 - **Sorumlu kullanım:** Yalnızca size ait olan veya çalıştırma izniniz bulunan aygıtları ve hesapları otomatikleştirin; durdurma kontrolünü her zaman elinizin altında tutun.
-- **Katkı ve iletişim:** PR'lar `main` dalını hedefler ([CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md); [`release-1.0`](https://github.com/onehumanbeing/esp32-iphone-agent/tree/release-1.0) inceleme için arşivlenmiştir). İletişim: [support@manina.ai](mailto:support@manina.ai) · [manina.ai](https://manina.ai/tr).
+- **Katkı ve iletişim:** PR'lar `main` dalını hedefler ([CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md); [`release-1.0`](https://github.com/onehumanbeing/esp32-iphone-agent/tree/release-1.0) inceleme için arşivlenmiştir). İletişim: [support@manina.ai](mailto:support@manina.ai) · [manina.ai](https://manina.ai/tr?ref=github).
 - **Teşekkürler:** [UxPlay](https://github.com/FDH2/UxPlay) · [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) · [M5Unified](https://github.com/m5stack/M5Unified) ve [M5GFX](https://github.com/m5stack/M5GFX) · [Arduino ESP32](https://github.com/espressif/arduino-esp32) ve [TinyUSB](https://github.com/hathach/tinyusb) · [@cy41](https://github.com/cy41) ([#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94)).
 - **Lisans ve atıf:** `hardware/hid_bridge/src/airplay/` ([GPL-3.0](hardware/hid_bridge/src/airplay/LICENSE-GPL.md), dolayısıyla bağlanan firmware ikilileri GPL-3.0 altında dağıtılır) ve [`skills/`](skills/) ([MIT-0](skills/LICENSE)) dışında [MIT](LICENSE). **Bu projenin üzerine mi kuruyorsunuz?** [LICENSE](LICENSE) dosyasını koruyun ve README, demolar ile paylaşımlarda **[ESP32 iPhone Agent by Henry Yuan](https://github.com/onehumanbeing/esp32-iphone-agent)** adını belirtin ([NOTICE](NOTICE)).
 

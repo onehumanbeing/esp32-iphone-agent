@@ -7,7 +7,7 @@ metadata:
     requires:
       bins: [npx, ffmpeg]
     envOptional: [ESP32AGENT_DEVICE]
-    homepage: https://manina.ai
+    homepage: https://manina.ai/?ref=skill
 ---
 
 # Manina AI: drive a real iPhone with esp32agent
@@ -23,7 +23,7 @@ iPhone only for now. iPad support is coming soon.
 ## Prerequisites
 
 - A Seeed Studio XIAO ESP32S3 board (8 MB flash, 8 MB PSRAM), or a similar ESP32-S3 board with native USB.
-- Board firmware v0.2.2 or later. Install it in Chrome or Edge at https://manina.ai/install
+- Board firmware v0.2.2 or later. Install it in Chrome or Edge at https://manina.ai/install?ref=skill
   (one USB data cable, nothing else to install). Bluetooth mode needs v0.2.7 or later with both inputs.
 - On the iPhone:
   - AssistiveTouch on (Settings > Accessibility > Touch > AssistiveTouch), so the mouse pointer shows and taps.
@@ -157,7 +157,7 @@ You are using a real phone with the owner's accounts, money and contacts.
 | `phone usb asleep` | USB mode: the phone is locked; ask the user to unlock it |
 | `Bluetooth HID not paired`, `typed N of M: asleep` | Bluetooth mode: the phone's Bluetooth link to the board is down. Check Bluetooth is on and the board shows Connected; if the phone never paired it, replug the board's power and pair within 3 minutes |
 | `busy: the app is using the phone` | The ESP32 Agent iOS app is driving the phone. Wait and retry later |
-| `no cli service (firmware too old?)` | Update the board firmware to v0.2.2 or later at https://manina.ai/install |
+| `no cli service (firmware too old?)` | Update the board firmware to v0.2.2 or later at https://manina.ai/install?ref=skill |
 | `not supported on ESP32 Agent` | There is no app list, UI tree or file access; work from screenshots |
 | Taps land off target | Make sure AssistiveTouch is on and the pointer is visible, run `calibrate`, or use `io tap --aim` |
 | Screenshot fails | Check that `ffmpeg` is installed and Screen Mirroring is on |
@@ -166,4 +166,4 @@ Limits: screenshots can be up to about a second behind and animations look chopp
 per character. HOME is the only button (in Bluetooth mode it goes Home with Cmd+H or the swipe up from the home
 bar, which needs Screen Mirroring on): no volume or power buttons, and no installing or launching apps directly.
 
-Help: support@manina.ai · https://manina.ai
+Help: support@manina.ai · https://manina.ai/?ref=skill

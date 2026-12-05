@@ -143,6 +143,7 @@ fun HomeScreen(vm: AppViewModel, run: RunState?, instruction: Instruction, instr
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Hero(vm, run, block, editing, instruction, name)
             DemoBanner(vm)
+            if (vm.miuiPopupsOff && vm.boardAddress != null && !running) MiuiPopupsHint()
             vm.notice?.let { Notice(it, vm.noticeOk) }
             if (rec.busy || rec.error != null) {
                 val app = vm.getApplication<ai.manina.agent.App>()
@@ -250,6 +251,17 @@ fun Notice(text: String, ok: Boolean = false) = Row(Modifier.fillMaxWidth().padd
     horizontalArrangement = Arrangement.spacedBy(Space.s)) {
     Icon(if (ok) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline, null, tint = if (ok) p.ok else p.warning, modifier = Modifier.size(17.dp).padding(top = 1.dp))
     Text(text, style = Type.footnote, color = p.muted)
+}
+
+/** Xiaomi only: a tap opens MIUI's permission page for this app (the run still works without it, slower). */
+@Composable
+private fun MiuiPopupsHint() {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().clickable { ai.manina.agent.run.Miui.openPermissions(context) }
+        .padding(horizontal = Space.xl, vertical = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        Icon(Icons.Filled.ErrorOutline, null, tint = p.warning, modifier = Modifier.size(17.dp).padding(top = 1.dp))
+        Text(stringResource(R.string.miui_popups_off), style = Type.footnote, color = p.accent)
+    }
 }
 
 @Composable

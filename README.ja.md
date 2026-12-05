@@ -83,7 +83,7 @@ AI コーディングアシスタント（Claude Code、Codex、Cursor、Copilot
 
 ## しくみ
 
-はじめての方は [AI による iPhone の操作](https://manina.ai/ai-control-iphone) と [Manina AI のしくみ](https://manina.ai/how-it-works) もご覧ください。
+はじめての方は [AI による iPhone の操作](https://manina.ai/ai-control-iphone?ref=github) と [Manina AI のしくみ](https://manina.ai/how-it-works?ref=github) もご覧ください。
 
 ```text
 iPhone ──画面ミラーリング (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :7201)
@@ -107,14 +107,14 @@ iPhone ──画面ミラーリング (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 
 
 | 部品 | メモ |
 |---|---|
-| **ESP32-S3 ボード** | 通常版の [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)（8 MB PSRAM。Sense や Plus **ではない**もの）、約 $7（[Amazon](https://amzn.to/3U6QKiz)\* · [購入ガイド](https://manina.ai/docs/hardware)）。 |
+| **ESP32-S3 ボード** | 通常版の [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)（8 MB PSRAM。Sense や Plus **ではない**もの）、約 $7（[Amazon](https://amzn.to/3U6QKiz)\* · [購入ガイド](https://manina.ai/docs/hardware?ref=github)）。 |
 | **USB-C ケーブル** | 短いデータ通信用 USB-C ケーブル。例：[Anker 60W 1 ft](https://amzn.to/4yvNyvi)\*（Bluetooth モードでは外部 USB 電源を使用）。 |
 | **iPhone** | iOS 18+（App Store）または [TestFlight](https://testflight.apple.com/join/1xQHgJcA) で iOS 16.4+（iPhone 8 / X を含む）。USB-C 機は直挿し、Lightning 機は Bluetooth モードまたはカメラアダプタを使用。 |
 | **ビジョンモデル** | 内蔵の無料ライン、[Manina API](https://manina.ai/ja?ref=github)、または任意の OpenAI 互換ビジョンエンドポイント。 |
 
-<sub>\* アフィリエイトリンク（Amazon アソシエイト）。対応ボードやアダプタの詳細は <a href="https://manina.ai/docs/hardware">ハードウェアガイド</a> · <a href="https://manina.ai/esp32-iphone-agent-setup">セットアップガイド</a> を参照してください。</sub>
+<sub>\* アフィリエイトリンク（Amazon アソシエイト）。対応ボードやアダプタの詳細は <a href="https://manina.ai/docs/hardware?ref=github">ハードウェアガイド</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">セットアップガイド</a> を参照してください。</sub>
 
-1. **ボードを書き込む：** Chrome または Edge で **[manina.ai/ja/install](https://manina.ai/ja/install)** を開き、USB 経由で書き込みます（約 30 秒）。
+1. **ボードを書き込む：** Chrome または Edge で **[manina.ai/ja/install](https://manina.ai/ja/install?ref=github)** を開き、USB 経由で書き込みます（約 30 秒）。
 2. **ESP32 Agent を入れる：** **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** からインストールします。
 3. **アプリ内の 4 ステップを完了する：** BLE ペアリング → 画面ミラーリングで *ESP32 Agent* を選択 → AssistiveTouch をオン（自動較正）→ 無料 AI ラインを選ぶか API キーを設定。
 4. **タスクを実行する：** 目標（例：*"Open Settings and go to Wi-Fi"*）を入力して **Start** をタップします（Siri、ショートカット、ウィジェット、コントロールセンターからも起動可能）。
@@ -122,7 +122,7 @@ iPhone ──画面ミラーリング (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 
 <details>
 <summary><b>実験的ボード・ソースからのファームウェア／iOS アプリのビルド（Xcode & arduino-cli）</b></summary>
 
-- **実験的ボード：** **M5Stack StopWatch**（バッテリー内蔵の丸型画面 ESP32-S3、Bluetooth 専用。[manina.ai/ja/install?board=m5stopwatch](https://manina.ai/ja/install?board=m5stopwatch) から書き込み、TestFlight 1.0.9+ が必要）。カスタム Bluetooth HID と Zectrix Note 4 の資料：[docs/bluetooth-hid.md](docs/bluetooth-hid.md) · [docs/note4-bluetooth.md](docs/note4-bluetooth.md)。
+- **実験的ボード：** **M5Stack StopWatch**（バッテリー内蔵の丸型画面 ESP32-S3、Bluetooth 専用。[manina.ai/ja/install?board=m5stopwatch](https://manina.ai/ja/install?board=m5stopwatch&ref=github) から書き込み、TestFlight 1.0.9+ が必要）。カスタム Bluetooth HID と Zectrix Note 4 の資料：[docs/bluetooth-hid.md](docs/bluetooth-hid.md) · [docs/note4-bluetooth.md](docs/note4-bluetooth.md)。
 - **ファームウェアをソースからビルド・書き込み**（[arduino-cli](https://arduino.github.io/arduino-cli/) + ESP32 core 3.3.x + `NimBLE-Arduino@2.5.1`。`nimble_cfg.h` の BLE バッファ設定を適用するため必ず `flash.sh` を使用）：
   ```bash
   arduino-cli lib install "NimBLE-Arduino@2.5.1"
@@ -140,7 +140,7 @@ iPhone ──画面ミラーリング (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 
 
 ## コーディングエージェントから使う（MCP & CLI）
 
-iOS アプリなしで、パソコンから Bluetooth または Wi-Fi（`esp32agent net join`）経由で [`esp32agent`](https://manina.ai/docs/cli)（ボード fw v0.2.2+、MCP Registry `io.github.onehumanbeing/esp32agent`）を使って実機 iPhone を操作できます。ガイド：[iPhone MCP サーバー](https://manina.ai/iphone-mcp) · [Claude Code 手順](https://manina.ai/claude-code-iphone) · [CLI ドキュメント](cli/README.md) · [エージェントスキル](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt)（[全文](https://manina.ai/llms-full.txt)） · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="Glama 上の esp32-iphone-agent MCP サーバー" height="18" align="absmiddle"></a>
+iOS アプリなしで、パソコンから Bluetooth または Wi-Fi（`esp32agent net join`）経由で [`esp32agent`](https://manina.ai/docs/cli?ref=github)（ボード fw v0.2.2+、MCP Registry `io.github.onehumanbeing/esp32agent`）を使って実機 iPhone を操作できます。ガイド：[iPhone MCP サーバー](https://manina.ai/iphone-mcp?ref=github) · [Claude Code 手順](https://manina.ai/claude-code-iphone?ref=github) · [CLI ドキュメント](cli/README.md) · [エージェントスキル](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt)（[全文](https://manina.ai/llms-full.txt)） · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="Glama 上の esp32-iphone-agent MCP サーバー" height="18" align="absmiddle"></a>
 
 ```bash
 # Claude Code プラグイン (MCP サーバー + スキル)
@@ -174,6 +174,22 @@ hermes plugins install \
 
 </details>
 
+### 事例：Midscene による自然言語 E2E テスト
+
+[`@midscene/ios-esp32`](https://github.com/web-infra-dev/midscene-test-everything/tree/main/packages/ios-esp32)（`esp32agent` ベースの Midscene Connect アダプター）を使うと、[Midscene](https://github.com/web-infra-dev/midscene) がこのボード経由で未改造の iPhone 上で `aiAct` / `aiAssert` / `aiQuery` テストを実行し、ステップごとのリプレイレポートを生成できます。開発者モード、Xcode 署名、WebDriverAgent は不要です。作者は [@await-ovo](https://github.com/await-ovo)（[#227](https://github.com/onehumanbeing/esp32-iphone-agent/issues/227)）。[詳しいガイド](https://manina.ai/docs/midscene?ref=github)。
+
+```bash
+npx @midscene/ios-esp32   # http://127.0.0.1:5820 で Midscene Connect を起動
+```
+
+```ts
+import { agentOverConnectProtocol } from '@midscene/connect';
+
+const agent = await agentOverConnectProtocol({ url: 'http://127.0.0.1:5820' });
+await agent.aiAct('Open Settings and tap General');
+await agent.aiAssert('The General settings page is visible');
+```
+
 ## アーキテクチャ・制限・リファレンス
 
 ```text
@@ -185,7 +201,7 @@ harness/    無線 devicectl 開発ループ (Mac → iPhone アプリ → ボ�
 docs/       BLE プロトコル (ble-protocol.md)、トレース出力、ボード資料
 ```
 
-- **主な制限：** AirPlay の送信元は **iPhone / iPad** である必要があります（macOS の画面ミラーリングは非対応）。ミラー映像は `480×1040`・最大 5 fps。パスコード画面、Apple Pay、DRM 動画は AirPlay 上で非表示になります。iPhone はロック解除・縦向きで使用してください（iPad は縦横どちらの全画面にも対応）。中国語入力は `Ctrl+Space` でピンイン入力します（絵文字は非対応）。うまく動かないときは [トラブルシューティング](https://manina.ai/troubleshooting) を参照してください。
+- **主な制限：** AirPlay の送信元は **iPhone / iPad** である必要があります（macOS の画面ミラーリングは非対応）。ミラー映像は `480×1040`・最大 5 fps。パスコード画面、Apple Pay、DRM 動画は AirPlay 上で非表示になります。iPhone はロック解除・縦向きで使用してください（iPad は縦横どちらの全画面にも対応）。中国語入力は `Ctrl+Space` でピンイン入力します（絵文字は非対応）。うまく動かないときは [トラブルシューティング](https://manina.ai/troubleshooting?ref=github) を参照してください。
 
 <details>
 <summary><b>カスタムモデル・プロンプト・無線開発ハーネス・ロードマップ</b></summary>

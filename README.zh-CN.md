@@ -29,6 +29,8 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
   <a href="https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20HF-Manina--4B--HD--1.0-111111?style=flat-square" alt="Hugging Face Model: Manina-4B-HD-1.0"></a>
   <a href="https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%94%A8-111111?style=flat-square" alt="Hugging Face Demo Space"></a>
   <a href="https://arxiv.org/abs/2612.00985"><img src="https://img.shields.io/badge/arXiv-2612.00985-111111?style=flat-square" alt="arXiv: 2612.00985"></a>
+  <a href="https://paperswithcode.co/api/v1/papers/2612.00985/leaderboard-badge-link?eval=51962"><img src="https://paperswithcode.co/api/v1/papers/2612.00985/leaderboard-badge.svg?eval=51962&live=1" alt="Papers with Code: #3 on iOSWorld (Vision-only)"></a>
+  <a href="https://paperswithcode.co/api/v1/papers/2612.00985/leaderboard-badge-link?eval=51835"><img src="https://img.shields.io/badge/ScreenSpot--v2%20mobile-96.81%25-111111?style=flat-square" alt="ScreenSpot-v2 mobile: 96.81%"></a>
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/onehumanbeing/esp32-iphone-agent/ci.yml?style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/iOS-16.4%2B-111111?style=flat-square&logo=apple" alt="iOS 16.4+">
@@ -83,7 +85,7 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 
 ## 工作原理
 
-第一次了解？先看 [让 AI 操控 iPhone](https://manina.ai/zh/ai-control-iphone) 与 [Manina AI 工作原理](https://manina.ai/zh/how-it-works)。
+第一次了解？先看 [让 AI 操控 iPhone](https://manina.ai/zh/ai-control-iphone?ref=github) 与 [Manina AI 工作原理](https://manina.ai/zh/how-it-works?ref=github)。
 
 ```text
 iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TCP :7201)
@@ -107,14 +109,14 @@ iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TC
 
 | 部件 | 说明 |
 |---|---|
-| **ESP32-S3 板子** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) 普通版（8 MB PSRAM；**非** Sense / Plus），淘宝约 40–50 元，海外见 [Amazon](https://amzn.to/3U6QKiz)\* · [购买指南](https://manina.ai/zh/docs/hardware)。 |
+| **ESP32-S3 板子** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) 普通版（8 MB PSRAM；**非** Sense / Plus），淘宝约 40–50 元，海外见 [Amazon](https://amzn.to/3U6QKiz)\* · [购买指南](https://manina.ai/zh/docs/hardware?ref=github)。 |
 | **USB-C 数据线** | 短款 USB-C 对 USB-C 数据线，如 [Anker 60W 1 英尺](https://amzn.to/4yvNyvi)\*（蓝牙模式下改接充电头/充电宝）。 |
 | **iPhone** | iOS 18+（App Store 版）或 iOS 16.4+ 配 [TestFlight](https://testflight.apple.com/join/1xQHgJcA) 1.0.9+（含 iPhone 8 / X）。USB-C 直插；Lightning 走蓝牙模式或配相机转换器。 |
 | **视觉模型** | 内置免费体验线、[Manina API](https://manina.ai/zh?ref=github)，或任意兼容 OpenAI 接口的视觉模型。 |
 
-<sub>\* 亚马逊联盟推广链接。选型、线材与转接头排查见：<a href="https://manina.ai/zh/docs/hardware">硬件指南</a> · <a href="https://manina.ai/zh/esp32-iphone-agent-setup">安装设置指南</a>。</sub>
+<sub>\* 亚马逊联盟推广链接。选型、线材与转接头排查见：<a href="https://manina.ai/zh/docs/hardware?ref=github">硬件指南</a> · <a href="https://manina.ai/zh/esp32-iphone-agent-setup?ref=github">安装设置指南</a>。</sub>
 
-1. **网页刷固件：** 用 Chrome 或 Edge 打开 **[manina.ai/zh/install](https://manina.ai/zh/install)**，USB 插上板子半分钟刷完。
+1. **网页刷固件：** 用 Chrome 或 Edge 打开 **[manina.ai/zh/install](https://manina.ai/zh/install?ref=github)**，USB 插上板子半分钟刷完。
 2. **安装 App：** 在 iPhone 上加入 **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** 安装 **ESP32 Agent**。
 3. **App 内四步引导：** 蓝牙配对 → 控制中心「屏幕镜像」连 *ESP32 Agent* → 开启辅助触控自动校准指针 → 选免费模型线路或填入 API Key。
 4. **开始任务：** 输入目标（如 *“打开设置，进入无线局域网”*）点 **Start**；也支持 Siri、快捷指令、小组件与控制中心触发。
@@ -122,7 +124,7 @@ iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TC
 <details>
 <summary><b>实验性硬件与从源码编译固件 / iOS App（Xcode & arduino-cli）</b></summary>
 
-- **实验性板型：** **M5Stack StopWatch**（自带电池圆屏 ESP32-S3，仅蓝牙模式，屏显步数与结果、按键暂停/停止；在 [manina.ai/install?board=m5stopwatch](https://manina.ai/install?board=m5stopwatch) 刷机，需 TestFlight 1.0.9+）。蓝牙键鼠与 Zectrix Note 4 说明见 [docs/bluetooth-hid.zh-CN.md](docs/bluetooth-hid.zh-CN.md) · [docs/note4-bluetooth.zh-CN.md](docs/note4-bluetooth.zh-CN.md)。
+- **实验性板型：** **M5Stack StopWatch**（自带电池圆屏 ESP32-S3，仅蓝牙模式，屏显步数与结果、按键暂停/停止；在 [manina.ai/install?board=m5stopwatch](https://manina.ai/install?board=m5stopwatch&ref=github) 刷机，需 TestFlight 1.0.9+）。蓝牙键鼠与 Zectrix Note 4 说明见 [docs/bluetooth-hid.zh-CN.md](docs/bluetooth-hid.zh-CN.md) · [docs/note4-bluetooth.zh-CN.md](docs/note4-bluetooth.zh-CN.md)。
 - **从源码编译烧录固件**（需 [arduino-cli](https://arduino.github.io/arduino-cli/)、ESP32 core 3.3.x 与 `NimBLE-Arduino@2.5.1`；务必用 `flash.sh` 以生效 `nimble_cfg.h` 蓝牙缓冲区配置）：
   ```bash
   arduino-cli lib install "NimBLE-Arduino@2.5.1"
@@ -140,7 +142,7 @@ iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TC
 
 ## 在编程 Agent 里使用（MCP & CLI）
 
-电脑端无需安装 iPhone App，直接通过蓝牙或同局域网 Wi-Fi（`esp32agent net join`）用 [`esp32agent`](https://manina.ai/zh/docs/cli)（固件 v0.2.2+，MCP Registry `io.github.onehumanbeing/esp32agent`）操控真机。详见：[iPhone MCP 服务器](https://manina.ai/zh/iphone-mcp) · [Claude Code 教程](https://manina.ai/zh/claude-code-iphone) · [cli/README.md](cli/README.md) · [Agent Skill](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt)（[完整版](https://manina.ai/llms-full.txt)） · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="esp32-iphone-agent MCP server on Glama" height="18" align="absmiddle"></a>
+电脑端无需安装 iPhone App，直接通过蓝牙或同局域网 Wi-Fi（`esp32agent net join`）用 [`esp32agent`](https://manina.ai/zh/docs/cli?ref=github)（固件 v0.2.2+，MCP Registry `io.github.onehumanbeing/esp32agent`）操控真机。详见：[iPhone MCP 服务器](https://manina.ai/zh/iphone-mcp?ref=github) · [Claude Code 教程](https://manina.ai/zh/claude-code-iphone?ref=github) · [cli/README.md](cli/README.md) · [Agent Skill](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt)（[完整版](https://manina.ai/llms-full.txt)） · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="esp32-iphone-agent MCP server on Glama" height="18" align="absmiddle"></a>
 
 ```bash
 # Claude Code 插件（含 MCP 服务器 + Skill）
@@ -174,6 +176,22 @@ hermes plugins install \
 
 </details>
 
+### 案例：用 Midscene 跑自然语言 E2E 测试
+
+通过 [`@midscene/ios-esp32`](https://github.com/web-infra-dev/midscene-test-everything/tree/main/packages/ios-esp32)（基于 `esp32agent` 的 Midscene Connect 适配器），[Midscene](https://github.com/web-infra-dev/midscene) 可以借助本板在未改动的 iPhone 上运行 `aiAct` / `aiAssert` / `aiQuery` 测试，并生成逐步回放报告。无需开发者模式、Xcode 签名或 WebDriverAgent。由 [@await-ovo](https://github.com/await-ovo) 实现（[#227](https://github.com/onehumanbeing/esp32-iphone-agent/issues/227)）。[完整指南](https://manina.ai/zh/docs/midscene?ref=github)。
+
+```bash
+npx @midscene/ios-esp32   # 在 http://127.0.0.1:5820 启动 Midscene Connect
+```
+
+```ts
+import { agentOverConnectProtocol } from '@midscene/connect';
+
+const agent = await agentOverConnectProtocol({ url: 'http://127.0.0.1:5820' });
+await agent.aiAct('Open Settings and tap General');
+await agent.aiAssert('The General settings page is visible');
+```
+
 ## 目录结构、限制与开发参考
 
 ```text
@@ -185,7 +203,7 @@ harness/    无线开发闭环 (Mac devicectl → Wi-Fi 装 App → 经 App 刷�
 docs/       蓝牙协议 (ble-protocol.md)、轨迹导出、旧版与板型说明
 ```
 
-- **主要限制：** AirPlay 源必须是 **iPhone / iPad**（不支持 macOS 屏幕镜像）；镜像流最高 `480×1040 @ 5 fps`；iOS 系统在镜像中会隐藏锁屏密码、Apple Pay 与 DRM 视频；任务期间需保持解锁竖屏（iPad 支持横竖屏全屏运行）；中文通过板子键盘走拼音输入（`Ctrl+Space` 切中英，不含 emoji）。遇到连接问题见[故障排查](https://manina.ai/zh/troubleshooting)。
+- **主要限制：** AirPlay 源必须是 **iPhone / iPad**（不支持 macOS 屏幕镜像）；镜像流最高 `480×1040 @ 5 fps`；iOS 系统在镜像中会隐藏锁屏密码、Apple Pay 与 DRM 视频；任务期间需保持解锁竖屏（iPad 支持横竖屏全屏运行）；中文通过板子键盘走拼音输入（`Ctrl+Space` 切中英，不含 emoji）。遇到连接问题见[故障排查](https://manina.ai/zh/troubleshooting?ref=github)。
 
 <details>
 <summary><b>自定义模型提示词、无线 Harness 调试与路线图</b></summary>
@@ -240,7 +258,7 @@ docs/       蓝牙协议 (ble-protocol.md)、轨迹导出、旧版与板型说�
 ```
 
 - **负责任地使用：** 请仅在本人拥有或获授权的设备与账号上使用，遵守目标 App 服务条款，并随时保持可中断。
-- **参与贡献与联系：** PR 请基于最新 `main` 提交（[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)；[`release-1.0`](https://github.com/onehumanbeing/esp32-iphone-agent/tree/release-1.0) 仅作提审归档）。联系邮箱：[support@manina.ai](mailto:support@manina.ai) · 官网：[manina.ai](https://manina.ai)。
+- **参与贡献与联系：** PR 请基于最新 `main` 提交（[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)；[`release-1.0`](https://github.com/onehumanbeing/esp32-iphone-agent/tree/release-1.0) 仅作提审归档）。联系邮箱：[support@manina.ai](mailto:support@manina.ai) · 官网：[manina.ai](https://manina.ai/?ref=github)。
 - **致谢：** [UxPlay](https://github.com/FDH2/UxPlay) · [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) · [M5Unified](https://github.com/m5stack/M5Unified) & [M5GFX](https://github.com/m5stack/M5GFX) · [Arduino ESP32](https://github.com/espressif/arduino-esp32) & [TinyUSB](https://github.com/hathach/tinyusb) · [@cy41](https://github.com/cy41)（[#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94)）。
 - **许可证与署名要求：** 主体采用 [MIT](LICENSE)；`hardware/hid_bridge/src/airplay/`（移植自 UxPlay）采用 [GPL-3.0](hardware/hid_bridge/src/airplay/LICENSE-GPL.md)（链接该模块的固件二进制按 GPL-3.0 分发）；[`skills/`](skills/) 采用 [MIT-0](skills/LICENSE)。**基于本项目二次开发或演示？** 请保留 [LICENSE](LICENSE) 并在 README、视频和帖子中注明 **[ESP32 iPhone Agent by Henry Yuan](https://github.com/onehumanbeing/esp32-iphone-agent)**（详见 [NOTICE](NOTICE)）。
 

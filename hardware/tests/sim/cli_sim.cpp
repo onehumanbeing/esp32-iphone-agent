@@ -200,7 +200,8 @@ int main(int argc, char **argv) {
       fprintf(stderr, "cmd: %s\n", line.c_str());
       size_t sp = line.find(' ');
       std::string id = line.substr(0, sp), rest = sp == std::string::npos ? "" : line.substr(sp + 1);
-      if (rest == "stream on") { streaming = true; sent = 0; seq++; }  // resend the GOP from the IDR
+      // `stream on at MS` (#102): the sim keeps no resume point, so it starts over from the IDR like `stream on`
+      if (rest == "stream on" || rest.rfind("stream on at ", 0) == 0) { streaming = true; sent = 0; seq++; }
       if (rest == "stream off") streaming = false;
       if (rest == "snap") {
         // Mirror firmware doSnap: frozen → freeze err; wait_idr only while AP streaming → keyframe;

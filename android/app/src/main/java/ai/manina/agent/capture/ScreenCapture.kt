@@ -19,6 +19,9 @@ import kotlinx.coroutines.delay
 
 class SecureScreen : Exception("the screen is protected (all black)")
 
+/** How long an all-black frame is read again before the screen counts as protected. */
+private const val BLACK_WAIT_MS = 3_000L
+
 class ScreenCapture(private val context: Context, private val projection: MediaProjection) {
     private val thread = HandlerThread("capture").apply { start() }
     private val handler = Handler(thread.looper)
@@ -64,7 +67,15 @@ class ScreenCapture(private val context: Context, private val projection: MediaP
             delay(100)
         }
         val b = bitmap ?: throw IllegalStateException("no screen frame arrived")
-        val shot = Shot.make(b, display.rotation)
+        var shot = Shot.make(b, display.rotation)
+        // An app starting in dark mode shows an all-black window for a moment (Redmi Note 11, Android 13: every task
+        // after dark mode was turned on ended as "protected"). Read again; only a screen that stays black is secure.
+        var waited = 0L
+        while (Shot.allBlack(shot.gray) && waited < BLACK_WAIT_MS) {
+            delay(200); waited += 200
+            if (stopped) throw IllegalStateException("screen capture stopped")
+            synchronized(lock) { latest?.let { toBitmap(it) } }?.let { shot = Shot.make(it, display.rotation) }
+        }
         if (Shot.allBlack(shot.gray)) throw SecureScreen()
         return shot
     }

@@ -227,6 +227,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var hidPresent by mutableStateOf(PointerModes.present(application, app.store.get("board_name")))
         private set
 
+    /** Xiaomi: "Display pop-up windows while running in the background" is off, so the app can't open apps itself. */
+    var miuiPopupsOff by mutableStateOf(false)
+        private set
+
+    fun refreshMiuiPopups() { miuiPopupsOff = !ai.manina.agent.run.Miui.backgroundStartAllowed(app) }
+
     fun refreshPointerMode() {
         pointerMode = PointerModes.detect(app, boardName)
         hidPresent = PointerModes.present(app, boardName)
