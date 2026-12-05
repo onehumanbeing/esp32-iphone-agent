@@ -14,6 +14,18 @@ final class PayGuardTests: XCTestCase {
         XCTAssertEqual(PayGuard.kind("挂断"), .irreversible)
     }
 
+    /// 2026-12-03: an App Store ad's free download was tapped during an unrelated task.
+    func testInstallButtonsAskUnlessTheTaskWantsAnInstall() {
+        for label in ["获取", "免费下载", "安装", "Get", "INSTALL", "立即下载"] { XCTAssertTrue(PayGuard.installs(label), label) }
+        for label in ["获取验证码", "下载中心说明文字很长的一句话", "Get started now", "已下载", "g"] {
+            XCTAssertFalse(PayGuard.installs(label), label)
+        }
+        XCTAssertNil(PayGuard.kind("获取"), "not a payment: bulk loops keep treating it as a plain tap")
+        XCTAssertTrue(PayGuard.wantsInstall("打开 App Store 下载微信"))
+        XCTAssertTrue(PayGuard.wantsInstall("Install Duolingo from the App Store"))
+        XCTAssertFalse(PayGuard.wantsInstall("打开 App Store 看看今日推荐"))
+    }
+
     func testLabelsThatOnlyMentionIt() {
         XCTAssertNil(PayGuard.kind("支付方式"))
         XCTAssertNil(PayGuard.kind("付款码"))

@@ -30,7 +30,7 @@ enum TapText {
         let boxed = lines.filter { $0.box.count == 4 }
         let exact = boxed.filter { norm($0.text) == want }
         let hits = exact.isEmpty ? boxed.filter { norm($0.text).contains(want) } : exact
-        let spots = hits.map { spot(want, $0, size) }
+        let spots = hits.map { spot(want, $0, size, row: boxed) }
         guard let first = spots.first else { return .none }
         if spots.count > 1 { return .several(spots.prefix(4).map { "\($0.x) \($0.y)" }) }
         return .at(x: first.x, y: first.y)
@@ -45,7 +45,8 @@ enum TapText {
         }
     }
 
-    private static func spot(_ want: String, _ line: (text: String, box: [Int]), _ size: CGSize) -> (x: Int, y: Int) {
+    private static func spot(_ want: String, _ line: (text: String, box: [Int]), _ size: CGSize,
+                             row lines: [(text: String, box: [Int])] = []) -> (x: Int, y: Int) {
         let b = line.box.map(Double.init)
         let text = norm(line.text)
         var x = (b[0] + b[2]) / 2
@@ -55,12 +56,25 @@ enum TapText {
         }
         var y = (b[1] + b[3]) / 2
         // a tab's label under its icon at the screen's foot: the tap goes on the icon (Henry 2026-11-18: a tap on
-        // 订单's label at 963 left the home tab up; at 950 it opened the orders)
-        if y > tabBar * size.height, text.count <= 4 { y = max(y - 1.5 * (b[3] - b[1]), tabBar * size.height) }
+        // 订单's label at 963 left the home tab up; at 950 it opened the orders). Only in a tab bar, other labels beside
+        // it on its row: a lone button there (Duolingo's 继续 / 不，谢谢 at 910-922) was moved to 880, above its top
+        // edge, and missed 13 times in 3 user runs (2026-12-05)
+        if y > tabBar * size.height, text.count <= 4, inTabBar(line, among: lines) {
+            y = max(y - 1.5 * (b[3] - b[1]), tabBar * size.height)
+        }
         return (Int(x / size.width * 1000), Int(y / size.height * 1000))
     }
 
     static let tabBar = 0.88  // below this share of the height: the tab bar
+
+    /// A tab bar: at least two other short labels on the line's row (their middles within its height of its middle).
+    static func inTabBar(_ line: (text: String, box: [Int]), among lines: [(text: String, box: [Int])]) -> Bool {
+        let b = line.box, mid = Double(b[1] + b[3]) / 2, h = Double(b[3] - b[1])
+        let beside = lines.filter { l in
+            l.box.count == 4 && l.box != b && norm(l.text).count <= 6 && abs(Double(l.box[1] + l.box[3]) / 2 - mid) <= h
+        }
+        return beside.count >= 2
+    }
 
     /// Letters and digits only, full-width folded: OCR reads "(中心店)" as "（中心店）" or drops the brackets.
     static func norm(_ s: String) -> String {

@@ -523,7 +523,12 @@ enum TypeStop {
         let newLetters = max(0, now.filter(\.isASCII).count - was.filter(\.isASCII).count)
         // nothing seen growing: the keys may have gone nowhere, so nothing is deleted
         let grew = max(0, Self.fieldText(after, minus: []).count - Self.fieldText(before, minus: []).count)
-        guard grew > 0 else {  // nothing new read in the field: OCR missed it, or it has no focus; unknown, so kept
+        // the screen's text shrank as the keys went in (a search page swapped its suggestions for "No Results for
+        // 'mianban'"), yet the text's own pinyin is there as new letters: the English keyboard, not "unread"
+        // (2026-12-04, 13 Pro Settings search; user runs: 面板, 电动车, 收纳盒 left as pinyin, the model told to look)
+        let lettersOnly = grew == 0 && !Self.hanCame(text, in: now, was: was) && Self.pinyinVisible(text, in: now, was: was)
+        if lettersOnly { DebugLog.write("type: fast, the screen's text did not grow, but the pinyin shows as letters") }
+        guard grew > 0 || lettersOnly else {  // nothing new read in the field: OCR missed it, or it has no focus; unknown, so kept
             DebugLog.write("type: fast, nothing new read in the field; not typed again")
             return .unread
         }
@@ -531,7 +536,7 @@ enum TypeStop {
         // letters, the ratio missed it, a few letters were deleted and the rest stayed), Zhuyin symbols, digits,
         // other characters. Everything typed is deleted (a key makes at most one character), ctrl+space, again;
         // the same result twice means ctrl+space went round (or did nothing) without Pinyin: stop, never a loop.
-        if let kind = Self.foreign(text, before: before, after: after, pinyinKnown: source?.state == .pinyin) {
+        if !lettersOnly, let kind = Self.foreign(text, before: before, after: after, pinyinKnown: source?.state == .pinyin) {
             let keys = try await eraseForeign(kind, keys: keys, grew: grew, before: before)
             // iPad: the first ctrl+space right after Spotlight did nothing (2026-11-17): one more press there
             if tried.contains(kind), !(DeviceKind.isPad && tried == [kind]) {

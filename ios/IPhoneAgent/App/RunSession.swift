@@ -719,8 +719,15 @@ extension AppModel {
     /// Notification actions; tapping the notification itself opens the review.
     func notificationAction(_ action: Notifier.Action?, run: String, kind: Notifier.Kind? = nil) {
         if action == .report || (action == nil && kind == .trouble) {
-            review = nil  // the confirmation sits on the root view
-            askDiagnostics = true
+            // the confirmation sits on the root view: asked once the review cover is gone. Both in one tick, iOS 16
+            // presented it from the cover's dismissal and could abort (Organizer, 1.0.13 (29), iPhone X 16.7.12: an
+            // NSException in -presentViewController run from a transition's completion)
+            guard reviewShown else { review = nil; askDiagnostics = true; return }
+            review = nil
+            Task { @MainActor [weak self] in
+                for _ in 0..<20 where self?.reviewShown == true { try? await Task.sleep(nanoseconds: 100_000_000) }
+                self?.askDiagnostics = true
+            }
             return
         }
         switch action {
