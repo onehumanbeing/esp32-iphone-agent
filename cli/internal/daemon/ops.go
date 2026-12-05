@@ -334,7 +334,7 @@ func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
 		case "swipe":
 			x1, y1 := pt(0)
 			x2, y2 := pt(2)
-			return p.Swipe(ctx, x1, y1, x2, y2, true)
+			return p.Swipe(ctx, x1, y1, x2, y2, !req.Flick)
 		}
 		return nil
 	}()

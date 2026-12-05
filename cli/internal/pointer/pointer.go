@@ -797,29 +797,48 @@ func (p *Pointer) GoHome(ctx context.Context) error {
 	if p.Android != nil && p.Android() {
 		return p.Key(ctx, AndroidHome)
 	}
-	tries := []func() error{
-		func() error { return p.send(ctx, "homescreen") },
-		func() error { return p.Key(ctx, "cmd+h") },
-		func() error {
-			if !p.Calibrated() {
-				if err := p.Calibrate(ctx); err != nil {
-					return err
-				}
+	// Over Bluetooth the board refuses the Home key and iOS ignores Cmd+H (iPhone 15, 2026-12-06): waiting out Cmd+H
+	// only added ~5 s, so after a refused Home key it goes straight to the flick, and flicks once more if the first
+	// one left the screen as it was (the app does the same over Bluetooth).
+	bluetooth := false
+	flick := func() error {
+		if !p.Calibrated() {
+			if err := p.Calibrate(ctx); err != nil {
+				return err
 			}
-			return p.HomeSwipe(ctx)
+		}
+		return p.HomeSwipe(ctx)
+	}
+	tries := []func() error{
+		func() error {
+			err := p.send(ctx, "homescreen")
+			bluetooth = err != nil && strings.Contains(err.Error(), "Bluetooth")
+			return err
 		},
+		func() error {
+			if bluetooth {
+				return errSkipped
+			}
+			return p.Key(ctx, "cmd+h")
+		},
+		flick,
+		flick,
 	}
 	var last error
 	for i, try := range tries {
 		before, sent := p.frame(), time.Now()
 		err := try()
+		if err == errSkipped {
+			continue
+		}
 		if err != nil && strings.HasPrefix(err.Error(), "busy") {
 			return err
 		}
 		if err == nil && before == nil && i != 1 {
 			return nil // no video to check against: trust the Home key, and after Cmd+H still flick (as before)
 		}
-		if err == nil && before != nil && p.changedSince(ctx, before, sent) {
+		// a flick whose last report failed over Bluetooth can still have gone Home (2026-12-06): the screen decides
+		if (err == nil || i >= 2) && before != nil && p.changedSince(ctx, before, sent) {
 			return nil
 		}
 		last = err
@@ -827,7 +846,7 @@ func (p *Pointer) GoHome(ctx context.Context) error {
 	if last != nil {
 		return last
 	}
-	return errors.New("the Home Screen did not come up (Home key, Cmd+H and the swipe up all left the screen as it was)")
+	return errors.New("the Home Screen did not come up (Home key, Cmd+H and two swipes up all left the screen as it was)")
 }
 
 func (p *Pointer) frame() image.Image {
@@ -862,10 +881,30 @@ func later(a, b time.Time) time.Time {
 	return b
 }
 
-// HomeSwipe is a real home-bar flick (a flick, not a rest: resting opens the app switcher).
+var errSkipped = errors.New("skipped")
+
+// HomeSwipe is a real home-bar flick (a flick, not a rest: resting opens the app switcher). The press starts below
+// the screen's bottom edge as aimed and is then pushed further down, so the edge stops the pointer on the home bar:
+// a pointer that had drifted up started the flick inside the app, which only scrolled it (iPhone 15, 2026-12-06).
 func (p *Pointer) HomeSwipe(ctx context.Context) error {
 	defer func() { p.pos = nil }() // edge clamping invalidates the tracked position
-	return p.Swipe(ctx, 0.5, 0.995, 0.5, 0.15, false)
+	if _, ok := p.pen(); ok {
+		return p.Swipe(ctx, 0.5, 0.995, 0.5, 0.15, false)
+	}
+	if err := p.Point(ctx, 0.5, 0.995, false); err != nil {
+		return err
+	}
+	if err := p.moveXY(ctx, 0, max(p.Span.H/10, 20)); err != nil {
+		return err
+	}
+	if err := p.send(ctx, "press"); err != nil {
+		return err
+	}
+	err := p.moveTo(ctx, p.dx(0.5), p.dy(0.15), false)
+	if rerr := p.send(context.WithoutCancel(ctx), "release"); err == nil {
+		err = rerr
+	}
+	return err
 }
 
 // dx, dy: mouse units from home for a target, less the origin home really leaves the pointer at.

@@ -50,8 +50,9 @@ var (
 			"strict": map[string]any{"type": "boolean", "description": "with aim: don't tap when the pointer is not seen (an error instead)"}})},
 		{"longpress", "Press and hold at x, y.", schema([]string{"x", "y"}, map[string]any{"x": numProp, "y": numProp,
 			"duration_ms": map[string]any{"type": "integer", "description": "default 1000"}})},
-		{"swipe", "Swipe from x1, y1 to x2, y2 (rests at the end, so lists stop there).", schema([]string{"x1", "y1", "x2", "y2"},
-			map[string]any{"x1": numProp, "y1": numProp, "x2": numProp, "y2": numProp})},
+		{"swipe", "Swipe from x1, y1 to x2, y2 (rests at the end, so lists stop there; flick lets go while moving). To go Home use press_button HOME.", schema([]string{"x1", "y1", "x2", "y2"},
+			map[string]any{"x1": numProp, "y1": numProp, "x2": numProp, "y2": numProp,
+				"flick": map[string]any{"type": "boolean", "description": "let go while still moving, like a quick finger flick (system gestures; default false: rest at the end)"}})},
 		{"type_text", "Type text into the focused field. ASCII only: Chinese is typed as pinyin (then commit a candidate with press_key space or a tap).",
 			schema([]string{"text"}, map[string]any{"text": map[string]any{"type": "string"}})},
 		{"press_key", "Press a key or combo: enter, esc, tab, backspace, space, up, down, left, right, cmd+a, shift+tab ...",
@@ -147,7 +148,7 @@ func (a *App) callTool(name string, args map[string]any) map[string]any {
 		req.Cmd, req.Pts, req.Ms, req.Count = name, []float64{f("x"), f("y")}, int(f("duration_ms")), int(f("count"))
 		req.Aim, req.Strict = name == "tap" && args["aim"] == true, name == "tap" && args["strict"] == true
 	case "swipe":
-		req.Cmd, req.Pts = "swipe", []float64{f("x1"), f("y1"), f("x2"), f("y2")}
+		req.Cmd, req.Pts, req.Flick = "swipe", []float64{f("x1"), f("y1"), f("x2"), f("y2")}, args["flick"] == true
 	case "type_text":
 		req.Cmd, req.Text = "text", s("text")
 	case "press_key":

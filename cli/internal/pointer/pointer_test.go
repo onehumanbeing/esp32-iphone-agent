@@ -2,6 +2,7 @@ package pointer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -19,6 +20,7 @@ type fakeDevice struct {
 	sent  []string
 	x, y  int
 	fail  map[string]bool
+	why   string // the error a failing command returns (default: unknown command)
 	moved time.Time
 }
 
@@ -30,6 +32,9 @@ func (d *fakeDevice) Send(_ context.Context, line string) error {
 	d.sent = append(d.sent, line)
 	cmd, arg, _ := strings.Cut(line, " ")
 	if d.fail[cmd] {
+		if d.why != "" {
+			return errors.New(d.why)
+		}
 		return fmt.Errorf("err unknown command")
 	}
 	switch cmd {
@@ -136,6 +141,19 @@ func TestGoHomeFallsBackWithoutTheHomeKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d.sent[0] != "homescreen" || d.sent[1] != "key cmd+h" || d.sent[len(d.sent)-1] != "release" {
+		t.Fatalf("sent %v", d.sent)
+	}
+}
+
+func TestGoHomeOverBluetoothFlicksWithoutCmdH(t *testing.T) {
+	d := &fakeDevice{fail: map[string]bool{"homescreen": true}, why: "err no Home key over Bluetooth HID: swipe up from the home bar"}
+	p := newPointer(t, d, nil)
+	p.FinishCalibration(0.5, 0.25)
+	if err := p.GoHome(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(d.sent, ",")
+	if d.sent[0] != "homescreen" || strings.Contains(joined, "cmd+h") || !strings.Contains(joined, "press") {
 		t.Fatalf("sent %v", d.sent)
 	}
 }
