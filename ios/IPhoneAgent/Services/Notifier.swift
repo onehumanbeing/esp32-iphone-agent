@@ -108,16 +108,23 @@ import UserNotifications
         center.removeDeliveredNotifications(withIdentifiers: [Kind.mirroring.rawValue, Kind.board.rawValue, Kind.wifi.rawValue, Kind.locked.rawValue])
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
-        async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+    // The completion-handler forms, each handler called on the main thread: with the async forms the system's
+    // completion ran on a background thread, and UIKit stopped the app there with an exception when a notification
+    // was tapped (crash reports 2026-11-25 and 2026-12-02, Notifier.userNotificationCenter(_:didReceive:)).
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        DispatchQueue.main.async { completionHandler([.banner, .list, .sound]) }
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
         let run = response.notification.request.content.userInfo["run"] as? String ?? ""
         let id = response.actionIdentifier
         let action = id == UNNotificationDefaultActionIdentifier ? nil : Action(rawValue: id)
         let kind = Kind(rawValue: response.notification.request.content.categoryIdentifier)
-        await MainActor.run { onAction?(action, run, kind) }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.onAction?(action, run, kind) }
+            completionHandler()
+        }
     }
 }
