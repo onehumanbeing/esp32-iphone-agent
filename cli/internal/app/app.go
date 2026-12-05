@@ -61,6 +61,9 @@ const usage = `esp32agent: see and drive an iPhone through an ESP32 Agent board,
   report --intent NAME [--screenshots]   prepare a mail to the developer with one intent; you send it
   upgrade [--check] [--force]      install the latest release
   mcp                              MCP server on stdio
+  serve [--listen ADDR] [--relay URL]   the MCP tools for an agent on another computer: MCP over HTTP on
+                                   ADDR (default 127.0.0.1:7300), and/or dialing out to a relay; token required
+  serve token                      the token (ESP32AGENT_SERVE_TOKEN, else made once in the config dir)
   skill install                    agent skill for Claude Code / Codex
   logs [--board] [--save]          the CLI's log; --board the board's; --save one file for support
   daemon [stop]                    the background process (started automatically)
@@ -146,6 +149,8 @@ func (a *App) Run(args []string) int {
 		return a.daemon(*idle)
 	case "mcp":
 		return a.mcp(os.Stdin)
+	case "serve":
+		return a.serve(rest)
 	case "history":
 		return a.history(rest)
 	case "intent", "intents":

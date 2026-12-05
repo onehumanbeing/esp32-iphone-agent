@@ -68,6 +68,7 @@ never by the OS, so stale Bluetooth bonds don't matter. Keys live in the user co
 | `report --intent NAME [--screenshots]` | prepare a mail with one intent for the developer (see below); interactive |
 | `upgrade [--check] [--force]` | install the latest release (`--check`: `current`, `latest`, `update_available`) |
 | `mcp` | MCP server on stdio |
+| `serve [--listen ADDR] [--relay URL]`, `serve token` | the MCP tools for an agent on another computer (see [Remote agents](#remote-agents)) |
 | `skill install` | writes the agent skill to `~/.claude/skills/esp32agent/` |
 | `daemon [stop]`, `version` | |
 
@@ -90,6 +91,29 @@ esp32agent skill install                         # Claude Code skill (the loop, 
 MCP tools: `screenshot` (returns the image), `tap`, `longpress`, `swipe`, `type_text`, `press_key`, `press_button`,
 `device_info`, and `history`, `intent_list`, `intent_show`, `intent_save`, `memory_recall`, `memory_add`. The loop is screenshot, decide, one action,
 screenshot: see [SKILL.md](SKILL.md).
+
+## Remote agents
+
+The board talks Bluetooth to the computer next to the phone, so the CLI runs there. `esp32agent serve` lets an agent
+somewhere else (another computer, a cloud agent) use the same MCP tools:
+
+```sh
+esp32agent serve                                  # MCP over HTTP on http://127.0.0.1:7300/mcp
+esp32agent serve --listen 0.0.0.0:7300            # reachable on your network (or put it behind your VPN)
+esp32agent serve --relay https://relay.example/p  # dial out to a relay: no open port, works behind NAT
+esp32agent serve token                            # the token every request needs
+claude mcp add --transport http esp32agent http://HOST:7300/mcp --header "Authorization: Bearer TOKEN"
+```
+
+- Every request needs `Authorization: Bearer <token>`. The token is `ESP32AGENT_SERVE_TOKEN`, or one made on first use
+  and kept in the config dir (`serve-token`, readable only by you). A request with a browser `Origin` other than
+  localhost is refused.
+- HTTP is MCP's Streamable HTTP transport: POST one JSON-RPC message to `/mcp`, the reply comes back as JSON.
+- Relay: the CLI long-polls `GET URL/next` (200 with `{"id": "...", "message": <JSON-RPC>}`, or 204 when nothing came
+  in time), runs the message and posts the reply to `URL/reply/<id>`, both with the token. Any server that keeps this
+  contract can be the relay. A relay that is down is retried after 1 s, doubling up to 30 s.
+- One tool call runs at a time, so two agents never interleave their taps; actions go into `history` as usual.
+- The agent sees the phone's screen: give it a phone and accounts you are fine with it seeing.
 
 ## History and intents
 
