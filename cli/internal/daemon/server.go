@@ -36,6 +36,7 @@ type Request struct {
 	MaxSize int       `json:"max_size,omitempty"`
 	Aim     bool      `json:"aim,omitempty"`
 	Strict  bool      `json:"strict,omitempty"` // with Aim: no tap when the pointer isn't seen
+	Flick   bool      `json:"flick,omitempty"`  // swipe: let go while moving (system gestures), not rest at the end
 	Count   int       `json:"count,omitempty"`  // taps in a row at one point (2: double tap)
 }
 

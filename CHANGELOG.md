@@ -35,6 +35,7 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 ## Unreleased (main)
 
+- Handsy CLI 0.1.8 on npm: `esp32agent` 0.1.9 and `dsh-esp32agent` 0.1.7 install the cli-v0.1.8 binaries: going Home over Bluetooth skips Cmd+H (iOS ignores it there), starts the swipe up on the home bar even when the pointer has drifted, and swipes once more if the first left the screen as it was (2 to 3 s instead of about 8, 6 of 6 on an iPhone 15); `swipe` takes `flick` (MCP) / `--flick` (`io swipe`) to let go while moving.
 - Handsy CLI 0.1.7 on npm: `esp32agent` 0.1.8 and `dsh-esp32agent` 0.1.6 install the cli-v0.1.7 binaries: `esp32agent serve` gives an agent on another computer the MCP tools, over HTTP (token required) or by dialing out to a relay.
 - Handsy CLI 0.1.6 on npm: `esp32agent` 0.1.7 and `dsh-esp32agent` 0.1.5 install the cli-v0.1.6 binaries: the macOS build runs on macOS 12 and later (#224); the video goes on from its last unit after a gap on firmware 0.2.17, and turns on the old way on earlier firmware (#102); Go 1.26.11 (#212).
 - Handsy CLI 0.1.5 on npm: `esp32agent` 0.1.6 and `dsh-esp32agent` 0.1.4 install the cli-v0.1.5 binaries (fixes #192, #194, #195).
