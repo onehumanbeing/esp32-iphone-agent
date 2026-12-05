@@ -148,6 +148,127 @@ func biggestBlob(pts [][2]int, cell int) [][2]int {
 	return out
 }
 
+// spot is one connected group of pixels that differ between two frames.
+type spot struct {
+	n     int
+	cx    float64 // centroid, fraction of width
+	cy    float64 // centroid, fraction of height
+	hFrac float64 // bounding height, fraction of height
+}
+
+// spots lists the changed groups below the status bar. The same 30-level cut as Locate.
+func spots(a, b image.Image) []spot {
+	if a == nil || b == nil || a.Bounds().Size() != b.Bounds().Size() {
+		return nil
+	}
+	ga, gb := ToGray(a), ToGray(b)
+	w, h := ga.W, ga.H
+	if w == 0 || h == 0 {
+		return nil
+	}
+	top := int(0.05 * float64(h))
+	var pts [][2]int
+	for y := top; y < h; y++ {
+		row := y * w
+		for x := 0; x < w; x++ {
+			d := int(ga.Px[row+x]) - int(gb.Px[row+x])
+			if d > 30 || d < -30 {
+				pts = append(pts, [2]int{x, y})
+			}
+		}
+	}
+	cell := max(4, w/80)
+	index := map[[2]int][][2]int{}
+	for _, p := range pts {
+		k := [2]int{p[0] / cell, p[1] / cell}
+		index[k] = append(index[k], p)
+	}
+	seen := map[[2]int]bool{}
+	var out []spot
+	for k := range index {
+		if seen[k] {
+			continue
+		}
+		var blob [][2]int
+		stack := [][2]int{k}
+		seen[k] = true
+		for len(stack) > 0 {
+			q := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			blob = append(blob, index[q]...)
+			for dy := -1; dy <= 1; dy++ {
+				for dx := -1; dx <= 1; dx++ {
+					nb := [2]int{q[0] + dx, q[1] + dy}
+					if _, ok := index[nb]; ok && !seen[nb] {
+						seen[nb] = true
+						stack = append(stack, nb)
+					}
+				}
+			}
+		}
+		if len(blob) == 0 {
+			continue
+		}
+		sx, sy := 0, 0
+		minY, maxY := h, 0
+		for _, p := range blob {
+			sx += p[0]
+			sy += p[1]
+			minY, maxY = min(minY, p[1]), max(maxY, p[1])
+		}
+		n := len(blob)
+		out = append(out, spot{
+			n: n, cx: float64(sx) / float64(n) / float64(w), cy: float64(sy) / float64(n) / float64(h),
+			hFrac: float64(maxY-minY) / float64(h),
+		})
+	}
+	return out
+}
+
+// dotStill reports that nothing pointer-sized moved between two consecutive frames.
+// Nil frames are not still: a missing picture is not a parked pointer.
+func dotStill(a, b image.Image) bool {
+	if a == nil || b == nil || a.Bounds().Size() != b.Bounds().Size() {
+		return false
+	}
+	for _, s := range spots(a, b) {
+		if s.n >= 15 {
+			return false
+		}
+	}
+	return true
+}
+
+// drifted reports that the dot is not in the same place in two frames that should show it at rest.
+// One tall smear is a short glide. Two separated groups are a longer one. A parked dot changes nothing.
+func drifted(before, back image.Image) bool {
+	if before == nil || back == nil || before.Bounds().Size() != back.Bounds().Size() {
+		return true
+	}
+	var big []spot
+	for _, s := range spots(before, back) {
+		if s.n >= 15 {
+			big = append(big, s)
+		}
+	}
+	switch len(big) {
+	case 0:
+		return false
+	case 1:
+		return big[0].hFrac > calDrift
+	default:
+		minX, maxX := big[0].cx, big[0].cx
+		minY, maxY := big[0].cy, big[0].cy
+		tall := false
+		for _, s := range big {
+			minX, maxX = min(minX, s.cx), max(maxX, s.cx)
+			minY, maxY = min(minY, s.cy), max(maxY, s.cy)
+			tall = tall || s.hFrac > calDrift
+		}
+		return tall || maxX-minX > calDrift || maxY-minY > calDrift
+	}
+}
+
 // Changed reports whether more than `frac` of a coarse grid of pixels differ clearly between two frames, so a
 // moved pointer or a ticking clock doesn't count but a new screen does.
 func Changed(a, b image.Image, frac float64) bool {
