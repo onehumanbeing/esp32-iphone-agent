@@ -149,18 +149,18 @@ extension AgentLoop {
             try await phone.tap(p("x"), p("y"), aim: aim || a["precise"]?.bool ?? false || missed || retaps(a) || backedOut)
             if a["count"]?.double == 2 { try await phone.clickAgain() }
         case "swipe" where a["hold"]?.bool == true:
-            try await moveAssistiveButton(awayFrom: [CGPoint(x: p("x1"), y: p("y1")), CGPoint(x: p("x2"), y: p("y2"))])
+            if Self.moveAsideForStrokes { try await moveAssistiveButton(awayFrom: [CGPoint(x: p("x1"), y: p("y1")), CGPoint(x: p("x2"), y: p("y2"))]) }
             try await phone.pressDrag(p("x1"), p("y1"), p("x2"), p("y2"))
         case "switch": try await phone.switchApp()
         case "swipe": try await phone.swipe(p("x1"), p("y1"), p("x2"), p("y2"), hold: true)
         // a drawing's stroke under the button (Notes' canvas, 2026-12-04 user runs) starts on it or runs into it
         case "path":
             let line = points(a).map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }
-            try await moveAssistiveButton(awayFrom: line)
+            if Self.moveAsideForStrokes { try await moveAssistiveButton(awayFrom: line) }
             try await phone.drag(line, hold: true)
         case "circle":
             let ring = circle(p("x"), p("y"), p("r"), aspect: geometry?.screenAspect ?? screen?.aspect ?? 9 / 19.5)
-            try await moveAssistiveButton(awayFrom: ring)
+            if Self.moveAsideForStrokes { try await moveAssistiveButton(awayFrom: ring) }
             try await phone.drag(ring, hold: true)
         case "type":
             let text = a["text"]?.str ?? ""
@@ -663,6 +663,11 @@ extension AssistiveButton {
 extension AgentLoop {
     /// Before a tap at `p`: the AssistiveTouch button on the current frame over it is moved aside.
     func moveAssistiveButton(awayFrom p: CGPoint) async throws { try await moveAssistiveButton(awayFrom: [p]) }
+
+    /// Moving the button aside before a long-press drag, a path or a circle (as before a tap) costs a button check on
+    /// every such stroke. Off until its time is measured on the 13 Pro (Henry 2026-12-05); on with the launch argument
+    /// `-assistiveMoveAsideStrokes YES` or the defaults key.
+    static var moveAsideForStrokes: Bool { UserDefaults.standard.bool(forKey: "assistiveMoveAsideStrokes") }
 
     /// Before a drag or a stroke through `points`: the button over any of them is moved aside.
     func moveAssistiveButton(awayFrom points: [CGPoint]) async throws {

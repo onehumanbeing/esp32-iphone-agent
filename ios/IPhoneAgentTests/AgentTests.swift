@@ -605,7 +605,19 @@ import XCTest
 
     /// 12-04 user runs: Notes' drawing strokes ran under the AssistiveTouch button, only taps moved it aside. A
     /// stroke through the button moves it first (one drag), then draws (another).
+    func testAStrokeIsDrawnAtOnceWithTheSwitchOff() async throws {
+        let phone = FakeGestures(), screen = FakeScreen()
+        screen.frame = Self.jpeg(withAssistiveButtonAt: CGPoint(x: 0.89, y: 0.5))
+        let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: draw\nDO: path 400 500 650 500 890 500" },
+                              planner: nil, trace: nil)
+        _ = try await agent.step()
+        XCTAssertEqual(Array(phone.calls.prefix(1)), ["drag"], "\(phone.calls)")
+        XCTAssertNotEqual(Array(phone.calls.prefix(2)), ["drag", "drag"], "off by default: no move-aside drag first")
+    }
+
     func testAStrokeUnderTheAssistiveButtonMovesItFirst() async throws {
+        UserDefaults.standard.set(true, forKey: "assistiveMoveAsideStrokes")
+        defer { UserDefaults.standard.removeObject(forKey: "assistiveMoveAsideStrokes") }
         let phone = FakeGestures(), screen = FakeScreen()
         screen.frame = Self.jpeg(withAssistiveButtonAt: CGPoint(x: 0.89, y: 0.5))
         let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: draw\nDO: path 400 500 650 500 890 500" },

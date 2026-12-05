@@ -9,7 +9,7 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 - A first target that keeps changing by itself (carousels, animations) is tapped instead of looked at again and again.
 - "Already open" is no longer taken on the steps' word alone: when the screen shows another app or the Home Screen, the model opens it again for real.
 - A lone button at the foot of the screen (Continue and the like) is tapped on its words; only a real tab bar's labels are lifted.
-- AssistiveTouch: moved aside for swipes too, and a menu found open before a tap is closed first.
+- AssistiveTouch: a menu found open before a tap is closed first, and a faded button a tap already hit is moved aside. Moving it aside before strokes is in, behind a switch that is off for now.
 - App Store Get / Install is handled, and "already open" is said once per real open.
 - Pinyin left as letters on a page is recognised and fixed; diagnostics are asked for only after the review cover is gone.
 - Notifications: a tap on one no longer crashes the app (#245).
