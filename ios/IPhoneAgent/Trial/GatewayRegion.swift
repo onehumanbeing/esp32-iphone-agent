@@ -19,6 +19,8 @@ final class GatewayRouter: @unchecked Sendable {
     nonisolated static let switchShare = 0.3, switchMs = 40.0
     /// A new probe when the app comes to the front this long after the last one (network changes probe at once).
     nonisolated static let probeEvery: TimeInterval = 10 * 60
+    /// Network changes probe again at once, but not within this long of the last probe (a flapping link).
+    nonisolated static let probeGap: TimeInterval = 60
 
     let origin: String
     /// Region hosts exist only for the `llm.…` gateway origins; any other origin (a dev host) is used as it is.
@@ -30,9 +32,6 @@ final class GatewayRouter: @unchecked Sendable {
     private(set) var lastMs: [GatewayRegion: Double] = [:]
     private(set) var probedAt: Date?
     private var probing = false
-    /// Regions that refused to enroll this install, and when: skipped for `refusedFor` (see `refuse`).
-    private var refused: [GatewayRegion: Date] = [:]
-    nonisolated static let refusedFor: TimeInterval = 24 * 60 * 60
     private var monitor: NWPathMonitor?
     private var lastPath: String?
 
@@ -42,27 +41,8 @@ final class GatewayRouter: @unchecked Sendable {
         regional = URL(string: origin)?.host?.lowercased().hasPrefix("llm.") == true
         // until the first probe: the last choice, else Singapore
         chosen = regional ? (defaults.string(forKey: Self.storeKey).flatMap(GatewayRegion.init) ?? .sg) : nil
-        for (key, at) in defaults.dictionary(forKey: Self.refusedKey) as? [String: Double] ?? [:] {
-            if let region = GatewayRegion(rawValue: key) { refused[region] = Date(timeIntervalSince1970: at) }
-        }
     }
-    private static let storeKey = "gatewayRegion", refusedKey = "gatewayRegionRefused"
-
-    /// A region's gateway refused to enroll this install (it still holds an older enrollment of this device under
-    /// another App Attest key) while the other region knows it: use the other one, and leave this one out of the
-    /// pick for `refusedFor`, then try it again.
-    func refuse(_ region: GatewayRegion) {
-        lock.withLock {
-            refused[region] = Date()
-            if chosen == region { chosen = region.other; defaults.set(region.other.rawValue, forKey: Self.storeKey) }
-            defaults.set(Dictionary(uniqueKeysWithValues: refused.map { ($0.key.rawValue, $0.value.timeIntervalSince1970) }),
-                         forKey: Self.refusedKey)
-        }
-        DebugLog.write("gateway region: \(region.rawValue) refused to enroll this install → \(region.other.rawValue) for 24 h")
-    }
-    private var excluded: Set<GatewayRegion> {
-        Set(refused.filter { Date().timeIntervalSince($0.value) < Self.refusedFor }.keys)
-    }
+    private static let storeKey = "gatewayRegion"
 
     /// The region calls go to now: the run's own while one is pinned, else the measured choice. nil: no regions.
     var region: GatewayRegion? { lock.withLock { pinned ?? chosen } }
@@ -89,20 +69,15 @@ final class GatewayRouter: @unchecked Sendable {
 
     /// The region to use after a probe: the fastest when the current one didn't answer, else the current one unless
     /// the other is faster by both `switchShare` and `switchMs`.
-    nonisolated static func pick(current: GatewayRegion?, ms all: [GatewayRegion: Double],
-                                 excluded: Set<GatewayRegion> = []) -> GatewayRegion? {
-        let open = all.filter { !excluded.contains($0.key) }
-        let ms = open.isEmpty ? all : open  // a refused region still beats none
-        let current = current.flatMap { excluded.contains($0) && !open.isEmpty ? nil : $0 }
+    nonisolated static func pick(current: GatewayRegion?, ms: [GatewayRegion: Double]) -> GatewayRegion? {
         guard let best = ms.min(by: { $0.value < $1.value }) else { return current }
         guard let current, let mine = ms[current] else { return best.key }
         let clearlyFaster = mine - best.value >= switchMs && best.value <= mine * (1 - switchShare)
         return best.key != current && clearlyFaster ? best.key : current
     }
 
-    /// Measure both regions (3 × GET /v1/status each, in parallel, fastest kept: the connection is reused after the
-    /// first, so it reads round trips, not TLS setup) and switch when the other is clearly faster. Returns whether
-    /// the region changed. `busy`: a run is under way, nothing is switched (its region stays to its end).
+    /// Measure both regions (one GET /v1/status each, in parallel: free, no key, no model, a few dozen bytes) and
+    /// switch when the other is clearly faster. Returns whether the region changed. `busy`: a run is under way, nothing is switched (its region stays to its end).
     @discardableResult func probe(busy: Bool = false) async -> Bool {
         guard regional, !busy else { return false }
         let start = lock.withLock { () -> Bool in
@@ -115,7 +90,7 @@ final class GatewayRouter: @unchecked Sendable {
         let ms = await withTaskGroup(of: (GatewayRegion, Double?).self) { group in
             for region in GatewayRegion.allCases {
                 let url = URL(string: origin(for: region) + "/v1/status")
-                group.addTask { (region, await Self.fastest(url)) }
+                group.addTask { (region, await Self.roundTrip(url)) }
             }
             var got: [GatewayRegion: Double] = [:]
             for await (region, value) in group { if let value { got[region] = value } }
@@ -124,7 +99,7 @@ final class GatewayRouter: @unchecked Sendable {
         return lock.withLock {
             lastMs = ms
             probedAt = Date()
-            let before = chosen, after = Self.pick(current: chosen, ms: ms, excluded: excluded)
+            let before = chosen, after = Self.pick(current: chosen, ms: ms)
             let line = GatewayRegion.allCases.map { "\($0.rawValue) \(ms[$0].map { String(Int($0)) + " ms" } ?? "-")" }
             DebugLog.write("gateway region: \(line.joined(separator: " / ")) → \(after?.rawValue ?? "-")"
                            + (pinned != nil ? " (run under way: from the next run)" : ""))
@@ -139,7 +114,7 @@ final class GatewayRouter: @unchecked Sendable {
     /// enrollment live in its region). Returns whether it switched.
     func failover() async -> Bool {
         guard regional, lock.withLock({ pinned == nil }), let current = region else { return false }
-        guard let ms = await Self.fastest(URL(string: origin(for: current.other) + "/v1/status"), tries: 1) else { return false }
+        guard let ms = await Self.roundTrip(URL(string: origin(for: current.other) + "/v1/status")) else { return false }
         return lock.withLock {
             guard chosen == current, pinned == nil else { return false }
             chosen = current.other
@@ -168,11 +143,13 @@ final class GatewayRouter: @unchecked Sendable {
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self, path.status == .satisfied else { return }
             let kind = path.availableInterfaces.map { "\($0.type)" }.joined(separator: ",")
-            let same = self.lock.withLock { () -> Bool in
+            let probe = self.lock.withLock { () -> Bool in
                 defer { self.lastPath = kind }
-                return self.lastPath == nil || self.lastPath == kind  // the first report is no change
+                let changed = self.lastPath != nil && self.lastPath != kind  // the first report is no change
+                let recent = self.probedAt.map { Date().timeIntervalSince($0) < Self.probeGap } ?? false
+                return changed && !recent
             }
-            if !same { changed() }
+            if probe { changed() }
         }
         monitor.start(queue: DispatchQueue(label: "gateway-region-path"))
     }
@@ -185,19 +162,31 @@ final class GatewayRouter: @unchecked Sendable {
         return URLSession(configuration: config)
     }()
 
-    /// The fastest of `tries` status calls in ms; nil when none answered with this gateway's region header.
-    private static func fastest(_ url: URL?, tries: Int = 3) async -> Double? {
+    /// One status call's round trip in ms, without DNS, TCP and TLS setup (URLSessionTaskMetrics: request sent to
+    /// first response byte), so a single call reads the region's latency. nil when it didn't answer 200.
+    private static func roundTrip(_ url: URL?) async -> Double? {
         guard let url else { return nil }
-        var best: Double?
-        for _ in 0..<tries {
-            var request = URLRequest(url: url)
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            let started = Date()
-            guard let (_, response) = try? await session.data(for: request),
-                  let http = response as? HTTPURLResponse, http.statusCode == 200 else { continue }
-            let ms = Date().timeIntervalSince(started) * 1000
-            best = min(best ?? ms, ms)
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let timing = Timing(), started = Date()
+        guard let (_, response) = try? await session.data(for: request, delegate: timing),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        let total = Date().timeIntervalSince(started) * 1000
+        DebugLog.write("gateway region: \(url.host ?? "") round trip \(timing.ms.map { String(Int($0)) } ?? "-") ms, "
+                       + "total \(Int(total)) ms, \(timing.detail)")
+        return timing.ms ?? total
+    }
+
+    private final class Timing: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        var ms: Double?
+        var detail = ""
+        func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+            guard let t = metrics.transactionMetrics.last, let sent = t.requestStartDate, let first = t.responseStartDate
+            else { return }
+            ms = first.timeIntervalSince(sent) * 1000
+            let span = { (a: Date?, b: Date?) in a.flatMap { a in b.map { String(Int($0.timeIntervalSince(a) * 1000)) } } ?? "-" }
+            detail = "dns \(span(t.domainLookupStartDate, t.domainLookupEndDate)) connect \(span(t.connectStartDate, t.connectEndDate)) "
+                + "tls \(span(t.secureConnectionStartDate, t.secureConnectionEndDate)) \(t.networkProtocolName ?? "?")"
         }
-        return best
     }
 }

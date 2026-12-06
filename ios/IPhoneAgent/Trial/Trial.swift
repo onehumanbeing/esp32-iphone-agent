@@ -113,8 +113,8 @@ import UIKit
         return id
     }
     /// One device token per region: each region's gateway keeps its own enrollments, and a token enrolled in one is
-    /// unknown in the other (an install that moved back and forth was refused for good: same device, new App Attest
-    /// key). nil region (an origin without regions) and tokens from before regions: the plain account.
+    /// unknown in the other, so switching back never enrolls again. nil region (an origin without regions) and
+    /// tokens from before regions: the plain account.
     nonisolated static func tokenAccount(_ region: GatewayRegion?) -> String { "trial-device-token" + (region.map { "." + $0.rawValue } ?? "") }
     nonisolated static func pendingAccount(_ region: GatewayRegion?) -> String { "trial-pending-token" + (region.map { "." + $0.rawValue } ?? "") }
     nonisolated static var tokenAccounts: [String] {
@@ -219,7 +219,6 @@ import UIKit
             return
         }
         var token = try await enrolledToken(in: region), enrolledAgain = false, releasedLeftover = false
-        region = router.region  // the other one, when this region refused to enroll (GatewayRouter.refuse)
         struct Lease: Decodable { let lease_id: String; let lease_token: String; let generation: Int? }
         let run = UUID().uuidString.lowercased()
         // All places taken: wait in line (first come, first served) by asking again with the same run, as
@@ -525,17 +524,8 @@ import UIKit
     /// The candidate token is saved before registering, so a lost reply is recovered by asking the status
     /// with it; App Attest never attests the same key twice (each attempt makes a new key).
     private func enrolledToken() async throws -> String { try await enrolledToken(in: GatewayRouter.shared.region) }
-    /// Enrolled in `region`'s gateway (each keeps its own enrollments). A 401 on enrolling: that region holds an older
-    /// enrollment of this device under another App Attest key (it was moved there and back by GeoDNS before the app
-    /// picked regions itself) and refuses a new one; when the other region knows this install, it is used instead.
+    /// Enrolled in `region`'s gateway (each keeps its own enrollments; a known install enrolls again with a new key).
     private func enrolledToken(in region: GatewayRegion?) async throws -> String {
-        do { return try await enroll(in: region) } catch TrialError.unavailable {
-            guard let region, let known = token(in: region.other) else { throw TrialError.unavailable }
-            GatewayRouter.shared.refuse(region)
-            return known
-        }
-    }
-    private func enroll(in region: GatewayRegion?) async throws -> String {
         if let token = token(in: region) { return token }
         guard DCAppAttestService.shared.isSupported else { throw TrialError.unsupported }
         let origin = GatewayRouter.shared.origin(for: region), pending = Self.pendingAccount(region)
