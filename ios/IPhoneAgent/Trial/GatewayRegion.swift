@@ -2,8 +2,8 @@ import Foundation
 import Network
 
 /// The gateway's two regions (2026-12-06): `sg.llm.…` (Singapore) and `us.llm.…` (United States). `llm.…` itself is
-/// GeoDNS, which goes by where the DNS resolver sits, not by how fast the phone reaches each one (a phone in Asia behind
-/// a US proxy was sent to the US). So the app measures both and keeps the faster (Henry 2026-12-06: free line and
+/// GeoDNS, which goes by where the DNS resolver sits, not by how fast the phone reaches each one (behind a proxy, the
+/// resolver may sit in the other region). So the app measures both and keeps the faster (Henry 2026-12-06: free line and
 /// Manina AI key alike). Each region keeps its own device enrollment, so Trial keeps one device token per region.
 enum GatewayRegion: String, CaseIterable, Codable, Sendable {
     case sg, us
