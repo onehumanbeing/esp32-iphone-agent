@@ -502,6 +502,12 @@ extension AppModel {
                     wifiVideo.stop()
                     wifiVideo.update(ip: board.net?.ip, token: board.net?.vtok)
                     reply = "reconnecting, resume at \(feed.resumeMs.map(String.init) ?? "none")"
+                } else if command == "forget" {  // the next point starts from a corner, as after a swipe or a run's start
+                    pointer.forgetPosition()
+                    reply = "ok"
+                } else if command == "corner on" || command == "corner off" {  // Pointer.nearCornerHome, for A/B runs
+                    UserDefaults.standard.set(command == "corner on", forKey: "nearCornerHome")
+                    reply = "near-corner home \(Pointer.nearCornerHome ? "on" : "off")"
                 } else if command.hasPrefix("point ") {  // "point 500 620": move there (no click), report the landing
                     let xy = command.split(separator: " ").dropFirst().compactMap { Double($0) }
                     if xy.count == 2, (try? await pointer.point(xy[0] / 1000, xy[1] / 1000)) != nil,
