@@ -43,7 +43,18 @@ func TestTypeHanCommitsEachPieceBeforeDigits(t *testing.T) {
 	if _, err := p.TypeHan(context.Background(), "我要3杯拿铁", false); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(d.sent, ","); got != "type woyao,key space,type 3,type beinatie,key space" {
+	if got := strings.Join(d.sent, ","); got != "type woyao,key space,type 3beinatie,key space" {
+		t.Fatalf("sent %s", got)
+	}
+}
+
+func TestTypeHanSentenceCommands(t *testing.T) {
+	d := &fakeDevice{}
+	p := newPointer(t, d, nil)
+	if _, err := p.TypeHan(context.Background(), "我要3杯拿铁，明天见", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(d.sent, ","); got != "type woyao,key space,type 3beinatie,key space,type ,mingtianjian,key space" {
 		t.Fatalf("sent %s", got)
 	}
 }

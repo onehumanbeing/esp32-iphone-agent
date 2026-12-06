@@ -3,6 +3,7 @@ package pointer
 import (
 	"context"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/mozillazg/go-pinyin"
@@ -11,7 +12,8 @@ import (
 // Chinese through the iPhone's pinyin keyboard, as the app's HanTyper does it: a whole sentence's first candidate
 // is often not the sentence, so a Han run goes in short pieces (at most hanPiece characters), each its pinyin and
 // space, which takes the first candidate (for a short word almost always the word). Everything else waits until
-// the piece before it is in: with a hardware keyboard a digit typed while pinyin is composing picks that
+// the piece before it is in (digits and punctuation then ride at the front of the next piece's type command, as
+// nothing is composing): with a hardware keyboard a digit typed while pinyin is composing picks that
 // candidate ("我要3杯拿铁" typed as woyao3beinatie, 2026-12-06), and Chinese punctuation goes as the ASCII key the
 // keyboard turns into it (， from ,). Readings come per character from go-pinyin (its first reading), corrected for
 // the words in hanWords.
@@ -118,17 +120,23 @@ func plainKeys(s string) string {
 func (p *Pointer) TypeHan(ctx context.Context, text string, pick bool) (string, error) {
 	pieces := HanPieces(text)
 	var typed []string
+	lead := "" // digits and punctuation that ride on the next piece's type command (nothing is composing then)
 	for i, pc := range pieces {
 		typed = append(typed, pc.Keys)
 		if !pc.Han {
+			if i+1 < len(pieces) && !strings.ContainsFunc(pc.Keys, func(r rune) bool { return r == ' ' || r < 0x80 && unicode.IsLetter(r) }) {
+				lead = pc.Keys // letters would join the next pinyin, spaces need their own key
+				continue
+			}
 			if _, err := p.Type(ctx, pc.Keys); err != nil {
 				return strings.Join(typed, " "), err
 			}
 			continue
 		}
-		if err := p.send(ctx, "type %s", pc.Keys); err != nil {
+		if err := p.send(ctx, "type %s", lead+pc.Keys); err != nil {
 			return strings.Join(typed, " "), err
 		}
+		lead = ""
 		if pick && i == len(pieces)-1 {
 			break
 		}
