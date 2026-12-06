@@ -906,7 +906,7 @@ import XCTest
     func send(_ command: String) async throws -> String {
         sent.append(command)
         onSend?(command)
-        if reject.contains(String(command.split(separator: " ").first ?? "")) {
+        if reject.contains(command) || reject.contains(String(command.split(separator: " ").first ?? "")) {
             throw DeviceError(message: "err unknown command")
         }
         return ""
