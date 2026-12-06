@@ -22,6 +22,16 @@ enum NetPool {
         }
     }
 
+    /// A request on `session` got no answer in time: take it out of the pool, so the next call opens a new connection.
+    /// An HTTP/3 connection can go dead without a word: on the test phone every model call went out on one for 10
+    /// minutes and timed out after 80 s each, while a new connection worked at once (2026-12-07). The old session is
+    /// not invalidated: a client may still be sending on it, and a task on an invalidated session crashes.
+    static func renew(_ session: URLSession) {
+        lock.withLock {
+            if let key = sessions.first(where: { $0.value === session })?.key { sessions[key] = nil }
+        }
+    }
+
     /// Open the connection to `url`'s host before the first real call needs it: a HEAD whose answer (404, 401, …)
     /// is ignored; only the connection it leaves in `session`'s pool matters. Never throws, never waits.
     static func warm(_ url: URL, on session: URLSession) {

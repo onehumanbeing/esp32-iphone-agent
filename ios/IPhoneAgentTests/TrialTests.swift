@@ -583,6 +583,11 @@ import XCTest
         XCTAssertTrue(NetPool.session(request: 75, resource: 180) === NetPool.session(request: 75, resource: 180))
         XCTAssertFalse(NetPool.session(request: 75, resource: 180) === NetPool.session(request: 30, resource: 90))
         XCTAssertFalse(NetPool.session(request: 2.5, resource: 2.5) === NetPool.session(request: 2.5, resource: 2.5, ephemeral: true))
+        // a call that timed out: the next one gets a new session (a new connection), the other pools stay
+        let dead = NetPool.session(request: 75, resource: 180), other = NetPool.session(request: 30, resource: 90)
+        NetPool.renew(dead)
+        XCTAssertFalse(NetPool.session(request: 75, resource: 180) === dead)
+        XCTAssertTrue(NetPool.session(request: 30, resource: 90) === other)
         let session = NetPool.session(request: 30, resource: 90)
         XCTAssertEqual(session.configuration.timeoutIntervalForRequest, 30)
         XCTAssertEqual(session.configuration.timeoutIntervalForResource, 90)
