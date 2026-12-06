@@ -14,6 +14,7 @@ struct IntentDetailView: View {
     @State private var checking = false  // Replan running after an edit
     @State private var proposal: Replan.Proposal?
     @State private var renaming: String?  // the name while the rename alert is open
+    @State private var addingHint: String?  // the new hint while its alert is open
 
     var body: some View {
         if let item = intents.item(id) {
@@ -69,17 +70,20 @@ struct IntentDetailView: View {
                     }
                 }
                 ScriptSection(intents: intents, item: item)
-                if !item.checklist.isEmpty {
-                    HeaderSection("Checklist") {
-                        ForEach(item.checklist, id: \.self) { h in
-                            Label { Text(verbatim: h) } icon: { Image(systemName: "checkmark.circle").foregroundStyle(Palette.ok) }
-                        }
-                        .onDelete { rows in  // a lesson a run brought that does not hold
-                            var copy = item
-                            copy.hints = item.checklist.enumerated().filter { !rows.contains($0.offset) }.map(\.element)
-                            intents.upsert(copy)
-                        }
+                // Added here (2026-12-07): before, only Edit's sheet could add one, and Edit opened the same page as
+                // Review Last Run, so it went
+                HeaderSection {
+                    ForEach(item.checklist, id: \.self) { h in
+                        Label { Text(verbatim: h) } icon: { Image(systemName: "checkmark.circle").foregroundStyle(Palette.ok) }
                     }
+                    .onDelete { rows in  // a lesson a run brought that does not hold
+                        var copy = item
+                        copy.hints = item.checklist.enumerated().filter { !rows.contains($0.offset) }.map(\.element)
+                        intents.upsert(copy)
+                    }
+                    Button { addingHint = "" } label: { Label("Add Hint", systemImage: "plus.circle.fill") }
+                } header: { Text("Checklist") } footer: {
+                    Text("Given to the agent as hints every time this intent runs.")
                 }
                 if let run = item.learnedFrom {  // IntentLearner: the steps came from a run (that worked, or not: demoted)
                     HeaderSection {
@@ -98,16 +102,19 @@ struct IntentDetailView: View {
                     }
                 }
                 Section {
-                    Button { edit(item) } label: { Label("Edit", systemImage: "slider.horizontal.3") }
+                    // One button per page (2026-12-07): Edit opened the last run's review, the same page as Review Last
+                    // Run (or the demonstration's); the instruction, name and checklist are edited on this page
+                    let last = item.runs.last?.run
+                    let demo = item.refRun.flatMap { app.runs.run($0)?.isDemo == true ? $0 : nil }
                     if item.refRecording != nil {  // recorded before recordings were runs
                         Button { app.review = ReviewDraft(intent: item) } label: {
                             Label("Review Demonstration", systemImage: "record.circle")
                         }
-                    } else if let demo = item.refRun, app.runs.run(demo)?.isDemo == true {
+                    } else if let demo, demo != last {
                         Button { app.openReview(run: demo) } label: { Label("Review Demonstration", systemImage: "record.circle") }
                     }
-                    if let last = item.runs.last?.run ?? item.refRun {
-                        Button { app.openReview(run: last) } label: { Label("Review Last Run", systemImage: "play.rectangle") }
+                    if let run = last ?? (demo == nil ? item.refRun : nil) {
+                        Button { app.openReview(run: run) } label: { Label("Review Last Run", systemImage: "play.rectangle") }
                     }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Intent", systemImage: "trash") }
                 }
@@ -145,6 +152,11 @@ struct IntentDetailView: View {
                 TextField("Name", text: Binding(get: { renaming ?? "" }, set: { renaming = $0 }))
                 Button("Cancel", role: .cancel) {}
                 Button("Save") { rename(item) }
+            }
+            .alert("Add Hint", isPresented: Binding(get: { addingHint != nil }, set: { if !$0 { addingHint = nil } })) {
+                TextField("Hint", text: Binding(get: { addingHint ?? "" }, set: { addingHint = $0 }))
+                Button("Cancel", role: .cancel) {}
+                Button("Add") { addHint(item) }
             }
             .confirmationDialog("Delete this intent?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { intents.delete(id); dismiss() }
@@ -204,6 +216,15 @@ struct IntentDetailView: View {
     }
 
     /// Only the name changes; the instruction and the saved steps stay as they are.
+    private func addHint(_ item: SavedTask) {
+        let hint = (addingHint ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        addingHint = nil
+        guard !hint.isEmpty, !item.checklist.contains(hint) else { return }
+        var copy = item
+        copy.hints = item.checklist + [hint]
+        intents.upsert(copy)
+    }
+
     private func rename(_ item: SavedTask) {
         let name = (renaming ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         renaming = nil
@@ -213,8 +234,4 @@ struct IntentDetailView: View {
     }
 
     /// The same editor as a run's review: with its last run's steps if it has one.
-    private func edit(_ item: SavedTask) {
-        let ref = (item.runs.last?.run ?? item.refRun).flatMap { app.runs.run($0) }
-        app.review = ref.map { ReviewDraft(run: $0, intent: item) } ?? ReviewDraft(intent: item)
-    }
 }
