@@ -17882,6 +17882,96 @@
           }
         }
       }
+    },
+    "Fill In and Run" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "填好再运行"
+          }
+        }
+      }
+    },
+    "Who" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "联系人"
+          }
+        }
+      }
+    },
+    "Message" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内容"
+          }
+        }
+      }
+    },
+    "Topic" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "话题"
+          }
+        }
+      }
+    },
+    "Only for this run: the intent keeps its blanks for next time." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只用于这一次运行，意图本身保持不变，下次运行时再填。"
+          }
+        }
+      }
+    },
+    "This run" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这次运行"
+          }
+        }
+      }
+    },
+    "A task is running. Stop it first." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在运行一个任务，先停止它。"
+          }
+        }
+      }
+    },
+    "A recording is going. Finish it first." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在录制，先完成录制。"
+          }
+        }
+      }
+    },
+    "The parts in [brackets] are filled in each time you run it, such as who to text or call." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方括号 [ ] 里的内容在每次运行时填写，比如发给谁、打给谁。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

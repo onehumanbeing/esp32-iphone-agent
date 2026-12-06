@@ -14,6 +14,7 @@ struct IntentDetailView: View {
     @State private var checking = false  // Replan running after an edit
     @State private var proposal: Replan.Proposal?
     @State private var renaming: String?  // the name while the rename alert is open
+    @State private var filling = false  // the blanks sheet for one run (FillBlanksSheet)
 
     var body: some View {
         if let item = intents.item(id) {
@@ -63,7 +64,7 @@ struct IntentDetailView: View {
                     if checking {
                         Label("Checking the steps against the new instruction…", systemImage: "sparkles")
                     } else if IntentStore.unfilled(draft ?? item.prompt) {
-                        Text("Tap the instruction and fill in the parts in [brackets], such as who to text or call, before running it.")
+                        Text("The parts in [brackets] are filled in each time you run it, such as who to text or call.")
                     } else {
                         Text("Phone call: the agent dials, speaks with Live Speech and listens with Live Captions. On when the instruction starts with Call.")
                     }
@@ -126,18 +127,25 @@ struct IntentDetailView: View {
                 }
             }
             .sheet(isPresented: $exporting) { IntentExportSheet(app: app, intents: [item]) }
+            .sheet(isPresented: $filling) {
+                FillBlanksSheet(item: item) { filled in
+                    dismiss()
+                    Task { await app.run(filled, intent: item) }
+                }
+            }
             .sheet(isPresented: Binding(get: { proposal != nil }, set: { if !$0 { proposal = nil } })) {
                 if let proposal { ReplanSheet(intents: intents, id: id, proposal: proposal) }
             }
             .safeAreaInset(edge: .bottom) {
                 BottomBar {
                     Button {
+                        if item.unfilled { filling = true; return }  // a template: its blanks for this run only
                         Haptics.start()
                         dismiss()
                         Task { await app.run(item.prompt, intent: item) }
                     } label: { Label("Run", systemImage: "play.fill") }
                     .buttonStyle(BigButton())
-                    .disabled(app.agent.running || app.startingAgent || app.recorder.busy || item.unfilled || typing)
+                    .disabled(app.agent.running || app.startingAgent || app.recorder.busy || typing)
                 }
             }
             .onDisappear { if draft != nil { savePrompt(item) } }
@@ -216,5 +224,93 @@ struct IntentDetailView: View {
     private func edit(_ item: SavedTask) {
         let ref = (item.runs.last?.run ?? item.refRun).flatMap { app.runs.run($0) }
         app.review = ref.map { ReviewDraft(run: $0, intent: item) } ?? ReviewDraft(intent: item)
+    }
+}
+
+/// An intent's [blanks] filled for one run (2026-12-07). Before, a template could not run: Home's ▶ said "edit the
+/// parts in [brackets] first" and dropped its text into the task field, where an edited run no longer counted for
+/// the intent (no stats, no learning, no checklist); filling the blanks on its page replaced the template for good,
+/// so texting someone else meant editing it again. Here each blank gets a field, the run is the intent's with the
+/// filled text, and the template stays as it is. Shortcuts already fill blanks per run (ShortcutRun.fill).
+struct FillBlanksSheet: View {
+    let item: SavedTask
+    let run: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var values: [String]
+    @FocusState private var focused: Int?
+    private let blanks: [String]
+
+    init(item: SavedTask, run: @escaping (String) -> Void) {
+        self.item = item
+        self.run = run
+        let blanks = Self.blanks(in: item.prompt)
+        self.blanks = blanks
+        _values = State(initialValue: Array(repeating: "", count: blanks.count))
+    }
+
+    /// The prompt's blanks, each once, in the order they first appear.
+    static func blanks(in prompt: String) -> [String] {
+        IntentStore.blanks.compactMap { blank in prompt.range(of: blank).map { (blank, $0.lowerBound) } }
+            .sorted { $0.1 < $1.1 }.map(\.0)
+    }
+
+    /// The prompt with every blank replaced by its value (a blank written twice gets the same value twice).
+    static func filled(_ prompt: String, blanks: [String], values: [String]) -> String {
+        zip(blanks, values).reduce(prompt) { out, pair in
+            out.replacingOccurrences(of: pair.0, with: pair.1.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+
+    static func label(_ blank: String) -> LocalizedStringKey {
+        switch blank {
+        case "[who]", "[联系人]": return "Who"
+        case "[message]", "[内容]": return "Message"
+        default: return "Topic"
+        }
+    }
+
+    private var ready: Bool {
+        !values.isEmpty && values.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(blanks.indices, id: \.self) { i in
+                        TextField(Self.label(blanks[i]), text: $values[i], axis: .vertical)
+                            .lineLimit(blanks[i] == "[message]" || blanks[i] == "[内容]" ? 2...5 : 1...2)
+                            .focused($focused, equals: i)
+                            .submitLabel(i == blanks.count - 1 ? .go : .next)
+                            .onSubmit { if i < blanks.count - 1 { focused = i + 1 } else if ready { go() } }
+                    }
+                } header: {
+                    Text(verbatim: item.name)
+                } footer: {
+                    Text("Only for this run: the intent keeps its blanks for next time.")
+                }
+                if ready {
+                    Section("This run") {
+                        Text(verbatim: Self.filled(item.prompt, blanks: blanks, values: values)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("Fill In and Run")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Run", action: go).fontWeight(.semibold).disabled(!ready) }
+            }
+            .onAppear { focused = 0 }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func go() {
+        guard ready else { return }
+        Haptics.start()
+        let text = Self.filled(item.prompt, blanks: blanks, values: values)
+        dismiss()
+        run(text)
     }
 }

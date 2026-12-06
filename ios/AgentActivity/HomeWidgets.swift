@@ -84,12 +84,14 @@ struct AgentWidgetView: View {
                 statusText.font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
             }
             .frame(width: 96, alignment: .leading)
-            if snap.intents.isEmpty {
+            if !snap.intents.contains(where: { $0.ready != false }) {
                 Text("Save an intent in the app to run it from here.")
                     .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
             } else {
                 VStack(spacing: 6) {
-                    ForEach(snap.intents.prefix(4)) { item in
+                    // only intents that run from here: a fresh install listed the text and call templates first, and
+                    // they could not run (2026-12-07)
+                    ForEach(snap.intents.filter { $0.ready != false }.prefix(4)) { item in
                         IntentButton(intent: RunSavedIntentIntent(intent: SavedIntentEntity(item)), fallback: AgentActivityAttributes.quickURL) {
                             Label { Text(verbatim: item.name).lineLimit(1) } icon: { Image(systemName: item.symbol) }
                                 .font(.caption.weight(.medium))

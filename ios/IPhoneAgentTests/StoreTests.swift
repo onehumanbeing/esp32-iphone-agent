@@ -288,4 +288,17 @@ import XCTest
         let removed = TraceStore.prune(root, keep: [], budget: 1)
         XCTAssertEqual(removed, ["20261101-100000", "20261103-100000"], "A's older run and the run of no intent go")
     }
+
+    /// A template's blanks are filled for one run (FillBlanksSheet, 2026-12-07): each blank once, in order.
+    func testATemplatesBlanksAreFilledForOneRun() {
+        let text = "给[联系人]发短信：[内容]"
+        XCTAssertEqual(FillBlanksSheet.blanks(in: text), ["[联系人]", "[内容]"])
+        XCTAssertEqual(FillBlanksSheet.filled(text, blanks: ["[联系人]", "[内容]"], values: [" 张三 ", "晚点到"]), "给张三发短信：晚点到")
+        let twice = "Call [who] and tell [who] about [topic]"
+        XCTAssertEqual(FillBlanksSheet.blanks(in: twice), ["[who]", "[topic]"])
+        XCTAssertEqual(FillBlanksSheet.filled(twice, blanks: ["[who]", "[topic]"], values: ["Mom", "dinner"]),
+                       "Call Mom and tell Mom about dinner")
+        XCTAssertEqual(FillBlanksSheet.blanks(in: "打开备忘录写 hello"), [])
+        XCTAssertFalse(IntentStore.unfilled(FillBlanksSheet.filled(text, blanks: ["[联系人]", "[内容]"], values: ["a", "b"])))
+    }
 }
