@@ -700,11 +700,19 @@ import UIKit
             pos = (tx, ty)
             return
         }
-        if pos == nil || (rehome && moves >= Self.rehomeEvery) {
+        // just parked in the top-left corner (reset) with a low target, e.g. the home bar a run's departure flicks
+        // from: the bottom-left corner is as quick to reach and the move from there short (1.3 s across, 2026-12-06)
+        let parkedHigh = pos.map { $0 == (0, 0) && moves == 0 } ?? false
+        if pos == nil || (rehome && moves >= Self.rehomeEvery) || (rehome && parkedHigh && !Self.iPadPointer && homeDown != false
+                                                                    && Self.nearCornerHome && ty > dy(0.5)) {
             let at = pos
             pos = nil
-            try await home(from: at)
-            (pos, moves) = ((0, 0), 0)
+            if try await homeLow(for: ty) {
+                (pos, moves) = ((0, bottomY), 0)
+            } else {
+                try await home(from: at)
+                (pos, moves) = ((0, 0), 0)
+            }
         }
         let (x, y) = pos!
         pos = nil  // unknown until the move succeeds
@@ -715,6 +723,31 @@ import UIKit
     /// The tracked position is not trusted any more: the next move starts from the corner. A run's start does this
     /// (Wiki #1007 N4: the position left by the last run or by the user's own touches is a guess).
     func forgetPosition() { pos = nil }
+
+    /// A target in the lower half is homed from the bottom-left corner (firmware `home down`): on Bluetooth a move's
+    /// time grows with its length, ~1.5 s from the top-left corner to the bottom of the screen against ~0.3 s from the
+    /// bottom (13 Pro, 2026-12-06). iPhone with the relative mouse only; off with the defaults key `nearCornerHome`
+    /// set to NO. False when it did not home (upper half, iPad, or a firmware without `home down`).
+    private func homeLow(for ty: Int) async throws -> Bool {
+        guard !Self.iPadPointer, span != nil, homeDown != false, Self.nearCornerHome, ty > dy(0.5) else { return false }
+        do {
+            try await device.send("home down")
+            homeDown = true
+            return true
+        } catch let error as DeviceError where error.message.hasPrefix("err usage") || error.message.hasPrefix("err unknown") {
+            homeDown = false  // older firmware: the top-left corner as before
+            return false
+        }
+    }
+
+    /// Whether the board knows `home down` (nil: not tried yet).
+    private var homeDown: Bool?
+
+    static var nearCornerHome: Bool { UserDefaults.standard.object(forKey: "nearCornerHome") as? Bool ?? true }
+
+    /// Where the bottom-left corner is in the units moves are counted in from the top-left one: the calibration's
+    /// corner offset (`origin`) mirrored at the bottom edge.
+    private var bottomY: Int { Int(((1 - origin.y) - origin.y) * Double(span?.h ?? 0)) }
 
     /// Slam the pointer into the top-left corner from `at` (nil: unknown). iPad: step off the top edge first when it
     /// may rest there, or iPadOS opens Notification Center. Callers track `pos`. `measured`: with a known position, a

@@ -220,6 +220,12 @@ String run(const String &line) {
     // `home [MS [UP]]`: another report interval (1-30 ms) or number of reports up. The app tunes UP per iPad
     // (Pointer.homeUp); UP 0 goes to the left edge only, and the app then moves up the measured way.
     long gap = homeReportMs(), up = homeUpReports();
+    if (arg == "down") {  // `home down`: the bottom-left corner, left first, then down the left edge; a target low on the
+      // screen is a short move from there (the move's time grows with its length on Bluetooth, ~1.5 s across the screen)
+      for (int i = 0; i < HOME_REPORTS; i++) { mouse.move(-127, 0); delay(gap); }
+      for (int i = 0; i < up; i++) { mouse.move(0, 127); delay(gap); }
+      return "ok";
+    }
     if (arg.length() && (sscanf(arg.c_str(), "%ld %ld", &gap, &up) < 1 || gap < 1 || gap > 30 || up < 0 || up > 60))
       return "err usage: home [MS 1-30 [UP 0-60]]";
     for (int i = 0; i < HOME_REPORTS; i++) { mouse.move(-127, 0); delay(gap); }
