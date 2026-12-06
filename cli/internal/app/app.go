@@ -235,6 +235,7 @@ func newFS(dev *string) *flag.FlagSet {
 
 func (a *App) io(fs *flag.FlagSet, dev *string, args []string) int {
 	aim := fs.Bool("aim", false, "find the pointer on screen and correct a miss before tapping")
+	pick := fs.Bool("pick", false, "text with Chinese: leave the last piece composing, to tap its candidate")
 	flick := fs.Bool("flick", false, "swipe: let go while still moving (system gestures) instead of resting at the end")
 	strict := fs.Bool("strict", false, "with --aim: don't tap when the pointer isn't found (default: tap at the calibrated position)")
 	ms := fs.Int("duration", 1000, "long press, ms")
@@ -247,7 +248,7 @@ func (a *App) io(fs *flag.FlagSet, dev *string, args []string) int {
 		return a.fail(errors.New("usage: esp32agent io tap|longpress|swipe|text|keys|button ..."))
 	}
 	sub, arg := pos[0], strings.Join(pos[1:], " ")
-	req := daemon.Request{Cmd: sub, Device: *dev, Aim: *aim, Strict: *strict, Flick: *flick, Ms: *ms, Count: *count, Text: arg}
+	req := daemon.Request{Cmd: sub, Device: *dev, Aim: *aim, Strict: *strict, Flick: *flick, Pick: *pick, Ms: *ms, Count: *count, Text: arg}
 	switch sub {
 	case "tap", "longpress", "swipe":
 		n := 2

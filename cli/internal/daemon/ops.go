@@ -281,6 +281,10 @@ func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
 	err := func() error {
 		switch req.Cmd {
 		case "text":
+			if pointer.HasHan(req.Text) {
+				_, err := p.TypeHan(ctx, req.Text, req.Pick)
+				return err
+			}
 			typed, err := "", error(nil)
 			for rest := pointer.Typeable(req.Text); rest != "" && err == nil; {
 				n := min(len(rest), textChunk)
@@ -360,8 +364,16 @@ func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
 		out["message"], out["verified"] = req.Cmd+" done (not verified: nothing checked where it landed; take a screenshot, or tap with --aim)", false
 	}
 	if req.Cmd == "text" && pointer.HasHan(req.Text) {
-		out["typed_as"] = pointer.Typeable(req.Text)
-		out["note"] = "needs the iPhone's Chinese (pinyin) keyboard; if letters appear, tap the globe key and type again"
+		var keys []string
+		for _, pc := range pointer.HanPieces(req.Text) {
+			keys = append(keys, pc.Keys)
+		}
+		out["typed_as"] = strings.Join(keys, " ")
+		out["note"] = "needs the iPhone's Chinese (pinyin) keyboard; if letters appear, tap the globe key and type again. " +
+			"Chinese went in short pieces, each committed with its first candidate: check the field on a screenshot"
+		if req.Pick {
+			out["note"] = out["note"].(string) + "; the last piece is still composing: tap its candidate"
+		}
 	}
 	return ok(out)
 }
