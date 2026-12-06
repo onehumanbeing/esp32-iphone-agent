@@ -35,6 +35,7 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 ## Unreleased (main)
 
+- CLI: `esp32agent serve --relay` gives up on a relay exchange after 90 s and dials again: a poll on a connection that had died silently waited 9 minutes, and the agent's calls queued at the relay until they timed out.
 - Handsy CLI 0.1.9 on npm: `esp32agent` 0.1.10 and `dsh-esp32agent` 0.1.8 install the cli-v0.1.9 binaries: going Home swipes a second time only when a fresh picture shows the screen unchanged (a late picture made it swipe again on the Home Screen, which opened the app switcher); `esp32agent serve` keeps the daemon running, so an agent no longer meets a new daemon with frozen video after 10 quiet minutes.
 - Handsy CLI 0.1.8 on npm: `esp32agent` 0.1.9 and `dsh-esp32agent` 0.1.7 install the cli-v0.1.8 binaries: going Home over Bluetooth skips Cmd+H (iOS ignores it there), starts the swipe up on the home bar even when the pointer has drifted, and swipes once more if the first left the screen as it was (2 to 3 s instead of about 8, 6 of 6 on an iPhone 15); `swipe` takes `flick` (MCP) / `--flick` (`io swipe`) to let go while moving.
 - Handsy CLI 0.1.7 on npm: `esp32agent` 0.1.8 and `dsh-esp32agent` 0.1.6 install the cli-v0.1.7 binaries: `esp32agent serve` gives an agent on another computer the MCP tools, over HTTP (token required) or by dialing out to a relay.
