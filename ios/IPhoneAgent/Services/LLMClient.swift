@@ -275,7 +275,7 @@ struct LLMError: LocalizedError {
             // A busy upstream: once more. A per-minute rate limit: wait as told (Retry-After, at most 20 s), up
             // to twice. A daily quota (OpenRouter free models): retrying can't help, so say so plainly.
             // 5xx: Cloudflare's 520-524 too (2026-11-17: one 520 paused a run that a retry 3 s later carried on)
-            for attempt in 0..<2 where status == 429 || (500...599).contains(status) && status != 501 {
+            for attempt in 0..<Self.busyRetries.count where status == 429 || (500...599).contains(status) && status != 501 {
                 if status == 429 && (Self.dailyLimit(errorText) || Self.chatGPTLimitError(errorText) != nil) { break }
                 if LLMError.contentFiltered(errorText) { break }  // the same screen is refused again
                 // the lease's time at its end: the gateway may extend it a moment later (2026-11-18: a run stopped
@@ -283,11 +283,12 @@ struct LLMError: LocalizedError {
                 let atLeaseEnd = attempt == 0 && Self.busyReason(errorText) == "lease_time_exhausted"
                 if !atLeaseEnd, Self.trialRunEnded(errorText) || Self.trialUsedUp(errorText) || Self.keyError(errorText) != nil { break }  // final: asking again can't help
                 if !retriesBusy, Self.busyReason(errorText) == "call_in_progress" { break }  // the record reader: skip this screen
-                if status != 429 && attempt > 0 { break }
+                if status == 429 && attempt > 1 { break }
                 // the free line's upstream was saturated for this call (overflow_error): the next one usually goes
-                // through at once (2026-11-25: 3.2 s right after), so 0.5 s, not 3
+                // through at once (2026-11-25: 3.2 s right after), so 0.5 s first
                 let saturated = Self.busyReason(errorText) == "overflow_error"
-                let wait = status == 429 ? min(retryAfter ?? 5, 20) : atLeaseEnd ? 2 : saturated ? 0.5 : 3
+                let wait = status == 429 ? min(retryAfter ?? 5, 20)
+                    : atLeaseEnd ? 2 : saturated && attempt == 0 ? 0.5 : Self.busyRetries[attempt]
                 DebugLog.write(String(format: "llm: HTTP %d, retrying in %.1f s", status, wait))
                 try await Task.sleep(for: .seconds(wait))
                 (status, result, errorText) = try await send(body)
@@ -352,6 +353,11 @@ struct LLMError: LocalizedError {
 
     /// The free line refused because this run's lease is over (idle too long, out of time, paused, call limit):
     /// every further call would be refused too.
+    /// A 5xx the line comes back from (a busy upstream, a slow upload refused at the door, Cloudflare's 52x): asked
+    /// again after these waits, about 25 s in all, before the run pauses. Once was not enough: on a slow link the
+    /// retry was refused like the first call and the run paused (2026-12-07, harness on the test phone).
+    nonisolated static let busyRetries: [Double] = [1.5, 3, 5, 7, 8]
+
     /// How long a `call_in_progress` refusal is asked again quickly (then the usual 3 s retry).
     static let inProgressWait = 6.0
 

@@ -10,6 +10,9 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 - Pointer (Bluetooth): after the pointer is reset (a run's start, a swipe), a target in the lower half is reached from the bottom-left corner: about 0.65 s quicker per such tap, and it lands closer.
 - Replayed swipes say which way the finger moves, so they are no longer replayed backwards.
 - After the app switcher, `open` opens the app for real instead of answering "already open"; the Home Screen is recognized in more languages.
+- A busy or slow moment on the line no longer pauses the run: a call refused with a 5xx is asked again up to five times over about 25 s (it was once).
+- A model call that gets no answer in time opens a new connection, so one dead connection no longer stalls a run for minutes.
+- A run no longer ends "done" right after a tap that only lit the button up (the pointer's hover) without pressing it: it looks again once the screen has settled.
 - Firmware 0.2.18: `home down` parks the pointer in the bottom-left corner (older firmware keeps working with the new app).
 
 ## App 1.0.15 · firmware 0.2.17 (TestFlight)

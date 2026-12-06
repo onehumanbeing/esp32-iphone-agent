@@ -217,6 +217,9 @@ extension Gestures {
     var lookClock = LookClock()
     var verdictSpent = 0.0, landingSpent = 0.0
     var specUsed = false, specCancelled = false
+    /// The look-ahead started after a tap whose only change was next to its target: maybe the pointer's hover
+    /// highlight rather than the press. Its "done" is not taken (LookAhead.takeSpeculative).
+    var specAfterNearChange = false
     private var lastStepEnded = 0.0
     private var timingIndex = 0
     var deviceHealth: () -> DeviceHealth.Snapshot = { .ok }
@@ -1161,6 +1164,7 @@ extension Gestures {
             if !needsLanding { DebugLog.write("look-ahead: early settle \(stood ? "stood" : "moving")") }
             if needsLanding { DebugLog.write("look-ahead off this round: the tap needs its landing checked") }
             if !needsLanding, lookAheadStands(stood: stood) {
+                specAfterNearChange = target != nil && !big
                 verdict(small)
                 confirmStill(quiet: busy, final: false)  // before the speculative prompt is built from the steps
                 prepareFrame(early)
