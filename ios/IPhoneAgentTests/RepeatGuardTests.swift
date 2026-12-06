@@ -629,6 +629,8 @@ final class AlreadyOpenTests: XCTestCase {
     func testAfterHomeOrAnotherAppItOpens() {
         XCTAssertFalse(AlreadyOpen.holds("美团外卖", [opened("美团外卖"), ["action": .str("home")]]))
         XCTAssertFalse(AlreadyOpen.holds("美团外卖", [opened("美团外卖"), opened("微信")]))
+        XCTAssertFalse(AlreadyOpen.holds("备忘录", [opened("备忘录"), ["action": .str("tap")], ["action": .str("switch")]]),
+                       "the app switcher may have put another app in front")
         XCTAssertFalse(AlreadyOpen.holds("美团外卖", [opened("美团外卖", .notOpened)]))
         XCTAssertFalse(AlreadyOpen.holds("美团外卖", []))
     }

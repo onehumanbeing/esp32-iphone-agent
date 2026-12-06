@@ -140,7 +140,10 @@ import XCTest
         XCTAssertEqual(Replay.words(named), "Tap \"文件传输助手\"")
         XCTAssertEqual(Replay.words(unnamed, seen: "Photo & Video"), "Tap \"Photo & Video\"")
         XCTAssertFalse(Replay.words(unnamed).contains { $0.isNumber })
-        XCTAssertEqual(Replay.words(["action": .str("swipe"), "x1": .int(500), "y1": .int(800), "x2": .int(500), "y2": .int(200)]), "Swipe up")
+        XCTAssertEqual(Replay.words(["action": .str("swipe"), "x1": .int(500), "y1": .int(800), "x2": .int(500), "y2": .int(200)]),
+                       "Swipe up (the finger moves up: the content moves up, showing what is below)")
+        XCTAssertTrue(Replay.words(["action": .str("swipe"), "x1": .int(500), "y1": .int(300), "x2": .int(500), "y2": .int(700)])
+            .hasPrefix("Swipe down (the finger moves down"))
         let goal = AgentLoop.repairGoal(unnamed, 4, seen: "Photo & Video")
         XCTAssertTrue(goal.hasPrefix("Recorded step 4 was: Tap \"Photo & Video\"."))
         XCTAssertFalse(goal.contains("613") || goal.contains("{"))

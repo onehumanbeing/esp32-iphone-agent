@@ -160,8 +160,14 @@ struct Replay {
             if let seen { return "Tap \"\(seen)\"" }
             return "Tap an icon or picture (no text names it)"
         case "swipe":
+            // the finger's direction, said as such: "Swipe down" alone can be read as "scroll down" and done with the
+            // finger going up (2026-12-06, harness replay on the test phone)
             let (dx, dy) = (n("x2") - n("x1"), n("y2") - n("y1"))
-            return "Swipe " + (abs(dy) >= abs(dx) ? (dy < 0 ? "up" : "down") : (dx < 0 ? "left" : "right"))
+            guard abs(dy) >= abs(dx) else {
+                return dx < 0 ? "Swipe left (the finger moves left)" : "Swipe right (the finger moves right)"
+            }
+            return dy < 0 ? "Swipe up (the finger moves up: the content moves up, showing what is below)"
+                          : "Swipe down (the finger moves down: the content moves down, showing what is above)"
         case "path": return "Draw the recorded path"
         case "circle": return "Draw a circle"
         case "type": return "Type \"\(action["text"]?.str ?? "")\""

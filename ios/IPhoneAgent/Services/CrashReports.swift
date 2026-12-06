@@ -35,6 +35,35 @@ final class CrashReports: NSObject, MXMetricManagerSubscriber {
         }
     }
 
+    /// The day's exits by reason (MetricKit metrics, once a day). A run ended by the process going away
+    /// (app_restart) leaves no crash report when iOS ends it in the background for memory, CPU or a watchdog:
+    /// these counts say which.
+    func didReceive(_ payloads: [MXMetricPayload]) {
+        for p in payloads {
+            guard let exits = p.applicationExitMetrics, let counts = Self.exits(exits) else { continue }
+            DebugLog.write("diagnostics: exits \(counts.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", ")), build \(p.metaData?.applicationBuildVersion ?? "?")")
+            var props: [String: Any] = counts
+            props["exits_build"] = p.metaData?.applicationBuildVersion ?? ""
+            Task { @MainActor in Analytics.capture("app_exits", props); Analytics.flush() }
+        }
+    }
+
+    /// Background exits other than a normal one, by reason; nil when there were none.
+    static func exits(_ m: MXAppExitMetric) -> [String: Int]? {
+        let b = m.backgroundExitData
+        let all: [String: Int] = [
+            "bg_memory": b.cumulativeMemoryResourceLimitExitCount, "bg_memory_pressure": b.cumulativeMemoryPressureExitCount,
+            "bg_cpu": b.cumulativeCPUResourceLimitExitCount, "bg_watchdog": b.cumulativeAppWatchdogExitCount,
+            "bg_task_timeout": b.cumulativeBackgroundTaskAssertionTimeoutExitCount,
+            "bg_locked_file": b.cumulativeSuspendedWithLockedFileExitCount, "bg_bad_access": b.cumulativeBadAccessExitCount,
+            "bg_abnormal": b.cumulativeAbnormalExitCount,
+            "fg_memory": m.foregroundExitData.cumulativeMemoryResourceLimitExitCount,
+            "fg_watchdog": m.foregroundExitData.cumulativeAppWatchdogExitCount,
+            "fg_abnormal": m.foregroundExitData.cumulativeAbnormalExitCount,
+        ].filter { $0.value > 0 }
+        return all.isEmpty ? nil : all
+    }
+
     /// One "crash_report" / "hang_report" event per diagnostic; the stack is capped at 64 KB.
     static let lastKey = "lastSystemDiagnostic"
     /// The newest one-line summary, for Diagnostics.
