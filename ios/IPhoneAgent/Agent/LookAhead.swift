@@ -278,6 +278,15 @@ extension AgentLoop {
         var acts: [JObject]
         do { acts = try Actions.parseActions(text) } catch { return nil }
         guard !acts.isEmpty else { return nil }
+        // a tap whose only change was beside its target can be the pointer's hover highlight, the press not taken:
+        // a run ended "done" reading the screen from before it (Calculator's "=", 2026-12-07, harness on the test
+        // phone). The look after the full settle and the tap's landing check decides instead; only this case waits.
+        if specAfterNearChange, acts.contains(where: { $0["action"]?.str == "done" }) {
+            specCancelled = true
+            trace?.write(kind: "llm_cancelled", ["reason": .str("done after a change beside the tap")])
+            DebugLog.write("speculative look dropped: done right after a tap that changed only beside its target")
+            return nil
+        }
         if !inPart, let checked = try await confirmDone(acts, prompt),
            let theirs = try? Actions.parseActions(checked.0) {
             (text, seconds, frame, acts) = (checked.0, seconds + checked.1, checked.2 ?? frame, theirs)

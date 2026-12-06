@@ -2,6 +2,19 @@
 
 Full changelog with board firmware and every channel: [manina.ai/docs/changelog](https://manina.ai/docs/changelog?ref=github).
 
+## App 1.0.16 · firmware 0.2.18 (TestFlight)
+
+**The app talks to the nearer server (Singapore or US) and reaches buttons low on the screen sooner.**
+
+- Server: the app measures the round trip to the Singapore and US gateways and uses the faster one; when one cannot be reached it falls back to the other. Settings › Model shows the server in use ("Singapore · 86 ms").
+- Pointer (Bluetooth): after the pointer is reset (a run's start, a swipe), a target in the lower half is reached from the bottom-left corner: about 0.65 s quicker per such tap, and it lands closer.
+- Replayed swipes say which way the finger moves, so they are no longer replayed backwards.
+- After the app switcher, `open` opens the app for real instead of answering "already open"; the Home Screen is recognized in more languages.
+- A busy or slow moment on the line no longer pauses the run: a call refused with a 5xx is asked again up to five times over about 25 s (it was once).
+- A model call that gets no answer in time opens a new connection, so one dead connection no longer stalls a run for minutes.
+- A run no longer ends "done" right after a tap that only lit the button up (the pointer's hover) without pressing it: it looks again once the screen has settled.
+- Firmware 0.2.18: `home down` parks the pointer in the bottom-left corner (older firmware keeps working with the new app).
+
 ## App 1.0.15 · firmware 0.2.17 (TestFlight)
 
 **Fewer wasted steps: the agent taps a screen that keeps moving instead of looking again, and it opens an app for real when it was switched away.**
@@ -35,6 +48,8 @@ Full changelog with board firmware and every channel: [manina.ai/docs/changelog]
 
 ## Unreleased (main)
 
+- CLI: Chinese goes in pieces of up to 4 characters, each its pinyin and space (the first candidate), and digits and punctuation only after the piece before them is in: a digit typed while pinyin was composing picked a candidate, Chinese punctuation was dropped, and a whole sentence's first guess was often wrong. Common words with a second reading are typed right (银行 yinhang, 了解 liaojie). `type_text` takes `pick` (`io text --pick`) to leave the last piece composing for a candidate tap.
+- CLI: `esp32agent serve --relay` gives up on a relay exchange after 90 s and dials again: a poll on a connection that had died silently waited 9 minutes, and the agent's calls queued at the relay until they timed out.
 - Handsy CLI 0.1.9 on npm: `esp32agent` 0.1.10 and `dsh-esp32agent` 0.1.8 install the cli-v0.1.9 binaries: going Home swipes a second time only when a fresh picture shows the screen unchanged (a late picture made it swipe again on the Home Screen, which opened the app switcher); `esp32agent serve` keeps the daemon running, so an agent no longer meets a new daemon with frozen video after 10 quiet minutes.
 - Handsy CLI 0.1.8 on npm: `esp32agent` 0.1.9 and `dsh-esp32agent` 0.1.7 install the cli-v0.1.8 binaries: going Home over Bluetooth skips Cmd+H (iOS ignores it there), starts the swipe up on the home bar even when the pointer has drifted, and swipes once more if the first left the screen as it was (2 to 3 s instead of about 8, 6 of 6 on an iPhone 15); `swipe` takes `flick` (MCP) / `--flick` (`io swipe`) to let go while moving.
 - Handsy CLI 0.1.7 on npm: `esp32agent` 0.1.8 and `dsh-esp32agent` 0.1.6 install the cli-v0.1.7 binaries: `esp32agent serve` gives an agent on another computer the MCP tools, over HTTP (token required) or by dialing out to a relay.

@@ -19,6 +19,9 @@ import UIKit
         .trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
     nonisolated static var available: Bool { URL(string: origin)?.host != nil }
     nonisolated static var baseURL: String { origin + "/v1" }
+    /// Where calls go now: `origin` on the region picked by latency (GatewayRouter; the run's own during a run).
+    /// `origin` / `baseURL` stay the service's name (consent, settings); requests use this.
+    nonisolated static var liveOrigin: String { GatewayRouter.shared.liveOrigin }
     /// The free line's agent model id (Hy and Manina-4B behind the gateway). Was "handsy-qwen" before 1.0.14, which
     /// read as if Qwen answered; the gateway still takes the old ids from older apps.
     nonisolated static let model = "manina-agent"
@@ -109,7 +112,18 @@ import UIKit
         Keychain.set(id, for: "trial-device-id")
         return id
     }
-    private var token: String? { Keychain.get("trial-device-token").flatMap { $0.isEmpty ? nil : $0 } }
+    /// One device token per region: each region's gateway keeps its own enrollments, and a token enrolled in one is
+    /// unknown in the other, so switching back never enrolls again. nil region (an origin without regions) and
+    /// tokens from before regions: the plain account.
+    nonisolated static func tokenAccount(_ region: GatewayRegion?) -> String { "trial-device-token" + (region.map { "." + $0.rawValue } ?? "") }
+    nonisolated static func pendingAccount(_ region: GatewayRegion?) -> String { "trial-pending-token" + (region.map { "." + $0.rawValue } ?? "") }
+    nonisolated static var tokenAccounts: [String] {
+        [tokenAccount(nil), pendingAccount(nil)] + GatewayRegion.allCases.flatMap { [tokenAccount($0), pendingAccount($0)] }
+    }
+    private var token: String? { token(in: GatewayRouter.shared.region) }
+    private func token(in region: GatewayRegion?) -> String? {
+        Keychain.get(Self.tokenAccount(region)).flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     /// At launch: check the line, and pick it when free and nothing else is set up yet. Rechecks whenever
     /// the app comes to the front, so Home's Model chip says when the line is busy.
@@ -118,9 +132,17 @@ import UIKit
         self.app = app
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil,
                                                queue: .main) { _ in
-            Task { @MainActor in _ = await Trial.shared.refresh() }
+            Task { @MainActor in
+                if GatewayRouter.shared.due { await Trial.shared.probeRegion() }
+                _ = await Trial.shared.refresh()
+            }
+        }
+        GatewayRouter.shared.watchNetwork {  // Wi-Fi ↔ cellular, a VPN on or off: the faster region may be the other
+            Task { @MainActor in if await Trial.shared.probeRegion() { _ = await Trial.shared.refresh() } }
         }
         Task {
+            await probeRegion()
+            await migrateLegacyToken()
             await releaseLeftover()  // before the status check: our own leftover lease would read as busy
             await refresh()
             let settings = app.settings
@@ -131,7 +153,7 @@ import UIKit
     }
 
     /// Free or busy. Never takes a run: an enrolled install also learns whether its own runs are used up.
-    @discardableResult func refresh() async -> Status {
+    @discardableResult func refresh(failover: Bool = true) async -> Status {
         guard Self.available else { return .unavailable }
         if keyed {  // the plan's own capacity: the free line's state says nothing about it
             status = .free
@@ -152,6 +174,10 @@ import UIKit
                 default: status = .waiting  // "waiting" or a newer status: Start waits in line
                 }
             } catch {
+                if failover, error is URLError, await GatewayRouter.shared.failover() {
+                    jevTicketCache = nil
+                    return await refresh(failover: false)  // the other region answers: ask it
+                }
                 status = error is TrialError ? .unavailable : .busy
             }
         }
@@ -183,13 +209,16 @@ import UIKit
     /// Claim the run's lease, waiting in line up to `wait` seconds (onWait: the first time it has to wait).
     func begin(wait: TimeInterval = 600, onWait: (() -> Void)? = nil) async throws {
         end(nil)
+        let router = GatewayRouter.shared
+        var region = router.region
         if keyed {
             let run = UUID().uuidString.lowercased()
             keyRun = run
-            Self.leftover = Leftover(keyRun: run)
+            router.pin(region)
+            Self.leftover = Leftover(keyRun: run, region: region?.rawValue)
             return
         }
-        var token = try await enrolledToken(), enrolledAgain = false, releasedLeftover = false
+        var token = try await enrolledToken(in: region), enrolledAgain = false, releasedLeftover = false
         struct Lease: Decodable { let lease_id: String; let lease_token: String; let generation: Int? }
         let run = UUID().uuidString.lowercased()
         // All places taken: wait in line (first come, first served) by asking again with the same run, as
@@ -201,7 +230,7 @@ import UIKit
         let transportRetries = 5
         while true {
             do {
-                taken = try await call("POST", "/trial/leases", token: token,
+                taken = try await call("POST", "/trial/leases", token: token, origin: router.origin(for: region),
                                        body: ["run_id": run, "consent_version": Self.consentVersion])
                 break
             } catch TrialError.waiting(let ms) where Date() < waitUntil {
@@ -215,14 +244,20 @@ import UIKit
             } catch let error as URLError where dropped < transportRetries && !Task.isCancelled {
                 dropped += 1
                 DebugLog.write("trial: lease request did not reach the line (\(error.code.rawValue)); asking again (\(dropped))")
+                if dropped == 2, await router.failover() {  // twice unreachable: the other region, when it answers
+                    region = router.region
+                    jevTicketCache = nil
+                    token = try await enrolledToken(in: region)
+                    continue
+                }
                 try await Task.sleep(nanoseconds: 1_000_000_000)
             } catch TrialError.busy where !releasedLeftover && Self.leftover?.lease != nil {
                 releasedLeftover = true  // the line may be busy with our own lease from before the app restarted
                 await releaseLeftover()
             } catch TrialError.unenrolled where !enrolledAgain {
                 enrolledAgain = true
-                tokenRefused()
-                token = try await enrolledToken()
+                tokenRefused(in: region)
+                token = try await enrolledToken(in: region)
             } catch {
                 DebugLog.write(String(format: "trial: no lease after %.1f s: %@", Date().timeIntervalSince(asked),
                                       lastRefusal ?? String(describing: error)))
@@ -233,7 +268,8 @@ import UIKit
         }
         if waited, app?.homeHint == TrialError.waiting(0).localizedDescription { app?.homeHint = String(localized: "Preparing the run…") }
         lease = (taken.lease_id, taken.lease_token, run)
-        Self.leftover = Leftover(lease: taken.lease_id, leaseToken: taken.lease_token)
+        router.pin(region)  // the lease lives in this region: the run's calls stay there to its end
+        Self.leftover = Leftover(lease: taken.lease_id, leaseToken: taken.lease_token, region: region?.rawValue)
         claimedAt = Date()
         leaseLost = false
         lostReason = nil
@@ -261,7 +297,7 @@ import UIKit
     /// out while the run was still going.
     private func startKeepAlive(generation: Int?, token: String) {
         keepAlive?.cancel()
-        guard let generation, let lease, let url = URL(string: Self.origin + "/trial/leases/\(lease.id)/action") else { return }
+        guard let generation, let lease, let url = URL(string: Self.liveOrigin + "/trial/leases/\(lease.id)/action") else { return }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -306,10 +342,11 @@ import UIKit
 
     /// The server no longer knows this install's token (401): forget it, so the next request enrolls again
     /// (App Attest) instead of being refused with it every time. A run under way ends: its lease came with that token.
-    func tokenRefused() {
-        guard token != nil else { return }
-        DebugLog.write("trial: device token refused; enrolling again")
-        Keychain.set("", for: "trial-device-token")
+    func tokenRefused() { tokenRefused(in: GatewayRouter.shared.region) }
+    private func tokenRefused(in region: GatewayRegion?) {
+        guard token(in: region) != nil else { return }
+        DebugLog.write("trial: device token refused (\(region?.rawValue ?? "-")); enrolling again")
+        Keychain.set("", for: Self.tokenAccount(region))
         jevTicketCache = nil
         runEnded()
     }
@@ -325,12 +362,14 @@ import UIKit
     /// body); the server also ends it on its own when idle. In its own background task: the run's ends right after,
     /// and a DELETE that never went out left the lease to idle out 30 s later.
     func end(_ runEnd: RunEnd?) {
+        defer { GatewayRouter.shared.unpin() }  // after this run's last calls below are addressed to its region
+        let origin = Self.liveOrigin
         let ended = holding ? heldEnd ?? runEnd : runEnd  // a held run ends with its own reason
         holding = false
         heldEnd = nil
         keepAlive?.cancel()
         keepAlive = nil
-        if let run = keyRun { endKeyRun(run, ended); Self.leftover = nil }
+        if let run = keyRun { endKeyRun(run, ended, origin: origin); Self.leftover = nil }
         keyRun = nil
         guard let lease else { return }
         self.lease = nil
@@ -349,7 +388,7 @@ import UIKit
             var result = "ok"
             for attempt in 0..<2 {
                 do {
-                    let _: Empty = try await call("DELETE", "/trial/leases/\(lease.id)", token: token,
+                    let _: Empty = try await call("DELETE", "/trial/leases/\(lease.id)", token: token, origin: origin,
                                                   leaseToken: lease.token, body: ["run_end": runEnd.json])
                     result = "ok"
                     break
@@ -380,7 +419,7 @@ import UIKit
 
     /// The run's lease (or key run), on record while it is held: a process killed mid-run (2026-11-20: an app
     /// install) never gave it back, and the next start read "busy" until the gateway's idle timeout.
-    struct Leftover: Codable, Equatable { var lease: String?; var leaseToken: String?; var keyRun: String? }
+    struct Leftover: Codable, Equatable { var lease: String?; var leaseToken: String?; var keyRun: String?; var region: String? }
     nonisolated static let leftoverAccount = "trial-held-run"
     static var leftover: Leftover? {
         get { Keychain.get(leftoverAccount).flatMap { try? JSONDecoder().decode(Leftover.self, from: Data($0.utf8)) } ?? leftoverHere }
@@ -398,17 +437,20 @@ import UIKit
     func releaseLeftover(send: ((Leftover) async -> Error?)? = nil) async {
         guard lease == nil, keyRun == nil, let left = Self.leftover else { return }
         let runEnd = RunEnd(reason: .appRestart, stage: .running)
+        // in the region it was taken in (none on record: from before regions, the plain origin)
+        let region = left.region.flatMap(GatewayRegion.init), origin = GatewayRouter.shared.origin(for: region)
         if let run = left.keyRun {
             Self.leftover = nil
             DebugLog.write("trial: key run \(run.prefix(8)) left by the previous process; ending it")
-            endKeyRun(run, runEnd)
+            endKeyRun(run, runEnd, origin: origin)
         }
         guard let id = left.lease else { return }
         let error: Error?
-        if let send { error = await send(left) } else if let token, let leaseToken = left.leaseToken {
+        if let send { error = await send(left) } else if let token = left.region == nil ? token(in: nil) ?? token : token(in: region),
+                                                         let leaseToken = left.leaseToken {
             do {
-                let _: Empty = try await call("DELETE", "/trial/leases/\(id)", token: token, leaseToken: leaseToken,
-                                              body: ["run_end": runEnd.json])
+                let _: Empty = try await call("DELETE", "/trial/leases/\(id)", token: token, origin: origin,
+                                              leaseToken: leaseToken, body: ["run_end": runEnd.json])
                 error = nil
             } catch let failure { error = failure }
         } else { error = TrialError.unenrolled }  // no token to release it with: it idles out on the server
@@ -481,46 +523,83 @@ import UIKit
 
     /// The candidate token is saved before registering, so a lost reply is recovered by asking the status
     /// with it; App Attest never attests the same key twice (each attempt makes a new key).
-    private func enrolledToken() async throws -> String {
-        if let token { return token }
+    private func enrolledToken() async throws -> String { try await enrolledToken(in: GatewayRouter.shared.region) }
+    /// Enrolled in `region`'s gateway (each keeps its own enrollments; a known install enrolls again with a new key).
+    private func enrolledToken(in region: GatewayRegion?) async throws -> String {
+        if let token = token(in: region) { return token }
         guard DCAppAttestService.shared.isSupported else { throw TrialError.unsupported }
-        var candidate = Keychain.get("trial-pending-token") ?? ""
+        let origin = GatewayRouter.shared.origin(for: region), pending = Self.pendingAccount(region)
+        var candidate = Keychain.get(pending) ?? ""
         if candidate.isEmpty {
             var bytes = [UInt8](repeating: 0, count: 32)
             guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { throw TrialError.unsupported }
             candidate = Data(bytes).base64EncodedString().replacingOccurrences(of: "+", with: "-")
                 .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-            Keychain.set(candidate, for: "trial-pending-token")
-        } else if await accepted(candidate) {
-            return promote(candidate)
+            Keychain.set(candidate, for: pending)
+        } else if await accepted(candidate, origin: origin) {
+            return promote(candidate, in: region)
         }
         let key = try await DCAppAttestService.shared.generateKey()
         struct Challenge: Decodable { let challenge_id: String; let challenge: String }
-        let challenge: Challenge = try await call("POST", "/trial/challenge", body: ["device_id": deviceID, "key_id": key])
+        let challenge: Challenge = try await call("POST", "/trial/challenge", origin: origin, body: ["device_id": deviceID, "key_id": key])
         guard let raw = Data(base64Encoded: challenge.challenge), raw.count == 32 else { throw TrialError.unavailable }
         let proof = try await DCAppAttestService.shared.attestKey(key, clientDataHash: Data(SHA256.hash(data: raw)))
         do {
             struct Registered: Decodable { let device_token: String }
-            let done: Registered = try await call("POST", "/trial/register", body: [
+            let done: Registered = try await call("POST", "/trial/register", origin: origin, body: [
                 "device_id": deviceID, "key_id": key, "challenge_id": challenge.challenge_id,
                 "attestation": proof.base64EncodedString(), "device_token": candidate])
             guard done.device_token == candidate else { throw TrialError.unavailable }
         } catch {
-            guard await accepted(candidate) else { throw error }  // enrolled, only the reply was lost
+            guard await accepted(candidate, origin: origin) else { throw error }  // enrolled, only the reply was lost
         }
-        return promote(candidate)
+        DebugLog.write("trial: enrolled (\(region?.rawValue ?? "-"))")
+        return promote(candidate, in: region)
     }
 
-    private func accepted(_ candidate: String) async -> Bool {
+    private func accepted(_ candidate: String, origin: String) async -> Bool {
         struct State: Decodable { let status: String }
-        let state: State? = try? await call("GET", "/trial/status", token: candidate)
+        let state: State? = try? await call("GET", "/trial/status", token: candidate, origin: origin)
         return state != nil
     }
 
-    private func promote(_ candidate: String) -> String {
-        Keychain.set(candidate, for: "trial-device-token")
-        Keychain.set("", for: "trial-pending-token")
+    private func promote(_ candidate: String, in region: GatewayRegion?) -> String {
+        Keychain.set(candidate, for: Self.tokenAccount(region))
+        Keychain.set("", for: Self.pendingAccount(region))
         return candidate
+    }
+
+    // MARK: regions
+
+    /// Measure both regions and switch to the clearly faster one (never during a run). Returns whether it switched.
+    @discardableResult func probeRegion() async -> Bool {
+        let switched = await GatewayRouter.shared.probe(busy: lease != nil || keyRun != nil || app?.agent.running == true)
+        if switched { jevTicketCache = nil }  // a ticket is its region's
+        route = GatewayRouter.shared.summary
+        return switched
+    }
+    /// Settings › Model: "Singapore · 86 ms".
+    @Published private(set) var route: String?
+
+    /// The token from before regions, in the plain account: it was enrolled in one of them (GeoDNS picked it). Move it
+    /// to the region that knows it; dropped when both refuse it; kept when one can't be reached (next launch).
+    private func migrateLegacyToken() async {
+        let router = GatewayRouter.shared
+        guard router.regional, let legacy = token(in: nil) else { return }
+        let first = router.region ?? .sg
+        var reachedAll = true
+        for region in [first, first.other] where token(in: region) == nil {
+            do {
+                let _: Hint = try await call("GET", "/trial/status", token: legacy, origin: router.origin(for: region))
+                Keychain.set(legacy, for: Self.tokenAccount(region))
+                Keychain.set("", for: Self.tokenAccount(nil))
+                DebugLog.write("trial: device token from before regions is \(region.rawValue)'s")
+                return
+            } catch TrialError.unenrolled {
+                continue
+            } catch { reachedAll = false }
+        }
+        if reachedAll { Keychain.set("", for: Self.tokenAccount(nil)) }
     }
 
     // MARK: HTTP
@@ -530,8 +609,8 @@ import UIKit
 
     /// A key run's end: its hold on the plan is released now, not after the gateway's idle timeout (the plan card
     /// read high for two minutes). 404: the gateway never knew it, done all the same.
-    private func endKeyRun(_ run: String, _ runEnd: RunEnd?) {
-        guard !key.isEmpty, let url = URL(string: Self.origin + "/trial/key-runs/\(run)/end") else { return }
+    private func endKeyRun(_ run: String, _ runEnd: RunEnd?, origin: String) {
+        guard !key.isEmpty, let url = URL(string: origin + "/trial/key-runs/\(run)/end") else { return }
         var request = URLRequest(url: url, timeoutInterval: 10)
         request.httpMethod = "POST"
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
@@ -551,9 +630,10 @@ import UIKit
         }
     }
 
-    private func call<T: Decodable>(_ method: String, _ path: String, token: String? = nil, leaseToken: String? = nil,
-                                    body: [String: Any]? = nil, gzip: Data? = nil) async throws -> T {
-        guard let url = URL(string: Self.origin + path) else { throw TrialError.unavailable }
+    /// `origin`: a call that belongs to one region (its lease, its enrollment); else the region in use now.
+    private func call<T: Decodable>(_ method: String, _ path: String, token: String? = nil, origin: String? = nil,
+                                    leaseToken: String? = nil, body: [String: Any]? = nil, gzip: Data? = nil) async throws -> T {
+        guard let url = URL(string: (origin ?? Self.liveOrigin) + path) else { throw TrialError.unavailable }
         var request = URLRequest(url: url)
         request.httpMethod = method
         if let token {
@@ -606,11 +686,12 @@ extension Trial {
         guard let auth = optimizeToken else { throw TrialError.unavailable }
         struct Job: Decodable { let id: String }
         struct Progress: Decodable { let status: String; let text: String?; let retry_after_ms: Int? }
-        let job: Job = try await call("POST", "/trial/optimize", token: auth, body: ["system": system, "input": input])
+        let origin = Self.liveOrigin  // the job lives in this region
+        let job: Job = try await call("POST", "/trial/optimize", token: auth, origin: origin, body: ["system": system, "input": input])
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             try Task.checkCancellation()
-            let state: Progress = try await call("GET", "/trial/optimize/\(job.id)", token: auth)
+            let state: Progress = try await call("GET", "/trial/optimize/\(job.id)", token: auth, origin: origin)
             switch state.status {
             case "done": if let text = state.text, !text.isEmpty { return text }; throw TrialError.unavailable
             case "failed": throw TrialError.unavailable

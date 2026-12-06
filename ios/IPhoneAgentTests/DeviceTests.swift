@@ -636,11 +636,42 @@ import XCTest
         let x = ProbeFit.Line(a: 0.00148, b: 0.142, rms: 0.0057), y = ProbeFit.Line(a: 0.00071, b: -0.009, rms: 0.0087)
         let samples = [150.0, 350, 77, 418, 248].map { u in (ux: u, uy: u, fx: 0.00148 * u + 0.142, fy: 0.00071 * u - 0.009) }
         pointer.applyProbe(x: x, y: y, samples: samples)
-        try await pointer.point(0.5, 0.62)
+        try await pointer.point(0.5, 0.38)  // upper half: homed in the top-left corner
         let move = try XCTUnwrap(device.sent.last).split(separator: " ").compactMap { Double($0) }
         XCTAssertEqual(0.00148 * move[0] + 0.142, 0.5, accuracy: 0.005)
-        XCTAssertEqual(0.00071 * move[1] - 0.009, 0.62, accuracy: 0.005)
+        XCTAssertEqual(0.00071 * move[1] - 0.009, 0.38, accuracy: 0.005)
         XCTAssertEqual(Pointer(device: FakeDevice(), calibrationFile: file).origin.x, 0.142, accuracy: 1e-9)  // kept
+    }
+
+    func testALowTargetIsHomedFromTheBottomLeftCorner() async throws {
+        let device = FakeDevice()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let pointer = Pointer(device: device, calibrationFile: file)
+        let x = ProbeFit.Line(a: 0.00148, b: 0.142, rms: 0.0057), y = ProbeFit.Line(a: 0.00071, b: -0.009, rms: 0.0087)
+        let samples = [150.0, 350, 77, 418, 248].map { u in (ux: u, uy: u, fx: 0.00148 * u + 0.142, fy: 0.00071 * u - 0.009) }
+        pointer.applyProbe(x: x, y: y, samples: samples)
+        try await pointer.point(0.5, 0.8)
+        XCTAssertTrue(device.sent.contains("home down"))
+        XCTAssertFalse(device.sent.contains { $0.hasPrefix("home") && $0 != "home down" })
+        let move = try XCTUnwrap(device.sent.last).split(separator: " ").compactMap { Double($0) }
+        XCTAssertLessThan(move[1], 0)  // up from the bottom edge, a short move
+        // the bottom-left corner mirrors the top-left one's offset: 1 + 0.009 on this fit
+        XCTAssertEqual(1.009 + 0.00071 * move[1], 0.8, accuracy: 0.005)
+
+        // a firmware without `home down` (older): the top-left corner, and not asked again
+        let old = FakeDevice()
+        old.reject = ["home down"]
+        let pointer2 = Pointer(device: old, calibrationFile: file)
+        pointer2.forgetPosition()
+        try await pointer2.point(0.5, 0.8)
+        XCTAssertEqual(old.sent.filter { $0 == "home down" }.count, 1)
+        XCTAssertTrue(old.sent.contains { $0.hasPrefix("home") && $0 != "home down" })
+        let move2 = try XCTUnwrap(old.sent.last).split(separator: " ").compactMap { Double($0) }
+        XCTAssertEqual(0.00071 * move2[1] - 0.009, 0.8, accuracy: 0.005)
+        pointer2.forgetPosition()
+        try await pointer2.point(0.5, 0.8)
+        XCTAssertEqual(old.sent.filter { $0 == "home down" }.count, 1)
     }
 
     /// Issue #96: a check that missed by ±49.8% (a span ~2x off, the pointer pinned at an edge) was kept and used.
@@ -1032,7 +1063,7 @@ import XCTest
         XCTAssertTrue(pointer.calibrated)
         for _ in 0..<11 { try await pointer.tap(0.5, 0.25) }
         try await pointer.swipe(0.5, 0.75, 0.5, 0.25, hold: false)
-        XCTAssertFalse(device.sent.contains("home"))
+        XCTAssertFalse(device.sent.contains { $0.hasPrefix("home") && $0 != "home down" })
         XCTAssertEqual(Array(device.sent.prefix(3)), ["release", "abs 16384 8192", "click"])  // 16383.5 rounds to even
         XCTAssertEqual(Array(device.sent.suffix(4)), ["abs 16384 24575", "press", "abs 16384 8192 2000", "release"])  // hold: false
     }
@@ -1359,6 +1390,7 @@ import XCTest
         device.onSend = { command in
             let parts = command.split(separator: " ")
             if command == "home" { x = 0; y = 0 }
+            if command == "home down" { x = 0; y = 800 }  // the bottom-left corner (a low target)
             guard parts.first == "move" else { return }
             let dx = Int(parts[1])!, dy = Int(parts[2])!
             x += dx

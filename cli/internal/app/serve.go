@@ -180,6 +180,10 @@ func localOrigin(o string) bool {
 
 // relayLoop polls the relay until ctx ends. A failed poll waits 1 s, doubling up to 30 s, so a relay that is down
 // costs nothing and the loop picks up again by itself when it is back.
+// relayWait bounds one exchange with the relay: a poll is held at most ~25 s there, a reply is one POST (a
+// screenshot is at most a few MB).
+var relayWait = 90 * time.Second
+
 func (a *App) relayLoop(ctx context.Context, c *http.Client, base, token string) error {
 	wait := time.Second
 	for ctx.Err() == nil {
@@ -191,6 +195,7 @@ func (a *App) relayLoop(ctx context.Context, c *http.Client, base, token string)
 		if ctx.Err() != nil {
 			break
 		}
+		c.CloseIdleConnections() // the next poll dials again instead of reusing a connection that went dead
 		fmt.Fprintf(a.Err, "esp32agent serve: relay: %v (again in %s)\n", err, wait)
 		select {
 		case <-ctx.Done():
@@ -202,7 +207,11 @@ func (a *App) relayLoop(ctx context.Context, c *http.Client, base, token string)
 }
 
 func (a *App) relayOnce(ctx context.Context, c *http.Client, base, token string) error {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/next", nil)
+	// Every exchange has a deadline: on a connection that died without a word (Wi-Fi, a sleeping router) a poll
+	// waited 9 minutes, and the agent's calls queued at the relay until they timed out (2026-12-06).
+	pctx, cancel := context.WithTimeout(ctx, relayWait)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(pctx, http.MethodGet, base+"/next", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := c.Do(req)
 	if err != nil {
@@ -228,7 +237,9 @@ func (a *App) relayOnce(ctx context.Context, c *http.Client, base, token string)
 	if resp != nil {
 		body, _ = json.Marshal(resp)
 	}
-	post, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/reply/"+url.PathEscape(job.ID), bytes.NewReader(body))
+	rctx, rcancel := context.WithTimeout(ctx, relayWait)
+	defer rcancel()
+	post, _ := http.NewRequestWithContext(rctx, http.MethodPost, base+"/reply/"+url.PathEscape(job.ID), bytes.NewReader(body))
 	post.Header.Set("Authorization", "Bearer "+token)
 	post.Header.Set("Content-Type", "application/json")
 	pres, err := c.Do(post)

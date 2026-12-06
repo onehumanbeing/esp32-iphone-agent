@@ -553,6 +553,20 @@ final class StubProtocol: URLProtocol {
         XCTAssertLessThan(Date().timeIntervalSince(started), 2.5, "two quick asks, not the 3 s wait")
     }
 
+    /// A busy 503 twice in a row (a slow upload refused at the door, then its retry): asked again, not paused.
+    func testABusyLineIsAskedAgainMoreThanOnce() async throws {
+        let llm = client("gpt")
+        StubProtocol.seen = []
+        StubProtocol.respond = { _ in
+            StubProtocol.seen.count < 3
+                ? (503, "application/json", #"{"status":"busy"}"#)
+                : (200, "application/json", "{\"choices\": [{\"message\": {\"content\": \"DO: wait\"}}]}")
+        }
+        let reply = try await llm.chat(system: "sys", text: "hi", image: nil, maxTokens: 600, temperature: 0)
+        XCTAssertEqual(reply.text, "DO: wait")
+        XCTAssertEqual(StubProtocol.seen.count, 3)
+    }
+
     func testBothRefusedParametersAreDroppedTemperatureFirst() async throws {
         let llm = client("gpt")
         StubProtocol.seen = []

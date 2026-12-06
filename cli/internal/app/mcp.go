@@ -53,8 +53,9 @@ var (
 		{"swipe", "Swipe from x1, y1 to x2, y2 (rests at the end, so lists stop there; flick lets go while moving). To go Home use press_button HOME.", schema([]string{"x1", "y1", "x2", "y2"},
 			map[string]any{"x1": numProp, "y1": numProp, "x2": numProp, "y2": numProp,
 				"flick": map[string]any{"type": "boolean", "description": "let go while still moving, like a quick finger flick (system gestures; default false: rest at the end)"}})},
-		{"type_text", "Type text into the focused field. ASCII only: Chinese is typed as pinyin (then commit a candidate with press_key space or a tap).",
-			schema([]string{"text"}, map[string]any{"text": map[string]any{"type": "string"}})},
+		{"type_text", "Type text into the focused field. The board types ASCII: Chinese goes in as pinyin in pieces of up to 4 characters, each committed with its first candidate, and digits and punctuation after them (needs the pinyin keyboard). Check the field on a screenshot; for a wrong word, delete it and type it again alone with pick, then tap the right candidate. English words inside Chinese text start a pinyin composition: type them in their own call on the English keyboard.",
+			schema([]string{"text"}, map[string]any{"text": map[string]any{"type": "string"},
+				"pick": map[string]any{"type": "boolean", "description": "Chinese: leave the last piece's pinyin composing (no space), so you tap the right candidate on the screen"}})},
 		{"press_key", "Press a key or combo: enter, esc, tab, backspace, space, up, down, left, right, cmd+a, shift+tab ...",
 			schema([]string{"key"}, map[string]any{"key": map[string]any{"type": "string"}})},
 		{"press_button", "Press a hardware button. Only HOME (go to the Home Screen).",
@@ -150,7 +151,7 @@ func (a *App) callTool(name string, args map[string]any) map[string]any {
 	case "swipe":
 		req.Cmd, req.Pts, req.Flick = "swipe", []float64{f("x1"), f("y1"), f("x2"), f("y2")}, args["flick"] == true
 	case "type_text":
-		req.Cmd, req.Text = "text", s("text")
+		req.Cmd, req.Text, req.Pick = "text", s("text"), args["pick"] == true
 	case "press_key":
 		req.Cmd, req.Text = "keys", s("key")
 	case "press_button":
