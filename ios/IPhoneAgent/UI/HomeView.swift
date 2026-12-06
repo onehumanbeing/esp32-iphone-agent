@@ -383,7 +383,7 @@ struct HomeView: View {
                 Spacer()
                 Menu {
                     Button { importingIntents = true } label: { Label("Import…", systemImage: "square.and.arrow.down") }
-                    Button { exportingIntents = true } label: { Label("Export All…", systemImage: "square.and.arrow.up") }
+                    Button { exportingIntents = true } label: { Label("Export…", systemImage: "square.and.arrow.up") }
                         .disabled(intents.items.isEmpty)
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.body)
