@@ -109,12 +109,12 @@ iPhone ──Screen Mirroring (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :720
 
 | Part | Notes |
 |---|---|
-| **ESP32-S3 board** | Recommended: standard [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) with external antenna (8 MB PSRAM; **not** Sense), one-click web flash, ~$7 ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [where to buy](https://manina.ai/docs/hardware?ref=github)). **Plus** also works, but the web flasher doesn't support it yet: [flash it locally](#build-from-source). |
+| **ESP32-S3 board** | Recommended: standard [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) with external antenna (8 MB PSRAM; **not** Sense), one-click web flash, ~$7 ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\*; in China: [Taobao](https://s.click.taobao.com/t?e=m%3D2%26s%3D5GNQUbBw0b9w4vFB6t2Z2ueEDrYVVa647vlx7%2B4h29HRnNAdhLhtk7V42TnPCm2teEE6pIlNigjjdxLr1K0AimO31T8ypyDEYm2mHQYTzQQwMl7hyk9h08yus5Zh%2FD8E8kftjCRdkjxgDdna%2Bd4UzOubit7e5I6oQnPvXdJbe0BoYRlKZTeZhAR%2FZ83zIfaBwrhMSItsiOuwnXkFs%2BymU52Pvj%2B8HiGW1DSrQ7rHBAf3WZV7yuN%2BuQTVKADrMFDIIYULNg46oBA%3D)\*, pick the ESP32S3 standard version · [where to buy](https://manina.ai/docs/hardware?ref=github)). **Plus** also works, but the web flasher doesn't support it yet: [flash it locally](#build-from-source). |
 | **USB-C cable** | Short USB-C data cable, e.g. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (or external USB power in Bluetooth mode). |
 | **iPhone** | iOS 18+ (App Store) or iOS 16.4+ on [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (incl. iPhone 8 / X). USB-C plugs in directly; Lightning uses Bluetooth mode or a Camera Adapter. |
 | **Vision model** | Built-in free line, [Manina API](https://manina.ai/?ref=github), or any OpenAI-compatible vision endpoint. |
 
-<sub>\* Affiliate links (Seeed Studio, Amazon Associate): we may earn a commission at no extra cost to you. Full hardware & adapter notes: <a href="https://manina.ai/docs/hardware?ref=github">hardware guide</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">setup guide</a>.</sub>
+<sub>\* Affiliate links (Seeed Studio, Taobao, Amazon Associate): we may earn a commission at no extra cost to you. Full hardware & adapter notes: <a href="https://manina.ai/docs/hardware?ref=github">hardware guide</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">setup guide</a>.</sub>
 
 1. **Flash the board** in Chrome/Edge at **[manina.ai/install](https://manina.ai/install?ref=github)** over USB (~30 seconds).
 2. **Install ESP32 Agent** from **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**.
