@@ -30,6 +30,9 @@ final class GatewayRouter: @unchecked Sendable {
     private(set) var lastMs: [GatewayRegion: Double] = [:]
     private(set) var probedAt: Date?
     private var probing = false
+    /// Regions that refused to enroll this install, and when: skipped for `refusedFor` (see `refuse`).
+    private var refused: [GatewayRegion: Date] = [:]
+    nonisolated static let refusedFor: TimeInterval = 24 * 60 * 60
     private var monitor: NWPathMonitor?
     private var lastPath: String?
 
@@ -39,8 +42,27 @@ final class GatewayRouter: @unchecked Sendable {
         regional = URL(string: origin)?.host?.lowercased().hasPrefix("llm.") == true
         // until the first probe: the last choice, else Singapore
         chosen = regional ? (defaults.string(forKey: Self.storeKey).flatMap(GatewayRegion.init) ?? .sg) : nil
+        for (key, at) in defaults.dictionary(forKey: Self.refusedKey) as? [String: Double] ?? [:] {
+            if let region = GatewayRegion(rawValue: key) { refused[region] = Date(timeIntervalSince1970: at) }
+        }
     }
-    private static let storeKey = "gatewayRegion"
+    private static let storeKey = "gatewayRegion", refusedKey = "gatewayRegionRefused"
+
+    /// A region's gateway refused to enroll this install (it still holds an older enrollment of this device under
+    /// another App Attest key) while the other region knows it: use the other one, and leave this one out of the
+    /// pick for `refusedFor`, then try it again.
+    func refuse(_ region: GatewayRegion) {
+        lock.withLock {
+            refused[region] = Date()
+            if chosen == region { chosen = region.other; defaults.set(region.other.rawValue, forKey: Self.storeKey) }
+            defaults.set(Dictionary(uniqueKeysWithValues: refused.map { ($0.key.rawValue, $0.value.timeIntervalSince1970) }),
+                         forKey: Self.refusedKey)
+        }
+        DebugLog.write("gateway region: \(region.rawValue) refused to enroll this install → \(region.other.rawValue) for 24 h")
+    }
+    private var excluded: Set<GatewayRegion> {
+        Set(refused.filter { Date().timeIntervalSince($0.value) < Self.refusedFor }.keys)
+    }
 
     /// The region calls go to now: the run's own while one is pinned, else the measured choice. nil: no regions.
     var region: GatewayRegion? { lock.withLock { pinned ?? chosen } }
@@ -67,7 +89,11 @@ final class GatewayRouter: @unchecked Sendable {
 
     /// The region to use after a probe: the fastest when the current one didn't answer, else the current one unless
     /// the other is faster by both `switchShare` and `switchMs`.
-    nonisolated static func pick(current: GatewayRegion?, ms: [GatewayRegion: Double]) -> GatewayRegion? {
+    nonisolated static func pick(current: GatewayRegion?, ms all: [GatewayRegion: Double],
+                                 excluded: Set<GatewayRegion> = []) -> GatewayRegion? {
+        let open = all.filter { !excluded.contains($0.key) }
+        let ms = open.isEmpty ? all : open  // a refused region still beats none
+        let current = current.flatMap { excluded.contains($0) && !open.isEmpty ? nil : $0 }
         guard let best = ms.min(by: { $0.value < $1.value }) else { return current }
         guard let current, let mine = ms[current] else { return best.key }
         let clearlyFaster = mine - best.value >= switchMs && best.value <= mine * (1 - switchShare)
@@ -98,7 +124,7 @@ final class GatewayRouter: @unchecked Sendable {
         return lock.withLock {
             lastMs = ms
             probedAt = Date()
-            let before = chosen, after = Self.pick(current: chosen, ms: ms)
+            let before = chosen, after = Self.pick(current: chosen, ms: ms, excluded: excluded)
             let line = GatewayRegion.allCases.map { "\($0.rawValue) \(ms[$0].map { String(Int($0)) + " ms" } ?? "-")" }
             DebugLog.write("gateway region: \(line.joined(separator: " / ")) → \(after?.rawValue ?? "-")"
                            + (pinned != nil ? " (run under way: from the next run)" : ""))

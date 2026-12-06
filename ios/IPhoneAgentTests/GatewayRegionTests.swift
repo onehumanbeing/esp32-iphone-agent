@@ -44,6 +44,15 @@ final class GatewayRegionTests: XCTestCase {
         XCTAssertEqual(GatewayRouter.pick(current: .us, ms: [:]), .us, "none answered: unchanged")
     }
 
+    func testRefusedRegionIsLeftOut() {
+        XCTAssertEqual(GatewayRouter.pick(current: .sg, ms: [.sg: 50, .us: 250], excluded: [.sg]), .us)
+        XCTAssertEqual(GatewayRouter.pick(current: .us, ms: [.sg: 50, .us: 250], excluded: [.sg]), .us)
+        XCTAssertEqual(GatewayRouter.pick(current: .us, ms: [.sg: 50], excluded: [.sg]), .sg, "a refused region beats none")
+        let r = router()
+        r.refuse(.sg)
+        XCTAssertEqual(r.region, .us)
+    }
+
     func testRunKeepsItsRegion() async {
         let r = router()
         r.pin(.us)
