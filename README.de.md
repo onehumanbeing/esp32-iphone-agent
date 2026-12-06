@@ -107,12 +107,12 @@ iPhone ──Bildschirmspiegelung (WLAN)──▶ ESP32-S3 (AirPlay, H.264 TCP :
 
 | Teil | Hinweise |
 |---|---|
-| **ESP32-S3-Board** | Einfaches [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; **nicht** Sense oder Plus), ~7 $ ([Amazon](https://amzn.to/3U6QKiz)\* · [Bezugsquellen](https://manina.ai/docs/hardware?ref=github)). |
+| **ESP32-S3-Board** | Einfaches [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; **nicht** Sense oder Plus), ~7 $ ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [Bezugsquellen](https://manina.ai/docs/hardware?ref=github)). |
 | **USB-C-Kabel** | Kurzes USB-C-Datenkabel, z. B. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (oder externe USB-Stromversorgung im Bluetooth-Modus). |
 | **iPhone** | iOS 18+ (App Store) oder iOS 16.4+ über [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (inkl. iPhone 8 / X). USB-C direkt einstecken; Lightning nutzt Bluetooth-Modus oder Kamera-Adapter. |
 | **Vision-Modell** | Integrierte kostenlose Line, [Manina API](https://manina.ai/de?ref=github) oder jeder OpenAI-kompatible Vision-Endpunkt. |
 
-<sub>\* Affiliate-Link (Amazon Associate). Alle Hinweise zu Hardware & Adaptern: <a href="https://manina.ai/docs/hardware?ref=github">Hardware-Anleitung</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">Einrichtungsanleitung</a>.</sub>
+<sub>\* Affiliate-Links (Seeed Studio, Amazon Associate): Wir erhalten ggf. eine Provision, für dich ohne Mehrkosten. Alle Hinweise zu Hardware & Adaptern: <a href="https://manina.ai/docs/hardware?ref=github">Hardware-Anleitung</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">Einrichtungsanleitung</a>.</sub>
 
 1. **Board flashen:** In Chrome/Edge unter **[manina.ai/de/install](https://manina.ai/de/install?ref=github)** per USB flashen (~30 Sekunden).
 2. **ESP32 Agent installieren:** Über **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** laden.

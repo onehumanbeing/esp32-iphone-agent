@@ -109,12 +109,12 @@ iPhone ──Screen Mirroring (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :720
 
 | Part | Notes |
 |---|---|
-| **ESP32-S3 board** | Plain [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; **not** Sense or Plus), ~$7 ([Amazon](https://amzn.to/3U6QKiz)\* · [where to buy](https://manina.ai/docs/hardware?ref=github)). |
+| **ESP32-S3 board** | Plain [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; **not** Sense or Plus), ~$7 ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [where to buy](https://manina.ai/docs/hardware?ref=github)). |
 | **USB-C cable** | Short USB-C data cable, e.g. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (or external USB power in Bluetooth mode). |
 | **iPhone** | iOS 18+ (App Store) or iOS 16.4+ on [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (incl. iPhone 8 / X). USB-C plugs in directly; Lightning uses Bluetooth mode or a Camera Adapter. |
 | **Vision model** | Built-in free line, [Manina API](https://manina.ai/?ref=github), or any OpenAI-compatible vision endpoint. |
 
-<sub>\* Affiliate link (Amazon Associate). Full hardware & adapter notes: <a href="https://manina.ai/docs/hardware?ref=github">hardware guide</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">setup guide</a>.</sub>
+<sub>\* Affiliate links (Seeed Studio, Amazon Associate): we may earn a commission at no extra cost to you. Full hardware & adapter notes: <a href="https://manina.ai/docs/hardware?ref=github">hardware guide</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">setup guide</a>.</sub>
 
 1. **Flash the board** in Chrome/Edge at **[manina.ai/install](https://manina.ai/install?ref=github)** over USB (~30 seconds).
 2. **Install ESP32 Agent** from **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**.

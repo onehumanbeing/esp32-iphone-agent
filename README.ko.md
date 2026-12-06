@@ -107,12 +107,12 @@ iPhone ──화면 미러링 (Wi-Fi)──▶ ESP32-S3 (AirPlay 수신, H.264 T
 
 | 부품 | 설명 |
 |---|---|
-| **ESP32-S3 보드** | 일반 [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)(8 MB PSRAM; Sense나 Plus **아님**), 약 $7([Amazon](https://amzn.to/3U6QKiz)\* · [구매 안내](https://manina.ai/docs/hardware?ref=github)). |
+| **ESP32-S3 보드** | 일반 [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)(8 MB PSRAM; Sense나 Plus **아님**), 약 $7([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [구매 안내](https://manina.ai/docs/hardware?ref=github)). |
 | **USB-C 케이블** | 짧은 데이터용 USB-C 케이블, 예: [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\*(Bluetooth 모드에서는 외부 USB 전원 사용). |
 | **iPhone** | iOS 18+(App Store) 또는 [TestFlight](https://testflight.apple.com/join/1xQHgJcA)에서 iOS 16.4+(iPhone 8 / X 포함). USB-C는 바로 연결, Lightning은 Bluetooth 모드 또는 카메라 어댑터 사용. |
 | **비전 모델** | 내장 무료 라인, [Manina API](https://manina.ai/ko?ref=github), 또는 임의의 OpenAI 호환 비전 엔드포인트. |
 
-<sub>\* 제휴 링크(Amazon Associate). 전체 하드웨어 및 어댑터 안내: <a href="https://manina.ai/docs/hardware?ref=github">하드웨어 가이드</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">설정 가이드</a>.</sub>
+<sub>\* 제휴 링크(Seeed Studio, Amazon Associate): 구매자에게 추가 비용 없이 수수료를 받을 수 있습니다. 전체 하드웨어 및 어댑터 안내: <a href="https://manina.ai/docs/hardware?ref=github">하드웨어 가이드</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">설정 가이드</a>.</sub>
 
 1. **보드 플래시:** Chrome/Edge에서 **[manina.ai/ko/install](https://manina.ai/ko/install?ref=github)**을 열고 USB로 플래시합니다(약 30초).
 2. **ESP32 Agent 설치:** **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**에서 앱을 설치합니다.

@@ -107,12 +107,12 @@ iPhone ──Ekran Yansıtma (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :7201
 
 | Parça | Notlar |
 |---|---|
-| **ESP32-S3 kartı** | Düz [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; Sense veya Plus **değil**), ~$7 ([Amazon](https://amzn.to/3U6QKiz)\* · [nereden alınır](https://manina.ai/docs/hardware?ref=github)). |
+| **ESP32-S3 kartı** | Düz [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; Sense veya Plus **değil**), ~$7 ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [nereden alınır](https://manina.ai/docs/hardware?ref=github)). |
 | **USB-C kablo** | Kısa USB-C veri kablosu, örn. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (veya Bluetooth modunda harici USB gücü). |
 | **iPhone** | iOS 18+ (App Store) veya [TestFlight](https://testflight.apple.com/join/1xQHgJcA) üzerinde iOS 16.4+ (iPhone 8 / X dahil). USB-C doğrudan takılır; Lightning, Bluetooth modunu veya Kamera Adaptörünü kullanır. |
 | **Görme modeli** | Yerleşik ücretsiz hat, [Manina API](https://manina.ai/tr?ref=github) veya OpenAI uyumlu herhangi bir görme uç noktası. |
 
-<sub>\* Satış ortaklığı bağlantısı (Amazon Associate). Tam donanım ve adaptör notları: <a href="https://manina.ai/docs/hardware?ref=github">donanım rehberi</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">kurulum rehberi</a>.</sub>
+<sub>\* Satış ortaklığı bağlantıları (Seeed Studio, Amazon Associate): size ek maliyet olmadan komisyon alabiliriz. Tam donanım ve adaptör notları: <a href="https://manina.ai/docs/hardware?ref=github">donanım rehberi</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">kurulum rehberi</a>.</sub>
 
 1. **Kartı flash'leyin:** Chrome/Edge içinde **[manina.ai/tr/install](https://manina.ai/tr/install?ref=github)** adresinden USB ile (~30 saniye).
 2. **ESP32 Agent'ı kurun:** **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** üzerinden indirin.

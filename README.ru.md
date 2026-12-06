@@ -107,12 +107,12 @@ iPhone ──Повтор экрана (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264
 
 | Часть | Примечания |
 |---|---|
-| **Плата ESP32-S3** | Обычная [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 МБ PSRAM; **не** Sense и не Plus), ~7 $ ([Amazon](https://amzn.to/3U6QKiz)\* · [где купить](https://manina.ai/docs/hardware?ref=github)). |
+| **Плата ESP32-S3** | Обычная [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 МБ PSRAM; **не** Sense и не Plus), ~7 $ ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [где купить](https://manina.ai/docs/hardware?ref=github)). |
 | **Кабель USB-C** | Короткий кабель данных USB-C, например [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (или внешнее USB-питание в режиме Bluetooth). |
 | **iPhone** | iOS 18+ (App Store) или iOS 16.4+ в [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (включая iPhone 8 / X). USB-C подключается напрямую; Lightning работает по Bluetooth или через переходник для камеры. |
 | **Модель зрения** | Встроенная бесплатная линия, [Manina API](https://manina.ai/ru?ref=github) или любой OpenAI-совместимый endpoint зрения. |
 
-<sub>\* Партнёрская ссылка (Amazon Associate). Подробности по платам и переходникам: <a href="https://manina.ai/docs/hardware?ref=github">руководство по оборудованию</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">руководство по настройке</a>.</sub>
+<sub>\* Партнёрские ссылки (Seeed Studio, Amazon Associate): мы можем получить комиссию, для вас цена не меняется. Подробности по платам и переходникам: <a href="https://manina.ai/docs/hardware?ref=github">руководство по оборудованию</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">руководство по настройке</a>.</sub>
 
 1. **Прошейте плату** в Chrome/Edge на **[manina.ai/ru/install](https://manina.ai/ru/install?ref=github)** по USB (~30 секунд).
 2. **Установите ESP32 Agent** из **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**.

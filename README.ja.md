@@ -107,12 +107,12 @@ iPhone ──画面ミラーリング (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 
 
 | 部品 | メモ |
 |---|---|
-| **ESP32-S3 ボード** | 通常版の [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)（8 MB PSRAM。Sense や Plus **ではない**もの）、約 $7（[Amazon](https://amzn.to/3U6QKiz)\* · [購入ガイド](https://manina.ai/docs/hardware?ref=github)）。 |
+| **ESP32-S3 ボード** | 通常版の [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)（8 MB PSRAM。Sense や Plus **ではない**もの）、約 $7（[Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [購入ガイド](https://manina.ai/docs/hardware?ref=github)）。 |
 | **USB-C ケーブル** | 短いデータ通信用 USB-C ケーブル。例：[Anker 60W 1 ft](https://amzn.to/4yvNyvi)\*（Bluetooth モードでは外部 USB 電源を使用）。 |
 | **iPhone** | iOS 18+（App Store）または [TestFlight](https://testflight.apple.com/join/1xQHgJcA) で iOS 16.4+（iPhone 8 / X を含む）。USB-C 機は直挿し、Lightning 機は Bluetooth モードまたはカメラアダプタを使用。 |
 | **ビジョンモデル** | 内蔵の無料ライン、[Manina API](https://manina.ai/ja?ref=github)、または任意の OpenAI 互換ビジョンエンドポイント。 |
 
-<sub>\* アフィリエイトリンク（Amazon アソシエイト）。対応ボードやアダプタの詳細は <a href="https://manina.ai/docs/hardware?ref=github">ハードウェアガイド</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">セットアップガイド</a> を参照してください。</sub>
+<sub>\* アフィリエイトリンク（Seeed Studio、Amazon アソシエイト）。購入者の負担なく、当プロジェクトに紹介料が入る場合があります。対応ボードやアダプタの詳細は <a href="https://manina.ai/docs/hardware?ref=github">ハードウェアガイド</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">セットアップガイド</a> を参照してください。</sub>
 
 1. **ボードを書き込む：** Chrome または Edge で **[manina.ai/ja/install](https://manina.ai/ja/install?ref=github)** を開き、USB 経由で書き込みます（約 30 秒）。
 2. **ESP32 Agent を入れる：** **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** からインストールします。

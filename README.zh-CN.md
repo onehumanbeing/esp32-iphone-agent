@@ -109,12 +109,12 @@ iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TC
 
 | 部件 | 说明 |
 |---|---|
-| **ESP32-S3 板子** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) 普通版（8 MB PSRAM；**非** Sense / Plus），淘宝约 40–50 元，海外见 [Amazon](https://amzn.to/3U6QKiz)\* · [购买指南](https://manina.ai/zh/docs/hardware?ref=github)。 |
+| **ESP32-S3 板子** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) 普通版（8 MB PSRAM；**非** Sense / Plus），约 40–50 元，国内 [淘宝](https://s.click.taobao.com/t?e=m%3D2%26s%3D5GNQUbBw0b9w4vFB6t2Z2ueEDrYVVa647vlx7%2B4h29HRnNAdhLhtk7V42TnPCm2teEE6pIlNigjjdxLr1K0AimO31T8ypyDEYm2mHQYTzQQwMl7hyk9h08yus5Zh%2FD8E8kftjCRdkjxgDdna%2Bd4UzOubit7e5I6oQnPvXdJbe0BoYRlKZTeZhAR%2FZ83zIfaBwrhMSItsiOuwnXkFs%2BymU52Pvj%2B8HiGW1DSrQ7rHBAf3WZV7yuN%2BuQTVKADrMFDIIYULNg46oBA%3D)\*（选 ESP32S3 标准版），海外 [Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [购买指南](https://manina.ai/zh/docs/hardware?ref=github)。 |
 | **USB-C 数据线** | 短款 USB-C 对 USB-C 数据线，如 [Anker 60W 1 英尺](https://amzn.to/4yvNyvi)\*（蓝牙模式下改接充电头/充电宝）。 |
 | **iPhone** | iOS 18+（App Store 版）或 iOS 16.4+ 配 [TestFlight](https://testflight.apple.com/join/1xQHgJcA) 1.0.9+（含 iPhone 8 / X）。USB-C 直插；Lightning 走蓝牙模式或配相机转换器。 |
 | **视觉模型** | 内置免费体验线、[Manina API](https://manina.ai/zh?ref=github)，或任意兼容 OpenAI 接口的视觉模型。 |
 
-<sub>\* 亚马逊联盟推广链接。选型、线材与转接头排查见：<a href="https://manina.ai/zh/docs/hardware?ref=github">硬件指南</a> · <a href="https://manina.ai/zh/esp32-iphone-agent-setup?ref=github">安装设置指南</a>。</sub>
+<sub>\* 推广链接（淘宝、Seeed Studio、亚马逊联盟）：通过链接购买我们可能获得佣金，你的价格不变。选型、线材与转接头排查见：<a href="https://manina.ai/zh/docs/hardware?ref=github">硬件指南</a> · <a href="https://manina.ai/zh/esp32-iphone-agent-setup?ref=github">安装设置指南</a>。</sub>
 
 1. **网页刷固件：** 用 Chrome 或 Edge 打开 **[manina.ai/zh/install](https://manina.ai/zh/install?ref=github)**，USB 插上板子半分钟刷完。
 2. **安装 App：** 在 iPhone 上加入 **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** 安装 **ESP32 Agent**。

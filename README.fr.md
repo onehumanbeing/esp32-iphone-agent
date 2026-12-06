@@ -107,12 +107,12 @@ iPhone ──Recopie d'écran (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :720
 
 | Pièce | Notes |
 |---|---|
-| **Carte ESP32-S3** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) simple (8 Mo de PSRAM ; **ni** Sense **ni** Plus), ~7 $ ([Amazon](https://amzn.to/3U6QKiz)\* · [où acheter](https://manina.ai/docs/hardware?ref=github)). |
+| **Carte ESP32-S3** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) simple (8 Mo de PSRAM ; **ni** Sense **ni** Plus), ~7 $ ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [où acheter](https://manina.ai/docs/hardware?ref=github)). |
 | **Câble USB-C** | Câble USB-C de données court, p. ex. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (ou alimentation USB externe en mode Bluetooth). |
 | **iPhone** | iOS 18+ (App Store) ou iOS 16.4+ via [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (inclut iPhone 8 / X). L'USB-C se branche directement ; le Lightning utilise le mode Bluetooth ou un adaptateur caméra. |
 | **Modèle de vision** | Ligne gratuite intégrée, [Manina API](https://manina.ai/fr?ref=github) ou tout endpoint vision compatible OpenAI. |
 
-<sub>\* Lien affilié (Amazon Associates). Détails complets sur le matériel et les adaptateurs : <a href="https://manina.ai/docs/hardware?ref=github">guide matériel</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">guide d'installation</a>.</sub>
+<sub>\* Liens affiliés (Seeed Studio, Amazon Associates) : nous pouvons percevoir une commission, sans surcoût pour vous. Détails complets sur le matériel et les adaptateurs : <a href="https://manina.ai/docs/hardware?ref=github">guide matériel</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">guide d'installation</a>.</sub>
 
 1. **Flashez la carte** dans Chrome/Edge sur **[manina.ai/fr/install](https://manina.ai/fr/install?ref=github)** en USB (~30 secondes).
 2. **Installez ESP32 Agent** depuis **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**.
