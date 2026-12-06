@@ -152,7 +152,8 @@ enum JevRules {
     private static func k1000(_ v: Double) -> Int { min(1000, max(0, Int((v * 1000).rounded()))) }
 
     /// The app's DO line for an operation on a plan step, or nil when Jev must not run it.
-    static func doLine(_ op: String, _ text: String, box: [String: Double]?) -> String? {
+    static func doLine(_ op: String, _ text: String, box: [String: Double]?,
+                       localUnicode: Bool = LocalCopyConfig.active) -> String? {
         switch op {
         case "TAP":
             guard let b = box, let l = b["left"], let r = b["right"], let t = b["top"], let bo = b["bottom"] else { return nil }
@@ -163,6 +164,7 @@ enum JevRules {
             return !name.isEmpty && name.count <= 60 ? "open \(name)" : nil
         case "TYPE":
             guard matches(typeStep, text), let q = groups(quoted, text) else { return nil }
+            guard !localUnicode || !LocalInput.needsClipboard(q[1]) else { return nil }  // the actor must preserve the whole original field
             return "type \(q[1])"
         case "HOME", "BACK", "WAIT":
             return op.lowercased()

@@ -387,6 +387,7 @@ extension AppModel {
 
     /// Wait for whichever task owns input to finish cleanup ("Stopping…" until then).
     func stopAgent(by: String = "app") async {
+        localCopy.cancel()
         if stopBy == nil { stopBy = by }
         stopping = true
         defer { stopping = false }
@@ -563,6 +564,7 @@ extension AppModel {
     }
 
     func agentFinished() {
+        localCopy.cancel()
         ended()
         MediaStop.afterRun(goal: agent.task)
         if let last = agent.steps.last { say("finished: \(last["action"]?.str ?? "") \(last["reason"]?.str ?? last["answer"]?.str ?? "")") }

@@ -137,7 +137,7 @@ extension AgentLoop {
     /// The actor's user prompt, without taking queued steering. Speculative and the real look must match.
     func actorUserPrompt() -> String {
         let hidden: Set<String> = ["t", "plan", "plan_zh", "think_s", "act_s", "shot", "thought", "thought_zh", "changed",
-                                   "replay", "jev", "planner", "landed", "opened", "typed", "again", "demo", "sure", "cached",
+                                   "replay", "jev", "planner", "landed", "opened", "typed", "pasted", "again", "demo", "sure", "cached",
                                    "timing", "repaired", "stale", "recorded", "still", "noframe"]
         let history = steps.suffix(8).filter {
             $0["plan"] == nil && $0["action"]?.str != Self.steerAction && $0["action"]?.str != Self.checkpointAction
@@ -160,6 +160,7 @@ extension AgentLoop {
             + (handedBack ? HandBack.note(saved: savedInRunFolder()) : "")
             + recordHint
             + StillRepeat.hint(steps)
+            + (localInput?.prompt ?? "")
             + "\n\n" + Self.replyFormat
     }
 
@@ -196,6 +197,7 @@ extension AgentLoop {
         if StepWaits.moving { return "screen moving" }
         if roundDroppedByPause { return "paused" }
         if JevGate.hold { return "model looks next" }
+        if localInput != nil { return "local input pending inspection" }
         if !steering.isEmpty { return "steering" }
         if connectionChanged(since: acceptedLookLinks) { return "connection changed" }
         if checkpointReason != nil { return "checkpoint" }
@@ -276,10 +278,11 @@ extension AgentLoop {
             return nil
         }
         var acts: [JObject]
-        do { acts = try Actions.parseActions(text) } catch { return nil }
+        let localUnicode = useLocalUnicodeInput()
+        do { acts = try Actions.parseActions(text, localUnicode: localUnicode) } catch { return nil }
         guard !acts.isEmpty else { return nil }
         if !inPart, let checked = try await confirmDone(acts, prompt),
-           let theirs = try? Actions.parseActions(checked.0) {
+           let theirs = try? Actions.parseActions(checked.0, localUnicode: localUnicode) {
             (text, seconds, frame, acts) = (checked.0, seconds + checked.1, checked.2 ?? frame, theirs)
             guard !acts.isEmpty else { return nil }
         }
