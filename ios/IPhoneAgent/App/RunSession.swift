@@ -17,7 +17,9 @@ extension AppModel {
             return say("run not started: " + (startingAgent ? "the last start is still going" : agent.running ? "a run is going" : "recording"))
         }
         if intent?.builtin == "diagnostics" { return await sendDiagnostics() }
-        if IntentStore.unfilled(task) {  // a template: who and what are the user's to fill in first
+        // an intent's own blanks still in the words (Siri, a widget): who and what are the user's to fill in first. Only
+        // the intent's: any [words] is a blank now, and a typed task, or a filled-in value, may have brackets of its own
+        if let intent, IntentStore.blanks(in: intent.prompt).contains(where: task.contains) {
             notice = String(localized: "Edit the parts in [brackets] first, such as who to text or call.")
             return
         }

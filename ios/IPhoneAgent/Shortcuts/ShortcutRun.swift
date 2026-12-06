@@ -35,7 +35,7 @@ enum ShortcutRun {
     }
 
     private static func firstBlank(in text: String) -> Range<String.Index>? {
-        IntentStore.blanks.compactMap { text.range(of: $0) }.min { $0.lowerBound < $1.lowerBound }
+        IntentStore.blankRanges(in: text).first
     }
 
     /// A finished (or still running) run as the action reports it.
