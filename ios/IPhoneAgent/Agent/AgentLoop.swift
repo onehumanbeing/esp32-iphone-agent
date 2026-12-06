@@ -135,6 +135,13 @@ extension Gestures {
     var chatContext = ""
     /// The Dynamic Island's touch area in 0-1000 units (IslandGuard.zone), nil = none on this iPhone.
     var island: () -> CGRect? = { nil }
+    /// The URL this app opens the moment it next comes to the front (AppModel.openTarget); nil clears it.
+    var setOpenTarget: (URL?) -> Void = { _ in }
+    /// When this app, brought up to open an app (openInFront), last opened it (AppModel.openedInFrontAt).
+    var openedInFrontAt: () -> Double = { 0 }
+    /// A tap on the running Live Activity's card brings this app up (true) or opens the run as before (false);
+    /// false when there is no running activity.
+    var setCardOpens: (Bool) -> Bool = { _ in false }
     /// The run starts on the Home Screen (RunSession left for it): `open` the app a task names, hold Home swipes.
     var startsOnHome = false
     /// Enter after typing (Wiki #1007 N2/N7), not tied to any app: see SendGuard.
