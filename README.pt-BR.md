@@ -107,12 +107,12 @@ iPhone ──Espelhamento de Tela (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP 
 
 | Peça | Notas |
 |---|---|
-| **Placa ESP32-S3** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) simples (8 MB de PSRAM; **nem** Sense nem Plus), ~US$ 7 ([Amazon](https://amzn.to/3U6QKiz)\* · [onde comprar](https://manina.ai/docs/hardware?ref=github)). |
+| **Placa ESP32-S3** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) simples (8 MB de PSRAM; **nem** Sense nem Plus), ~US$ 7 ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [onde comprar](https://manina.ai/docs/hardware?ref=github)). |
 | **Cabo USB-C** | Cabo de dados USB-C curto, ex.: [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (ou alimentação USB externa no modo Bluetooth). |
 | **iPhone** | iOS 18+ (App Store) ou iOS 16.4+ no [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (incl. iPhone 8 / X). USB-C liga direto; Lightning usa o modo Bluetooth ou um Adaptador de Câmera. |
 | **Modelo de visão** | Linha gratuita integrada, [API da Manina](https://manina.ai/pt?ref=github) ou qualquer endpoint de visão compatível com OpenAI. |
 
-<sub>\* Link de afiliado (Amazon Associate). Notas completas de hardware e adaptadores: <a href="https://manina.ai/docs/hardware?ref=github">guia de hardware</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">guia de configuração</a>.</sub>
+<sub>\* Links de afiliado (Seeed Studio, Amazon Associate): podemos receber uma comissão, sem custo extra para você. Notas completas de hardware e adaptadores: <a href="https://manina.ai/docs/hardware?ref=github">guia de hardware</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">guia de configuração</a>.</sub>
 
 1. **Grave a placa** no Chrome/Edge em **[manina.ai/pt/install](https://manina.ai/pt/install?ref=github)** por USB (~30 segundos).
 2. **Instale o ESP32 Agent** pelo **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**.

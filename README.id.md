@@ -107,12 +107,12 @@ iPhone ──Pencerminan Layar (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :72
 
 | Bagian | Catatan |
 |---|---|
-| **Papan ESP32-S3** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) biasa (PSRAM 8 MB; **bukan** Sense atau Plus), ~$7 ([Amazon](https://amzn.to/3U6QKiz)\* · [tempat membeli](https://manina.ai/docs/hardware?ref=github)). |
+| **Papan ESP32-S3** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) biasa (PSRAM 8 MB; **bukan** Sense atau Plus), ~$7 ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [tempat membeli](https://manina.ai/docs/hardware?ref=github)). |
 | **Kabel USB-C** | Kabel data USB-C pendek, mis. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (atau daya USB eksternal pada mode Bluetooth). |
 | **iPhone** | iOS 18+ (App Store) atau iOS 16.4+ di [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (termasuk iPhone 8 / X). USB-C dicolok langsung; Lightning memakai mode Bluetooth atau Adaptor Kamera. |
 | **Model penglihatan** | Jalur gratis bawaan, [Manina API](https://manina.ai/id?ref=github), atau endpoint penglihatan apa pun yang kompatibel dengan OpenAI. |
 
-<sub>\* Tautan afiliasi (Amazon Associate). Catatan lengkap perangkat keras & adaptor: <a href="https://manina.ai/docs/hardware?ref=github">panduan perangkat keras</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">panduan penyiapan</a>.</sub>
+<sub>\* Tautan afiliasi (Seeed Studio, Amazon Associate): kami mungkin mendapat komisi tanpa biaya tambahan bagi Anda. Catatan lengkap perangkat keras & adaptor: <a href="https://manina.ai/docs/hardware?ref=github">panduan perangkat keras</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">panduan penyiapan</a>.</sub>
 
 1. **Flash papannya** di Chrome/Edge pada **[manina.ai/id/install](https://manina.ai/id/install?ref=github)** lewat USB (~30 detik).
 2. **Pasang ESP32 Agent** dari **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**.
