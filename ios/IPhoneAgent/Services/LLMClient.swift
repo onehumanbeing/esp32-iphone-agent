@@ -149,7 +149,9 @@ struct LLMError: LocalizedError {
     private var auto: Bool
     // some reasoning models allow only their default temperature; drop it for good once the server says so
     private var sendsTemperature = true
-    private let session: URLSession
+    private let fixedSession: URLSession?  // tests; otherwise the shared pool's, looked up per call (NetPool.renew)
+    private let limits: (request: Double, resource: Double)
+    private var session: URLSession { fixedSession ?? NetPool.session(request: limits.request, resource: limits.resource) }
     private var retryAfter: Double?  // seconds, from the last response's Retry-After header
 
     /// Local diagnostics identify the destination without credentials, path or query parameters.
@@ -175,9 +177,9 @@ struct LLMError: LocalizedError {
         // "auto": send max_tokens; switch for good if the server asks for max_completion_tokens
         if Self.tokenParams.contains(tokenParam) { (self.tokenParam, auto) = (tokenParam, false) }
         else { (self.tokenParam, auto) = ("max_tokens", true) }
-        let limits = Self.timeouts(baseURL: self.baseURL, freeLine: Trial.isTrial(trimmed))
         // request: no byte for this long = hung; the agent retries. Shared by every client with these limits (NetPool).
-        self.session = session ?? NetPool.session(request: limits.request, resource: limits.resource)
+        self.limits = Self.timeouts(baseURL: self.baseURL, freeLine: Trial.isTrial(trimmed))
+        self.fixedSession = session
     }
 
     /// Open the connection to the model's host now (a run's start), so its first call doesn't pay TCP + TLS. Only for
@@ -235,6 +237,10 @@ struct LLMError: LocalizedError {
                     attempt += 1
                     DebugLog.write("llm: connection failed (\(e.code.rawValue)), retrying in 1.5 s")
                     try await Task.sleep(for: .seconds(1.5))
+                } catch let e as URLError where e.code == .timedOut && fixedSession == nil {
+                    NetPool.renew(session)  // the agent's retry, and every later call, go over a new connection
+                    DebugLog.write("llm: no answer in time; the next call opens a new connection")
+                    throw e
                 }
             }
         }
