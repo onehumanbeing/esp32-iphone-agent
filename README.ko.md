@@ -45,7 +45,7 @@ AI 코딩 도우미(Claude Code, Codex, Cursor, Copilot 등)에게: 이 프로�
 
 | 1. 보드 준비 | 2. 원클릭 플래시 | 3. 앱 설치 |
 |---|---|---|
-| 일반 Seeed Studio XIAO ESP32S3(약 $7, Sense나 Plus 아님).<br>**[어떤 보드를 살까 →](https://manina.ai/where-to-buy-esp32?from=github)** | Chrome 또는 Edge에 USB로 꽂고 바로 플래시합니다. 설치할 도구 없음.<br>**[보드 플래시 →](https://manina.ai/ko/install?from=github)** | **ESP32 Agent**를 설치하고 앱 안의 4단계 안내를 따릅니다.<br>**[TestFlight에서 받기 →](https://testflight.apple.com/join/1xQHgJcA)** |
+| 외장 안테나가 있는 표준 Seeed Studio XIAO ESP32S3(약 $7, Sense 아님). 웹에서 원클릭으로 플래시됩니다. Plus도 되지만 [로컬 플래시](#build-from-source)가 필요합니다.<br>**[어떤 보드를 살까 →](https://manina.ai/where-to-buy-esp32?from=github)** | Chrome 또는 Edge에 USB로 꽂고 바로 플래시합니다. 설치할 도구 없음.<br>**[보드 플래시 →](https://manina.ai/ko/install?from=github)** | **ESP32 Agent**를 설치하고 앱 안의 4단계 안내를 따릅니다.<br>**[TestFlight에서 받기 →](https://testflight.apple.com/join/1xQHgJcA)** |
 
 <p align="center">
   <sub>꽂기만 하면 되는 기기를 원하시나요? <a href="https://manina.ai/hardware?from=github">Manina AI 하드웨어 대기자 명단</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">설정 가이드</a> · <a href="https://manina.ai/docs?ref=github">문서</a> · <a href="https://manina.ai/docs/changelog?ref=github">변경 기록</a> · <a href="https://manina.ai/troubleshooting?ref=github">문제 해결</a></sub><br>
@@ -107,7 +107,7 @@ iPhone ──화면 미러링 (Wi-Fi)──▶ ESP32-S3 (AirPlay 수신, H.264 T
 
 | 부품 | 설명 |
 |---|---|
-| **ESP32-S3 보드** | 일반 [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)(8 MB PSRAM; Sense나 Plus **아님**), 약 $7([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [구매 안내](https://manina.ai/docs/hardware?ref=github)). |
+| **ESP32-S3 보드** | 권장: 외장 안테나가 있는 표준 [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)(8 MB PSRAM; Sense **아님**, 웹 원클릭 플래시 지원), 약 $7([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [구매 안내](https://manina.ai/docs/hardware?ref=github)). **Plus**도 동작하지만 웹 플래셔가 아직 지원하지 않아 [로컬에서 플래시](#build-from-source)해야 합니다. |
 | **USB-C 케이블** | 짧은 데이터용 USB-C 케이블, 예: [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\*(Bluetooth 모드에서는 외부 USB 전원 사용). |
 | **iPhone** | iOS 18+(App Store) 또는 [TestFlight](https://testflight.apple.com/join/1xQHgJcA)에서 iOS 16.4+(iPhone 8 / X 포함). USB-C는 바로 연결, Lightning은 Bluetooth 모드 또는 카메라 어댑터 사용. |
 | **비전 모델** | 내장 무료 라인, [Manina API](https://manina.ai/ko?ref=github), 또는 임의의 OpenAI 호환 비전 엔드포인트. |
@@ -118,6 +118,8 @@ iPhone ──화면 미러링 (Wi-Fi)──▶ ESP32-S3 (AirPlay 수신, H.264 T
 2. **ESP32 Agent 설치:** **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**에서 앱을 설치합니다.
 3. **앱 내 4단계 안내 완료:** BLE 페어링 → *ESP32 Agent*로 화면 미러링 → AssistiveTouch 켜기(자동 보정) → 무료 AI 라인 선택 또는 API 키 입력.
 4. **작업 실행:** 목표(예: *"Open Settings and go to Wi-Fi"*)를 입력하고 **Start**를 탭합니다(Siri, 단축어, 위젯, 제어 센터에서도 실행 가능).
+
+<a id="build-from-source"></a>
 
 <details>
 <summary><b>실험적 보드 및 소스에서 펌웨어 / iOS 앱 빌드(Xcode & arduino-cli)</b></summary>

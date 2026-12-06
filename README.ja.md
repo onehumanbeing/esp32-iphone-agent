@@ -45,7 +45,7 @@ AI コーディングアシスタント（Claude Code、Codex、Cursor、Copilot
 
 | 1. ボードを用意する | 2. ワンクリックで書き込む | 3. アプリを入れる |
 |---|---|---|
-| Seeed Studio XIAO ESP32S3 の通常版（約 $7、Sense や Plus ではないもの）。<br>**[どのボードを買うか →](https://manina.ai/where-to-buy-esp32?from=github)** | Chrome または Edge で USB 接続して書き込むだけ。ツール不要。<br>**[ボードを書き込む →](https://manina.ai/ja/install?from=github)** | **ESP32 Agent** を入れ、アプリ内の 4 ステップの案内に従います。<br>**[TestFlight で入手 →](https://testflight.apple.com/join/1xQHgJcA)** |
+| 外部アンテナ付きの Seeed Studio XIAO ESP32S3 標準版（約 $7、Sense ではないもの）。Web からワンクリックで書き込めます。Plus も使えますが、[ローカルでの書き込み](#build-from-source)が必要です。<br>**[どのボードを買うか →](https://manina.ai/where-to-buy-esp32?from=github)** | Chrome または Edge で USB 接続して書き込むだけ。ツール不要。<br>**[ボードを書き込む →](https://manina.ai/ja/install?from=github)** | **ESP32 Agent** を入れ、アプリ内の 4 ステップの案内に従います。<br>**[TestFlight で入手 →](https://testflight.apple.com/join/1xQHgJcA)** |
 
 <p align="center">
   <sub>挿すだけで使いたい方へ：<a href="https://manina.ai/hardware?from=github">Manina AI ハードウェア順番待ち</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">セットアップガイド</a> · <a href="https://manina.ai/docs?ref=github">ドキュメント</a> · <a href="https://manina.ai/docs/changelog?ref=github">更新履歴</a> · <a href="https://manina.ai/troubleshooting?ref=github">トラブルシューティング</a></sub><br>
@@ -107,7 +107,7 @@ iPhone ──画面ミラーリング (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 
 
 | 部品 | メモ |
 |---|---|
-| **ESP32-S3 ボード** | 通常版の [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)（8 MB PSRAM。Sense や Plus **ではない**もの）、約 $7（[Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [購入ガイド](https://manina.ai/docs/hardware?ref=github)）。 |
+| **ESP32-S3 ボード** | 推奨：外部アンテナ付きの標準版 [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)（8 MB PSRAM。Sense **ではない**もの。Web からワンクリックで書き込み可）、約 $7（[Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [購入ガイド](https://manina.ai/docs/hardware?ref=github)）。**Plus** も動作しますが、Web 書き込みツールはまだ未対応のため[ローカルで書き込み](#build-from-source)が必要です。 |
 | **USB-C ケーブル** | 短いデータ通信用 USB-C ケーブル。例：[Anker 60W 1 ft](https://amzn.to/4yvNyvi)\*（Bluetooth モードでは外部 USB 電源を使用）。 |
 | **iPhone** | iOS 18+（App Store）または [TestFlight](https://testflight.apple.com/join/1xQHgJcA) で iOS 16.4+（iPhone 8 / X を含む）。USB-C 機は直挿し、Lightning 機は Bluetooth モードまたはカメラアダプタを使用。 |
 | **ビジョンモデル** | 内蔵の無料ライン、[Manina API](https://manina.ai/ja?ref=github)、または任意の OpenAI 互換ビジョンエンドポイント。 |
@@ -118,6 +118,8 @@ iPhone ──画面ミラーリング (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 
 2. **ESP32 Agent を入れる：** **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** からインストールします。
 3. **アプリ内の 4 ステップを完了する：** BLE ペアリング → 画面ミラーリングで *ESP32 Agent* を選択 → AssistiveTouch をオン（自動較正）→ 無料 AI ラインを選ぶか API キーを設定。
 4. **タスクを実行する：** 目標（例：*"Open Settings and go to Wi-Fi"*）を入力して **Start** をタップします（Siri、ショートカット、ウィジェット、コントロールセンターからも起動可能）。
+
+<a id="build-from-source"></a>
 
 <details>
 <summary><b>実験的ボード・ソースからのファームウェア／iOS アプリのビルド（Xcode & arduino-cli）</b></summary>

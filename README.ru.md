@@ -45,7 +45,7 @@
 
 | 1. Возьмите плату | 2. Прошейте в один клик | 3. Установите приложение |
 |---|---|---|
-| Обычная Seeed Studio XIAO ESP32S3 (~7 $, не Sense и не Plus).<br>**[Какую плату купить →](https://manina.ai/where-to-buy-esp32?from=github)** | Подключите к Chrome или Edge и прошейте по USB. Ничего ставить не нужно.<br>**[Прошить плату →](https://manina.ai/ru/install?from=github)** | Установите **ESP32 Agent** и пройдите четыре шага с подсказками.<br>**[Взять в TestFlight →](https://testflight.apple.com/join/1xQHgJcA)** |
+| Стандартная Seeed Studio XIAO ESP32S3 с внешней антенной (~7 $, не Sense), прошивается в один клик через веб. Plus тоже подходит, но прошивается [локально](#build-from-source).<br>**[Какую плату купить →](https://manina.ai/where-to-buy-esp32?from=github)** | Подключите к Chrome или Edge и прошейте по USB. Ничего ставить не нужно.<br>**[Прошить плату →](https://manina.ai/ru/install?from=github)** | Установите **ESP32 Agent** и пройдите четыре шага с подсказками.<br>**[Взять в TestFlight →](https://testflight.apple.com/join/1xQHgJcA)** |
 
 <p align="center">
   <sub>Предпочитаете готовое устройство? <a href="https://manina.ai/hardware?from=github">Лист ожидания оборудования Manina AI</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">Руководство по настройке</a> · <a href="https://manina.ai/docs?ref=github">Документация</a> · <a href="https://manina.ai/docs/changelog?ref=github">Журнал изменений</a> · <a href="https://manina.ai/troubleshooting?ref=github">Устранение неполадок</a></sub><br>
@@ -107,7 +107,7 @@ iPhone ──Повтор экрана (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264
 
 | Часть | Примечания |
 |---|---|
-| **Плата ESP32-S3** | Обычная [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 МБ PSRAM; **не** Sense и не Plus), ~7 $ ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [где купить](https://manina.ai/docs/hardware?ref=github)). |
+| **Плата ESP32-S3** | Рекомендуется: стандартная [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) с внешней антенной (8 МБ PSRAM; **не** Sense), прошивка в один клик через веб, ~7 $ ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [где купить](https://manina.ai/docs/hardware?ref=github)). **Plus** тоже работает, но веб-прошивальщик её пока не поддерживает: [прошейте локально](#build-from-source). |
 | **Кабель USB-C** | Короткий кабель данных USB-C, например [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (или внешнее USB-питание в режиме Bluetooth). |
 | **iPhone** | iOS 18+ (App Store) или iOS 16.4+ в [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (включая iPhone 8 / X). USB-C подключается напрямую; Lightning работает по Bluetooth или через переходник для камеры. |
 | **Модель зрения** | Встроенная бесплатная линия, [Manina API](https://manina.ai/ru?ref=github) или любой OpenAI-совместимый endpoint зрения. |
@@ -118,6 +118,8 @@ iPhone ──Повтор экрана (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264
 2. **Установите ESP32 Agent** из **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**.
 3. **Пройдите 4 шага в приложении:** сопряжение BLE → «Повтор экрана» на *ESP32 Agent* → включите AssistiveTouch (калибруется автоматически) → выберите бесплатную линию ИИ или добавьте ключ API.
 4. **Запустите задачу:** введите цель (*«Open Settings and go to Wi-Fi»*) и нажмите **Start** (также запускается через Siri, «Команды», виджеты или Пункт управления).
+
+<a id="build-from-source"></a>
 
 <details>
 <summary><b>Экспериментальные платы и сборка прошивки / iOS-приложения из исходников (Xcode и arduino-cli)</b></summary>
