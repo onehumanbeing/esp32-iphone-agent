@@ -37,17 +37,6 @@ struct IntentDetailView: View {
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
                 }
-                Section {
-                    stat("Last run", item.runs.last.map { ($0.ok ? "✓ " : "✗ ") + $0.date.formatted(.relative(presentation: .named)) })
-                    stat("Success rate", item.successRate.map { $0.formatted(.percent.precision(.fractionLength(0))) })
-                    stat("Average time", item.averageSeconds?.durationText)
-                    stat("Runs", item.runs.isEmpty ? nil : "\(item.runs.count)")
-                    if let steps = item.steps, !steps.isEmpty {
-                        stat("Recorded steps", "\(steps.count)")
-                    }
-                }
-                IntentRunsSection(app: app, item: item)
-                IntentPlanSection(cache: app.planCache, intents: intents, item: item)
                 HeaderSection {
                     // Edited in place (Henry 2026-11-13): tap the words and type; the first [blank] is selected, so
                     // typing replaces it. Saved when the keyboard goes away or the page closes.
@@ -68,7 +57,19 @@ struct IntentDetailView: View {
                         Text("Phone call: the agent dials, speaks with Live Speech and listens with Live Captions. On when the instruction starts with Call.")
                     }
                 }
+                // what it says, then how it does it, first (2026-12-07: the instruction was the fifth block); stats after
                 ScriptSection(intents: intents, item: item)
+                Section {
+                    stat("Last run", item.runs.last.map { ($0.ok ? "✓ " : "✗ ") + $0.date.formatted(.relative(presentation: .named)) })
+                    stat("Success rate", item.successRate.map { $0.formatted(.percent.precision(.fractionLength(0))) })
+                    stat("Average time", item.averageSeconds?.durationText)
+                    stat("Runs", item.runs.isEmpty ? nil : "\(item.runs.count)")
+                    if let steps = item.steps, !steps.isEmpty {
+                        stat("Recorded steps", "\(steps.count)")
+                    }
+                }
+                IntentRunsSection(app: app, item: item)
+                IntentPlanSection(cache: app.planCache, intents: intents, item: item)
                 if !item.checklist.isEmpty {
                     HeaderSection("Checklist") {
                         ForEach(item.checklist, id: \.self) { h in
