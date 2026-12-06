@@ -2,6 +2,16 @@
 
 Full changelog with board firmware and every channel: [manina.ai/docs/changelog](https://manina.ai/docs/changelog?ref=github).
 
+## App 1.0.16 · firmware 0.2.18 (TestFlight)
+
+**The app talks to the nearer server (Singapore or US) and reaches buttons low on the screen sooner.**
+
+- Server: the app measures the round trip to the Singapore and US gateways and uses the faster one; when one cannot be reached it falls back to the other. Settings › Model shows the server in use ("Singapore · 86 ms").
+- Pointer (Bluetooth): after the pointer is reset (a run's start, a swipe), a target in the lower half is reached from the bottom-left corner: about 0.65 s quicker per such tap, and it lands closer.
+- Replayed swipes say which way the finger moves, so they are no longer replayed backwards.
+- After the app switcher, `open` opens the app for real instead of answering "already open"; the Home Screen is recognized in more languages.
+- Firmware 0.2.18: `home down` parks the pointer in the bottom-left corner (older firmware keeps working with the new app).
+
 ## App 1.0.15 · firmware 0.2.17 (TestFlight)
 
 **Fewer wasted steps: the agent taps a screen that keeps moving instead of looking again, and it opens an app for real when it was switched away.**
