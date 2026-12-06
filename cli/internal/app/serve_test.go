@@ -129,3 +129,43 @@ func TestServeRelayAnswersAJob(t *testing.T) {
 		t.Fatal("no reply posted to the relay")
 	}
 }
+
+// A poll that never answers (a dead connection) is given up after relayWait, and the next poll gets the job.
+func TestServeRelayPollGivesUpOnASilentRelay(t *testing.T) {
+	defer func(w time.Duration) { relayWait = w }(relayWait)
+	relayWait = 200 * time.Millisecond
+	var mu sync.Mutex
+	polls := 0
+	got := make(chan struct{}, 1)
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/p/next":
+			mu.Lock()
+			polls++
+			n := polls
+			mu.Unlock()
+			if n == 1 {
+				<-r.Context().Done() // silent until the client gives up
+				return
+			}
+			if n == 2 {
+				w.Write([]byte(`{"id":"j1","message":{"jsonrpc":"2.0","id":7,"method":"tools/list"}}`))
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && r.URL.Path == "/p/reply/j1":
+			got <- struct{}{}
+		}
+	}))
+	defer relay.Close()
+	a := &App{Err: io.Discard, Dir: t.TempDir()}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go a.relayLoop(ctx, relay.Client(), relay.URL+"/p", "tok")
+	select {
+	case <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve kept waiting on the silent poll")
+	}
+}
