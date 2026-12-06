@@ -838,8 +838,16 @@ func (p *Pointer) GoHome(ctx context.Context) error {
 			return nil // no video to check against: trust the Home key, and after Cmd+H still flick (as before)
 		}
 		// a flick whose last report failed over Bluetooth can still have gone Home (2026-12-06): the screen decides
-		if (err == nil || i >= 2) && before != nil && p.changedSince(ctx, before, sent) {
-			return nil
+		if (err == nil || i >= 2) && before != nil {
+			changed, seen := p.lookSince(ctx, before, sent)
+			if changed {
+				return nil
+			}
+			// flick again only on a fresh frame that shows the same screen: with no frame in time (the picture lags)
+			// the first flick had gone Home, and the second, on the Home Screen, opened the app switcher (2026-12-06)
+			if i >= 2 && !seen && err == nil {
+				return nil
+			}
 		}
 		last = err
 	}
@@ -861,17 +869,24 @@ func (p *Pointer) frame() image.Image {
 // lags the phone and the Home Screen animation starts late: one look after 1.5 s, and later a 3 s window, missed
 // it and the next fallback ran on top (2026-10-21). So: board capture time >= sent+SettleLag, for up to ChangeWait.
 func (p *Pointer) changedSince(ctx context.Context, before image.Image, sent time.Time) bool {
+	changed, _ := p.lookSince(ctx, before, sent)
+	return changed
+}
+
+// lookSince is changedSince that also says whether any fresh frame came in time (seen).
+func (p *Pointer) lookSince(ctx context.Context, before image.Image, sent time.Time) (changed, seen bool) {
 	deadline := sent.Add(ChangeWait)
 	for since := sent.Add(SettleLag); time.Now().Before(deadline); since = later(since, time.Now()) {
 		f := p.screen.Fresh(ctx, since, time.Until(deadline))
 		if f == nil {
-			return false
+			return false, seen
 		}
+		seen = true
 		if Changed(before, f, 0.05) {
-			return true
+			return true, true
 		}
 	}
-	return false
+	return false, seen
 }
 
 func later(a, b time.Time) time.Time {
