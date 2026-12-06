@@ -2195,12 +2195,12 @@
         }
       }
     },
-    "Steps learned from the run %@" : {
+    "Learned from the run on %@" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "步骤已从运行 %@ 中学到"
+            "value" : "学自 %@ 的运行"
           }
         }
       }
@@ -2245,12 +2245,12 @@
         }
       }
     },
-    "The AI did part of this task itself and the run worked, so that run's steps are now the saved steps." : {
+    "These steps were learned from a run that worked. Next time the intent follows them." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这次任务有部分步骤是 AI 自己完成的，并且运行成功，所以那次运行的步骤成了保存的步骤。"
+            "value" : "这些步骤是从这次成功的运行里学来的，下次照着做。"
           }
         }
       }
@@ -2995,12 +2995,12 @@
         }
       }
     },
-    "Undo: Use the Previous Steps" : {
+    "Don't Use the Learned Steps" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "撤销：改回之前的步骤"
+            "value" : "不用学到的步骤"
           }
         }
       }
@@ -17879,6 +17879,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manina AI"
+          }
+        }
+      }
+    },
+    "Go Back to the Previous Steps" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改回之前的步骤"
+          }
+        }
+      }
+    },
+    "Go back to the previous steps?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改回之前的步骤？"
+          }
+        }
+      }
+    },
+    "Go Back" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改回"
+          }
+        }
+      }
+    },
+    "The learned steps are deleted. A later run that works can learn them again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学到的步骤会被删除。之后成功的运行可以再学一次。"
           }
         }
       }

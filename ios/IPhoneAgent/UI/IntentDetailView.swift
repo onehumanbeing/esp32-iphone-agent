@@ -14,6 +14,7 @@ struct IntentDetailView: View {
     @State private var checking = false  // Replan running after an edit
     @State private var proposal: Replan.Proposal?
     @State private var renaming: String?  // the name while the rename alert is open
+    @State private var confirmUndoLearned = false  // the learned steps go only after a yes (2026-12-07)
 
     var body: some View {
         if let item = intents.item(id) {
@@ -84,16 +85,22 @@ struct IntentDetailView: View {
                 if let run = item.learnedFrom {  // IntentLearner: the steps came from a run (that worked, or not: demoted)
                     HeaderSection {
                         Button { app.openReview(run: run) } label: {
-                            Label("Steps learned from the run \(run)", systemImage: "wand.and.stars")
+                            Label("Learned from the run on \(Self.runTime(run, date: app.runs.run(run)?.date))", systemImage: "wand.and.stars")
                         }
-                        Button { intents.undoLearned(item.id) } label: {
-                            Label("Undo: Use the Previous Steps", systemImage: "arrow.uturn.backward")
+                        // 2026-12-07: "Undo: Use the Previous Steps" was tapped to find out what it does, and the steps
+                        // were gone at once; it now says what it drops and asks first
+                        Button { confirmUndoLearned = true } label: {
+                            if item.runs.last(where: { $0.run == run })?.ok == false {
+                                Label("Go Back to the Previous Steps", systemImage: "arrow.uturn.backward")
+                            } else {
+                                Label("Don't Use the Learned Steps", systemImage: "arrow.uturn.backward")
+                            }
                         }
                     } footer: {
                         if item.runs.last(where: { $0.run == run })?.ok == false {
                             Text("Some saved steps missed in that run, which did not finish: taps nothing names were removed, the others are now AI steps.")
                         } else {
-                            Text("The AI did part of this task itself and the run worked, so that run's steps are now the saved steps.")
+                            Text("These steps were learned from a run that worked. Next time the intent follows them.")
                         }
                     }
                 }
@@ -145,6 +152,11 @@ struct IntentDetailView: View {
                 TextField("Name", text: Binding(get: { renaming ?? "" }, set: { renaming = $0 }))
                 Button("Cancel", role: .cancel) {}
                 Button("Save") { rename(item) }
+            }
+            .confirmationDialog("Go back to the previous steps?", isPresented: $confirmUndoLearned, titleVisibility: .visible) {
+                Button("Go Back", role: .destructive) { intents.undoLearned(id) }
+            } message: {
+                Text("The learned steps are deleted. A later run that works can learn them again.")
             }
             .confirmationDialog("Delete this intent?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { intents.delete(id); dismiss() }
@@ -213,6 +225,16 @@ struct IntentDetailView: View {
     }
 
     /// The same editor as a run's review: with its last run's steps if it has one.
+    /// A run as people read it, "Dec 7, 1:26 AM", not its folder name "20261207-012600" (2026-12-07). The run's own
+    /// date, else the one in its name (a deleted run), else the name as it is.
+    nonisolated static func runTime(_ id: String, date: Date? = nil) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyyMMdd-HHmmss"
+        guard let when = date ?? parser.date(from: String(id.prefix(15))) else { return id }
+        return when.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+    }
+
     private func edit(_ item: SavedTask) {
         let ref = (item.runs.last?.run ?? item.refRun).flatMap { app.runs.run($0) }
         app.review = ref.map { ReviewDraft(run: $0, intent: item) } ?? ReviewDraft(intent: item)
