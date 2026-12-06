@@ -77,6 +77,7 @@ func (a *App) serve(rest []string) int {
 		fmt.Fprintf(a.Err, "esp32agent serve: dialing out to the relay %s\n", *relay)
 		go func() { errc <- a.relayLoop(ctx, http.DefaultClient, strings.TrimRight(*relay, "/"), token) }()
 	}
+	go a.keepDaemon(ctx)
 	select {
 	case <-ctx.Done():
 		return 0
@@ -85,6 +86,22 @@ func (a *App) serve(rest []string) int {
 			return 0
 		}
 		return a.fail(err)
+	}
+}
+
+// keepDaemon asks the daemon for the board's status now and then while serve runs. Otherwise the daemon exits after
+// 10 idle minutes, and the next agent call met a new daemon whose video had no keyframe yet ("video frozen") until
+// Screen Mirroring was restarted (2026-12-06).
+func (a *App) keepDaemon(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Minute):
+		}
+		serveMu.Lock()
+		a.Client.Call(daemon.Request{Cmd: "info", Device: os.Getenv("ESP32AGENT_DEVICE")})
+		serveMu.Unlock()
 	}
 }
 
