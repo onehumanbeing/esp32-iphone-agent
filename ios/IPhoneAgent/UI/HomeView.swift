@@ -10,7 +10,9 @@ struct HomeView: View {
     @ObservedObject var settings: Settings
     @ObservedObject var intents: IntentStore
     @ObservedObject var recorder: DemoRecorder
-    @State private var task = ""
+    // Kept outside the view: in a run in the background RootView drops the tabs (main thread), and an @State draft
+    // was gone when the app came back (2026-12-07: typed text, then an intent's ▶, the field was empty on return)
+    @SceneStorage("home.task") private var task = ""
     @State private var shakes: CGFloat = 0  // the Start button shakes when a start couldn't go ahead
     @State private var recordSheet = false
     @State private var pendingReview: ReviewDraft?
@@ -415,7 +417,7 @@ struct HomeView: View {
                 } label: { Label("Stop", systemImage: "stop.fill") }
                 .buttonStyle(BigButton(tint: Palette.stop))
             } else {
-                Button { start(task) } label: { Label("Start", systemImage: "play.fill") }
+                Button { let text = task; task = ""; start(text) } label: { Label("Start", systemImage: "play.fill") }
                     .buttonStyle(BigButton())
                     .modifier(Shake(shakes: shakes))
                     .disabled(task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || blocker != nil
