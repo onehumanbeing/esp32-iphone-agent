@@ -45,7 +45,7 @@ Asisten pemrograman (Claude Code, Codex, Cursor, Copilot, dan sebagainya): jika 
 
 | 1. Dapatkan papannya | 2. Flash sekali klik | 3. Pasang aplikasinya |
 |---|---|---|
-| Seeed Studio XIAO ESP32S3 versi biasa (~$7, bukan Sense atau Plus).<br>**[Papan mana yang harus dibeli →](https://manina.ai/where-to-buy-esp32?from=github)** | Colokkan ke Chrome atau Edge dan flash lewat USB. Tidak ada yang perlu dipasang.<br>**[Flash papannya →](https://manina.ai/id/install?from=github)** | Pasang **ESP32 Agent** dan ikuti empat langkah terpandunya.<br>**[Dapatkan di TestFlight →](https://testflight.apple.com/join/1xQHgJcA)** |
+| Seeed Studio XIAO ESP32S3 standar dengan antena eksternal (~$7, bukan Sense); bisa di-flash sekali klik lewat web. Plus juga bisa, tetapi di-flash [secara lokal](#build-from-source).<br>**[Papan mana yang harus dibeli →](https://manina.ai/where-to-buy-esp32?from=github)** | Colokkan ke Chrome atau Edge dan flash lewat USB. Tidak ada yang perlu dipasang.<br>**[Flash papannya →](https://manina.ai/id/install?from=github)** | Pasang **ESP32 Agent** dan ikuti empat langkah terpandunya.<br>**[Dapatkan di TestFlight →](https://testflight.apple.com/join/1xQHgJcA)** |
 
 <p align="center">
   <sub>Lebih suka tinggal colok? <a href="https://manina.ai/hardware?from=github">Daftar tunggu perangkat keras Manina AI</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">Panduan penyiapan</a> · <a href="https://manina.ai/docs?ref=github">Dokumentasi</a> · <a href="https://manina.ai/docs/changelog?ref=github">Catatan perubahan</a> · <a href="https://manina.ai/troubleshooting?ref=github">Pemecahan masalah</a></sub><br>
@@ -107,7 +107,7 @@ iPhone ──Pencerminan Layar (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :72
 
 | Bagian | Catatan |
 |---|---|
-| **Papan ESP32-S3** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) biasa (PSRAM 8 MB; **bukan** Sense atau Plus), ~$7 ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [tempat membeli](https://manina.ai/docs/hardware?ref=github)). |
+| **Papan ESP32-S3** | Disarankan: [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) standar dengan antena eksternal (PSRAM 8 MB; **bukan** Sense), bisa di-flash sekali klik lewat web, ~$7 ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [tempat membeli](https://manina.ai/docs/hardware?ref=github)). **Plus** juga berfungsi, tetapi flasher web belum mendukungnya: [flash secara lokal](#build-from-source). |
 | **Kabel USB-C** | Kabel data USB-C pendek, mis. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (atau daya USB eksternal pada mode Bluetooth). |
 | **iPhone** | iOS 18+ (App Store) atau iOS 16.4+ di [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (termasuk iPhone 8 / X). USB-C dicolok langsung; Lightning memakai mode Bluetooth atau Adaptor Kamera. |
 | **Model penglihatan** | Jalur gratis bawaan, [Manina API](https://manina.ai/id?ref=github), atau endpoint penglihatan apa pun yang kompatibel dengan OpenAI. |
@@ -118,6 +118,8 @@ iPhone ──Pencerminan Layar (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :72
 2. **Pasang ESP32 Agent** dari **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**.
 3. **Selesaikan 4 langkah terpandu di aplikasi:** pasangkan BLE → Pencerminan Layar ke *ESP32 Agent* → aktifkan AssistiveTouch (dikalibrasi otomatis) → pilih jalur AI gratis atau tambahkan kunci API.
 4. **Jalankan tugas:** ketik tujuan (*"Open Settings and go to Wi-Fi"*) lalu ketuk **Start** (juga bisa dipicu lewat Siri, Pintasan, widget, atau Pusat Kontrol).
+
+<a id="build-from-source"></a>
 
 <details>
 <summary><b>Papan eksperimental & membangun firmware / aplikasi iOS dari sumber (Xcode & arduino-cli)</b></summary>

@@ -47,7 +47,7 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 
 | 1. 买板子 | 2. 网页一键烧录 | 3. 装 App |
 |---|---|---|
-| Seeed Studio XIAO ESP32S3 普通版（约 40 元，非 Sense / Plus）。<br>**[买哪块板子 →](https://manina.ai/zh/where-to-buy-esp32?from=github)** | 插上电脑，用 Chrome 或 Edge 网页直刷，零工具安装。<br>**[烧录板子 →](https://manina.ai/zh/install?from=github)** | 安装 **ESP32 Agent**，跟着四步引导完成配对。<br>**[在 TestFlight 安装 →](https://testflight.apple.com/join/1xQHgJcA)** |
+| 推荐 Seeed Studio XIAO ESP32S3 标准版，带外置天线（约 40 元，非 Sense），支持网页一键烧录；Plus 也能用，但需要[本地烧录](#build-from-source)。<br>**[买哪块板子 →](https://manina.ai/zh/where-to-buy-esp32?from=github)** | 插上电脑，用 Chrome 或 Edge 网页直刷，零工具安装。<br>**[烧录板子 →](https://manina.ai/zh/install?from=github)** | 安装 **ESP32 Agent**，跟着四步引导完成配对。<br>**[在 TestFlight 安装 →](https://testflight.apple.com/join/1xQHgJcA)** |
 
 <p align="center">
   <sub>不想刷板子？<a href="https://manina.ai/zh/hardware?from=github">即插即用硬件等候名单</a> · <a href="https://manina.ai/zh/esp32-iphone-agent-setup?ref=github">图文设置指南</a> · <a href="https://manina.ai/zh/docs?ref=github">文档</a> · <a href="https://manina.ai/zh/docs/changelog?ref=github">更新记录</a> · <a href="https://manina.ai/zh/troubleshooting?ref=github">常见问题排查</a></sub><br>
@@ -109,7 +109,7 @@ iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TC
 
 | 部件 | 说明 |
 |---|---|
-| **ESP32-S3 板子** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) 普通版（8 MB PSRAM；**非** Sense / Plus），约 40–50 元，国内 [淘宝](https://s.click.taobao.com/t?e=m%3D2%26s%3D5GNQUbBw0b9w4vFB6t2Z2ueEDrYVVa647vlx7%2B4h29HRnNAdhLhtk7V42TnPCm2teEE6pIlNigjjdxLr1K0AimO31T8ypyDEYm2mHQYTzQQwMl7hyk9h08yus5Zh%2FD8E8kftjCRdkjxgDdna%2Bd4UzOubit7e5I6oQnPvXdJbe0BoYRlKZTeZhAR%2FZ83zIfaBwrhMSItsiOuwnXkFs%2BymU52Pvj%2B8HiGW1DSrQ7rHBAf3WZV7yuN%2BuQTVKADrMFDIIYULNg46oBA%3D)\*（选 ESP32S3 标准版），海外 [Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [购买指南](https://manina.ai/zh/docs/hardware?ref=github)。 |
+| **ESP32-S3 板子** | 推荐 [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) 标准版，带外置天线（8 MB PSRAM；**非** Sense），支持网页一键烧录，约 40–50 元，国内 [淘宝](https://s.click.taobao.com/t?e=m%3D2%26s%3D5GNQUbBw0b9w4vFB6t2Z2ueEDrYVVa647vlx7%2B4h29HRnNAdhLhtk7V42TnPCm2teEE6pIlNigjjdxLr1K0AimO31T8ypyDEYm2mHQYTzQQwMl7hyk9h08yus5Zh%2FD8E8kftjCRdkjxgDdna%2Bd4UzOubit7e5I6oQnPvXdJbe0BoYRlKZTeZhAR%2FZ83zIfaBwrhMSItsiOuwnXkFs%2BymU52Pvj%2B8HiGW1DSrQ7rHBAf3WZV7yuN%2BuQTVKADrMFDIIYULNg46oBA%3D)\*（选 ESP32S3 标准版），海外 [Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [购买指南](https://manina.ai/zh/docs/hardware?ref=github)。**Plus** 也能用，但需要[本地烧录](#build-from-source)（网页烧录暂不支持）。 |
 | **USB-C 数据线** | 短款 USB-C 对 USB-C 数据线，如 [Anker 60W 1 英尺](https://amzn.to/4yvNyvi)\*（蓝牙模式下改接充电头/充电宝）。 |
 | **iPhone** | iOS 18+（App Store 版）或 iOS 16.4+ 配 [TestFlight](https://testflight.apple.com/join/1xQHgJcA) 1.0.9+（含 iPhone 8 / X）。USB-C 直插；Lightning 走蓝牙模式或配相机转换器。 |
 | **视觉模型** | 内置免费体验线、[Manina API](https://manina.ai/zh?ref=github)，或任意兼容 OpenAI 接口的视觉模型。 |
@@ -120,6 +120,8 @@ iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TC
 2. **安装 App：** 在 iPhone 上加入 **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** 安装 **ESP32 Agent**。
 3. **App 内四步引导：** 蓝牙配对 → 控制中心「屏幕镜像」连 *ESP32 Agent* → 开启辅助触控自动校准指针 → 选免费模型线路或填入 API Key。
 4. **开始任务：** 输入目标（如 *“打开设置，进入无线局域网”*）点 **Start**；也支持 Siri、快捷指令、小组件与控制中心触发。
+
+<a id="build-from-source"></a>
 
 <details>
 <summary><b>实验性硬件与从源码编译固件 / iOS App（Xcode & arduino-cli）</b></summary>

@@ -45,7 +45,7 @@ Kod asistanları (Claude Code, Codex, Cursor, Copilot vb.): bu projenin herhangi
 
 | 1. Kartı alın | 2. Tek tıkla flash'leyin | 3. Uygulamayı kurun |
 |---|---|---|
-| Düz bir Seeed Studio XIAO ESP32S3 (~$7, Sense veya Plus değil).<br>**[Hangi kartı almalı →](https://manina.ai/where-to-buy-esp32?from=github)** | Chrome veya Edge'e takın ve USB üzerinden flash'leyin. Kurulacak bir şey yok.<br>**[Kartı flash'leyin →](https://manina.ai/tr/install?from=github)** | **ESP32 Agent** uygulamasını kurun ve dört yönlendirmeli adımı izleyin.<br>**[TestFlight'tan alın →](https://testflight.apple.com/join/1xQHgJcA)** |
+| Harici antenli standart bir Seeed Studio XIAO ESP32S3 (~$7, Sense değil); web'den tek tıkla flash'lenir. Plus da çalışır ama [yerelde flash'lenir](#build-from-source).<br>**[Hangi kartı almalı →](https://manina.ai/where-to-buy-esp32?from=github)** | Chrome veya Edge'e takın ve USB üzerinden flash'leyin. Kurulacak bir şey yok.<br>**[Kartı flash'leyin →](https://manina.ai/tr/install?from=github)** | **ESP32 Agent** uygulamasını kurun ve dört yönlendirmeli adımı izleyin.<br>**[TestFlight'tan alın →](https://testflight.apple.com/join/1xQHgJcA)** |
 
 <p align="center">
   <sub>Tak-çalıştır mı istersiniz? <a href="https://manina.ai/hardware?from=github">Manina AI donanım bekleme listesi</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">Kurulum rehberi</a> · <a href="https://manina.ai/docs?ref=github">Belgeler</a> · <a href="https://manina.ai/docs/changelog?ref=github">Değişiklik günlüğü</a> · <a href="https://manina.ai/troubleshooting?ref=github">Sorun giderme</a></sub><br>
@@ -107,7 +107,7 @@ iPhone ──Ekran Yansıtma (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :7201
 
 | Parça | Notlar |
 |---|---|
-| **ESP32-S3 kartı** | Düz [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; Sense veya Plus **değil**), ~$7 ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [nereden alınır](https://manina.ai/docs/hardware?ref=github)). |
+| **ESP32-S3 kartı** | Önerilen: harici antenli standart [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; Sense **değil**), web'den tek tıkla flash, ~$7 ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [nereden alınır](https://manina.ai/docs/hardware?ref=github)). **Plus** da çalışır, ancak web flasher henüz desteklemiyor: [yerelde flash'leyin](#build-from-source). |
 | **USB-C kablo** | Kısa USB-C veri kablosu, örn. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (veya Bluetooth modunda harici USB gücü). |
 | **iPhone** | iOS 18+ (App Store) veya [TestFlight](https://testflight.apple.com/join/1xQHgJcA) üzerinde iOS 16.4+ (iPhone 8 / X dahil). USB-C doğrudan takılır; Lightning, Bluetooth modunu veya Kamera Adaptörünü kullanır. |
 | **Görme modeli** | Yerleşik ücretsiz hat, [Manina API](https://manina.ai/tr?ref=github) veya OpenAI uyumlu herhangi bir görme uç noktası. |
@@ -118,6 +118,8 @@ iPhone ──Ekran Yansıtma (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :7201
 2. **ESP32 Agent'ı kurun:** **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** üzerinden indirin.
 3. **Uygulamadaki 4 yönlendirmeli adımı tamamlayın:** BLE eşle → *ESP32 Agent*'a Ekran Yansıtma → AssistiveTouch'u aç (otomatik kalibre edilir) → ücretsiz yapay zekâ hattını seçin veya API anahtarı ekleyin.
 4. **Bir görev çalıştırın:** hedef yazın (*"Open Settings and go to Wi-Fi"*) ve **Start**'a dokunun (Siri, Kestirmeler, widget'lar veya Denetim Merkezi ile de tetiklenebilir).
+
+<a id="build-from-source"></a>
 
 <details>
 <summary><b>Deneysel kartlar ve firmware / iOS uygulamasını kaynaktan derleme (Xcode ve arduino-cli)</b></summary>

@@ -45,7 +45,7 @@ KI-Programmierassistenten (Claude Code, Codex, Cursor, Copilot usw.): Wenn du ei
 
 | 1. Board besorgen | 2. Mit einem Klick flashen | 3. App installieren |
 |---|---|---|
-| Ein einfaches Seeed Studio XIAO ESP32S3 (~7 $, nicht Sense oder Plus).<br>**[Welches Board kaufen →](https://manina.ai/where-to-buy-esp32?from=github)** | Per USB in Chrome oder Edge anschließen und flashen. Nichts zu installieren.<br>**[Board flashen →](https://manina.ai/de/install?from=github)** | **ESP32 Agent** installieren und den vier geführten Schritten folgen.<br>**[Über TestFlight holen →](https://testflight.apple.com/join/1xQHgJcA)** |
+| Ein Standard-Seeed Studio XIAO ESP32S3 mit externer Antenne (~7 $, nicht Sense), per Web mit einem Klick flashbar. Plus geht auch, aber nur [lokal geflasht](#build-from-source).<br>**[Welches Board kaufen →](https://manina.ai/where-to-buy-esp32?from=github)** | Per USB in Chrome oder Edge anschließen und flashen. Nichts zu installieren.<br>**[Board flashen →](https://manina.ai/de/install?from=github)** | **ESP32 Agent** installieren und den vier geführten Schritten folgen.<br>**[Über TestFlight holen →](https://testflight.apple.com/join/1xQHgJcA)** |
 
 <p align="center">
   <sub>Lieber steckfertig? <a href="https://manina.ai/hardware?from=github">Manina-AI-Hardware-Warteliste</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">Einrichtungsanleitung</a> · <a href="https://manina.ai/docs?ref=github">Doku</a> · <a href="https://manina.ai/docs/changelog?ref=github">Änderungsprotokoll</a> · <a href="https://manina.ai/troubleshooting?ref=github">Fehlersuche</a></sub><br>
@@ -107,7 +107,7 @@ iPhone ──Bildschirmspiegelung (WLAN)──▶ ESP32-S3 (AirPlay, H.264 TCP :
 
 | Teil | Hinweise |
 |---|---|
-| **ESP32-S3-Board** | Einfaches [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (8 MB PSRAM; **nicht** Sense oder Plus), ~7 $ ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [Bezugsquellen](https://manina.ai/docs/hardware?ref=github)). |
+| **ESP32-S3-Board** | Empfohlen: Standard-[Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) mit externer Antenne (8 MB PSRAM; **nicht** Sense), per Web-Flasher mit einem Klick, ~7 $ ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [Bezugsquellen](https://manina.ai/docs/hardware?ref=github)). **Plus** funktioniert auch, wird vom Web-Flasher aber noch nicht unterstützt: [lokal flashen](#build-from-source). |
 | **USB-C-Kabel** | Kurzes USB-C-Datenkabel, z. B. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (oder externe USB-Stromversorgung im Bluetooth-Modus). |
 | **iPhone** | iOS 18+ (App Store) oder iOS 16.4+ über [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (inkl. iPhone 8 / X). USB-C direkt einstecken; Lightning nutzt Bluetooth-Modus oder Kamera-Adapter. |
 | **Vision-Modell** | Integrierte kostenlose Line, [Manina API](https://manina.ai/de?ref=github) oder jeder OpenAI-kompatible Vision-Endpunkt. |
@@ -118,6 +118,8 @@ iPhone ──Bildschirmspiegelung (WLAN)──▶ ESP32-S3 (AirPlay, H.264 TCP :
 2. **ESP32 Agent installieren:** Über **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** laden.
 3. **4 geführte Schritte in der App abschließen:** BLE koppeln → Bildschirmspiegelung auf *ESP32 Agent* → AssistiveTouch einschalten (automatisch kalibriert) → kostenlose KI-Line wählen oder API-Schlüssel eintragen.
 4. **Aufgabe starten:** Ziel eingeben (*„Open Settings and go to Wi-Fi“*) und auf **Start** tippen (auch per Siri, Kurzbefehle, Widgets oder Kontrollzentrum startbar).
+
+<a id="build-from-source"></a>
 
 <details>
 <summary><b>Experimentelle Boards & Firmware / iOS-App aus dem Quellcode bauen (Xcode & arduino-cli)</b></summary>

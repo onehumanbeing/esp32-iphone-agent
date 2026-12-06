@@ -45,7 +45,7 @@ Asistentes de código (Claude Code, Codex, Cursor, Copilot, etc.): si copias, po
 
 | 1. Consigue la placa | 2. Grábala en un clic | 3. Instala la app |
 |---|---|---|
-| Una Seeed Studio XIAO ESP32S3 normal (~7 $, ni Sense ni Plus).<br>**[Qué placa comprar →](https://manina.ai/where-to-buy-esp32?from=github)** | Conéctala por USB en Chrome o Edge y grábala. Nada que instalar.<br>**[Grabar la placa →](https://manina.ai/es/install?from=github)** | Instala **ESP32 Agent** y sigue sus cuatro pasos guiados.<br>**[Consíguela en TestFlight →](https://testflight.apple.com/join/1xQHgJcA)** |
+| Una Seeed Studio XIAO ESP32S3 estándar con antena externa (~7 $, no Sense); se graba en un clic desde la web. La Plus también sirve, pero se graba [en local](#build-from-source).<br>**[Qué placa comprar →](https://manina.ai/where-to-buy-esp32?from=github)** | Conéctala por USB en Chrome o Edge y grábala. Nada que instalar.<br>**[Grabar la placa →](https://manina.ai/es/install?from=github)** | Instala **ESP32 Agent** y sigue sus cuatro pasos guiados.<br>**[Consíguela en TestFlight →](https://testflight.apple.com/join/1xQHgJcA)** |
 
 <p align="center">
   <sub>¿Prefieres algo listo para enchufar? <a href="https://manina.ai/hardware?from=github">Lista de espera de hardware Manina AI</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">Guía de configuración</a> · <a href="https://manina.ai/docs?ref=github">Documentación</a> · <a href="https://manina.ai/docs/changelog?ref=github">Registro de cambios</a> · <a href="https://manina.ai/troubleshooting?ref=github">Solución de problemas</a></sub><br>
@@ -107,7 +107,7 @@ iPhone ──Duplicar pantalla (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :72
 
 | Pieza | Notas |
 |---|---|
-| **Placa ESP32-S3** | [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) normal (8 MB de PSRAM; **ni** Sense **ni** Plus), ~7 $ ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [dónde comprar](https://manina.ai/docs/hardware?ref=github)). |
+| **Placa ESP32-S3** | Recomendada: [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) estándar con antena externa (8 MB de PSRAM; **no** Sense), se graba en un clic desde la web, ~7 $ ([Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [dónde comprar](https://manina.ai/docs/hardware?ref=github)). La **Plus** también funciona, pero el grabador web aún no la admite: [grábala en local](#build-from-source). |
 | **Cable USB-C** | Cable USB-C corto de datos, p. ej. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (o alimentación USB externa en modo Bluetooth). |
 | **iPhone** | iOS 18+ (App Store) o iOS 16.4+ en [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (incl. iPhone 8 / X). USB-C se conecta directo; Lightning usa modo Bluetooth o adaptador de cámara. |
 | **Modelo de visión** | Línea gratuita integrada, [Manina API](https://manina.ai/es?ref=github) o cualquier endpoint de visión compatible con OpenAI. |
@@ -118,6 +118,8 @@ iPhone ──Duplicar pantalla (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :72
 2. **Instala ESP32 Agent** desde **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**.
 3. **Completa los 4 pasos guiados en la app:** emparejar BLE → Duplicar pantalla hacia *ESP32 Agent* → activar AssistiveTouch (autocalibrado) → elegir la línea gratuita de IA o añadir una clave de API.
 4. **Ejecuta una tarea:** escribe un objetivo (*«Open Settings and go to Wi-Fi»*) y toca **Start** (también disponible mediante Siri, Atajos, widgets o Centro de control).
+
+<a id="build-from-source"></a>
 
 <details>
 <summary><b>Placas experimentales y compilación de firmware / app de iOS desde el código fuente (Xcode & arduino-cli)</b></summary>
