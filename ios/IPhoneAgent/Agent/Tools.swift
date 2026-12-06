@@ -164,7 +164,7 @@ enum ToolRunner {
         if tool.method == "GET" {
             components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: tool.query_field, value: query)]
         }
-        guard let url = components.url else { return nil }
+        guard let url = components.url.map(GatewayRouter.shared.routed) else { return nil }  // Manina AI Search: the region in use
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.httpMethod = tool.method == "GET" ? "GET" : "POST"
         if let header = tool.key_header, !key.isEmpty { request.setValue((tool.key_prefix ?? "") + key, forHTTPHeaderField: header) }

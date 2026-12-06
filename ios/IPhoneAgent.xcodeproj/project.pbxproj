@@ -319,6 +319,7 @@
 		E0F8627F6603827581D839B8 /* Tools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 491480ED5912E9D2A1E11B50 /* Tools.swift */; };
 		E272EFE2910E1E89516C63EE /* VideoSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4419027AA1E225C8DE22555D /* VideoSocket.swift */; };
 		E45965E6B985C29D7DDC83BB /* TrialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4B0E258DD4494C631F0E77A /* TrialTests.swift */; };
+		A7E10C2B5D3F4E6A9B8C0D13 /* GatewayRegionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E10C2B5D3F4E6A9B8C0D14 /* GatewayRegionTests.swift */; };
 		E663D7886455DD700AF2469A /* ModelTestTimingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDF50CDAB7D18F16B8D2299C /* ModelTestTimingView.swift */; };
 		E86B4A3177FC9F0A5D846C2F /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDB8774D34E5E3FEF5C7A1E6 /* Settings.swift */; };
 		E8FA336F818FBAB651C32BEE /* AgentActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B155ADD97189D634A809EDE9 /* AgentActivity.swift */; };
@@ -336,6 +337,7 @@
 		F2D091FC47717266EFF75FBA /* ReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31BF05E92BF9DC3156F81ED6 /* ReviewView.swift */; };
 		F2FFDB2986493F65EB6A9738 /* LogUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D9FABC284798F9949C1A8EF /* LogUploader.swift */; };
 		F3ACA8FFF8F76B6B827CEC58 /* TrialViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C16E1BFBD27AE5FB00DD233 /* TrialViews.swift */; };
+		A7E10C2B5D3F4E6A9B8C0D11 /* GatewayRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E10C2B5D3F4E6A9B8C0D12 /* GatewayRegion.swift */; };
 		F3DE9777E0FAD414E17465BC /* VideoAssembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4270DF66937405FC86B145 /* VideoAssembler.swift */; };
 		F4F11E19CA6625C685ACC005 /* AgentLoop+Repeat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F9A38B0E7A4EB545C681E9E /* AgentLoop+Repeat.swift */; };
 		F6301B26DAF28C96D09F6D8E /* RunShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B84B4F1C81E697ACB30630 /* RunShare.swift */; };
@@ -555,6 +557,7 @@
 		4BBF99F934AC45DB1B8B9324 /* RunRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunRecovery.swift; sourceTree = "<group>"; };
 		A592607CFF90ADF58D462FDB /* ScreenCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCapture.swift; sourceTree = "<group>"; };
 		4C16E1BFBD27AE5FB00DD233 /* TrialViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrialViews.swift; sourceTree = "<group>"; };
+		A7E10C2B5D3F4E6A9B8C0D12 /* GatewayRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayRegion.swift; sourceTree = "<group>"; };
 		4D9FABC284798F9949C1A8EF /* LogUploader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogUploader.swift; sourceTree = "<group>"; };
 		4E2922DB7E8B844E6C11E8D1 /* ChatContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatContext.swift; sourceTree = "<group>"; };
 		4F60E6DD8A8836467B83A409 /* ClipboardHop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHop.swift; sourceTree = "<group>"; };
@@ -776,6 +779,7 @@
 		E2E3712143A195602610004B /* CalibrationToast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalibrationToast.swift; sourceTree = "<group>"; };
 		E37B39FEB9A7A965ED4A86B3 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		E4B0E258DD4494C631F0E77A /* TrialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrialTests.swift; sourceTree = "<group>"; };
+		A7E10C2B5D3F4E6A9B8C0D14 /* GatewayRegionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayRegionTests.swift; sourceTree = "<group>"; };
 		E4E61E51B087F223ED985C56 /* TouchCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchCheck.swift; sourceTree = "<group>"; };
 		E605772109E32BEFEBA50E60 /* TaskScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskScreenTests.swift; sourceTree = "<group>"; };
 		811947B2DCA2751D3086A301 /* CaptureBackendTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureBackendTests.swift; sourceTree = "<group>"; };
@@ -1072,6 +1076,7 @@
 				E605772109E32BEFEBA50E60 /* TaskScreenTests.swift */,
 				811947B2DCA2751D3086A301 /* CaptureBackendTests.swift */,
 				E4B0E258DD4494C631F0E77A /* TrialTests.swift */,
+				A7E10C2B5D3F4E6A9B8C0D14 /* GatewayRegionTests.swift */,
 				A9389E6F46CC4B27BCA766BB /* RemoteLogTests.swift */,
 				9E49E4897714D436F985C230 /* UITreeTests.swift */,
 				E1E0E5000000000000000A04 /* ElementsReportTests.swift */,
@@ -1427,6 +1432,7 @@
 			children = (
 				357D213F2452874848904456 /* Trial.swift */,
 				4C16E1BFBD27AE5FB00DD233 /* TrialViews.swift */,
+				A7E10C2B5D3F4E6A9B8C0D12 /* GatewayRegion.swift */,
 				F86D3D62E949D79434674ABD /* PlanCard.swift */,
 			);
 			path = Trial;
@@ -1694,6 +1700,7 @@
 				969D34674EBE7BA5551F1AB2 /* TaskScreenTests.swift in Sources */,
 				0E273841B057E2BFA9158447 /* CaptureBackendTests.swift in Sources */,
 				E45965E6B985C29D7DDC83BB /* TrialTests.swift in Sources */,
+				A7E10C2B5D3F4E6A9B8C0D13 /* GatewayRegionTests.swift in Sources */,
 				C77A7CC8411D4428B27359E2 /* RemoteLogTests.swift in Sources */,
 				90690C50BC27D749B19F7BA7 /* UITreeTests.swift in Sources */,
 				E1E0E5000000000000000A03 /* ElementsReportTests.swift in Sources */,
@@ -1992,6 +1999,7 @@
 				C7F1E5000000000000000026 /* RunOutputs.swift in Sources */,
 				DC904DDB5C403E0FBEF6CEC1 /* Trial.swift in Sources */,
 				F3ACA8FFF8F76B6B827CEC58 /* TrialViews.swift in Sources */,
+				A7E10C2B5D3F4E6A9B8C0D11 /* GatewayRegion.swift in Sources */,
 				F2BA3FD15B7866FAD9BA22DC /* PlanCard.swift in Sources */,
 				18F3E61E78D5E2FAF4926DB8 /* UITree.swift in Sources */,
 				707C51291452C1B68068CAD7 /* UITreeCV.swift in Sources */,
