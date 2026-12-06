@@ -38,11 +38,15 @@ struct TrialPanel: View {
                 Text(verbatim: "Manina AI").font(.headline)
                 Spacer()
                 if trial.keyed { StatusBadge(text: "Key", symbol: "key.fill", emphasized: true) } else { TrialBadge(status: trial.status) }
-                Button { Task { _ = await trial.refresh() } } label: { Image(systemName: "arrow.clockwise") }
+                Button { Task { await trial.probeRegion(); _ = await trial.refresh() } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless).accessibilityLabel("Check again")
             }
             Text("Free to try with limited capacity: a few runs per phone, each up to 60 minutes. When it's busy, try again in a minute or add your own model.")
                 .font(.footnote).foregroundStyle(.secondary)
+            if let route = trial.route {  // the region picked by latency (GatewayRouter)
+                Label { Text("Server: \(route)") } icon: { Image(systemName: "network") }
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             if Trial.keysOffered { keyField }
             #if HANDSY_STORE
             HandsyStoreEntry()

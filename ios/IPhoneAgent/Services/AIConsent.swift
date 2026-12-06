@@ -12,7 +12,14 @@ enum AIConsent {
     /// Hosts of one service under its old and new name: a consent given to one holds for the other (2026-11-18: a build
     /// on llm.manina.ai refused every call after consent was given to llm.handsy.tech, and the run stopped for help).
     nonisolated static let sameService: [String: String] = ["llm.handsy.tech": "llm.manina.ai"]
-    nonisolated static func service(_ host: String) -> String { sameService[host.lowercased()] ?? host.lowercased() }
+    /// The gateway's regions (`sg.llm.…`, `us.llm.…`, GatewayRegion) are the same service as `llm.…`.
+    nonisolated static func service(_ host: String) -> String {
+        var host = host.lowercased()
+        for region in GatewayRegion.allCases where host.hasPrefix(region.rawValue + ".llm.") {
+            host.removeFirst(region.rawValue.count + 1)
+        }
+        return sameService[host] ?? host
+    }
 
     static func granted(_ baseURL: String) -> Bool {
         !store || UserDefaults.standard.string(forKey: key).map(service) == service(host(baseURL))

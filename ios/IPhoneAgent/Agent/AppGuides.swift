@@ -68,7 +68,7 @@ struct AppGuide: Decodable, Equatable {
     }
 
     private func get(_ path: String, timeout: TimeInterval) async -> Data? {
-        guard Trial.available, let url = URL(string: Trial.origin + path),
+        guard Trial.available, let url = URL(string: Trial.liveOrigin + path),
               let headers = try? Trial.shared.recordingHeaders() else { return nil }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
