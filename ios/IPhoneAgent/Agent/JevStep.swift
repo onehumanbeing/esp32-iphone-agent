@@ -83,7 +83,7 @@ extension JevStepping {
         self.session = session ?? NetPool.session(request: Self.timeout, resource: Self.timeout, ephemeral: true)
     }
 
-    func warm() { if let url { NetPool.warm(url, on: session) } }
+    func warm() { if let url { NetPool.warm(GatewayRouter.shared.routed(url), on: session) } }
 
     func step(_ input: JevStepInput) async throws -> JevAnswer {
         guard let url else { throw TrialError.unavailable }
@@ -94,7 +94,7 @@ extension JevStepping {
             "threshold": JevConfig.threshold,
         ]
         if let history = input.history { body["history"] = history }
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: GatewayRouter.shared.routed(url))  // the ticket's region (Trial clears it on a switch)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // A Manina AI key (store builds) pays for the steps Manina takes; without one they're free.

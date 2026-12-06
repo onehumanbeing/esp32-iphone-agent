@@ -184,7 +184,7 @@ struct LLMError: LocalizedError {
     /// a host the user agreed to send to (AIConsent).
     func warm() {
         guard (try? AIConsent.check(baseURL.absoluteString)) != nil else { return }
-        NetPool.warm(baseURL, on: session)
+        NetPool.warm(GatewayRouter.shared.routed(baseURL), on: session)
     }
 
     /// Free models on OpenRouter queue and route; the free line can take up to about a minute before its first
@@ -507,7 +507,9 @@ struct LLMError: LocalizedError {
         } else {
             body[tokenParam] = maxTokens
         }
-        var request = URLRequest(url: baseURL.appendingPathComponent(speaksResponses ? "responses" : "chat/completions"))
+        // the gateway: on the region in use (GatewayRouter; a run's own region to its end); other hosts unchanged
+        let base = GatewayRouter.shared.routed(baseURL)
+        var request = URLRequest(url: base.appendingPathComponent(speaksResponses ? "responses" : "chat/completions"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if !apiKey.isEmpty { request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization") }
