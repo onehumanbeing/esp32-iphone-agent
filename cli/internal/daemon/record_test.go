@@ -49,7 +49,7 @@ func TestActionsAreRecordedAndKeysPaced(t *testing.T) {
 			t.Errorf("key commands %d and %d only %v apart", i-1, i, gap)
 		}
 	}
-	if len(keyTimes) != 4 {
+	if len(keyTimes) != 5 { // 拿铁 is its pinyin and the space that commits it
 		t.Errorf("%d key/type commands", len(keyTimes))
 	}
 	mu.Unlock()
