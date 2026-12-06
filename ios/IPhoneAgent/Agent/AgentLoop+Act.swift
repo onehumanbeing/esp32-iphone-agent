@@ -351,7 +351,9 @@ enum AlreadyOpen {
         if let last = sent.last, last["action"]?.str == "open", same(last["app"]?.str ?? "", app) { return false }
         for s in sent.reversed() {
             switch s["action"]?.str {
-            case "home": return false
+            // the app switcher puts whatever app was picked in front (2026-12-06, harness on the test phone: after a
+            // switch to Settings, open Notes said "already open")
+            case "home", "switch": return false
             case "open":
                 guard same(s["app"]?.str ?? "", app) else { return false }
                 // "already open" once per real open: the model asking again after it means the app is not in front

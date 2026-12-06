@@ -320,6 +320,9 @@ extension Pointer {
 
 /// The Home Screen's Search pill, found by its label ("Search" / "搜索") low on the screen.
 enum SearchPill {
+    /// The pill's label in the phone's language: "Search" and "搜索" only missed the Home Screen in other languages.
+    static let labels: Set<String> = ["search", "搜索", "搜尋", "検索", "검색", "suchen", "rechercher", "buscar", "cerca", "pesquisar", "поиск"]
+
     /// The label's box in screen fractions; nil = no pill on these OCR lines of a frame of `size` pixels.
     static func label(_ lines: [(text: String, box: [Int])], size: CGSize) -> CGRect? {
         guard size.width > 0, size.height > 0 else { return nil }
@@ -328,7 +331,7 @@ enum SearchPill {
             // centred: Settings on iOS 27 has left-aligned "Search" fields low on the screen too (2026-11-26: at 73%
             // and 93% height, x 0.18), and open took Settings for the Home Screen, typing into its search
             let mid = Double(line.box[0] + line.box[2]) / 2 / size.width
-            return (text == "search" || text == "搜索") && Double(line.box[1]) / size.height > 0.6 && abs(mid - 0.5) < 0.12
+            return labels.contains(text) && Double(line.box[1]) / size.height > 0.6 && abs(mid - 0.5) < 0.12
         }
         guard let b = hit?.box else { return nil }
         let w = Double(size.width), h = Double(size.height)
