@@ -2195,12 +2195,12 @@
         }
       }
     },
-    "Steps learned from the run %@" : {
+    "Learned from the run on %@" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "步骤已从运行 %@ 中学到"
+            "value" : "学自 %@ 的运行"
           }
         }
       }

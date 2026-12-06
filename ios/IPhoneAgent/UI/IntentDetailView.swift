@@ -84,7 +84,7 @@ struct IntentDetailView: View {
                 if let run = item.learnedFrom {  // IntentLearner: the steps came from a run (that worked, or not: demoted)
                     HeaderSection {
                         Button { app.openReview(run: run) } label: {
-                            Label("Steps learned from the run \(run)", systemImage: "wand.and.stars")
+                            Label("Learned from the run on \(Self.runTime(run, date: app.runs.run(run)?.date))", systemImage: "wand.and.stars")
                         }
                         Button { intents.undoLearned(item.id) } label: {
                             Label("Undo: Use the Previous Steps", systemImage: "arrow.uturn.backward")
@@ -213,6 +213,16 @@ struct IntentDetailView: View {
     }
 
     /// The same editor as a run's review: with its last run's steps if it has one.
+    /// A run as people read it, "Dec 7, 1:26 AM", not its folder name "20261207-012600" (2026-12-07). The run's own
+    /// date, else the one in its name (a deleted run), else the name as it is.
+    nonisolated static func runTime(_ id: String, date: Date? = nil) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyyMMdd-HHmmss"
+        guard let when = date ?? parser.date(from: String(id.prefix(15))) else { return id }
+        return when.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+    }
+
     private func edit(_ item: SavedTask) {
         let ref = (item.runs.last?.run ?? item.refRun).flatMap { app.runs.run($0) }
         app.review = ref.map { ReviewDraft(run: $0, intent: item) } ?? ReviewDraft(intent: item)
