@@ -313,4 +313,14 @@ import XCTest
         XCTAssertEqual(FillBlanksSheet.blanks(in: "打开备忘录写 hello"), [])
         XCTAssertFalse(IntentStore.unfilled(FillBlanksSheet.filled(text, blanks: ["[联系人]", "[内容]"], values: ["a", "b"])))
     }
+
+    /// An intent's learned steps name their run by its time, not its folder name (2026-12-07).
+    func testALearnedRunIsNamedByItsTime() {
+        let date = DateComponents(calendar: .current, year: 2026, month: 12, day: 7, hour: 1, minute: 26).date!
+        let shown = IntentDetailView.runTime("20261207-012600")
+        XCTAssertEqual(shown, date.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
+        XCTAssertFalse(shown.contains("2026"))
+        XCTAssertEqual(IntentDetailView.runTime("20261207-012600", date: date), shown)
+        XCTAssertEqual(IntentDetailView.runTime("rec-odd"), "rec-odd")  // not a time: as it is
+    }
 }
