@@ -373,6 +373,7 @@ struct HomeView: View {
                     Button(role: .destructive) { intents.delete(item.id) } label: { Label("Delete", systemImage: "trash") }
                 }
             }
+            .onMove { intents.move(from: $0, to: $1) }  // touch and hold a row, then drag (iOS 16: no Edit mode needed)
             if intents.items.isEmpty {
                 Label("Use New Intent to record a demonstration or save a run.", systemImage: "record.circle")
                     .foregroundStyle(.secondary)
@@ -391,7 +392,7 @@ struct HomeView: View {
                 .accessibilityLabel(Text("Import or export intents"))
             }
         } footer: {
-            Text("Tap ▶ to run, tap the row for details. Swipe left to delete.")
+            Text("Tap ▶ to run, tap the row for details. Touch and hold to drag it into place, swipe left to delete.")
         }
     }
 

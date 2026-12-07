@@ -288,4 +288,16 @@ import XCTest
         let removed = TraceStore.prune(root, keep: [], budget: 1)
         XCTAssertEqual(removed, ["20261101-100000", "20261103-100000"], "A's older run and the run of no intent go")
     }
+
+    /// Home's drag (2026-12-07): the new order is the list's, and it is kept.
+    func testIntentsKeepTheOrderTheyAreDraggedInto() {
+        let defaults = UserDefaults(suiteName: "intent-order-\(UUID())")!
+        let store = IntentStore(defaults: defaults)
+        let names = store.items.map(\.name)
+        store.move(from: [0], to: names.count)  // the first to the end
+        XCTAssertEqual(store.items.map(\.name), Array(names.dropFirst()) + [names[0]])
+        XCTAssertEqual(IntentStore(defaults: defaults).items.map(\.name), store.items.map(\.name))
+        store.move(from: [store.items.count - 1], to: 0)  // and back
+        XCTAssertEqual(IntentStore(defaults: defaults).items.map(\.name), names)
+    }
 }

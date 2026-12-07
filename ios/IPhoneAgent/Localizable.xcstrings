@@ -8445,12 +8445,12 @@
         }
       }
     },
-    "Tap ▶ to run, tap the row for details. Swipe left to delete." : {
+    "Tap ▶ to run, tap the row for details. Touch and hold to drag it into place, swipe left to delete." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点 ▶ 运行，点整行查看详情，左滑删除。"
+            "value" : "点 ▶ 运行，点整行查看详情。长按可拖动排序，左滑删除。"
           }
         }
       }
