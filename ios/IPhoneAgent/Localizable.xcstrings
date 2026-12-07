@@ -18072,6 +18072,16 @@
           }
         }
       }
+    },
+    "Ask before sending words the agent wrote" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 自己写的消息先问我"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
