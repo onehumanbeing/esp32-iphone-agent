@@ -81,8 +81,26 @@ struct RunStat: Codable, Equatable, Hashable {
                   prompt: String(localized: "Call [who] and talk about [topic]"), icon: "phone.fill", color: "blue",
                   kind: "call")
     }
-    nonisolated static let blanks = ["[who]", "[message]", "[topic]", "[联系人]", "[内容]", "[话题]"]
-    nonisolated static func unfilled(_ prompt: String) -> Bool { blanks.contains { prompt.contains($0) } }
+    /// Any [words] in an instruction is a blank, asked for at each run (2026-12-07; before, only these six:
+    /// [who] [message] [topic] [联系人] [内容] [话题]). A Chinese keyboard types 【】 for [ ], and ［］ is the
+    /// full-width pair: both count. Up to 20 characters, on one line, not only spaces; a literal "[ ]" stays text.
+    nonisolated static let blankPattern = try! NSRegularExpression(
+        pattern: #"\[[^\[\]\n]{1,20}\]|【[^【】\n]{1,20}】|［[^［］\n]{1,20}］"#)
+    nonisolated static func blankRanges(in text: String) -> [Range<String.Index>] {
+        blankPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            Range(match.range, in: text).flatMap { blankName(String(text[$0])).isEmpty ? nil : $0 }
+        }
+    }
+    /// The blanks, each once, in the order they first appear.
+    nonisolated static func blanks(in text: String) -> [String] {
+        var seen = Set<String>()
+        return blankRanges(in: text).map { String(text[$0]) }.filter { seen.insert($0).inserted }
+    }
+    /// "[时间]" → "时间": what the run asks for.
+    nonisolated static func blankName(_ blank: String) -> String {
+        String(blank.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+    }
+    nonisolated static func unfilled(_ prompt: String) -> Bool { !blankRanges(in: prompt).isEmpty }
 
     /// For list subtitles: phone-number-like runs (7+ digits, spaces, dashes, a leading +) keep their first 3 and last 2
     /// digits (2026-11-13: Home's intent list showed whole numbers in every screen recording). The intent and its runs

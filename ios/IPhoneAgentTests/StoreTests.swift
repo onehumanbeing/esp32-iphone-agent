@@ -323,4 +323,19 @@ import XCTest
         XCTAssertEqual(IntentDetailView.runTime("20261207-012600", date: date), shown)
         XCTAssertEqual(IntentDetailView.runTime("rec-odd"), "rec-odd")  // not a time: as it is
     }
+
+    /// Any [words] is a blank (2026-12-07), 【】 and ［］ too; not an empty or overlong pair, not across lines.
+    func testAnyBracketedWordsAreABlank() {
+        let text = "提醒我 [时间] 去【地点】，带上［东西］，[时间] 前出发"
+        XCTAssertEqual(IntentStore.blanks(in: text), ["[时间]", "【地点】", "［东西］"])
+        XCTAssertEqual(IntentStore.blanks(in: text).map(FillBlanksSheet.label), ["时间", "地点", "东西"])
+        XCTAssertEqual(FillBlanksSheet.filled(text, blanks: IntentStore.blanks(in: text), values: ["8点", "公司", "电脑"]),
+                       "提醒我 8点 去公司，带上电脑，8点 前出发")
+        XCTAssertTrue(IntentStore.unfilled("Remind me at [time]"))
+        for plain in ["打开设置", "选第 [ ] 项", "[]", "[" + String(repeating: "长", count: 21) + "]", "[a\nb]"] {
+            XCTAssertFalse(IntentStore.unfilled(plain), plain)
+        }
+        XCTAssertEqual(IntentStore.blankName("[ 联系人 ]"), "联系人")
+        XCTAssertEqual(ShortcutRun.fill("提醒我 [时间] 去【地点】", input: "8点\n公司"), "提醒我 8点 去公司")
+    }
 }
