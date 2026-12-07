@@ -57,7 +57,7 @@ struct IntentDetailView: View {
                     } else {
                         // the rule said where it is used, and what this instruction will ask, as it is typed (2026-12-07)
                         VStack(alignment: .leading, spacing: Space.s) {
-                            let names = IntentStore.blanks(in: draft ?? item.prompt).map(FillBlanksSheet.label)
+                            let names = IntentStore.blanks(in: draft ?? item.prompt, any: (draft != nil || item.typedBlanks == true) && !item.hasSteps).map(FillBlanksSheet.label)
                             if names.isEmpty {
                                 Text("An instruction can be a template: what is in [ ] or 【】 is asked for each time it runs, e.g. “Call [who] at [time]”.")
                             } else {
@@ -213,7 +213,7 @@ struct IntentDetailView: View {
     /// The first template blank ("[who]") selected, so what is typed replaces it.
     private func selectBlank(_ item: SavedTask) {
         let text = draft ?? item.prompt
-        guard let range = IntentStore.blankRanges(in: text).first else { return }
+        guard let range = IntentStore.blankRanges(in: text, any: !item.hasSteps).first else { return }
         guard #available(iOS 18.0, *) else { return }
         Task { selection = TextSelection(range: range) }  // after the field took focus, or it puts the caret back
     }
@@ -225,6 +225,7 @@ struct IntentDetailView: View {
         guard !text.isEmpty, text != item.prompt else { return }
         var copy = item
         copy.prompt = text
+        copy.typedBlanks = true  // typed now: any [words] in it is a blank (SavedTask.anyBlanks)
         intents.upsert(copy)
         guard !(item.steps ?? []).isEmpty || !item.checklist.isEmpty else { return }  // nothing to check
         checking = true
@@ -288,7 +289,7 @@ struct FillBlanksSheet: View {
     init(item: SavedTask, run: @escaping (String) -> Void) {
         self.item = item
         self.run = run
-        let blanks = Self.blanks(in: item.prompt)
+        let blanks = item.blanks
         self.blanks = blanks
         _values = State(initialValue: Array(repeating: "", count: blanks.count))
     }

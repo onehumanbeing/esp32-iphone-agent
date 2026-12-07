@@ -338,4 +338,23 @@ import XCTest
         XCTAssertEqual(IntentStore.blankName("[ 联系人 ]"), "联系人")
         XCTAssertEqual(ShortcutRun.fill("提醒我 [时间] 去【地点】", input: "8点\n公司"), "提醒我 8点 去公司")
     }
+
+    /// An intent with recorded or learned steps keeps its brackets as text (2026-12-07): it was saved from what was
+    /// done, so it replays as before; only the six template blanks still count there. A typed one: any [words].
+    func testBracketsInARecordedIntentAreText() {
+        var typed = SavedTask(name: "t", prompt: "Search [iPhone 17] and text [who]")
+        XCTAssertEqual(typed.blanks, ["[who]"], "an intent from before the rule: only the six template blanks")
+        typed.typedBlanks = true
+        XCTAssertEqual(typed.blanks, ["[iPhone 17]", "[who]"])
+        typed.steps = [RecordedStep(action: ["action": .str("tap")], sure: true, frame: nil)]
+        XCTAssertEqual(typed.blanks, ["[who]"], "recorded steps: its words describe what was done")
+        var saved = SavedTask(name: "s", prompt: "打开【微信】看看消息")
+        saved.typedBlanks = true
+        saved.refRun = "20261201-101010"
+        XCTAssertFalse(saved.unfilled)
+        XCTAssertEqual(ShortcutRun.fill(saved.prompt, input: "", any: saved.anyBlanks), saved.prompt)
+        let store = IntentStore(defaults: UserDefaults(suiteName: "blanks-\(UUID())")!)
+        store.add(name: "r", prompt: "Remind me at 【time】")
+        XCTAssertEqual(store.items[0].blanks, ["【time】"], "a new intent: any [words]")
+    }
 }
