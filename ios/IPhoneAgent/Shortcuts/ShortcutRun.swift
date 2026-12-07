@@ -16,17 +16,17 @@ struct ShortcutOutcome: Equatable {
 enum ShortcutRun {
     /// The saved intent's prompt with the action's input in it: each [blank] in turn takes the next line of the input;
     /// a prompt without blanks gets the input appended as its own line. nil = blanks left over (nothing to fill them).
-    static func fill(_ prompt: String, input: String?) -> String? {
+    static func fill(_ prompt: String, input: String?, any: Bool = true) -> String? {
         let input = (input ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var lines = input.isEmpty ? [] : input.components(separatedBy: .newlines).map {
             $0.trimmingCharacters(in: .whitespaces)
         }.filter { !$0.isEmpty }
         var out = prompt
-        guard IntentStore.unfilled(prompt) else { return input.isEmpty ? prompt : prompt + "\n" + input }
-        while let blank = firstBlank(in: out) {
+        guard IntentStore.unfilled(prompt, any: any) else { return input.isEmpty ? prompt : prompt + "\n" + input }
+        while let blank = firstBlank(in: out, any: any) {
             guard !lines.isEmpty else { return nil }
             // the last blank takes all that is left (a message may run over several lines)
-            let last = firstBlank(in: out.replacingCharacters(in: blank, with: "")) == nil
+            let last = firstBlank(in: out.replacingCharacters(in: blank, with: ""), any: any) == nil
             let text = last ? lines.joined(separator: "\n") : lines.removeFirst()
             if last { lines = [] }
             out.replaceSubrange(blank, with: text)
@@ -34,8 +34,8 @@ enum ShortcutRun {
         return out
     }
 
-    private static func firstBlank(in text: String) -> Range<String.Index>? {
-        IntentStore.blanks.compactMap { text.range(of: $0) }.min { $0.lowerBound < $1.lowerBound }
+    private static func firstBlank(in text: String, any: Bool) -> Range<String.Index>? {
+        IntentStore.blankRanges(in: text, any: any).first
     }
 
     /// A finished (or still running) run as the action reports it.

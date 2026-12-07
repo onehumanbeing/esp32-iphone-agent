@@ -19,12 +19,22 @@ struct SavedTask: Codable, Identifiable, Equatable, Hashable {
     var maxLoops: Int?       // at most this many rounds of an `until` script (default 5)
     var kind: String?        // "call": always a phone call; "task": never; nil: by its words (Calls.dials)
     var planReuse: Bool?     // Reuse Plan (PlanCache): false = never started from a saved plan, none saved; nil = on
+    var typedBlanks: Bool?   // its words were typed or edited since any [words] is a blank (2026-12-07); nil = older
 
     var symbol: String { icon ?? (isCall ? "phone.fill" : "bolt.fill") }  // a call shows as one
     /// Runs as a phone call (Calls.script): the Phone call switch, or else the words ("Call …", "打电话给…").
     var isCall: Bool { Calls.isCall(prompt, kind: kind) }
-    /// A template's blanks ("[who]") are still in it: edit them before it can run.
-    var unfilled: Bool { IntentStore.unfilled(prompt) }
+    /// Any [words] is a blank only in an instruction typed or edited since that rule (2026-12-07) and with no recorded
+    /// or learned steps. An older intent, or one from a demonstration or a saved run, keeps its brackets as text: it
+    /// keeps replaying its steps and plan as before ("打开【微信】" did not turn into a question at every run).
+    /// The six template blanks ([who], [联系人], …) count everywhere, as they always did.
+    var anyBlanks: Bool { typedBlanks == true && !hasSteps }
+    /// Recorded or learned steps (a demonstration, a saved run): its words describe what was done.
+    var hasSteps: Bool { !(steps ?? []).isEmpty || refRecording != nil || refRun != nil || learnedFrom != nil }
+    /// Its blanks, each once, in the order they first appear: asked for at each run.
+    var blanks: [String] { IntentStore.blanks(in: prompt, any: anyBlanks) }
+    /// A template's blanks ("[who]") are still in it: they are filled for each run.
+    var unfilled: Bool { !blanks.isEmpty }
     var checklist: [String] { hints ?? [] }
     var reusesPlan: Bool { planReuse ?? true }
     var runs: [RunStat] { history ?? [] }
@@ -81,8 +91,32 @@ struct RunStat: Codable, Equatable, Hashable {
                   prompt: String(localized: "Call [who] and talk about [topic]"), icon: "phone.fill", color: "blue",
                   kind: "call")
     }
-    nonisolated static let blanks = ["[who]", "[message]", "[topic]", "[联系人]", "[内容]", "[话题]"]
-    nonisolated static func unfilled(_ prompt: String) -> Bool { blanks.contains { prompt.contains($0) } }
+    /// Any [words] in an instruction is a blank, asked for at each run (2026-12-07; before, only these six:
+    /// [who] [message] [topic] [联系人] [内容] [话题]). A Chinese keyboard types 【】 for [ ], and ［］ is the
+    /// full-width pair: both count. Up to 20 characters, on one line, not only spaces; a literal "[ ]" stays text.
+    nonisolated static let blankPattern = try! NSRegularExpression(
+        pattern: #"\[[^\[\]\n]{1,20}\]|【[^【】\n]{1,20}】|［[^［］\n]{1,20}］"#)
+    /// The six blanks templates always had; with `any` false (SavedTask.anyBlanks) only these count.
+    nonisolated static let templateBlanks: Set<String> = ["[who]", "[message]", "[topic]", "[联系人]", "[内容]", "[话题]"]
+    nonisolated static func blankRanges(in text: String, any: Bool = true) -> [Range<String.Index>] {
+        blankPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            Range(match.range, in: text).flatMap { range in
+                let blank = String(text[range])
+                guard !blankName(blank).isEmpty, any || templateBlanks.contains(blank) else { return nil }
+                return range
+            }
+        }
+    }
+    /// The blanks, each once, in the order they first appear.
+    nonisolated static func blanks(in text: String, any: Bool = true) -> [String] {
+        var seen = Set<String>()
+        return blankRanges(in: text, any: any).map { String(text[$0]) }.filter { seen.insert($0).inserted }
+    }
+    /// "[时间]" → "时间": what the run asks for.
+    nonisolated static func blankName(_ blank: String) -> String {
+        String(blank.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+    }
+    nonisolated static func unfilled(_ prompt: String, any: Bool = true) -> Bool { !blankRanges(in: prompt, any: any).isEmpty }
 
     /// For list subtitles: phone-number-like runs (7+ digits, spaces, dashes, a leading +) keep their first 3 and last 2
     /// digits (2026-11-13: Home's intent list showed whole numbers in every screen recording). The intent and its runs
@@ -117,7 +151,9 @@ struct RunStat: Codable, Equatable, Hashable {
 
     func add(name: String, prompt: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        items.insert(SavedTask(name: trimmed.isEmpty ? String(prompt.prefix(30)) : trimmed, prompt: prompt), at: 0)
+        var item = SavedTask(name: trimmed.isEmpty ? String(prompt.prefix(30)) : trimmed, prompt: prompt)
+        item.typedBlanks = true
+        items.insert(item, at: 0)
         save()
     }
 

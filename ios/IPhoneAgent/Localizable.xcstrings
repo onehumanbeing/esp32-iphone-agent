@@ -17953,12 +17953,22 @@
         }
       }
     },
-    "The parts in [brackets] are filled in each time you run it, such as who to text or call." : {
+    "An instruction can be a template: what is in [ ] or 【】 is asked for each time it runs, e.g. “Call [who] at [time]”." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "方括号 [ ] 里的内容在每次运行时填写，比如发给谁、打给谁。"
+            "value" : "指令可写成模版格式：放进方括号 []/【】 的内容，每次运行时会要求具体填写，比如“在[时间]打电话给[联系人]”。"
+          }
+        }
+      }
+    },
+    "Asked each time it runs: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每次运行时填写：%@"
           }
         }
       }

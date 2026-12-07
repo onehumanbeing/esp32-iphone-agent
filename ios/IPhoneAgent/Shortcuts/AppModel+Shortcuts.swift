@@ -30,7 +30,7 @@ extension AppModel {
         guard let saved = intents.item(id) else {
             return ShortcutOutcome(status: .notStarted, answer: String(localized: "That intent isn't on this iPhone any more."))
         }
-        guard let task = ShortcutRun.fill(saved.prompt, input: input) else {
+        guard let task = ShortcutRun.fill(saved.prompt, input: input, any: saved.anyBlanks) else {
             return ShortcutOutcome(status: .notStarted, answer: String(localized: "Fill the parts in [brackets] with Input, one line each."),
                                    task: saved.prompt)
         }
