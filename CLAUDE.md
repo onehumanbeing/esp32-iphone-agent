@@ -26,3 +26,9 @@ See NOTICE for details.
 When a failure can't be handled in code (an AI service's 5xx, its content filter, an outage, a used-up quota),
 surface it: pause or stop the run and tell the user the likely cause and what to do next, in their language.
 Never retry it in a loop, swallow it, or report it as something else (a content-filter refusal is not "busy").
+
+## Unit tests
+
+- **Test invariants, not snapshots or copy.** Only add unit tests that guard a real bug regression, a protocol/parser/state-machine invariant, or a safety check. Do not commit screenshot-rendering helpers, static UI copy checks, or frozen pre-refactor code copies as unit tests.
+- **No wall-clock timing assertions.** Never assert on real elapsed time or `Task.sleep` races in unit tests; inject a clock/step trigger or test the pure decision logic directly.
+- **Prune low-value tests.** Periodically audit CI failure history and test runtime; delete or rewrite tests that flake on unrelated changes or consume disproportionate CI time without catching regressions.
