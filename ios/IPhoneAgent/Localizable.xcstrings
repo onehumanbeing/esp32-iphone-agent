@@ -11177,16 +11177,6 @@
         }
       }
     },
-    "Export All…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全部导出…"
-          }
-        }
-      }
-    },
     "Export Intent" : {
       "localizations" : {
         "zh-Hans" : {
@@ -17999,6 +17989,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "方括号 [ ] 里的内容在每次运行时填写，比如发给谁、打给谁。"
+          }
+        }
+      }
+    },
+    "Export…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出…"
+          }
+        }
+      }
+    },
+    "%lld selected" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选 %lld 个"
+          }
+        }
+      }
+    },
+    "Pick the intents to export." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择要导出的意图。"
           }
         }
       }
