@@ -254,7 +254,6 @@ struct IntentDetailView: View {
         intents.upsert(copy)
     }
 
-    /// The same editor as a run's review: with its last run's steps if it has one.
     /// A run as people read it, "Dec 7, 1:26 AM", not its folder name "20261207-012600" (2026-12-07). The run's own
     /// date, else the one in its name (a deleted run), else the name as it is.
     nonisolated static func runTime(_ id: String, date: Date? = nil) -> String {
