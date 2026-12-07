@@ -51,6 +51,7 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 
 <p align="center">
   <sub>不想刷板子？<a href="https://manina.ai/zh/hardware?from=github">即插即用硬件等候名单</a> · <a href="https://manina.ai/zh/esp32-iphone-agent-setup?ref=github">图文设置指南</a> · <a href="https://manina.ai/zh/docs?ref=github">文档</a> · <a href="https://manina.ai/zh/docs/changelog?ref=github">更新记录</a> · <a href="https://manina.ai/zh/troubleshooting?ref=github">常见问题排查</a></sub><br>
+  <sub>终端里用：<a href="https://github.com/Manina-AI/manina">Manina CLI</a> 让 Manina 模型从 Mac 操控 iPhone（AirPlay + 蓝牙）或通过 adb 操控安卓 · <code>npm i -g manina</code></sub><br>
   <sub><b>媒体报道</b> <a href="https://hackaday.com/2026/10/14/ai-controls-iphone-via-esp32/">Hackaday</a> · <a href="https://www.digitaltrends.com/phones/a-7-board-lets-an-ai-control-an-iphone-without-jailbreaking-it/">Digital Trends</a> · <a href="https://github.com/ruanyf/weekly/blob/master/docs/issue-415.md">阮一峰《科技爱好者周刊》#415</a> · <a href="https://x.com/seeedstudio/status/2112166890818986187">Seeed Studio</a> &nbsp;|&nbsp; <a href="https://x.com/iamhenryyuan">X @iamhenryyuan</a> · <a href="https://www.xiaohongshu.com/user/profile/5eb444030000000001000194">小红书 袁老板讲黑客松</a> · <a href="https://manina.ai/zh?ref=github">manina.ai</a></sub><br>
   <sub><b>使用指南：</b> <a href="https://manina.ai/zh/ai-control-iphone?ref=github">让 AI 操作 iPhone</a> · <a href="https://manina.ai/zh/iphone-mcp?ref=github">iPhone MCP 服务器</a> · <a href="https://manina.ai/zh/claude-code-iphone?ref=github">用 Claude Code 控制 iPhone</a> · <a href="https://manina.ai/zh/iphone-automation-without-jailbreak?ref=github">不越狱的 iPhone 自动化</a></sub>
 </p>
@@ -60,7 +61,7 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 | 模型 | 定位与实测指标 | 入口 |
 |---|---|---|
 | **Manina&#8209;4B&#8209;HD&#8209;1.0** | **开放权重 4B 定位模型**（基于 [`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B)，全程 0 用户数据）。单次前向（`<= 1,280` 视觉 token，无裁剪放大）：`ScreenSpot-v2 mobile` 得 **485 / 501 (96.81%)**（无文字图标 **93.36%**；公开榜仅两款 72B 更高），全集 1,272 题得 **1,198 / 1,272 (94.18%)**（`support_kl`）/ **1,200 / 1,272 (94.34%)**（`support_kl_iou`）。 | [🤗&nbsp;模型权重](https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[🤗&nbsp;在线&nbsp;Demo](https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📄&nbsp;arXiv&nbsp;论文](https://arxiv.org/abs/2612.00985) |
-| **Manina&#8209;4B&#8209;Lite&#8209;1.0** | **线上极速定位与动作引擎**（640 token）：A100 服务端 P50 延迟 **`84 ms /v1/locate · 113 ms /v1/act`**，已在 2,250+ TestFlight 用户中承担 50% 以上实时动作步。支持网页 Playground USB 直连安卓或搭配 ESP32-S3 控 iPhone（`npm i -g esp32agent`；**Manina CLI — OpenCode for Phone-Use** 即将推出）。 | [⚡&nbsp;Playground](https://manina.ai/zh?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📖&nbsp;API&nbsp;文档](https://manina.ai/zh/docs?ref=github) |
+| **Manina&#8209;4B&#8209;Lite&#8209;1.0** | **线上极速定位与动作引擎**（640 token）：A100 服务端 P50 延迟 **`84 ms /v1/locate · 113 ms /v1/act`**，已在 2,250+ TestFlight 用户中承担 50% 以上实时动作步。支持网页 Playground USB 直连安卓或搭配 ESP32-S3 控 iPhone（`npm i -g esp32agent`；终端里用 [**Manina CLI**](https://github.com/Manina-AI/manina)：`npm i -g manina`）。 | [⚡&nbsp;Playground](https://manina.ai/zh?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📖&nbsp;API&nbsp;文档](https://manina.ai/zh/docs?ref=github) |
 
 - **安卓 App（[`android/`](android/)）。** 同一套 Agent 跑在 Android 6.0+ 上（Google Play 版需 Android 7.0+，免登录内置免费 AI 线路）：板子做蓝牙键鼠/触控笔，App 本机直接截屏。
 - **有线 USB / 无线蓝牙双模（App 1.0.8+，固件 v0.2.7+）。** 在 App 内一键切换 USB 或蓝牙键鼠；蓝牙模式下板子独立供电，Lightning 机型无需相机转换器（基于 [@cy41](https://github.com/cy41) 的贡献 [#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94)）。
@@ -145,6 +146,8 @@ iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TC
 ## 在编程 Agent 里使用（MCP & CLI）
 
 电脑端无需安装 iPhone App，直接通过蓝牙或同局域网 Wi-Fi（`esp32agent net join`）用 [`esp32agent`](https://manina.ai/zh/docs/cli?ref=github)（固件 v0.2.2+，MCP Registry `io.github.onehumanbeing/esp32agent`）操控真机。详见：[iPhone MCP 服务器](https://manina.ai/zh/iphone-mcp?ref=github) · [Claude Code 教程](https://manina.ai/zh/claude-code-iphone?ref=github) · [cli/README.md](cli/README.md) · [Agent Skill](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt)（[完整版](https://manina.ai/llms-full.txt)） · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="esp32-iphone-agent MCP server on Glama" height="18" align="absmiddle"></a>
+
+另见：[Manina CLI](https://github.com/Manina-AI/manina) 在终端里用 Manina 自家模型操控 iPhone（Mac 上走 AirPlay + 蓝牙）或安卓（adb）；`manina skill install` 可装进 Claude Code 和 Codex。
 
 ```bash
 # Claude Code 插件（含 MCP 服务器 + Skill）

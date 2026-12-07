@@ -49,6 +49,7 @@ AI 코딩 도우미(Claude Code, Codex, Cursor, Copilot 등)에게: 이 프로�
 
 <p align="center">
   <sub>꽂기만 하면 되는 기기를 원하시나요? <a href="https://manina.ai/hardware?from=github">Manina AI 하드웨어 대기자 명단</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">설정 가이드</a> · <a href="https://manina.ai/docs?ref=github">문서</a> · <a href="https://manina.ai/docs/changelog?ref=github">변경 기록</a> · <a href="https://manina.ai/troubleshooting?ref=github">문제 해결</a></sub><br>
+  <sub>터미널에서: <a href="https://github.com/Manina-AI/manina">Manina CLI</a>로 Manina 모델이 Mac에서 iPhone(AirPlay + Bluetooth)을, adb로 Android를 조작합니다 · <code>npm i -g manina</code></sub><br>
   <sub><b>소개된 곳</b> <a href="https://hackaday.com/2026/10/14/ai-controls-iphone-via-esp32/">Hackaday</a> · <a href="https://www.digitaltrends.com/phones/a-7-board-lets-an-ai-control-an-iphone-without-jailbreaking-it/">Digital Trends</a> · <a href="https://github.com/ruanyf/weekly/blob/master/docs/issue-415.md">Ruanyf Weekly #415</a> · <a href="https://x.com/seeedstudio/status/2112166890818986187">Seeed Studio</a> &nbsp;|&nbsp; <a href="https://x.com/iamhenryyuan">X @iamhenryyuan</a> · <a href="https://www.xiaohongshu.com/user/profile/5eb444030000000001000194">Xiaohongshu</a> · <a href="https://manina.ai/ko?ref=github">manina.ai</a></sub><br>
   <sub><b>가이드:</b> <a href="https://manina.ai/ai-control-iphone?ref=github">AI가 iPhone을 조작하게 하기</a> · <a href="https://manina.ai/iphone-mcp?ref=github">iPhone MCP 서버</a> · <a href="https://manina.ai/claude-code-iphone?ref=github">Claude Code로 iPhone 제어</a> · <a href="https://manina.ai/iphone-automation-without-jailbreak?ref=github">탈옥 없는 iPhone 자동화</a></sub>
 </p>
@@ -58,7 +59,7 @@ AI 코딩 도우미(Claude Code, Codex, Cursor, Copilot 등)에게: 이 프로�
 | 모델 | 역할 및 주요 성능 | 링크 |
 |---|---|---|
 | **Manina&#8209;4B&#8209;HD&#8209;1.0** | **오픈 웨이트 4B 그라운딩**([`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B) 기반, 사용자 데이터 전혀 미사용). 단일 패스(`<= 1,280` 시각 토큰, 줌 없음): `ScreenSpot-v2 mobile` **485 / 501 (96.81%)**(무라벨 아이콘 **93.36%**, 공개 리더보드에서 이보다 높은 모델은 72B 두 개뿐), 전체 **1,198 / 1,272 (94.18%)**(`support_kl`) / **1,200 / 1,272 (94.34%)**(`support_kl_iou`). | [🤗&nbsp;Weights](https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[🤗&nbsp;Demo](https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📄&nbsp;arXiv](https://arxiv.org/abs/2612.00985) |
-| **Manina&#8209;4B&#8209;Lite&#8209;1.0** | **실시간 Locate & Act 엔진**(640 토큰): **`84 ms /v1/locate · 113 ms /v1/act`**(A100 서버 P50), 2,250명 이상의 TestFlight 사용자 실시간 단계 중 50% 이상 처리. Web Playground에서 USB로 Android를, 또는 ESP32-S3로 iPhone을 조작(`npm i -g esp32agent`; **Manina CLI — OpenCode for Phone-Use** 출시 예정). | [⚡&nbsp;Playground](https://manina.ai/ko?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📖&nbsp;API&nbsp;Docs](https://manina.ai/docs?ref=github) |
+| **Manina&#8209;4B&#8209;Lite&#8209;1.0** | **실시간 Locate & Act 엔진**(640 토큰): **`84 ms /v1/locate · 113 ms /v1/act`**(A100 서버 P50), 2,250명 이상의 TestFlight 사용자 실시간 단계 중 50% 이상 처리. Web Playground에서 USB로 Android를, 또는 ESP32-S3로 iPhone을 조작(`npm i -g esp32agent`; 터미널에서는 [**Manina CLI**](https://github.com/Manina-AI/manina): `npm i -g manina`). | [⚡&nbsp;Playground](https://manina.ai/ko?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📖&nbsp;API&nbsp;Docs](https://manina.ai/docs?ref=github) |
 
 - **Android 앱([`android/`](android/)).** Android 6.0+에서도 동일한 에이전트 실행(Google Play 버전은 Android 7.0+, 계정 없이 쓸 수 있는 무료 AI 내장). 보드는 Bluetooth로 페어링하고 앱이 화면을 네이티브로 캡처합니다.
 - **USB 또는 Bluetooth HID(App 1.0.8+, fw v0.2.7+).** 앱에서 유선 USB와 무선 Bluetooth를 바로 전환합니다. 보드에 외부 전원을 연결하면 Lightning iPhone도 카메라 어댑터 없이 동작합니다([@cy41](https://github.com/cy41)의 [#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94) 작업을 바탕으로 구현).
@@ -143,6 +144,8 @@ iPhone ──화면 미러링 (Wi-Fi)──▶ ESP32-S3 (AirPlay 수신, H.264 T
 ## 코딩 에이전트에서 사용(MCP & CLI)
 
 iOS 앱 없이 컴퓨터에서 Bluetooth 또는 Wi-Fi(`esp32agent net join`)로 [`esp32agent`](https://manina.ai/docs/cli?ref=github)(보드 fw v0.2.2+, MCP Registry `io.github.onehumanbeing/esp32agent`)를 통해 실제 iPhone을 조작할 수 있습니다. 가이드: [iPhone MCP 서버](https://manina.ai/iphone-mcp?ref=github) · [Claude Code 가이드](https://manina.ai/claude-code-iphone?ref=github) · [CLI 문서](cli/README.md) · [에이전트 스킬](skills/manina/SKILL.md) · [llms.txt](https://manina.ai/llms.txt)([전체본](https://manina.ai/llms-full.txt)) · <a href="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent"><img src="https://glama.ai/mcp/servers/onehumanbeing/esp32-iphone-agent/badges/score.svg" alt="Glama의 esp32-iphone-agent MCP 서버" height="18" align="absmiddle"></a>
+
+함께 보기: [Manina CLI](https://github.com/Manina-AI/manina)는 Manina 자체 모델로 터미널에서 iPhone(Mac에서 AirPlay + Bluetooth) 또는 Android(adb)를 조작합니다. `manina skill install`로 Claude Code와 Codex에 추가할 수 있습니다.
 
 ```bash
 # Claude Code 플러그인 (MCP 서버 + 스킬)
