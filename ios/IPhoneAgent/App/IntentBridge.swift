@@ -92,7 +92,9 @@ extension AppModel {
         case .runTask(let task, let unattended):
             return await runFromIntent(task, intent: nil, unattended: unattended)
         case .runSaved(let id):
-            let saved = id.flatMap { intents.item($0) } ?? intents.item(widgetSnapshot?.lastIntent) ?? intents.items.first
+            // no last one yet: the first that can run as it is (a template's blanks and the diagnostics are not one)
+            let saved = id.flatMap { intents.item($0) } ?? intents.item(widgetSnapshot?.lastIntent)
+                ?? intents.items.first { !$0.unfilled && $0.builtin == nil }
             guard let saved else { return String(localized: "There are no saved intents yet.") }
             return await runFromIntent(saved.prompt, intent: saved)
         case .status:
@@ -181,7 +183,9 @@ extension AppModel {
         }
         snap.step = agent.running ? moveCount : 0
         snap.task = agent.running ? agent.task : ""
-        snap.intents = intents.items.map { .init(id: $0.id, name: $0.name, prompt: $0.prompt, symbol: $0.symbol) }
+        snap.intents = intents.items.map {
+            .init(id: $0.id, name: $0.name, prompt: $0.prompt, symbol: $0.symbol, ready: !$0.unfilled && $0.builtin == nil)
+        }
         let old = widgetSnapshot
         snap.lastIntent = currentIntent?.id ?? old?.lastIntent
         if let last = runs.runs.first(where: {

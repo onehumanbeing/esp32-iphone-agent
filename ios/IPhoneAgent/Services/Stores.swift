@@ -121,6 +121,12 @@ struct RunStat: Codable, Equatable, Hashable {
         save()
     }
 
+    /// Home's list, dragged into the user's own order (2026-12-07); the widget, island and quick sheet follow it.
+    func move(from offsets: IndexSet, to offset: Int) {
+        items.move(fromOffsets: offsets, toOffset: offset)
+        save()
+    }
+
     func delete(at offsets: IndexSet) {
         offsets.forEach { IntentFrames.delete(items[$0].id) }
         items.remove(atOffsets: offsets)

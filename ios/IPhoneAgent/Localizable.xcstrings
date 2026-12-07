@@ -2195,16 +2195,6 @@
         }
       }
     },
-    "Steps learned from the run %@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "步骤已从运行 %@ 中学到"
-          }
-        }
-      }
-    },
     "Swipe left to delete. Touch and hold to rename or share." : {
       "localizations" : {
         "zh-Hans" : {
@@ -2241,16 +2231,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这个文件不在本 App 的文件里。"
-          }
-        }
-      }
-    },
-    "The AI did part of this task itself and the run worked, so that run's steps are now the saved steps." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这次任务有部分步骤是 AI 自己完成的，并且运行成功，所以那次运行的步骤成了保存的步骤。"
           }
         }
       }
@@ -2991,16 +2971,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "USB，但没有插到 iPhone 上"
-          }
-        }
-      }
-    },
-    "Undo: Use the Previous Steps" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "撤销：改回之前的步骤"
           }
         }
       }
@@ -5676,12 +5646,12 @@
         }
       }
     },
-    "Edit as task" : {
+    "Edit and Run Once" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "编辑为任务"
+            "value" : "改一下再运行（仅此次）"
           }
         }
       }
@@ -8445,12 +8415,12 @@
         }
       }
     },
-    "Tap ▶ to run, tap the row for details. Swipe left to delete." : {
+    "Tap ▶ to run, tap the row for details. Touch and hold to drag it into place, swipe left to delete." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点 ▶ 运行，点整行查看详情，左滑删除。"
+            "value" : "点 ▶ 运行，点整行查看详情。长按可拖动排序，左滑删除。"
           }
         }
       }
@@ -11173,16 +11143,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "导出"
-          }
-        }
-      }
-    },
-    "Export All…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "全部导出…"
           }
         }
       }
@@ -17909,6 +17869,196 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器：%@"
+          }
+        }
+      }
+    },
+    "Fill In and Run" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "填好再运行"
+          }
+        }
+      }
+    },
+    "Who" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "联系人"
+          }
+        }
+      }
+    },
+    "Message" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内容"
+          }
+        }
+      }
+    },
+    "Topic" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "话题"
+          }
+        }
+      }
+    },
+    "Only for this run: the intent keeps its blanks for next time." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只用于这一次运行，意图本身保持不变，下次运行时再填。"
+          }
+        }
+      }
+    },
+    "This run" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这次运行"
+          }
+        }
+      }
+    },
+    "A task is running. Stop it first." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在运行一个任务，先停止它。"
+          }
+        }
+      }
+    },
+    "A recording is going. Finish it first." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在录制，先完成录制。"
+          }
+        }
+      }
+    },
+    "The parts in [brackets] are filled in each time you run it, such as who to text or call." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方括号 [ ] 里的内容在每次运行时填写，比如发给谁、打给谁。"
+          }
+        }
+      }
+    },
+    "Export…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出…"
+          }
+        }
+      }
+    },
+    "%lld selected" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选 %lld 个"
+          }
+        }
+      }
+    },
+    "Pick the intents to export." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择要导出的意图。"
+          }
+        }
+      }
+    },
+    "Learned from the run on %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学自 %@ 的运行"
+          }
+        }
+      }
+    },
+    "These steps were learned from a run that worked. Next time the intent follows them." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些步骤是从这次成功的运行里学来的，下次照着做。"
+          }
+        }
+      }
+    },
+    "Don't Use the Learned Steps" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不用学到的步骤"
+          }
+        }
+      }
+    },
+    "Go Back to the Previous Steps" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改回之前的步骤"
+          }
+        }
+      }
+    },
+    "Go back to the previous steps?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改回之前的步骤？"
+          }
+        }
+      }
+    },
+    "Go Back" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改回"
+          }
+        }
+      }
+    },
+    "The learned steps are deleted. A later run that works can learn them again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学到的步骤会被删除。之后成功的运行可以再学一次。"
           }
         }
       }

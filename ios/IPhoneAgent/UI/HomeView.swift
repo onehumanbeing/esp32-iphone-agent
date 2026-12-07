@@ -10,7 +10,9 @@ struct HomeView: View {
     @ObservedObject var settings: Settings
     @ObservedObject var intents: IntentStore
     @ObservedObject var recorder: DemoRecorder
-    @State private var task = ""
+    // Kept outside the view: in a run in the background RootView drops the tabs (main thread), and an @State draft
+    // was gone when the app came back (2026-12-07: typed text, then an intent's ▶, the field was empty on return)
+    @SceneStorage("home.task") private var task = ""
     @State private var shakes: CGFloat = 0  // the Start button shakes when a start couldn't go ahead
     @State private var recordSheet = false
     @State private var pendingReview: ReviewDraft?
@@ -22,12 +24,15 @@ struct HomeView: View {
     @State private var naming = false
     @State private var intentName = ""
     @FocusState private var editing: Bool
+    @State private var pointAtTask = 0  // "Edit and Run Once": scroll to the task field, flash it, then type there
+    @State private var taskFlash = false
     @State private var renaming = false
     @State private var pullingToRefresh = false
     @ObservedObject private var phoneLoad = PhoneLoad.shared
     @State private var pullEnded = Date.distantPast
     @State private var showingDeleteError = false
     @State private var deleteError = ""
+    @State private var filling: SavedTask?  // a template's blanks for one run (FillBlanksSheet)
 
     var body: some View {
         NavigationStack {
@@ -62,6 +67,19 @@ struct HomeView: View {
                 // only on screen: a run starts as the app goes to the background, and iOS 16 crashed in scrollTo
                 // there (2026-11-23, iPhone X, EXC_BAD_ACCESS in SwiftUI under this closure)
                 if running, UIApplication.shared.applicationState == .active { scroll.scrollTo("agent-top", anchor: .top) }
+            }
+            .onValueChange(of: pointAtTask) { _, _ in
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 350_000_000)  // the menu closes first
+                    withAnimation { scroll.scrollTo("task-field", anchor: .center) }
+                    for _ in 0..<2 {
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                        withAnimation(.easeInOut(duration: 0.2)) { taskFlash = true }
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                        withAnimation(.easeInOut(duration: 0.2)) { taskFlash = false }
+                    }
+                    editing = true
+                }
             }
             .onValueChange(of: app.help) { _, help in
                 if help != nil { scroll.scrollTo("agent-help", anchor: .top) }
@@ -123,6 +141,7 @@ struct HomeView: View {
             }
             .sheet(isPresented: $renaming) { RenameSheet(settings: settings) }
             .sheet(isPresented: $exportingIntents) { IntentExportSheet(app: app, intents: intents.items) }
+            .sheet(item: $filling) { item in FillBlanksSheet(item: item) { start($0, intent: item) } }
             .modifier(FirmwareGate(app: app, updater: app.firmware, board: board, agent: agent, recorder: recorder))
             .modifier(AppUpdateGate())
             .fileImporter(isPresented: $importingIntents, allowedContentTypes: [.esp32Intent, .json]) { result in
@@ -326,6 +345,8 @@ struct HomeView: View {
                 .lineLimit(3...6)
                 .focused($editing)
                 .submitLabel(.done)
+                .id("task-field")
+                .listRowBackground(taskFlash ? Color.accentColor.opacity(0.22) : Color(.secondarySystemGroupedBackground))
             if !task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button { intentName = ""; naming = true } label: {
                     Label("Save as intent", systemImage: "bookmark")
@@ -366,13 +387,14 @@ struct HomeView: View {
                     }
                 }
                 .contextMenu {
-                    Button { task = item.prompt } label: { Label("Edit as task", systemImage: "pencil") }
+                    Button { task = item.prompt; pointAtTask += 1 } label: { Label("Edit and Run Once", systemImage: "pencil") }
                     Button(role: .destructive) { intents.delete(item.id) } label: { Label("Delete", systemImage: "trash") }
                 }
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) { intents.delete(item.id) } label: { Label("Delete", systemImage: "trash") }
                 }
             }
+            .onMove { intents.move(from: $0, to: $1) }  // touch and hold a row, then drag (iOS 16: no Edit mode needed)
             if intents.items.isEmpty {
                 Label("Use New Intent to record a demonstration or save a run.", systemImage: "record.circle")
                     .foregroundStyle(.secondary)
@@ -383,7 +405,7 @@ struct HomeView: View {
                 Spacer()
                 Menu {
                     Button { importingIntents = true } label: { Label("Import…", systemImage: "square.and.arrow.down") }
-                    Button { exportingIntents = true } label: { Label("Export All…", systemImage: "square.and.arrow.up") }
+                    Button { exportingIntents = true } label: { Label("Export…", systemImage: "square.and.arrow.up") }
                         .disabled(intents.items.isEmpty)
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.body)
@@ -391,7 +413,7 @@ struct HomeView: View {
                 .accessibilityLabel(Text("Import or export intents"))
             }
         } footer: {
-            Text("Tap ▶ to run, tap the row for details. Swipe left to delete.")
+            Text("Tap ▶ to run, tap the row for details. Touch and hold to drag it into place, swipe left to delete.")
         }
     }
 
@@ -413,7 +435,7 @@ struct HomeView: View {
                 } label: { Label("Stop", systemImage: "stop.fill") }
                 .buttonStyle(BigButton(tint: Palette.stop))
             } else {
-                Button { start(task) } label: { Label("Start", systemImage: "play.fill") }
+                Button { let text = task; task = ""; start(text) } label: { Label("Start", systemImage: "play.fill") }
                     .buttonStyle(BigButton())
                     .modifier(Shake(shakes: shakes))
                     .disabled(task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || blocker != nil
@@ -440,8 +462,14 @@ struct HomeView: View {
             return
         }
         if item.builtin != nil { return start(item.prompt, intent: item) }  // runs in the app, needs no setup
-        task = item.prompt
-        guard blocker == nil, !agent.running, !recorder.busy else { return }
+        // Neither the task field (what was typed there stays) nor a silent no-op: a ▶ that cannot run says why
+        // (2026-12-07: it dimmed and did nothing, and put the intent's text over what was typed).
+        if let why = notNow {
+            Haptics.failure()
+            app.toast = AppModel.Toast(text: why)
+            return
+        }
+        if item.unfilled { filling = item; return }  // a template: its blanks for this run only
         start(item.prompt, intent: item)
     }
 
@@ -466,6 +494,22 @@ struct HomeView: View {
     }
 
     /// The first thing missing before a run, and the setup page that fixes it.
+    /// Why an intent's ▶ cannot run now, for its toast; nil when it can.
+    private var notNow: String? {
+        if agent.running || app.startingAgent { return String(localized: "A task is running. Stop it first.") }
+        if recorder.busy { return String(localized: "A recording is going. Finish it first.") }
+        guard let blocker else { return nil }
+        switch blocker.page {
+        case .connect: return String(localized: "Connect the board")
+        case .see: return String(localized: "Start Screen Mirroring")
+        case .brain: return String(localized: "Set up the model")
+        default:
+            if board.status?.needsWirelessPointer == true { return String(localized: "Pair the Bluetooth pointer") }
+            if !app.calibrator.hasValidCalibration { return String(localized: "Calibrate the pointer") }
+            return String(localized: "Waiting for the mouse…")
+        }
+    }
+
     private var blocker: (text: LocalizedStringKey, page: SetupPage)? {
         if !board.connected { return ("Connect the board", .connect) }
         if board.status?.needsWirelessPointer == true { return ("Pair the Bluetooth pointer", .act) }

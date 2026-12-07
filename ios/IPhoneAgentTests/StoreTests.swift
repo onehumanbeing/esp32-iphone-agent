@@ -288,4 +288,39 @@ import XCTest
         let removed = TraceStore.prune(root, keep: [], budget: 1)
         XCTAssertEqual(removed, ["20261101-100000", "20261103-100000"], "A's older run and the run of no intent go")
     }
+
+    /// Home's drag (2026-12-07): the new order is the list's, and it is kept.
+    func testIntentsKeepTheOrderTheyAreDraggedInto() {
+        let defaults = UserDefaults(suiteName: "intent-order-\(UUID())")!
+        let store = IntentStore(defaults: defaults)
+        let names = store.items.map(\.name)
+        store.move(from: [0], to: names.count)  // the first to the end
+        XCTAssertEqual(store.items.map(\.name), Array(names.dropFirst()) + [names[0]])
+        XCTAssertEqual(IntentStore(defaults: defaults).items.map(\.name), store.items.map(\.name))
+        store.move(from: [store.items.count - 1], to: 0)  // and back
+        XCTAssertEqual(IntentStore(defaults: defaults).items.map(\.name), names)
+    }
+
+    /// A template's blanks are filled for one run (FillBlanksSheet, 2026-12-07): each blank once, in order.
+    func testATemplatesBlanksAreFilledForOneRun() {
+        let text = "给[联系人]发短信：[内容]"
+        XCTAssertEqual(FillBlanksSheet.blanks(in: text), ["[联系人]", "[内容]"])
+        XCTAssertEqual(FillBlanksSheet.filled(text, blanks: ["[联系人]", "[内容]"], values: [" 张三 ", "晚点到"]), "给张三发短信：晚点到")
+        let twice = "Call [who] and tell [who] about [topic]"
+        XCTAssertEqual(FillBlanksSheet.blanks(in: twice), ["[who]", "[topic]"])
+        XCTAssertEqual(FillBlanksSheet.filled(twice, blanks: ["[who]", "[topic]"], values: ["Mom", "dinner"]),
+                       "Call Mom and tell Mom about dinner")
+        XCTAssertEqual(FillBlanksSheet.blanks(in: "打开备忘录写 hello"), [])
+        XCTAssertFalse(IntentStore.unfilled(FillBlanksSheet.filled(text, blanks: ["[联系人]", "[内容]"], values: ["a", "b"])))
+    }
+
+    /// An intent's learned steps name their run by its time, not its folder name (2026-12-07).
+    func testALearnedRunIsNamedByItsTime() {
+        let date = DateComponents(calendar: .current, year: 2026, month: 12, day: 7, hour: 1, minute: 26).date!
+        let shown = IntentDetailView.runTime("20261207-012600")
+        XCTAssertEqual(shown, date.formatted(.dateTime.month(.abbreviated).day().hour().minute()))
+        XCTAssertFalse(shown.contains("2026"))
+        XCTAssertEqual(IntentDetailView.runTime("20261207-012600", date: date), shown)
+        XCTAssertEqual(IntentDetailView.runTime("rec-odd"), "rec-odd")  // not a time: as it is
+    }
 }
