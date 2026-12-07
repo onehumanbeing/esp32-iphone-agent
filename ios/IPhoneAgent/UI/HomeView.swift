@@ -22,6 +22,8 @@ struct HomeView: View {
     @State private var naming = false
     @State private var intentName = ""
     @FocusState private var editing: Bool
+    @State private var pointAtTask = 0  // "Edit and Run Once": scroll to the task field, flash it, then type there
+    @State private var taskFlash = false
     @State private var renaming = false
     @State private var pullingToRefresh = false
     @ObservedObject private var phoneLoad = PhoneLoad.shared
@@ -62,6 +64,19 @@ struct HomeView: View {
                 // only on screen: a run starts as the app goes to the background, and iOS 16 crashed in scrollTo
                 // there (2026-11-23, iPhone X, EXC_BAD_ACCESS in SwiftUI under this closure)
                 if running, UIApplication.shared.applicationState == .active { scroll.scrollTo("agent-top", anchor: .top) }
+            }
+            .onValueChange(of: pointAtTask) { _, _ in
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 350_000_000)  // the menu closes first
+                    withAnimation { scroll.scrollTo("task-field", anchor: .center) }
+                    for _ in 0..<2 {
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                        withAnimation(.easeInOut(duration: 0.2)) { taskFlash = true }
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                        withAnimation(.easeInOut(duration: 0.2)) { taskFlash = false }
+                    }
+                    editing = true
+                }
             }
             .onValueChange(of: app.help) { _, help in
                 if help != nil { scroll.scrollTo("agent-help", anchor: .top) }
@@ -326,6 +341,8 @@ struct HomeView: View {
                 .lineLimit(3...6)
                 .focused($editing)
                 .submitLabel(.done)
+                .id("task-field")
+                .listRowBackground(taskFlash ? Color.accentColor.opacity(0.22) : Color(.secondarySystemGroupedBackground))
             if !task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button { intentName = ""; naming = true } label: {
                     Label("Save as intent", systemImage: "bookmark")
@@ -366,7 +383,7 @@ struct HomeView: View {
                     }
                 }
                 .contextMenu {
-                    Button { task = item.prompt } label: { Label("Edit as task", systemImage: "pencil") }
+                    Button { task = item.prompt; pointAtTask += 1 } label: { Label("Edit and Run Once", systemImage: "pencil") }
                     Button(role: .destructive) { intents.delete(item.id) } label: { Label("Delete", systemImage: "trash") }
                 }
                 .swipeActions(edge: .trailing) {

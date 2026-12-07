@@ -5676,12 +5676,12 @@
         }
       }
     },
-    "Edit as task" : {
+    "Edit and Run Once" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "编辑为任务"
+            "value" : "改一下再运行（仅此次）"
           }
         }
       }
