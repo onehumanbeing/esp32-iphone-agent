@@ -49,6 +49,32 @@ import XCTest
         XCTAssertEqual(agent.steps.map { $0["action"]?.str }, ["confirm", "confirmed", "done"])
     }
 
+    /// A reply the agent wrote itself waits for a yes even in Payments only (2026-12-07); the task's own words go on.
+    func testASendOfTheAgentsOwnWordsWaitsForTheUser() async {
+        for (task, waits) in [("Reply to Anna", true), ("Tell Anna see you at 7", false)] {
+            let model = SystemRecorder { n in
+                switch n {
+                case 1: return "1. reply"
+                case 2: return "THINK: write it\nDO: type see you at 7"
+                case 3: return "THINK: send\nDO: confirm send the message to Anna"
+                default: return "THINK: sent\nDO: done sent"
+                }
+            }
+            let agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: model, planner: model, trace: nil)
+            agent.askMode = .payments
+            agent.askComposedSends = true
+            agent.task = task
+            var asked: [String] = []
+            agent.onConfirm = { reason in asked.append(reason); return .resume }
+            await agent.run()
+            XCTAssertEqual(asked.count, waits ? 1 : 0, task)
+            if waits { XCTAssertTrue(asked[0].contains("see you at 7"), asked[0]) }
+        }
+        XCTAssertNil(AgentLoop.composedSend(task: "跟张三说我晚点到", steps: [["action": .str("type"), "text": .str("我晚点到")]]))
+        XCTAssertEqual(AgentLoop.composedSend(task: "回复张三", steps: [["action": .str("type"), "text": .str("好的，马上到")]]), "好的，马上到")
+        XCTAssertNil(AgentLoop.composedSend(task: "回复张三", steps: []))  // nothing typed: not known, as before
+    }
+
     func testAskModesPickWhichConfirmsWait() {
         XCTAssertTrue(AskMode.payments.asks("pay 9.99 for the order"))
         XCTAssertTrue(AskMode.payments.asks("确认支付 12 元"))

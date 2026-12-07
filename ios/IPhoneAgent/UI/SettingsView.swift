@@ -7,6 +7,7 @@ struct SettingsView: View {
     @ObservedObject var settings: Settings
     @ObservedObject var board: BoardLink
     @AppStorage(AskMode.key) private var askMode = AskMode.current
+    @AppStorage(AgentLoop.askComposedKey) private var askComposed = false
     @AppStorage(Pointer.gentleHomeKey) private var gentleHome = true
     @AppStorage("blurScreens") private var blurScreens = true
 
@@ -89,6 +90,10 @@ struct SettingsView: View {
                         }
                     }
                     .tint(.primary)
+                    // off by default (Henry 2026-12-07): a message whose words are not in the task waits for a yes
+                    Toggle(isOn: $askComposed) {
+                        SettingsLabel(title: "Ask before sending words the agent wrote", symbol: "text.bubble.fill", color: .orange)
+                    }
                 } header: {
                     Text("Tasks")
                 } footer: {
