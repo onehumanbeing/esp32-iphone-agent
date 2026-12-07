@@ -40,6 +40,7 @@ struct QuickAskSheet: View {
     @FocusState private var focused: Bool
 
     private var running: Bool { app.agent.running }
+    @State private var filling: SavedTask?  // a template's blanks for one run (FillBlanksSheet)
 
     /// The most run first, at most 6.
     private var picks: [SavedTask] { Array(intents.items.sorted { $0.runs.count > $1.runs.count }.prefix(6)) }
@@ -59,12 +60,11 @@ struct QuickAskSheet: View {
                 if !running && !picks.isEmpty {
                     HeaderSection("Intents") {
                         ForEach(picks) { item in
-                            Button { start(item.prompt, item) } label: {
+                            Button { if item.unfilled { filling = item } else { start(item.prompt, item) } } label: {
                                 Label { Text(verbatim: item.name) } icon: {
                                     Image(systemName: item.symbol).foregroundStyle(IntentTint.color(item.color))
                                 }
                             }
-                            .disabled(item.unfilled)
                         }
                     }
                 }
@@ -79,6 +79,7 @@ struct QuickAskSheet: View {
                 }
             }
             .onAppear { focused = true }
+            .sheet(item: $filling) { item in FillBlanksSheet(item: item) { start($0, item) } }
         }
         .presentationDetents([.medium, .large])
     }

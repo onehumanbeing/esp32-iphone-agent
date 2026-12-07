@@ -11,6 +11,8 @@ struct AgentSnapshot: Codable, Equatable {
         var name: String
         var prompt: String
         var symbol: String
+        /// Runs as it is: no [blanks] and not the built-in diagnostics. nil in a snapshot from before it (taken as true).
+        var ready: Bool? = nil
     }
 
     struct LastRun: Codable, Equatable {

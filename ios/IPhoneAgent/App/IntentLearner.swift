@@ -403,7 +403,9 @@ extension AppModel {
     func endLine(_ runEnd: RunEnd) -> (step: PlanJudge.Step, hold: Int?) {
         var runEnd = runEnd
         runEnd.planCached = agent.usedCachedPlan
-        let step = currentIntent.map { saved in
+        // a template's run (FillBlanksSheet) keeps no plan: nothing judged, so the line is given back at once below
+        // (learnIntent, which releases a hold, is skipped for templates)
+        let step = currentIntent.flatMap { $0.unfilled ? nil : $0 }.map { saved in
             let intent = intents.item(saved.id) ?? saved  // Reuse Plan may have been switched during the run
             return PlanJudge.step(reuse: intent.reusesPlan, learn: settings.learnFromRuns,
                                   rejected: IntentLearner.rejected.contains(runID), plan: agent.firstPlan,

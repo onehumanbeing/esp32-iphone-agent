@@ -10,7 +10,9 @@ struct HomeView: View {
     @ObservedObject var settings: Settings
     @ObservedObject var intents: IntentStore
     @ObservedObject var recorder: DemoRecorder
-    @State private var task = ""
+    // Kept outside the view: in a run in the background RootView drops the tabs (main thread), and an @State draft
+    // was gone when the app came back (2026-12-07: typed text, then an intent's ▶, the field was empty on return)
+    @SceneStorage("home.task") private var task = ""
     @State private var shakes: CGFloat = 0  // the Start button shakes when a start couldn't go ahead
     @State private var recordSheet = false
     @State private var pendingReview: ReviewDraft?
@@ -30,6 +32,7 @@ struct HomeView: View {
     @State private var pullEnded = Date.distantPast
     @State private var showingDeleteError = false
     @State private var deleteError = ""
+    @State private var filling: SavedTask?  // a template's blanks for one run (FillBlanksSheet)
 
     var body: some View {
         NavigationStack {
@@ -138,6 +141,7 @@ struct HomeView: View {
             }
             .sheet(isPresented: $renaming) { RenameSheet(settings: settings) }
             .sheet(isPresented: $exportingIntents) { IntentExportSheet(app: app, intents: intents.items) }
+            .sheet(item: $filling) { item in FillBlanksSheet(item: item) { start($0, intent: item) } }
             .modifier(FirmwareGate(app: app, updater: app.firmware, board: board, agent: agent, recorder: recorder))
             .modifier(AppUpdateGate())
             .fileImporter(isPresented: $importingIntents, allowedContentTypes: [.esp32Intent, .json]) { result in
@@ -431,7 +435,7 @@ struct HomeView: View {
                 } label: { Label("Stop", systemImage: "stop.fill") }
                 .buttonStyle(BigButton(tint: Palette.stop))
             } else {
-                Button { start(task) } label: { Label("Start", systemImage: "play.fill") }
+                Button { let text = task; task = ""; start(text) } label: { Label("Start", systemImage: "play.fill") }
                     .buttonStyle(BigButton())
                     .modifier(Shake(shakes: shakes))
                     .disabled(task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || blocker != nil
@@ -458,8 +462,14 @@ struct HomeView: View {
             return
         }
         if item.builtin != nil { return start(item.prompt, intent: item) }  // runs in the app, needs no setup
-        task = item.prompt
-        guard blocker == nil, !agent.running, !recorder.busy else { return }
+        // Neither the task field (what was typed there stays) nor a silent no-op: a ▶ that cannot run says why
+        // (2026-12-07: it dimmed and did nothing, and put the intent's text over what was typed).
+        if let why = notNow {
+            Haptics.failure()
+            app.toast = AppModel.Toast(text: why)
+            return
+        }
+        if item.unfilled { filling = item; return }  // a template: its blanks for this run only
         start(item.prompt, intent: item)
     }
 
@@ -484,6 +494,22 @@ struct HomeView: View {
     }
 
     /// The first thing missing before a run, and the setup page that fixes it.
+    /// Why an intent's ▶ cannot run now, for its toast; nil when it can.
+    private var notNow: String? {
+        if agent.running || app.startingAgent { return String(localized: "A task is running. Stop it first.") }
+        if recorder.busy { return String(localized: "A recording is going. Finish it first.") }
+        guard let blocker else { return nil }
+        switch blocker.page {
+        case .connect: return String(localized: "Connect the board")
+        case .see: return String(localized: "Start Screen Mirroring")
+        case .brain: return String(localized: "Set up the model")
+        default:
+            if board.status?.needsWirelessPointer == true { return String(localized: "Pair the Bluetooth pointer") }
+            if !app.calibrator.hasValidCalibration { return String(localized: "Calibrate the pointer") }
+            return String(localized: "Waiting for the mouse…")
+        }
+    }
+
     private var blocker: (text: LocalizedStringKey, page: SetupPage)? {
         if !board.connected { return ("Connect the board", .connect) }
         if board.status?.needsWirelessPointer == true { return ("Pair the Bluetooth pointer", .act) }
