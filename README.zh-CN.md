@@ -114,6 +114,7 @@ iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TC
 | **USB-C 数据线** | 短款 USB-C 对 USB-C 数据线，如 [Anker 60W 1 英尺](https://amzn.to/4yvNyvi)\*（蓝牙模式下改接充电头/充电宝）。 |
 | **iPhone** | iOS 18+（App Store 版）或 iOS 16.4+ 配 [TestFlight](https://testflight.apple.com/join/1xQHgJcA) 1.0.9+（含 iPhone 8 / X）。USB-C 直插；Lightning 走蓝牙模式或配相机转换器。 |
 | **视觉模型** | 内置免费体验线、[Manina API](https://manina.ai/zh?ref=github)，或任意兼容 OpenAI 接口的视觉模型。 |
+| **3D 打印外壳（可选）** | 适配 XIAO ESP32S3 / Plus 的无螺丝黑白卡扣外壳（零支撑，Bambu AMS `.3mf`）：[`hardware/case/manina-xiao-esp32s3-case.3mf`](hardware/case/manina-xiao-esp32s3-case.3mf) · [MakerWorld](https://makerworld.com/en/@user_2347502920/upload)。 |
 
 <sub>\* 推广链接（淘宝、Seeed Studio、亚马逊联盟）：通过链接购买我们可能获得佣金，你的价格不变。选型、线材与转接头排查见：<a href="https://manina.ai/zh/docs/hardware?ref=github">硬件指南</a> · <a href="https://manina.ai/zh/esp32-iphone-agent-setup?ref=github">安装设置指南</a>。</sub>
 
