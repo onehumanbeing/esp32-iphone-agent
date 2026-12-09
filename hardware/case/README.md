@@ -5,7 +5,7 @@
 Screwless snap-fit black-and-white 3D-printable enclosure for **Seeed Studio XIAO ESP32S3** and **XIAO ESP32S3 Plus** (external IPEX antenna version; not the Sense camera stack).
 
 - **Model file:** [`manina-xiao-esp32s3-case.3mf`](./manina-xiao-esp32s3-case.3mf) (single set: bottom tray + multi-color top lid)
-- **MakerWorld:** [Manina AI on MakerWorld](https://makerworld.com/en/@user_2347502920/upload)
+- **MakerWorld:** [Manina AI Case for XIAO ESP32S3 / Plus](https://makerworld.com/en/models/3780514-manina-ai-case-for-xiao-esp32s3-plus)
 
 ## Highlights
 - **Zero screws, zero tools:** Inner alignment lips with `+0.12 mm` interference nubs and a 3rd anti-tilt tab snap shut firmly by hand.

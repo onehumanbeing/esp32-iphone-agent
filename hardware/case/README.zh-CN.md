@@ -5,7 +5,7 @@
 适用于 **Seeed Studio XIAO ESP32S3** 与 **XIAO ESP32S3 Plus**（外置 IPEX 天线版，不含 Sense 摄像头扩展板）的无螺丝卡扣黑白 3D 打印外壳。
 
 - **模型文件：** [`manina-xiao-esp32s3-case.3mf`](./manina-xiao-esp32s3-case.3mf)（单套：底托 + 黑白多色上盖）
-- **MakerWorld：** [Manina AI on MakerWorld](https://makerworld.com/en/@user_2347502920/upload)
+- **MakerWorld：** [Manina AI Case for XIAO ESP32S3 / Plus](https://makerworld.com/en/models/3780514-manina-ai-case-for-xiao-esp32s3-plus)
 
 ## 结构特点
 - **无螺丝、免工具拆装：** 左右内唇带 `+0.12 mm` 过盈卡扣凸点 + 底部防翘第 3 卡扣，徒手扣合牢固。
