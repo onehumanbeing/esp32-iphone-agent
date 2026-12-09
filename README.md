@@ -114,6 +114,7 @@ iPhone ──Screen Mirroring (Wi-Fi)──▶ ESP32-S3 (AirPlay, H.264 TCP :720
 | **USB-C cable** | Short USB-C data cable, e.g. [Anker 60W 1 ft](https://amzn.to/4yvNyvi)\* (or external USB power in Bluetooth mode). |
 | **iPhone** | iOS 18+ (App Store) or iOS 16.4+ on [TestFlight](https://testflight.apple.com/join/1xQHgJcA) (incl. iPhone 8 / X). USB-C plugs in directly; Lightning uses Bluetooth mode or a Camera Adapter. |
 | **Vision model** | Built-in free line, [Manina API](https://manina.ai/?ref=github), or any OpenAI-compatible vision endpoint. |
+| **3D-printed case (optional)** | Screwless snap-fit black & white case for XIAO ESP32S3 / Plus (0 supports, Bambu AMS `.3mf`): [`hardware/case/manina-xiao-esp32s3-case.3mf`](hardware/case/manina-xiao-esp32s3-case.3mf) · [MakerWorld](https://makerworld.com/en/models/3780514-manina-ai-case-for-xiao-esp32s3-plus). |
 
 <sub>\* Affiliate links (Seeed Studio, Taobao, Amazon Associate): we may earn a commission at no extra cost to you. Full hardware & adapter notes: <a href="https://manina.ai/docs/hardware?ref=github">hardware guide</a> · <a href="https://manina.ai/esp32-iphone-agent-setup?ref=github">setup guide</a>.</sub>
 
