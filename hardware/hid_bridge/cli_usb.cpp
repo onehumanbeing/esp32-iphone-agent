@@ -19,6 +19,7 @@ static void reader(void *) {
   enum { TEXT, M1, LEN0, LEN1, BODY } st = TEXT;
   char line[TEXT_LINE_MAX];
   size_t lineLen = 0, n = 0, got = 0;
+  bool lineOverflow = false;
   for (;;) {
     if (up && !Serial) {  // the computer closed the port (DTR down): its session ends like a disconnect
       up = false;
@@ -28,12 +29,17 @@ static void reader(void *) {
     if (c < 0) { vTaskDelay(1); continue; }
     switch (st) {
       case TEXT:
+        if (lineOverflow) {
+          if (c == '\n') { lineOverflow = false; lineLen = 0; }
+          break;  // discard the entire overlong line, including any frame magic, through its newline
+        }
         if (c == MAGIC0 && lineLen == 0) { st = M1; break; }
         if (c == '\n') {
           line[lineLen] = 0;
           xQueueSend(lines, line, 0);  // full: the loop is busy, the line is lost as a typed one would be
           lineLen = 0;
         } else if (lineLen < TEXT_LINE_MAX - 1) line[lineLen++] = c ? (char)c : char(0xFF);  // reject NUL, don't truncate text
+        else lineOverflow = true;
         break;
       case M1: st = c == MAGIC1 ? LEN0 : TEXT; break;
       case LEN0: n = c; st = LEN1; break;

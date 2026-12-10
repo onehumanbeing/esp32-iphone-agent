@@ -340,6 +340,7 @@ bool unicodeSend(uint16_t unit) {
 String unicodeText(const String &text) {
 #ifdef HID_TRANSPORT_BLE
   if (hid_ble() && !ble_hid_unicode_ready()) return "err Unicode HID not subscribed (re-pair the board)";
+  const uint32_t session = ble_hid_session();
 #endif
   uint32_t started = millis();
   bool budget = false;
@@ -355,6 +356,13 @@ String unicodeText(const String &text) {
   if (r.stop == UNICODE_INVALID) return "err utype requires nonempty valid UTF-8 without NUL";
   if (r.stop == UNICODE_TOO_LONG) return "err utype limit is 100 UTF-16 units";
   if (r.stop == UNICODE_OK) return "ok";
+  if (budget) {
+#ifdef HID_TRANSPORT_BLE
+    if (hid_ble()) ble_hid_command_failed(session);
+    else
+#endif
+    if (usbReady()) unicodeSend(0);  // best-effort idle only; never retry text or change the budget error
+  }
   // Can stop between surrogate units or on the final idle report. Never automatically retry this text.
   char reply[96];
   snprintf(reply, sizeof reply, "err typed %u of %u: %s", r.sent, r.total, budget ? "budget" : "HID send failed");
@@ -897,7 +905,9 @@ void loop() {
   // cli_usb.cpp's task reads USB serial: the web Playground's records go to the CLI link, typed lines come here.
   if (cli_usb_line(line)) {
     if (line.endsWith("\r")) line.remove(line.length() - 1);  // serial CRLF framing
-    if (unicode_payload(line.c_str(), line.length()) == line.length()) line.trim();
+    size_t payload = unicode_payload(line.c_str(), line.length());
+    bool unicode = payload <= line.length();
+    if (!unicode) line.trim();
     if (line.startsWith("0 net ")) { net_request(line.substring(6)); cli_usb_print("0 ok"); return; }
     if (line == "0 netinfo") { cli_usb_print("0 " + net_json(true)); return; }  // what the app reads over BLE (incl. vtok)
     if (line == "0 status") { cli_usb_print("0 " + statusJson(true, FROM_APP)); return; }
@@ -912,12 +922,18 @@ void loop() {
     }
     int sp = line.indexOf(' ');
     String id = sp < 0 ? line : line.substring(0, sp);
+    String rest = sp < 0 ? "" : line.substring(sp + 1);
+    if (unicode) {
+      id = line.substring(0, unicode_command_start(line.c_str(), line.length()));
+      id.trim();
+      rest = "utype " + line.substring(payload);
+    }
 #ifdef HID_TRANSPORT_BLE
     // Unlike queued commands, a raw serial debug line has no captured HID session.
-    if (hid_ble() && unicode_payload(line.c_str(), line.length()) < line.length())
+    if (hid_ble() && unicode)
       ble_hid_command_begin(ble_hid_session());
 #endif
-    cli_usb_print(id + " " + board(sp < 0 ? "" : line.substring(sp + 1), id, FROM_APP));
+    cli_usb_print(id + " " + board(rest, id, FROM_APP));
     return;
   }
   char who;
@@ -927,7 +943,12 @@ void loop() {
   int sp = line.indexOf(' ');
   String id = sp < 0 ? line : line.substring(0, sp);
   String rest = sp < 0 ? "" : line.substring(sp + 1);
-  if (!rest.startsWith("utype ")) rest.trim();
+  size_t payload = unicode_payload(line.c_str(), line.length());
+  if (payload <= line.length()) {
+    id = line.substring(0, unicode_command_start(line.c_str(), line.length()));
+    id.trim();
+    rest = "utype " + line.substring(payload);
+  } else rest.trim();
 #if DEBUG_SERIAL
   unsigned long started = millis();
 #endif

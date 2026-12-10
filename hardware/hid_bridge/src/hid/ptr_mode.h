@@ -12,9 +12,11 @@ static inline bool ptr_mode_abs_at_boot(bool saved, bool abs, bool ble) {
   return !ble && saved && abs;
 }
 
-// BLE mode: the report map the phone last read ("blemap", -1 none) is not this boot's: send Service Changed.
-// None yet is the first BLE boot on this firmware: the map is the one the phone paired with, or a `hidmode` switch
-// already asks for the indication.
+// Revisions 0/1 predate Unicode; 2/3 append report 11 (relative/absolute).
+static inline int ptr_mode_map_revision(bool abs) { return abs ? 3 : 2; }
+
+// Refresh on any mismatch, including -1: a missing key may be an old bond, not just a first boot.
+// On a truly new board this harmlessly also requests Service Changed.
 static inline bool ptr_mode_map_changed(int last, bool abs) {
-  return last >= 0 && last != (abs ? 1 : 0);
+  return last != ptr_mode_map_revision(abs);
 }

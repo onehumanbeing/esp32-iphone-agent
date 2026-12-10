@@ -73,8 +73,40 @@ int main() {
     if (cp > 0xFFFF) actual = 0x10000 + ((actual - 0xD800) << 10) + reports[2] - 0xDC00;
     assert(actual == cp && reports.front() == 0 && reports.back() == 0);
   }
+  // Every entry point uses the same header/payload offsets. Only one separator belongs to utype.
+  for (const std::string &header : {"1 ", "1  ", "1\t", "1 \t  ", " \t1\t "}) {
+    for (const std::string &separator : {" ", "\t"}) {
+      for (const std::string &text : {"A", " A", "A  ", "  A  ", "\t A \t", "", " "}) {
+        std::string line = header + "utype" + separator + text;
+        size_t payload = unicode_payload(line.data(), line.size());
+        assert(payload == header.size() + 5 + separator.size());
+        assert(line.substr(payload) == text);
+        assert(unicode_command_start(line.data(), line.size()) == header.size());
+        reports.clear();
+        auto result = record(line.substr(payload), reports);
+        assert(result.stop == (text.empty() ? UNICODE_INVALID : UNICODE_OK));
+        if (!text.empty()) {
+          assert(result.sent == text.size());
+          std::vector<uint16_t> actual;
+          for (uint16_t unit : reports) if (unit) actual.push_back(unit);
+          assert(actual == std::vector<uint16_t>(text.begin(), text.end()));
+        }
+      }
+      const std::string nul = header + "utype" + separator + std::string("A\0B", 3);
+      size_t payload = unicode_payload(nul.data(), nul.size());
+      assert(payload < nul.size() && nul.substr(payload) == std::string("A\0B", 3));
+      reports.clear();
+      assert(record(nul.substr(payload), reports).stop == UNICODE_INVALID && reports.empty());
+      const std::string tooLong = header + "utype" + separator + std::string(101, 'A');
+      reports.clear();
+      assert(record(tooLong.substr(unicode_payload(tooLong.data(), tooLong.size())), reports).stop ==
+             UNICODE_TOO_LONG && reports.empty());
+    }
+    const std::string empty = header + "utype";
+    assert(unicode_payload(empty.data(), empty.size()) == empty.size());
+  }
+  for (const std::string &other : {"", "42 type hi", "1 utypeX A", "1 utyp A", "utype A", "1", "1 \t"})
+    assert(unicode_payload(other.data(), other.size()) > other.size());
   assert(unicode_payload("42 utype  hi  ", 14) == 9);
-  assert(unicode_payload("42 type hi", 10) == 10);
-  assert(unicode_payload("", 0) == 0);
   puts("Unicode: all 1,112,063 non-NUL scalars, invalid UTF-8, 100-unit bounds, report/failure sequences passed");
 }

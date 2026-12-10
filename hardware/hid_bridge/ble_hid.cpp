@@ -110,8 +110,12 @@ void ble_hid_begin(NimBLEServer *server) {
   batteryAt = millis();
 }
 
-void ble_hid_disconnected(uint16_t handle) {
+void ble_hid_release_target(uint16_t handle) {
   target.disconnect(handle);
+}
+
+void ble_hid_disconnected(uint16_t handle) {
+  ble_hid_release_target(handle);
   for (auto &peer : unicodePeers) {
     int old = handle;
     peer.compare_exchange_strong(old, -1);
@@ -157,6 +161,10 @@ bool ble_hid_command_ok() {
   // A press may already have reached the phone. Retry its release in the main loop.
   if (failed) releasePending = true;
   return !failed;
+}
+
+void ble_hid_command_failed(uint32_t session) {
+  if (session == lastGeneration && session == target.session()) failed = releasePending = true;
 }
 
 static void send(int input, const void *data, size_t size) {

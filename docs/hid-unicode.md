@@ -22,7 +22,8 @@ Existing `type` / `key` behavior is unchanged. Keep shortcuts and navigation on 
   including a possible isolated high surrogate. N counts successful submissions, not receiver-confirmed
   text. The final idle can fail with N=M, and an ambiguous transport failure can occur with N=0.
   **Do not replay the text or fall back to another typing path after this error or a lost reply.** Inspect
-  the field and recover explicitly. `result ID` retrieves a retained reply without typing again.
+  the field and recover explicitly. For queued BLE/framed CLI commands with cached replies, `result ID`
+  retrieves a retained reply without typing again; raw serial debug lines do not cache replies.
 - Split longer text client-side at grapheme boundaries, keeping each command within both the 100-unit
   limit and the negotiated command MTU. Do not split surrogate pairs or UTF-8 sequences. The firmware does
   not reassemble fragments. The serial debug console is line-delimited (CRLF framing is removed), so use

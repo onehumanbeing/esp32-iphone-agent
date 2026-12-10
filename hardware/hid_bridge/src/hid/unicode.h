@@ -4,12 +4,27 @@
 #include <stdint.h>
 #include <string.h>
 
-// Payload offset in `<id> utype TEXT`, or size when this is another command. Preserve payload whitespace.
-static inline size_t unicode_payload(const char *line, size_t size) {
+static inline bool unicode_header_space(char c) {
+  return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
+}
+
+// Skip the request ID and its separators, never payload whitespace. Also used to extract the ID.
+static inline size_t unicode_command_start(const char *line, size_t size) {
   size_t at = 0;
-  while (at < size && line[at] != ' ') ++at;
-  ++at;
-  return at <= size && size - at >= 6 && !memcmp(line + at, "utype ", 6) ? at + 6 : size;
+  while (at < size && unicode_header_space(line[at])) ++at;
+  while (at < size && !unicode_header_space(line[at])) ++at;
+  while (at < size && unicode_header_space(line[at])) ++at;
+  return at;
+}
+
+// Payload offset in `<id> utype TEXT`, including size for empty text; size + 1 for another command.
+// Accept header whitespace, but consume exactly one separator after utype: all remaining bytes are TEXT.
+static inline size_t unicode_payload(const char *line, size_t size) {
+  size_t at = unicode_command_start(line, size);
+  if (size - at < 5 || memcmp(line + at, "utype", 5)) return size + 1;
+  at += 5;
+  if (at == size) return at;
+  return unicode_header_space(line[at]) ? at + 1 : size + 1;
 }
 
 enum { UNICODE_REPORT_ID = 11, UNICODE_MAX_UNITS = 100, UNICODE_REPORT_MS = 10 };

@@ -9,6 +9,7 @@ void ble_hid_use_absolute(bool on);
 bool ble_hid_absolute();
 void ble_hid_begin(NimBLEServer *server);
 void ble_hid_disconnected(uint16_t handle);
+void ble_hid_release_target(uint16_t handle);  // mouse unsubscribe; keep the connection's report 11 subscription
 bool ble_hid_ready();
 void ble_hid_poll(bool timedHold);
 uint32_t ble_hid_session();
@@ -18,6 +19,7 @@ bool ble_hid_allows(int handle);
 void ble_hid_claim(uint16_t handle, bool subscribed);
 bool ble_hid_command_begin(uint32_t session);
 bool ble_hid_command_ok();
+void ble_hid_command_failed(uint32_t session);  // arrange release only for this command's original session
 bool ble_hid_unicode_ready();
 bool ble_hid_unicode_send(uint16_t unit);
 // For the `diag` lines: reports sent, failed and sent only after waiting for host buffers, since boot; the longest a
