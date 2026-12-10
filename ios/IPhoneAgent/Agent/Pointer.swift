@@ -128,6 +128,8 @@ import UIKit
     var log: (String) -> Void = { print($0) }
     /// This app is in front (it must not be: open checks the app it opened is not this one).
     var ownAppInFront: (() -> Bool)?
+    /// The board can type any text as itself (status `uni`, BoardUnicode): openApp types a non-ASCII name so.
+    var boardUnicode: (() -> Bool)?
     /// Opens an app by its URL scheme while this app is in front (AppModel.openByScheme); false = the old way.
     var openByScheme: ((String) async -> Bool)?
     /// A call run: Live Captions and Live Speech stay on screen in every app, so "the app's words are still there"
@@ -1003,6 +1005,12 @@ import UIKit
            searchButton: { [weak self] in try await self?.tapSearchButton() ?? false },  // no clipboard: pasting into Spotlight asks for permission, a box the board can rarely reach (Henry 2026-11-12)
            readBoxes: { jpeg in await ocr.lines(jpeg) }, tapAt: { [self] p in try await tap(p.x, p.y, aim: true) })
         let latinName = name.unicodeScalars.allSatisfy(\.isASCII)
+        if BoardUnicode.enabled, boardUnicode?() == true {
+            opener.unicode = { [self] query in
+                // the command's own error, so a lost link counts as one (a name is typed again only after cmd+a)
+                do { try await BoardUnicode.type(query, device: device) } catch let failure as BoardUnicode.Failure { throw failure.error }
+            }
+        }
         opener.readBand = { jpeg, top, bottom in await ocr.band(jpeg, top: top, bottom: bottom, latin: latinName) }
         opener.glance = { [weak self] in self?.screen?.live == true ? self?.screen?.frame : nil }
         // the letters, not the Han name through HanTyper: its reads cost 1-3 s (13 s on an iPhone X) and a Han query

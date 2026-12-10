@@ -55,6 +55,10 @@ enum OpenRetry {
     var language = AppNames.deviceLanguage
     /// Puts text on the clipboard (the agent app hops to the front and back home); nil = no clipboard here.
     var paste: ((String) async throws -> Bool)?
+    /// Types text as itself through the board's Unicode report (BoardUnicode); nil = the board cannot or the switch is
+    /// off. A non-ASCII name (メモ, 时钟, Météo) then goes into Spotlight as it is: no clipboard, no pinyin. A kana name
+    /// used to need the clipboard, so with none here the open was not_found before anything was typed (2026-12-09).
+    var unicode: ((String) async throws -> Void)?
     /// Taps the Home Screen's Search button; false = none on screen. Used only after cmd+space brought nothing up in this open.
     var searchButton: (() async throws -> Bool)?
     /// The text lines on a frame with their boxes (pixels, top-left origin) and the frame's size, for tapping a
@@ -109,6 +113,20 @@ enum OpenRetry {
         return pinyin + [name]
     }
 
+    /// A name the board types as it is (`unicode`). A Chinese name on a Chinese iPhone keeps `queries`: its pinyin
+    /// letters first, as their Top Hit opens with Return. On another iPhone the app's name there first: the name
+    /// itself when it is that (時計 on a Japanese iPhone, then Clock; めも and ﾒﾓ go in as メモ), else that name (地图:
+    /// Maps, マップ) and then the name itself. A name the table does not know is itself.
+    static func directQueries(_ name: String, language: String = AppNames.deviceLanguage) -> [String] {
+        if language.hasPrefix("zh") { return queries(name, pasting: false, language: language) }
+        guard let other = AppNames.alternatives(name, language: language, paste: true).first else { return [name] }
+        // labels: Chinese, English, then the device language's name when the table has one
+        if let own = AppNames.labels(name, language: language).dropFirst(2).first, AppNames.norm(own) == AppNames.norm(name) {
+            return [own, other]
+        }
+        return [other, name]
+    }
+
     /// This open saw the name only as a web suggestion: the app is not installed (a box: the opener is a struct).
     private final class Seen { var webOnly = false }
     private let seen = Seen()
@@ -145,9 +163,10 @@ enum OpenRetry {
     }
 
     private func search(_ name: String) async throws -> OpenResult {
-        let pasting = pastes(name)
+        let direct = unicode != nil && BoardUnicode.wants(name)  // typed as it is (unicode)
+        let pasting = !direct && pastes(name)
         if pasting { guard let paste, try await paste(name) else { return .notFound } }  // never typed as garbage
-        let queries = Self.queries(name, pasting: pasting, language: language)
+        let queries = direct ? Self.directQueries(name, language: language) : Self.queries(name, pasting: pasting, language: language)
         seen.webOnly = false
         for (i, query) in queries.enumerated() {
             let result = try await open(name, typing: query, pasting: pasting)
@@ -214,7 +233,7 @@ enum OpenRetry {
             try await key("cmd+a")
             try await key("backspace")
             // letters on the English keyboard; a Chinese name itself through the pinyin keyboard, committed (HanTyper)
-            if pasting { try await key("cmd+v") } else { try await type(query) }
+            if pasting { try await key("cmd+v") } else if let unicode, BoardUnicode.wants(query) { try await unicode(query) } else { try await type(query) }
             // Pinyin known in this run (iOS takes the board's letters as full pinyin, on the 9-key layout too): space
             // commits the first candidate, so no Return later commits "beiwanglu" and searches that instead of 备忘录.
             // Not on an unknown keyboard: on an English one the space only joins the query

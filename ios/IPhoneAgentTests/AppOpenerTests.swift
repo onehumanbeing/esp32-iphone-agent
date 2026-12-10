@@ -54,6 +54,31 @@ import XCTest
         XCTAssertEqual(sent.filter { $0 == "key enter" }.count, 1)
     }
 
+    /// With the board's Unicode report a kana name (メモ) is typed as itself. Without it, and with no clipboard, the
+    /// open is not_found before anything is typed, as before (2026-12-09: メモ was not_found every time).
+    func testAKanaNameIsTypedAsItselfWithTheBoardsUnicode() async throws {
+        var sent: [String] = []
+        var ja = opener([home, spotlight, app], lines: ["メモ", "メモ"], homeLines: [], appLines: ["新規メモ"]) { sent.append($0) }
+        ja.language = "ja"
+        let none = try await ja.open("メモ")
+        XCTAssertEqual(none, .notFound)
+        XCTAssertTrue(sent.isEmpty, "\(sent)")
+
+        ja = opener([home, spotlight, app], lines: ["メモ", "メモ"], homeLines: [], appLines: ["新規メモ"]) { sent.append($0) }
+        ja.language = "ja"
+        ja.unicode = { sent.append("utype \($0)") }
+        let result = try await ja.open("メモ")
+        XCTAssertEqual(result, .opened)
+        XCTAssertEqual(sent, ["home", "key cmd+space", "key cmd+a", "key backspace", "utype メモ", "key enter"])
+
+        sent = []
+        var han = opener([home, spotlight, app], lines: ["時計", "時計"], homeLines: [], appLines: ["世界時計"]) { sent.append($0) }
+        han.language = "ja"
+        han.unicode = { sent.append("utype \($0)") }
+        _ = try await han.open("時計")
+        XCTAssertEqual(sent.filter { $0.hasPrefix("type") || $0.hasPrefix("utype") }, ["utype 時計"], "a Han name is not typed as pinyin")
+    }
+
     /// A Chinese name goes in as its pinyin letters first: no input method.
     func testChineseNameIsTypedAsPinyinLettersFirst() async throws {
         var sent: [String] = []
@@ -96,6 +121,19 @@ import XCTest
         // an English iPhone lists them by their English names: pinyin found nothing there
         XCTAssertEqual(AppOpener.queries("地图", pasting: false, language: "en"), ["Maps", "ditu"])
         XCTAssertEqual(AppOpener.queries("小红书", pasting: false, language: "en"), ["rednote", "xiaohongshu"])
+    }
+
+    /// Typed as it is through the board's Unicode report: the same first tries, then the name itself.
+    func testANameTypedAsItselfKeepsTheLocalNameAndThePinyinFirst() {
+        XCTAssertEqual(AppOpener.directQueries("微信", language: "zh"), ["weixin", "微信"], "the Top Hit opens with Return")
+        XCTAssertEqual(AppOpener.directQueries("地图", language: "en"), ["Maps", "地图"])
+        XCTAssertEqual(AppOpener.directQueries("地图", language: "ja"), ["マップ", "地图"], "the Japanese name, typed as it is")
+        XCTAssertEqual(AppOpener.directQueries("時計", language: "ja"), ["時計", "Clock"], "its own name first, no pinyin")
+        XCTAssertEqual(AppOpener.directQueries("メモ", language: "ja"), ["メモ", "Notes"])
+        XCTAssertEqual(AppOpener.directQueries("めも", language: "ja"), ["メモ", "Notes"], "as the label reads")
+        XCTAssertEqual(AppOpener.directQueries("ﾒﾓ", language: "ja"), ["メモ", "Notes"])
+        XCTAssertEqual(AppOpener.directQueries("Météo", language: "fr"), ["Météo", "Weather"])
+        XCTAssertEqual(AppOpener.directQueries("ねこあつめ", language: "ja"), ["ねこあつめ"], "not in the table")
     }
 
     /// A name Spotlight does not list goes back to the model; code never types other names (2026-11-13).
