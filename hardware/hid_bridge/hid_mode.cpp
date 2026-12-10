@@ -20,8 +20,10 @@ void hid_mode_load() {
   // announced with Service Changed, as a `hidmode` switch is, so the phone reads it again.
   if (bleMode) {
     int last = p.isKey("blemap") ? p.getUChar("blemap") : -1;  // isKey: no NVS error log
-    if (ptr_mode_map_changed(last, abs)) changed = true;
-    if (last != (abs ? 1 : 0)) p.putUChar("blemap", abs ? 1 : 0);
+    // Maps 0/1 predate Unicode. Refresh an existing bond on upgrade as well as ptrmode.
+    uint8_t map = abs ? 3 : 2;
+    if (last != map) changed = true;
+    if (last != map) p.putUChar("blemap", map);
   }
   p.end();
 }

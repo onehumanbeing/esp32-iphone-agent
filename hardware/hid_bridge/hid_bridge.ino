@@ -33,6 +33,7 @@
 #include "src/hid/arbiter.h"
 #include "src/hid/pace.h"
 #include "src/hid/type_budget.h"
+#include "src/hid/unicode.h"
 #include "src/heard/heard.h"
 #include "src/net/lan_lock.h"
 #include "src/cli/cli_proto.h"
@@ -78,6 +79,8 @@ USBHIDMouse mouse;
 #endif
 USBHIDKeyboard keyboard;
 USBHIDConsumerControl consumer;
+#include "unicode_hid.h"
+UnicodeHid unicodeHid;  // append after the existing USB devices, before USB starts
 #endif
 const uint16_t AC_HOME = 0x0223;  // HID consumer page: AC Home
 // The pointer is the absolute mouse now: `abs` works, `move` is emulated on it, the status says "abs":1.
@@ -212,6 +215,10 @@ String run(const String &line) {
     mouse.release(0xff);
     keyboard.releaseAll();
     consumer.release();
+#ifdef HID_TRANSPORT_BLE
+    if (!hid_ble() || ble_hid_unicode_ready())
+#endif
+    unicodeSend(0);
     holdUntil = 0;
     return "ok";
   }
@@ -271,6 +278,7 @@ String run(const String &line) {
   if (cmd == "click") { mouse.press(MOUSE_LEFT); delay(60); mouse.release(MOUSE_LEFT); holdUntil = 0; return "ok"; }
   if (cmd == "scroll") { mouse.move(0, 0, a, b); return "ok"; }
   if (cmd == "type") return typeText(arg);
+  if (cmd == "utype") return unicodeText(arg);
   if (cmd == "key") return pressCombo(arg) ? "ok" : "err unknown key";
   if (cmd == "homescreen") {
     // iOS ignores AC Home over Bluetooth (consumer reports do arrive: volume up shows), and Button 2 goes Home
@@ -317,6 +325,40 @@ String typeText(const String &s) {
     typed++;
   }
   return "ok";
+}
+
+bool unicodeSend(uint16_t unit) {
+#if defined(HID_DUAL)
+  return hid_unicode_send(unit);
+#elif defined(HID_TRANSPORT_BLE)
+  return ble_hid_unicode_send(unit);
+#else
+  return unicodeHid.send(unit);
+#endif
+}
+
+String unicodeText(const String &text) {
+#ifdef HID_TRANSPORT_BLE
+  if (hid_ble() && !ble_hid_unicode_ready()) return "err Unicode HID not subscribed (re-pair the board)";
+#endif
+  uint32_t started = millis();
+  bool budget = false;
+  auto send = [&](uint16_t unit) {
+    esp_task_wdt_reset();
+    if (millis() - started >= TYPE_BUDGET_MS) { budget = true; return false; }
+    if (!hid_ble() && !usbReady()) return false;
+    if (!unicodeSend(unit)) return false;
+    delay(UNICODE_REPORT_MS);
+    return true;
+  };
+  UnicodeResult r = unicode_type(reinterpret_cast<const uint8_t *>(text.c_str()), text.length(), send);
+  if (r.stop == UNICODE_INVALID) return "err utype requires nonempty valid UTF-8 without NUL";
+  if (r.stop == UNICODE_TOO_LONG) return "err utype limit is 100 UTF-16 units";
+  if (r.stop == UNICODE_OK) return "ok";
+  // Can stop between surrogate units or on the final idle report. Never automatically retry this text.
+  char reply[96];
+  snprintf(reply, sizeof reply, "err typed %u of %u: %s", r.sent, r.total, budget ? "budget" : "HID send failed");
+  return reply;
 }
 
 static arb_state arb;  // the app or the CLI drives the phone, never both: src/hid/arbiter.h
@@ -446,7 +488,7 @@ String board(const String &line, const String &id, char who) {
   bool usbLink = who == FROM_CLI && cli_slot() == CLI_USB_SLOT;
   if (usbLink && !hid_ble() &&
       (cmd == "move" || cmd == "click" || cmd == "press" || cmd == "release" || cmd == "abs" || cmd == "home" ||
-       cmd == "homescreen" || cmd == "flick" || cmd == "scroll" || cmd == "type" || cmd == "key"))
+       cmd == "homescreen" || cmd == "flick" || cmd == "scroll" || cmd == "type" || cmd == "utype" || cmd == "key"))
     return "err switch the board to Bluetooth input first (hidmode ble)";
   // The CLI must not change what the app relies on: the mirroring format, the radio, the pairing.
   if (who == FROM_CLI && (cmd == "app" || cmd == "log" || cmd == "unpair" || cmd == "res" || cmd == "fps" ||
@@ -592,7 +634,7 @@ String statusJson(bool full, char who) {
   VideoStats v = video_stats(who);
   char s[BOARD_STATUS_CAP];
   snprintf(s, sizeof s,
-           "{\"fw\":\"%s\",\"tchunk\":1,%s\"up\":%lu,\"rst\":\"%s\",\"heap\":%u,\"psram\":%u,\"usb\":\"%s\",\"net\":\"%s\",\"ip\":\"%s\",\"sta\":%d,"
+           "{\"fw\":\"%s\",\"tchunk\":1,\"uni\":1,%s\"up\":%lu,\"rst\":\"%s\",\"heap\":%u,\"psram\":%u,\"usb\":\"%s\",\"net\":\"%s\",\"ip\":\"%s\",\"sta\":%d,"
            "\"ap\":\"%s\",\"w\":%u,\"h\":%u,\"kbps\":%lu,\"fps\":%.1f,\"idr\":%lu,\"gop\":%lu,\"vage\":%lu,\"ovf\":%lu,\"fz\":%d,\"lost\":%lu,\"own\":%d,"
            "\"ble\":{\"mtu\":%u,\"phy\":%u,\"kbps\":%lu,\"drop\":%lu,\"rdrop\":%lu,\"n\":%d},"
            "\"udp\":{\"n\":%d,\"kbps\":%lu,\"nack\":%lu,\"drop\":%lu}}",
@@ -642,7 +684,7 @@ String statusJson(bool full, char who) {
   }
   if (full && strlen(s) < sizeof s - 1) return s;
   // On small MTUs, keep control and reconnect fields first; include diagnostics only if they fit.
-  snprintf(s, sizeof s, "{\"fw\":\"%s\",\"tchunk\":1,%s\"up\":%lu,\"usb\":\"%s\",\"net\":\"%s\",\"ap\":\"%s\",\"src\":\"%s\",\"fz\":%d,\"owner\":\"%s\",\"own\":%d%s",
+  snprintf(s, sizeof s, "{\"fw\":\"%s\",\"tchunk\":1,\"uni\":1,%s\"up\":%lu,\"usb\":\"%s\",\"net\":\"%s\",\"ap\":\"%s\",\"src\":\"%s\",\"fz\":%d,\"owner\":\"%s\",\"own\":%d%s",
            FW_VERSION, absField(), millis(), usbState(), net_mode(), apStates[airplay_state()], airplay_source(), v.frozen, owner,
            lan_locked(), board_status_fields());
 #ifdef HID_TRANSPORT_BLE
@@ -746,6 +788,9 @@ void setup() {
 #endif
   mouse.begin();
   keyboard.begin();
+#if !defined(HID_DUAL) && !defined(HID_TRANSPORT_BLE)
+  unicodeHid.begin();
+#endif
   consumer.begin();
   USB.begin();  // already up (CDCOnBoot): its VID/PID and names are set in usb_id.cpp
   esp_task_wdt_config_t wdt = {.timeout_ms = WATCHDOG_MS, .idle_core_mask = 0, .trigger_panic = true};
@@ -851,7 +896,8 @@ void loop() {
   // bytes without a newline (esptool's sync, say) held the loop until the watchdog reset the board.
   // cli_usb.cpp's task reads USB serial: the web Playground's records go to the CLI link, typed lines come here.
   if (cli_usb_line(line)) {
-    line.trim();
+    if (line.endsWith("\r")) line.remove(line.length() - 1);  // serial CRLF framing
+    if (unicode_payload(line.c_str(), line.length()) == line.length()) line.trim();
     if (line.startsWith("0 net ")) { net_request(line.substring(6)); cli_usb_print("0 ok"); return; }
     if (line == "0 netinfo") { cli_usb_print("0 " + net_json(true)); return; }  // what the app reads over BLE (incl. vtok)
     if (line == "0 status") { cli_usb_print("0 " + statusJson(true, FROM_APP)); return; }
@@ -866,6 +912,11 @@ void loop() {
     }
     int sp = line.indexOf(' ');
     String id = sp < 0 ? line : line.substring(0, sp);
+#ifdef HID_TRANSPORT_BLE
+    // Unlike queued commands, a raw serial debug line has no captured HID session.
+    if (hid_ble() && unicode_payload(line.c_str(), line.length()) < line.length())
+      ble_hid_command_begin(ble_hid_session());
+#endif
     cli_usb_print(id + " " + board(sp < 0 ? "" : line.substring(sp + 1), id, FROM_APP));
     return;
   }
@@ -876,7 +927,7 @@ void loop() {
   int sp = line.indexOf(' ');
   String id = sp < 0 ? line : line.substring(0, sp);
   String rest = sp < 0 ? "" : line.substring(sp + 1);
-  rest.trim();
+  if (!rest.startsWith("utype ")) rest.trim();
 #if DEBUG_SERIAL
   unsigned long started = millis();
 #endif

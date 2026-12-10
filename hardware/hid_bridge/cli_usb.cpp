@@ -33,7 +33,7 @@ static void reader(void *) {
           line[lineLen] = 0;
           xQueueSend(lines, line, 0);  // full: the loop is busy, the line is lost as a typed one would be
           lineLen = 0;
-        } else if (lineLen < TEXT_LINE_MAX - 1) line[lineLen++] = (char)c;
+        } else if (lineLen < TEXT_LINE_MAX - 1) line[lineLen++] = c ? (char)c : char(0xFF);  // reject NUL, don't truncate text
         break;
       case M1: st = c == MAGIC1 ? LEN0 : TEXT; break;
       case LEN0: n = c; st = LEN1; break;

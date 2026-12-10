@@ -5,6 +5,7 @@
 #include "board_support.h"
 #include "ble_hid_target.h"
 #include "usb_id.h"
+#include "src/hid/unicode.h"
 #include <NimBLEDevice.h>
 #include <NimBLEHIDDevice.h>
 #include "nimble/nimble/host/include/host/ble_hs.h"
@@ -12,7 +13,9 @@
 #include "tusb.h"
 
 static NimBLEHIDDevice *hidDevice;
-static NimBLECharacteristic *inputs[3];
+static NimBLECharacteristic *inputs[4];
+// Each central separately: a computer subscribing must not authorize reports to the phone.
+static std::atomic<int> unicodePeers[MYNEWT_VAL(BLE_MAX_CONNECTIONS)];
 static BleHidTarget target;
 static unsigned lastGeneration;
 static bool failed, releasePending;
@@ -38,6 +41,7 @@ static void resetReports() {
   inputs[0]->setValue(zero, mouseReport());
   inputs[1]->setValue(zero, 8);
   inputs[2]->setValue(zero, 2);
+  inputs[3]->setValue(zero, 2);
 }
 
 class HidSubscription : public NimBLECharacteristicCallbacks {
@@ -46,6 +50,23 @@ class HidSubscription : public NimBLECharacteristicCallbacks {
   }
 };
 static HidSubscription hidSubscription;
+class UnicodeSubscription : public NimBLECharacteristicCallbacks {
+  void onSubscribe(NimBLECharacteristic *, NimBLEConnInfo &info, uint16_t sub) override {
+    int handle = info.getConnHandle();
+    for (auto &peer : unicodePeers) {
+      int old = handle;
+      if (peer.load() == handle) {
+        if (!(sub & 1)) peer.compare_exchange_strong(old, -1);
+        return;
+      }
+    }
+    if (sub & 1) for (auto &peer : unicodePeers) {
+      int empty = -1;
+      if (peer.compare_exchange_strong(empty, handle)) return;
+    }
+  }
+};
+static UnicodeSubscription unicodeSubscription;
 
 void ble_hid_begin(NimBLEServer *server) {
   auto *hid = new NimBLEHIDDevice(server);
@@ -53,7 +74,8 @@ void ble_hid_begin(NimBLEServer *server) {
   static uint8_t relMap[] = {
     TUD_HID_REPORT_DESC_MOUSE(HID_REPORT_ID(1)),
     TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(2)),
-    TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(3))
+    TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(3)),
+    HID_UNICODE_DESCRIPTOR(UNICODE_REPORT_ID)
   };
   static uint8_t absMap[] = {
     0x05, 0x01, 0x09, 0x02, 0xA1, 0x01,  // Generic Desktop, Mouse, Application
@@ -67,17 +89,22 @@ void ble_hid_begin(NimBLEServer *server) {
     0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x35, 0x00, 0x45, 0x00, 0x75, 0x08, 0x95, 0x01, 0x81, 0x06,  // Wheel
     0xC0, 0xC0,
     TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(2)),
-    TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(3))
+    TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(3)),
+    HID_UNICODE_DESCRIPTOR(UNICODE_REPORT_ID)
   };
+  static_assert(sizeof relMap <= 512 && sizeof absMap <= 512, "BLE HID Report Map exceeds GATT limit");
   if (absMouse) hid->setReportMap(absMap, sizeof absMap);
   else hid->setReportMap(relMap, sizeof relMap);
   hid->setManufacturer("ESP32 iPhone Agent");
   hid->setPnp(2, MANINA_USB_VID, MANINA_USB_PID, 0x0101);  // usb_id.h
   hid->setHidInfo(0, 3);
   for (int i = 0; i < 3; i++) inputs[i] = hid->getInputReport(i + 1);
+  hid->getOutputReport(2)->setValue(uint8_t(0));  // keep the existing report handles before appending
+  inputs[3] = hid->getInputReport(UNICODE_REPORT_ID);
+  for (auto &peer : unicodePeers) peer.store(-1);
   resetReports();
   inputs[0]->setCallbacks(&hidSubscription);
-  hid->getOutputReport(2)->setValue(uint8_t(0));
+  inputs[3]->setCallbacks(&unicodeSubscription);
   // Let the board supply the battery level; a board without a battery reports zero.
   hid->setBatteryLevel(board_battery_percent());
   batteryAt = millis();
@@ -85,6 +112,10 @@ void ble_hid_begin(NimBLEServer *server) {
 
 void ble_hid_disconnected(uint16_t handle) {
   target.disconnect(handle);
+  for (auto &peer : unicodePeers) {
+    int old = handle;
+    peer.compare_exchange_strong(old, -1);
+  }
 }
 
 uint32_t ble_hid_session() { return target.session(); }
@@ -101,6 +132,13 @@ bool ble_hid_allows(int handle) {
 
 bool ble_hid_ready() {
   return ble_hid_trusted(BleHidTarget::peer(target.session()));
+}
+
+bool ble_hid_unicode_ready() {
+  int handle = BleHidTarget::peer(target.session());
+  if (handle < 0 || !ble_hid_ready()) return false;
+  for (auto &peer : unicodePeers) if (peer.load() == handle) return true;
+  return false;
 }
 
 bool ble_hid_command_begin(uint32_t session) {
@@ -178,6 +216,7 @@ void ble_hid_poll(bool timedHold) {
     else send(0, zero, 5);
     send(1, zero, 8);
     send(2, zero, 2);
+    if (ble_hid_unicode_ready()) send(3, zero, 2);
     if (!failed) {
 #if DEBUG_SERIAL
       if (releasePending) Serial.println("BLE HID inputs released after command failure");
@@ -247,4 +286,10 @@ void BleHidConsumer::press(uint16_t usage) {
   send(2, report, sizeof report);
 }
 void BleHidConsumer::release() { press(0); }
+bool ble_hid_unicode_send(uint16_t unit) {
+  if (!ble_hid_unicode_ready()) { failed = releasePending = true; return false; }
+  uint8_t report[] = {static_cast<uint8_t>(unit), static_cast<uint8_t>(unit >> 8)};
+  send(3, report, sizeof report);
+  return !failed;
+}
 #endif

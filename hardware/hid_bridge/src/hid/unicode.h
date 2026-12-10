@@ -1,0 +1,86 @@
+#pragma once
+// HID Usage Tables Unicode page, one 16-bit array slot. Sequential surrogate units and zero only
+// between equal units follow the device findings in #277; command/report ID match the USB proposal #279.
+// Independently implemented for this repository under its MIT license.
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+// Payload offset in `<id> utype TEXT`, or size when this is another command. Preserve payload whitespace.
+static inline size_t unicode_payload(const char *line, size_t size) {
+  size_t at = 0;
+  while (at < size && line[at] != ' ') ++at;
+  ++at;
+  return at <= size && size - at >= 6 && !memcmp(line + at, "utype ", 6) ? at + 6 : size;
+}
+
+enum { UNICODE_REPORT_ID = 11, UNICODE_MAX_UNITS = 100, UNICODE_REPORT_MS = 10 };
+#define HID_UNICODE_DESCRIPTOR(id) \
+  0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, (id), \
+  0x05, 0x10, 0x15, 0x00, 0x27, 0xFF, 0xFF, 0x00, 0x00, \
+  0x19, 0x00, 0x2A, 0xFF, 0xFF, 0x75, 0x10, 0x95, 0x01, 0x81, 0x00, 0xC0
+
+// Decode one scalar without reading past end. Reject overlongs, surrogates, NUL (the idle report),
+// invalid continuations and values above U+10FFFF. No replacement or normalization of user text.
+static inline bool unicode_scalar(const uint8_t *s, size_t size, size_t *at, uint32_t *scalar) {
+  if (*at >= size) return false;
+  uint8_t lead = s[(*at)++];
+  uint32_t cp;
+  unsigned extra;
+  if (lead < 0x80) { cp = lead; extra = 0; }
+  else if (lead >= 0xC2 && lead <= 0xDF) { cp = lead & 0x1F; extra = 1; }
+  else if (lead >= 0xE0 && lead <= 0xEF) { cp = lead & 0x0F; extra = 2; }
+  else if (lead >= 0xF0 && lead <= 0xF4) { cp = lead & 7; extra = 3; }
+  else return false;
+  if (size - *at < extra) return false;
+  for (unsigned i = 0; i < extra; ++i) {
+    uint8_t c = s[(*at)++];
+    if ((c & 0xC0) != 0x80) return false;
+    cp = (cp << 6) | (c & 0x3F);
+  }
+  if (!cp || (extra == 1 && cp < 0x80) || (extra == 2 && cp < 0x800) ||
+      (extra == 3 && cp < 0x10000) || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return false;
+  *scalar = cp;
+  return true;
+}
+
+enum UnicodeStop { UNICODE_OK, UNICODE_INVALID, UNICODE_TOO_LONG, UNICODE_SEND_FAILED };
+struct UnicodeResult { UnicodeStop stop; unsigned sent, total; };
+
+// Preflight the entire payload before sending anything. sent counts successfully submitted UTF-16 units,
+// not receiver-confirmed characters; even sent==0 after a send failure is not safe to replay automatically.
+template <typename Send> UnicodeResult unicode_type(const uint8_t *s, size_t size, Send send) {
+  UnicodeResult r = {UNICODE_OK, 0, 0};
+  size_t at = 0;
+  uint32_t cp;
+  if (!size) { r.stop = UNICODE_INVALID; return r; }
+  while (at < size) {
+    if (!unicode_scalar(s, size, &at, &cp)) { r.stop = UNICODE_INVALID; return r; }
+    r.total += cp > 0xFFFF ? 2 : 1;
+    if (r.total > UNICODE_MAX_UNITS) { r.stop = UNICODE_TOO_LONG; return r; }
+  }
+  // Start idle as well: a previous interrupted command may have left a unit held.
+  if (!send(0)) { r.stop = UNICODE_SEND_FAILED; return r; }
+  at = 0;
+  uint16_t previous = 0;
+  while (at < size) {
+    unicode_scalar(s, size, &at, &cp);  // validated above
+    uint16_t units[2] = {static_cast<uint16_t>(cp), 0};
+    unsigned count = 1;
+    if (cp > 0xFFFF) {
+      cp -= 0x10000;
+      units[0] = 0xD800 | (cp >> 10);
+      units[1] = 0xDC00 | (cp & 0x3FF);
+      count = 2;
+    }
+    for (unsigned i = 0; i < count; ++i) {
+      if ((units[i] == previous && !send(0)) || !send(units[i])) {
+        r.stop = UNICODE_SEND_FAILED; return r;
+      }
+      previous = units[i];
+      ++r.sent;
+    }
+  }
+  if (!send(0)) r.stop = UNICODE_SEND_FAILED;
+  return r;
+}
