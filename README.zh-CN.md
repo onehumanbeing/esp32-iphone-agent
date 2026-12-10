@@ -21,11 +21,13 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 <p align="center">
   <b>一个像人一样操作真 iPhone 的 AI Agent。</b><br>
   一块约 40 元的 ESP32-S3 板子当它的眼睛（AirPlay）和手（USB 或蓝牙键鼠）。不越狱，不用电脑，开源。<br>
-  <b>从 iPhone 8 到最新款 iPhone 都能用（iOS 16.4+），安卓 6.0 及以上也支持。</b>
+  <b>从 iPhone 8 到最新款 iPhone 都能用（iOS 16.4+），安卓 6.0 及以上也支持。</b><br>
+  <a href="https://manina.ai/llm?utm_source=github"><b>浏览器在线试玩 Manina-4B → manina.ai/llm</b></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers"><img src="https://img.shields.io/github/stars/onehumanbeing/esp32-iphone-agent?style=flat-square&color=111111&logo=github" alt="GitHub stars"></a>
+  <a href="https://manina.ai/llm?utm_source=github"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%8E%A9-manina.ai%2Fllm-111111?style=flat-square" alt="浏览器在线试玩 Manina-4B"></a>
   <a href="https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20HF-Manina--4B--HD--1.0-111111?style=flat-square" alt="Hugging Face Model: Manina-4B-HD-1.0"></a>
   <a href="https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%94%A8-111111?style=flat-square" alt="Hugging Face Demo Space"></a>
   <a href="https://arxiv.org/abs/2612.00985"><img src="https://img.shields.io/badge/arXiv-2612.00985-111111?style=flat-square" alt="arXiv: 2612.00985"></a>
