@@ -33,6 +33,7 @@
 #include "src/hid/arbiter.h"
 #include "src/hid/pace.h"
 #include "src/hid/type_budget.h"
+#include "src/hid/unicode.h"
 #include "src/heard/heard.h"
 #include "src/net/lan_lock.h"
 #include "src/cli/cli_proto.h"
@@ -271,6 +272,7 @@ String run(const String &line) {
   if (cmd == "click") { mouse.press(MOUSE_LEFT); delay(60); mouse.release(MOUSE_LEFT); holdUntil = 0; return "ok"; }
   if (cmd == "scroll") { mouse.move(0, 0, a, b); return "ok"; }
   if (cmd == "type") return typeText(arg);
+  if (cmd == "utype") return unicodeText(arg);
   if (cmd == "key") return pressCombo(arg) ? "ok" : "err unknown key";
   if (cmd == "homescreen") {
     // iOS ignores AC Home over Bluetooth (consumer reports do arrive: volume up shows), and Button 2 goes Home
@@ -317,6 +319,63 @@ String typeText(const String &s) {
     typed++;
   }
   return "ok";
+}
+
+// One `utype` command: the text through the USB Unicode report (unicode_hid.h), each character as itself, past
+// the keyboard layout and the IME. The whole text is checked first (src/hid/unicode.h), so a bad one types
+// nothing. iOS types when the value changes: a 0 goes first (in case a last 0 never went out), between two equal
+// units and after the last one. The budget and the USB check are `type`'s, counted in UTF-16 units and only
+// between characters, never inside a surrogate pair: "err typed N of M: budget|asleep". A report that does not go
+// out is "asleep" there and then, so that one can leave half a pair. One line: a line break is `key enter`. USB
+// input only for now; Bluetooth answers an err and the app types as before.
+static const int UNI_PACE_MS = 10;  // #277 found 8-12 ms safe over Bluetooth; over USB 5-9 characters took 0.1-0.2 s
+String unicodeText(const String &s) {
+#ifdef HID_DUAL
+  if (!hid_unicode()) return "err no unicode HID: USB input only";
+  static uint16_t units[UNI_MAX_UNITS];
+  size_t at = 0;
+  const int total = uni_utf16(s.c_str(), s.length(), units, UNI_MAX_UNITS, &at);
+  if (total == UNI_BAD_UTF8) return "err invalid UTF-8 at byte " + String((unsigned)at);
+  if (total == UNI_CONTROL) return "err control character at byte " + String((unsigned)at);
+  if (total == UNI_TOO_LONG) return "err too long: at most " + String((int)UNI_MAX_UNITS) + " UTF-16 units";
+  if (total == 0) return "ok";
+  char reply[64];
+  uint32_t started = millis();
+  esp_task_wdt_reset();
+  if (!hid_unicode_send(0)) {
+    type_reply(reply, sizeof reply, 0, total, TYPE_STOP_ASLEEP);
+    return String(reply);
+  }
+  delay(UNI_PACE_MS);
+  uint16_t prev = 0;
+  for (int i = 0; i < total; i++) {
+    type_stop_t stop = TYPE_GO;
+    if (units[i] < 0xDC00 || units[i] > 0xDFFF) {  // not the second half of a pair
+      int usb = i > 0 && i % TYPE_USB_EVERY == 0 ? usbReady() : 1;
+      stop = type_before_char(i, (uint32_t)(millis() - started), usb);
+    }
+    if (stop == TYPE_GO && units[i] == prev) {
+      if (!hid_unicode_send(0)) stop = TYPE_STOP_ASLEEP;
+      delay(UNI_PACE_MS);
+    }
+    if (stop == TYPE_GO && !hid_unicode_send(units[i])) stop = TYPE_STOP_ASLEEP;
+    if (stop != TYPE_GO) {
+      hid_unicode_send(0);
+      type_reply(reply, sizeof reply, i, total, stop);
+      return String(reply);
+    }
+    prev = units[i];
+    delay(UNI_PACE_MS);
+    esp_task_wdt_reset();
+  }
+  if (!hid_unicode_send(0)) {  // the last unit may still count as held
+    type_reply(reply, sizeof reply, total, total, TYPE_STOP_ASLEEP);
+    return String(reply);
+  }
+  return "ok";
+#else
+  return "err unknown command";
+#endif
 }
 
 static arb_state arb;  // the app or the CLI drives the phone, never both: src/hid/arbiter.h
@@ -446,7 +505,8 @@ String board(const String &line, const String &id, char who) {
   bool usbLink = who == FROM_CLI && cli_slot() == CLI_USB_SLOT;
   if (usbLink && !hid_ble() &&
       (cmd == "move" || cmd == "click" || cmd == "press" || cmd == "release" || cmd == "abs" || cmd == "home" ||
-       cmd == "homescreen" || cmd == "flick" || cmd == "scroll" || cmd == "type" || cmd == "key"))
+       cmd == "homescreen" || cmd == "flick" || cmd == "scroll" || cmd == "type" || cmd == "key" ||
+       cmd == "utype"))
     return "err switch the board to Bluetooth input first (hidmode ble)";
   // The CLI must not change what the app relies on: the mirroring format, the radio, the pairing.
   if (who == FROM_CLI && (cmd == "app" || cmd == "log" || cmd == "unpair" || cmd == "res" || cmd == "fps" ||
@@ -584,6 +644,10 @@ String board(const String &line, const String &id, char who) {
 // "abs":1 in the full and the short status while the pointer is the absolute mouse: the app sends `abs` and skips
 // calibration. "ptr" (the default image, either mode): the pointer can be switched with `ptrmode`.
 static const char *absField() { return absPointer() ? "\"abs\":1," : ""; }
+#ifdef HID_DUAL
+// "uni":1 in both statuses while `utype` can type (USB input mode): the app may send non-ASCII text through it.
+static const char *uniField() { return hid_unicode() ? ",\"uni\":1" : ""; }
+#endif
 
 static const char *cliVia() { return cli_wifi() ? "wifi" : cli_slot() == CLI_USB_SLOT ? "usb" : "ble"; }
 
@@ -621,8 +685,8 @@ String statusJson(bool full, char who) {
   }
 #endif
 #ifdef HID_DUAL
-  snprintf(s + len - 1, sizeof s - len + 1, ",\"hidm\":\"%s\",\"ptr\":\"%s\"}", hid_ble() ? "ble" : "usb",
-           hid_abs() ? "abs" : "rel");
+  snprintf(s + len - 1, sizeof s - len + 1, ",\"hidm\":\"%s\",\"ptr\":\"%s\"%s}", hid_ble() ? "ble" : "usb",
+           hid_abs() ? "abs" : "rel", uniField());
   len = strlen(s);
 #endif
   snprintf(s + len - 1, sizeof s - len + 1, ",\"owner\":\"%s\"}", owner);
@@ -651,8 +715,8 @@ String statusJson(bool full, char who) {
 #ifdef HID_DUAL
   // Required too: a status read returns this same compact object, so without it an app that never saw the full
   // one took a dual board in USB mode for a USB-only board (no Input switch, wrong setup advice).
-  snprintf(s + strlen(s), sizeof s - strlen(s), ",\"hidm\":\"%s\",\"ptr\":\"%s\"", hid_ble() ? "ble" : "usb",
-           hid_abs() ? "abs" : "rel");
+  snprintf(s + strlen(s), sizeof s - strlen(s), ",\"hidm\":\"%s\",\"ptr\":\"%s\"%s", hid_ble() ? "ble" : "usb",
+           hid_abs() ? "abs" : "rel", uniField());
 #endif
   if (who == FROM_CLI)
     snprintf(s + strlen(s), sizeof s - strlen(s), ",\"busy\":%d,\"ip\":\"%s\"", app, net_ip().c_str());
@@ -851,7 +915,8 @@ void loop() {
   // bytes without a newline (esptool's sync, say) held the loop until the watchdog reset the board.
   // cli_usb.cpp's task reads USB serial: the web Playground's records go to the CLI link, typed lines come here.
   if (cli_usb_line(line)) {
-    line.trim();
+    if (line.endsWith("\r")) line.remove(line.length() - 1);
+    if (!uni_line(line.c_str(), line.length())) line.trim();  // `utype` keeps the spaces at the end of its text
     if (line.startsWith("0 net ")) { net_request(line.substring(6)); cli_usb_print("0 ok"); return; }
     if (line == "0 netinfo") { cli_usb_print("0 " + net_json(true)); return; }  // what the app reads over BLE (incl. vtok)
     if (line == "0 status") { cli_usb_print("0 " + statusJson(true, FROM_APP)); return; }
@@ -876,7 +941,7 @@ void loop() {
   int sp = line.indexOf(' ');
   String id = sp < 0 ? line : line.substring(0, sp);
   String rest = sp < 0 ? "" : line.substring(sp + 1);
-  rest.trim();
+  if (!rest.startsWith("utype ")) rest.trim();  // `utype` keeps the spaces at the end of its text
 #if DEBUG_SERIAL
   unsigned long started = millis();
 #endif

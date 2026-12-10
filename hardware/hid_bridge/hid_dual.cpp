@@ -5,6 +5,7 @@
 #include "USBHIDKeyboard.h"
 #include "USBHIDConsumerControl.h"
 #include "abs_mouse.h"
+#include "unicode_hid.h"
 #include "src/hid/ptr_mode.h"
 #include <new>
 #include <nvs.h>
@@ -48,10 +49,12 @@ alignas(USBHIDMouse) static uint8_t relStore[sizeof(USBHIDMouse)];
 alignas(AbsMouse) static uint8_t absStore[sizeof(AbsMouse)];
 alignas(USBHIDKeyboard) static uint8_t kbdStore[sizeof(USBHIDKeyboard)];
 alignas(USBHIDConsumerControl) static uint8_t ccStore[sizeof(USBHIDConsumerControl)];
+alignas(UnicodeHid) static uint8_t uniStore[sizeof(UnicodeHid)];
 static USBHIDMouse *relDev;  // exactly one of the two is built (and so in the descriptor); none in BLE mode
 static AbsMouse *absDev;
 static USBHIDKeyboard *usbKeyboardDev;
 static USBHIDConsumerControl *usbConsumerDev;
+static UnicodeHid *usbUnicodeDev;
 static bool bleBoot;  // BLE mode at boot: no USB HID interface (absDev stays null, so hid_abs() is the BLE mouse's kind below)
 static bool bleAbs;
 static struct PickDevices {
@@ -63,6 +66,7 @@ static struct PickDevices {
     else relDev = new (relStore) USBHIDMouse();
     usbKeyboardDev = new (kbdStore) USBHIDKeyboard();  // after the mouse: the standard build's order
     usbConsumerDev = new (ccStore) USBHIDConsumerControl();
+    usbUnicodeDev = new (uniStore) UnicodeHid();  // last: the other devices keep their descriptors and report IDs
   }
 } pickDevices;
 static USBHIDMouse *usbMouse;  // set in USB mode only: the routing below
@@ -77,6 +81,7 @@ void hid_dual_begin() {
   if (absDev) absDev->begin();
   if (usbKeyboardDev) usbKeyboardDev->begin();
   if (usbConsumerDev) usbConsumerDev->begin();
+  if (usbUnicodeDev) usbUnicodeDev->begin();
   ble_hid_use_absolute(hid_abs());  // before ble_begin(): the Bluetooth mouse is the same kind
   if (hid_ble() || bleBoot) return;
   usbMouse = relDev;  // nullptr with the absolute mouse: the calls below go to absDev
@@ -126,6 +131,9 @@ void DualKeyboard::releaseAll() {
   else bleKeyboard.releaseAll();
 }
 size_t DualKeyboard::write(uint8_t v) { return usbKeyboard ? usbKeyboard->write(v) : bleKeyboard.write(v); }
+
+bool hid_unicode() { return usbInput() && usbUnicodeDev; }
+bool hid_unicode_send(uint16_t unit) { return hid_unicode() && usbUnicodeDev->send(unit); }
 
 void DualConsumer::press(uint16_t u) {
   if (usbConsumer) usbConsumer->press(u);
