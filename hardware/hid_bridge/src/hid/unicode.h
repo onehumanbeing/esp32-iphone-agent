@@ -1,7 +1,5 @@
 #pragma once
-// HID Usage Tables Unicode page, one 16-bit array slot. Sequential surrogate units and zero only
-// between equal units follow the device findings in #277; command/report ID match the USB proposal #279.
-// Independently implemented for this repository under its MIT license.
+// Unicode Usage Page 0x10: one 16-bit array slot per report.
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
