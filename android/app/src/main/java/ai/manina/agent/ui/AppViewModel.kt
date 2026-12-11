@@ -314,7 +314,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 signingIn = false
             }
         }
-        open(server.url(env))
+        open(server.url(env, ai.manina.agent.api.InstallSource.of(app)))
     }
 
     fun cancelSignIn() {

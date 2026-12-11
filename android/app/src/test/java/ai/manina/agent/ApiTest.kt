@@ -3,6 +3,7 @@ package ai.manina.agent
 import ai.manina.agent.api.ApiError
 import ai.manina.agent.api.Credentials
 import ai.manina.agent.api.Env
+import ai.manina.agent.api.InstallSource
 import ai.manina.agent.api.LoginServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +22,37 @@ class ApiTest {
         assertNull(LoginServer.parseCallback("GET", "/callback", body, "abc"))
         assertNull(LoginServer.parseCallback("POST", "/x", body, "abc"))
         assertNull(LoginServer.parseCallback("POST", "/callback", "state=abc", "abc"))
+        assertFalse(cb.maninaSession)
+    }
+
+    @Test fun maninaSessionCallback() {
+        val body = "state=abc&session_token=s.1%2B2&token_kind=manina&email=a%40b.co"
+        val cb = LoginServer.parseCallback("POST", "/callback", body, "abc")!!
+        assertTrue(cb.maninaSession)
+        assertEquals("s.1+2", cb.refreshToken)
+        assertEquals("", cb.apiKey)
+        assertEquals("a@b.co", cb.email)
+        assertNull(LoginServer.parseCallback("POST", "/callback", "state=abc&token_kind=manina&email=a", "abc"))
+        assertNull(LoginServer.parseCallback("POST", "/callback", "state=abc&token_kind=manina&refresh_token=r", "abc"))
+    }
+
+    @Test fun loginUrl() {
+        val server = LoginServer()
+        try {
+            val url = server.url(Env.LIVE, "apk")
+            assertTrue(url, url.startsWith("https://manina.ai/cli/login?port=${server.port}&state=${server.state}&"))
+            assertTrue(url, url.endsWith("&kinds=firebase,manina&from=android-app&install=apk"))
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test fun installChannel() {
+        assertEquals("play", InstallSource.channel("com.android.vending"))
+        assertEquals("apk", InstallSource.channel("com.google.android.packageinstaller"))
+        assertEquals("apk", InstallSource.channel("com.miui.packageinstaller"))
+        assertEquals("unknown", InstallSource.channel(null))
+        assertEquals("unknown", InstallSource.channel(""))
     }
 
     @Test fun request() {
