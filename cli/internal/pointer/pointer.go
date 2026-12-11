@@ -20,18 +20,37 @@ import (
 )
 
 const (
-	CalibrationMove = 200                    // mouse units moved diagonally for a one-point calibration
-	RehomeEvery     = 10                     // gestures between re-homing
-	Hold            = 250 * time.Millisecond // rest before lifting, so iOS adds no momentum
-	TapGap          = 150 * time.Millisecond // stay still after a click, so iOS sees a finished tap
-	Nudge           = 12                     // mouse units the pointer is wiggled by to find it on screen
-	AimTolerance    = 0.008                  // screen fraction; a bigger miss is corrected before pressing
-	MaxMiss         = 0.06                   // bigger misses are still corrected, but not learned from
-	SettleLag       = 300 * time.Millisecond // after a key, frames captured sooner still show the old screen
-	ChangeWait      = 5 * time.Second        // how long GoHome watches for the screen to change
+	CalibrationMove    = 200                    // mouse units moved diagonally for a one-point calibration
+	RehomeEvery        = 10                     // gestures between re-homing
+	Hold               = 250 * time.Millisecond // rest before lifting, so iOS adds no momentum
+	TapGap             = 150 * time.Millisecond // stay still after a click, so iOS sees a finished tap
+	TapSettleBase      = 100 * time.Millisecond // minimum rest before clicking after a move, avoiding accidental UIScrollView drags
+	TapSettleLarge     = 200 * time.Millisecond // rest when re-homing or crossing >= TapSettleLargeSpan mouse units
+	TapSettleMax       = 240 * time.Millisecond // upper cap for full-screen travel before clicking
+	TapSettleSmallSpan = 100                    // mouse units at or below which TapSettleBase applies
+	TapSettleLargeSpan = 300                    // mouse units at which settle reaches TapSettleLarge
+	TapSettleMaxSpan   = 700                    // mouse units at which settle reaches TapSettleMax
+	Nudge              = 12                     // mouse units the pointer is wiggled by to find it on screen
+	AimTolerance       = 0.008                  // screen fraction; a bigger miss is corrected before pressing
+	MaxMiss            = 0.06                   // bigger misses are treated as outliers, not blindly chased or learned
+	MaxLearnMiss       = 0.035                  // only normal low-drift sightings update the saved seen table
+	seenInlier         = 0.025                  // max residual from the majority line when filtering seen outliers
+	SettleLag          = 300 * time.Millisecond // after a key, frames captured sooner still show the old screen
+	ChangeWait         = 5 * time.Second        // how long GoHome watches for the screen to change
 	// FreshWait: how long a wiggle waits for a frame captured after it. Over BLE, video yields to commands, and a
 	// frame often took over a second: calibration with 1 s saw no pointer (2026-11-06).
 	FreshWait = 3 * time.Second
+	// calRestLeast covers the ~1 s glide plus ~0.2 s of AirPlay delay. The coarse settle grid
+	// cannot see a pointer, so the rest of the wait is dotStill.
+	calRestLeast = 1400 * time.Millisecond
+	calRestGap   = 200 * time.Millisecond
+	calRestMost  = 3 * time.Second
+	// calProbeRest and aimProbeRest let iOS pointer spring-glide plus ~5fps AirPlay H.264
+	// pipeline lag finish after a nudge/return move before sampling Fresh.
+	calProbeRest = 750 * time.Millisecond
+	aimProbeRest = 550 * time.Millisecond
+	// calDrift is the tallest before/back smear that is still one resting dot.
+	calDrift = 0.03
 	// When a calibration no longer fits (the app's AutoCalibrator rules, #194): a check missing by more than
 	// RejectAbove, a screen shape off by AspectTolerance, landings drifted by more than Tolerance.
 	RejectAbove     = 0.06
@@ -70,6 +89,43 @@ type Screen interface {
 
 type Span struct{ W, H int }
 
+type pointerMove struct {
+	dx, dy  int
+	rehomed bool
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// tapSettleDelay returns how long Tap waits between pointer motion and click so BLE HID reports
+// finish draining and iOS stops gliding before press (avoiding accidental UIScrollView scrolls).
+func tapSettleDelay(dx, dy int, rehomed bool) time.Duration {
+	span := max(absInt(dx), absInt(dy))
+	var d time.Duration
+	switch {
+	case span <= TapSettleSmallSpan:
+		d = TapSettleBase
+	case span < TapSettleLargeSpan:
+		num := time.Duration(span-TapSettleSmallSpan) * (TapSettleLarge - TapSettleBase)
+		den := time.Duration(TapSettleLargeSpan - TapSettleSmallSpan)
+		d = TapSettleBase + num/den
+	case span < TapSettleMaxSpan:
+		num := time.Duration(span-TapSettleLargeSpan) * (TapSettleMax - TapSettleLarge)
+		den := time.Duration(TapSettleMaxSpan - TapSettleLargeSpan)
+		d = TapSettleLarge + num/den
+	default:
+		d = TapSettleMax
+	}
+	if rehomed && d < TapSettleLarge {
+		d = TapSettleLarge
+	}
+	return d
+}
+
 // saved is the app's calibration file (Pointer.swift Saved) plus moves and src, so either side can read the other's.
 type saved struct {
 	W       int                    `json:"w"`
@@ -91,13 +147,14 @@ type saved struct {
 const MovesAxis = "axis"
 
 type Pointer struct {
-	dev    Device
-	screen Screen
-	file   string
-	Span   *Span // mouse units needed to cross the full screen width / height
-	pos    *[2]int
-	moves  int
-	link   int
+	dev      Device
+	screen   Screen
+	file     string
+	Span     *Span // mouse units needed to cross the full screen width / height
+	pos      *[2]int
+	moves    int
+	link     int
+	lastMove pointerMove
 	// where the pointer really landed (seen on screen) for the fraction aimed at, per axis; a line fit through
 	// them corrects every later move, so taps get better as the agent works
 	seen    map[string][][2]float64
@@ -147,6 +204,13 @@ func New(dev Device, screen Screen, file string) *Pointer {
 func (p *Pointer) load(raw []byte) bool {
 	var s saved
 	if json.Unmarshal(raw, &s) != nil || s.W <= 0 || s.H <= 0 || s.Moves != MovesAxis && s.V == nil {
+		return false
+	}
+	// Reject geometrically distorted saved spans immediately; check-miss staleness is handled by Stale().
+	sample := sampleFrom(s)
+	sample.CalErr = nil
+	if err := Assess(sample); err != nil {
+		p.Log(fmt.Sprintf("calibration: ignored saved fit: %v", err))
 		return false
 	}
 	p.reset()
@@ -335,13 +399,18 @@ func (p *Pointer) Calibrate(ctx context.Context) error {
 	if s.W < 100 || s.H < 100 || s.W > 5000 || s.H > 5000 {
 		return ErrNotFound
 	}
+	aspect := p.screenAspect()
+	// Reject a distorted span before it replaces a good fit. A normal span with a
+	// bad sighting is caught later, when the check tap's miss is known.
+	if err := Assess(Sample{W: s.W, H: s.H, Aspect: aspect}); err != nil {
+		return err
+	}
 	p.Span = &s
 	// the corner home leaves the pointer in is not exactly (0, 0): fit it from the same two stops (Pointer.swift)
 	o := [2]float64{a.x - float64(a.units)/float64(s.W), a.y - float64(a.units)/float64(s.H)}
 	if math.Abs(o[0]) > 0.2 || math.Abs(o[1]) > 0.2 { // not a corner: none
 		o = [2]float64{}
 	}
-	aspect := p.screenAspect()
 	p.Quality, p.Aspect, p.Origin, p.Pace, p.far = nil, &aspect, o, p.boardPace(), 0 // the speed gain still holds
 	p.seen = map[string][][2]float64{"x": nil, "y": nil}
 	for _, f := range found { // where each stop landed, in the same terms as dx/dy aim
@@ -404,32 +473,69 @@ func (p *Pointer) probeStops(ctx context.Context, stops []int) ([]stop, error) {
 
 // findPointer wiggles the pointer and finds it anywhere on screen (the span may still be unknown).
 func (p *Pointer) findPointer(ctx context.Context) (Point, bool, error) {
-	// iOS glides the pointer to a new spot over ~1 s, and the first frames arrive ~0.2 s late: a shorter wait took
-	// a frame from before the stop's move as "before" (2026-11-06).
-	p.screen.Settled(ctx, 400*time.Millisecond, 800*time.Millisecond, 3*time.Second)
-	before, sent := p.screen.Frame(), time.Now()
+	// iOS glides the pointer for ~1 s after the stop's move, and a coarse settle grid never sees that
+	// disc. Wait for two consecutive frames to show no pointer-scale motion before probing.
+	if err := p.waitUntilPointerRests(ctx); err != nil {
+		return Point{}, false, err
+	}
+	before := p.screen.Frame()
 	if err := p.send(ctx, "move %d 0", Nudge); err != nil {
 		return Point{}, false, err
 	}
+	if err := p.Sleep(ctx, calProbeRest); err != nil {
+		return Point{}, false, err
+	}
+	sent := time.Now()
 	after := p.screen.Fresh(ctx, sent, FreshWait)
 	if after != nil {
 		p.screen.Settled(ctx, 150*time.Millisecond, 100*time.Millisecond, 600*time.Millisecond)
 		after = p.screen.Frame()
 	}
-	sent = time.Now()
 	if err := p.send(ctx, "move -%d 0", Nudge); err != nil {
 		return Point{}, false, err
 	}
-	var back image.Image
-	if after != nil && p.screen.Fresh(ctx, sent, FreshWait) != nil {
-		p.screen.Settled(ctx, 150*time.Millisecond, 100*time.Millisecond, 600*time.Millisecond)
-		back = p.screen.Frame()
+	if err := p.Sleep(ctx, calProbeRest); err != nil {
+		return Point{}, false, err
+	}
+	sent = time.Now()
+	// No return frame: do not fall back to a two-frame diff. That accepted a clock tick,
+	// a badge, or one frame of a moving background.
+	if after == nil || p.screen.Fresh(ctx, sent, FreshWait) == nil {
+		return Point{}, false, nil
+	}
+	p.screen.Settled(ctx, 150*time.Millisecond, 100*time.Millisecond, 600*time.Millisecond)
+	back := p.screen.Frame()
+	if drifted(before, back) {
+		return Point{}, false, nil
 	}
 	pt, ok := LocateBack(before, after, back, Point{0.5, 0.5}, 0.025, Point{0.5, 0.5})
 	if !ok || pt.X <= 0.03 || pt.X >= 0.97 || pt.Y <= 0.03 || pt.Y >= 0.97 {
 		return Point{}, false, nil
 	}
 	return pt, true, nil
+}
+
+// waitUntilPointerRests sleeps through the glide, then until two frames a gap apart show no
+// pointer-scale motion. After calRestMost it measures anyway; a before/back drift is still rejected.
+func (p *Pointer) waitUntilPointerRests(ctx context.Context) error {
+	start := time.Now()
+	if err := p.Sleep(ctx, calRestLeast); err != nil {
+		return err
+	}
+	deadline := start.Add(calRestMost)
+	for {
+		first := p.screen.Frame()
+		if err := p.Sleep(ctx, calRestGap); err != nil {
+			return err
+		}
+		if dotStill(first, p.screen.Frame()) {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			p.Log("calibration: pointer still moving; measuring anyway")
+			return nil
+		}
+	}
 }
 
 // FinishCalibration: x, y is where the pointer ended up after `home` + `move 200 200` (one point).
@@ -493,19 +599,39 @@ func (p *Pointer) aim(ctx context.Context, x, y float64) error {
 	}
 	if !ok {
 		p.Log(fmt.Sprintf("aim (%.3f, %.3f): pointer not found", x, y))
+		p.lastMove = pointerMove{}
 		return ErrAimNotFound
 	}
 	p.Seen, p.Miss = true, math.Max(math.Abs(found.X-x), math.Abs(found.Y-y))
-	if p.Miss <= MaxMiss { // learn from normal drift only
-		p.far = 0
+	if p.Miss > MaxMiss {
+		p.far++
+		p.Log(fmt.Sprintf("aim (%.3f, %.3f): outlier sighting (%.3f, %.3f) miss %.3f (> %.2f)",
+			x, y, found.X, found.Y, p.Miss, MaxMiss))
+		// Do not blindly chase a wild sighting (which can slam the pointer into a screen edge and
+		// desync p.pos for subsequent taps). If this move was relative to an older tracked position,
+		// re-home and move cleanly to the target instead; if already freshly homed, keep the position
+		// and force the next gesture to re-home.
+		relative := p.moves > 1
+		p.pos = nil
+		if relative {
+			err := p.moveTo(ctx, p.dx(x), p.dy(y), true)
+			// Re-home the next gesture too: this recovery move was not re-verified.
+			p.pos = nil
+			return err
+		}
+		p.lastMove = pointerMove{}
+		return nil
+	}
+	p.far = 0
+	// Learn only from freshly-homed moves with normal low drift, so accumulated relative tracking
+	// error or transient outliers never poison saved calibration files.
+	if p.moves <= 1 && p.Miss <= MaxLearnMiss {
 		p.remember("x", [2]float64{p.Fix(x, "x"), found.X})
 		p.remember("y", [2]float64{p.Fix(y, "y"), found.Y})
 		p.save()
-	} else { // far off: the next gesture starts from the corner again; twice in a row calibrates again (Stale)
-		p.far++
-		p.Log(fmt.Sprintf("aim (%.3f, %.3f): pointer found far off at (%.3f, %.3f)", x, y, found.X, found.Y))
 	}
 	if math.Abs(found.X-x) <= AimTolerance && math.Abs(found.Y-y) <= AimTolerance {
+		p.lastMove = pointerMove{}
 		return nil
 	}
 	mx := int(math.RoundToEven((x - found.X) * float64(p.Span.W)))
@@ -513,29 +639,37 @@ func (p *Pointer) aim(ctx context.Context, x, y float64) error {
 	if err := p.travel(ctx, mx, my); err != nil { // fix this miss right away
 		return err
 	}
-	if p.pos != nil && p.far == 0 {
-		p.pos = &[2]int{p.pos[0] + mx, p.pos[1] + my}
-	} else {
-		p.pos = nil
-	}
+	// A closed-loop correction leaves the pointer out of sync with the open-loop home-origin
+	// model (adding mx/my to p.pos either overshoots past an edge or makes the next open-loop
+	// move undo the correction), so force the next gesture to re-home cleanly.
+	p.pos = nil
+	p.lastMove = pointerMove{dx: mx, dy: my, rehomed: false}
 	return nil
 }
 
 // measure wiggles the pointer and finds it on screen, near the target first, then anywhere.
+// Like findPointer, it waits for the pointer glide to rest and verifies the return frame
+// (before/after/back) so a still-gliding pointer or one-way UI animation is rejected.
 func (p *Pointer) measure(ctx context.Context, x, y float64) (Point, bool, error) {
 	if p.screen == nil || p.Span == nil {
 		return Point{}, false, nil
+	}
+	if err := p.waitUntilPointerRests(ctx); err != nil {
+		return Point{}, false, err
 	}
 	nudge := Nudge
 	if x >= 0.9 { // stay clear of the screen edge
 		nudge = -Nudge
 	}
-	p.screen.Settled(ctx, 150*time.Millisecond, 100*time.Millisecond, 600*time.Millisecond) // pointer at rest
-	before, sent := p.screen.Frame(), time.Now()
+	before := p.screen.Frame()
 	if err := p.send(ctx, "move %d 0", nudge); err != nil {
 		return Point{}, false, err
 	}
-	after := p.screen.Fresh(ctx, sent, 1200*time.Millisecond)
+	if err := p.Sleep(ctx, aimProbeRest); err != nil {
+		return Point{}, false, err
+	}
+	sent := time.Now()
+	after := p.screen.Fresh(ctx, sent, 1500*time.Millisecond)
 	if after != nil {
 		p.screen.Settled(ctx, 100*time.Millisecond, 50*time.Millisecond, 400*time.Millisecond)
 		after = p.screen.Frame()
@@ -543,11 +677,25 @@ func (p *Pointer) measure(ctx context.Context, x, y float64) (Point, bool, error
 	if err := p.send(ctx, "move %d 0", -nudge); err != nil {
 		return Point{}, false, err
 	}
+	if err := p.Sleep(ctx, aimProbeRest); err != nil {
+		return Point{}, false, err
+	}
+	sentBack := time.Now()
+	// Require a verified return frame: a two-frame diff accepted a still-gliding pointer or
+	// a one-way UI transition.
+	if after == nil || p.screen.Fresh(ctx, sentBack, 1500*time.Millisecond) == nil {
+		return Point{}, false, nil
+	}
+	p.screen.Settled(ctx, 100*time.Millisecond, 50*time.Millisecond, 400*time.Millisecond)
+	back := p.screen.Frame()
+	if drifted(before, back) {
+		return Point{}, false, nil
+	}
 	shift := float64(nudge) / float64(p.Span.W)
-	if pt, ok := Locate(before, after, Point{x, y}, shift, Point{0.12, 0.08}); ok {
+	if pt, ok := LocateBack(before, after, back, Point{x, y}, shift, Point{0.12, 0.08}); ok {
 		return pt, true, nil
 	}
-	pt, ok := Locate(before, after, Point{0.5, 0.5}, shift, Point{0.5, 0.5})
+	pt, ok := LocateBack(before, after, back, Point{0.5, 0.5}, shift, Point{0.5, 0.5})
 	return pt, ok, nil
 }
 
@@ -561,6 +709,13 @@ func (p *Pointer) Verify(ctx context.Context, x, y float64) (float64, bool, erro
 		return 0, false, err
 	}
 	e := math.Max(math.Abs(found.X-x), math.Abs(found.Y-y))
+	aspect := 0.0
+	if p.Aspect != nil {
+		aspect = *p.Aspect
+	}
+	if err := Assess(Sample{W: p.Span.W, H: p.Span.H, Aspect: aspect, SeenX: p.seen["x"], SeenY: p.seen["y"], CalErr: &e}); err != nil {
+		return e, true, err
+	}
 	p.Quality = &e
 	return e, true, p.save()
 }
@@ -582,6 +737,7 @@ func (p *Pointer) Fix(t float64, axis string) float64 {
 	if len(pts) < 2 {
 		return t
 	}
+	pts = filterSeenInliers(pts)
 	n := float64(len(pts))
 	mc, mf := 0.0, 0.0
 	for _, v := range pts {
@@ -607,7 +763,57 @@ func (p *Pointer) Fix(t float64, axis string) float64 {
 	return t
 }
 
+// filterSeenInliers drops isolated outlier sightings (e.g. a mid-glide or false dot saved in
+// calibration files) when a strict majority of the remembered samples agree on one valid
+// linear mapping (0.85 < a < 1.15, |b| < 0.15) within seenInlier.
+func filterSeenInliers(pts [][2]float64) [][2]float64 {
+	if len(pts) < 4 {
+		return pts
+	}
+	type line struct{ a, b float64 }
+	cands := make([]line, 0, len(pts)+len(pts)*(len(pts)-1)/2)
+	for _, v := range pts {
+		if b := v[1] - v[0]; math.Abs(b) < 0.15 {
+			cands = append(cands, line{1, b})
+		}
+	}
+	for i := 0; i < len(pts); i++ {
+		for j := i + 1; j < len(pts); j++ {
+			dx := pts[j][0] - pts[i][0]
+			if math.Abs(dx) < 0.05 {
+				continue
+			}
+			a := (pts[j][1] - pts[i][1]) / dx
+			b := pts[i][1] - a*pts[i][0]
+			if a > 0.85 && a < 1.15 && math.Abs(b) < 0.15 {
+				cands = append(cands, line{a, b})
+			}
+		}
+	}
+	var best [][2]float64
+	bestSq := math.Inf(1)
+	for _, c := range cands {
+		var inl [][2]float64
+		sq := 0.0
+		for _, v := range pts {
+			r := v[1] - (c.a*v[0] + c.b)
+			if math.Abs(r) <= seenInlier {
+				inl = append(inl, v)
+				sq += r * r
+			}
+		}
+		if len(inl) > len(best) || (len(inl) == len(best) && sq < bestSq) {
+			best, bestSq = inl, sq
+		}
+	}
+	if len(best) >= 2 && len(best)*2 > len(pts) {
+		return best
+	}
+	return pts
+}
+
 func (p *Pointer) moveTo(ctx context.Context, tx, ty int, rehome bool) error {
+	didRehome := false
 	if l := p.dev.Links(); p.link != l { // new link: a dropped gesture may have left the button down
 		if err := p.send(ctx, "release"); err != nil {
 			return err
@@ -619,13 +825,16 @@ func (p *Pointer) moveTo(ctx context.Context, tx, ty int, rehome bool) error {
 			return err
 		}
 		p.pos, p.moves = &[2]int{0, 0}, 0
+		didRehome = true
 	}
 	x, y := p.pos[0], p.pos[1]
+	dx, dy := tx-x, ty-y
 	p.pos = nil // unknown until the move succeeds
-	if err := p.travel(ctx, tx-x, ty-y); err != nil {
+	if err := p.travel(ctx, dx, dy); err != nil {
 		return err
 	}
 	p.pos, p.moves = &[2]int{tx, ty}, p.moves+1
+	p.lastMove = pointerMove{dx: dx, dy: dy, rehomed: didRehome}
 	return nil
 }
 
@@ -702,6 +911,12 @@ func (p *Pointer) Tap(ctx context.Context, x, y float64, aim, strict bool, count
 		return p.penTap(ctx, x, y, rot, count)
 	}
 	if err := p.Point(ctx, x, y, aim); err != nil && !(errors.Is(err, ErrAimNotFound) && !strict) {
+		return err
+	}
+	// Let BLE HID pointer motion finish before pressing, scaling settle time with travel span
+	// (and re-homing) so UITableView/UIScrollView does not treat the click as a drag.
+	settle := tapSettleDelay(p.lastMove.dx, p.lastMove.dy, p.lastMove.rehomed)
+	if err := p.Sleep(ctx, settle); err != nil {
 		return err
 	}
 	for i := 0; i < max(count, 1); i++ {
