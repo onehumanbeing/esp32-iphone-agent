@@ -99,14 +99,16 @@ data class ReportTarget(val runId: String, val goal: String, val step: Int?, val
 /** The in-app report sheet (Play's AI-generated content policy): reason, comment, optional screenshot. */
 @Composable
 fun ReportDialog(target: ReportTarget, hasShot: Boolean, onSend: (reason: String, comment: String, withShot: Boolean) -> Unit, onClose: () -> Unit) {
-    var reason by remember { mutableStateOf(Report.REASONS.first()) }
+    // Nothing is picked up front, so a report only carries a reason the person chose.
+    var reason by remember { mutableStateOf<String?>(null) }
     var comment by remember { mutableStateOf("") }
     var withShot by remember { mutableStateOf(false) }
     val labels = mapOf(
         "offensive" to R.string.report_offensive, "wrong_action" to R.string.report_wrong,
         "typed_unasked" to R.string.report_typed, "other" to R.string.report_other,
     )
-    Alert(stringResource(R.string.report), onClose, stringResource(R.string.send), { onSend(reason, comment, withShot) }, text = {
+    Alert(stringResource(R.string.report), onClose, stringResource(R.string.send), { reason?.let { onSend(it, comment, withShot) } },
+        confirmEnabled = reason != null, text = {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (target.aiText.isNotEmpty()) Text("“${target.aiText}”", style = Type.footnote, maxLines = 4)
             Report.REASONS.forEach { r ->

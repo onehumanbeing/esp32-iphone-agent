@@ -41,6 +41,7 @@
     <string name="status_needs">Needs you: %1$s. Do it on the phone, then run the task again.</string>
     <string name="status_max_steps">Stopped after %1$d steps without finishing. Try a shorter or clearer task.</string>
     <string name="status_secure">This screen is protected by its app, so Manina can\'t see it. Do this part yourself.</string>
+    <string name="status_secure_xiaomi">Manina can\'t see this screen. On Xiaomi, Redmi and POCO phones, screen sharing protection hides apps like WeChat while the screen is shared: tap the shield chip in the status bar, choose Continue sharing, then run the task again.</string>
     <string name="status_error">Stopped: %1$s</string>
 
     <string name="err_signin">You\'re signed out. Sign in again in Settings, then run the task again.</string>
