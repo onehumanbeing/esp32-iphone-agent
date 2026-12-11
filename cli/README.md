@@ -186,7 +186,10 @@ ESP32AGENT_SIM=$PWD/hardware/tests/sim/cli_sim esp32agent screenshot   # the CLI
 ```
 
 Release: push a tag `cli-vX.Y.Z`; `.github/workflows/cli.yml` builds darwin (cgo, CoreBluetooth), linux and
-windows (pure Go) for amd64/arm64 and uploads the archives with `checksums.txt`. It also leaves a `versions.json`
+windows (pure Go) for amd64/arm64, attests their build provenance (`gh attestation verify <archive> -R
+onehumanbeing/esp32-iphone-agent`) and uploads the archives with `checksums.txt`. The npm package carries the
+archives' SHA-256 in `cli/npm/package.json` `binarySha256` (the release log prints it; CI checks it against the
+release) and its postinstall checks the download against that, not against the release. It also leaves a `versions.json`
 artifact ([format](install/versions.example.json)); merging it into `https://manina.ai/cli/versions.json` is
 manual. `ESP32AGENT_VERSIONS_URL` points `upgrade` and the installers at another list (tests). Installer testing:
 `ESP32AGENT_ARCHIVE=/path/esp32agent_darwin_arm64.tar.gz sh cli/install/install.sh` (checksums.txt next to it).

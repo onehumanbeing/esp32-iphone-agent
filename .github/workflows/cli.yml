@@ -36,6 +36,21 @@ jobs:
         run: uv run ../hardware/tests/sim/test_cli_sim.py
       - run: go vet ./...
       - run: go test -race ./...
+      - name: npm package pins the release's SHA-256 (binarySha256 = checksums of cli-v<binaryVersion>)
+        if: runner.os == 'Linux'
+        working-directory: cli/npm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p 'require("./package.json").binaryVersion')
+          gh release download "cli-v$v" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/rel" -p 'esp32agent_*'
+          node -e '
+            const want = require("./package.json").binarySha256, dir = process.argv[1];
+            const got = Object.fromEntries(require("fs").readdirSync(dir).map((n) =>
+              [n, require("crypto").createHash("sha256").update(require("fs").readFileSync(dir + "/" + n)).digest("hex")]));
+            if (JSON.stringify(Object.entries(want).sort()) !== JSON.stringify(Object.entries(got).sort())) {
+              console.error("binarySha256 does not match the release:\n" + JSON.stringify(got, null, 2)); process.exit(1);
+            }' "$RUNNER_TEMP/rel"
       - name: Cross-compile (CGO off)
         if: runner.os == 'Linux'
         run: |
@@ -101,11 +116,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+      - name: Build provenance (gh attestation verify <archive> -R onehumanbeing/esp32-iphone-agent)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/esp32agent_*
       - name: Checksums and upload
         env:
           GH_TOKEN: ${{ github.token }}
@@ -113,6 +134,8 @@ jobs:
           cd dist
           sha256sum esp32agent_* > checksums.txt
           cat checksums.txt
+          echo "cli/npm/package.json binarySha256:"
+          awk '{ printf "%s    \"%s\": \"%s\"", NR > 1 ? ",\n" : "", $2, $1 } END { print "" }' checksums.txt
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "esp32agent ${GITHUB_REF_NAME#cli-v}" --notes "esp32agent CLI ${GITHUB_REF_NAME#cli-v}. Install: see cli/README.md."
           gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber esp32agent_* checksums.txt
