@@ -70,7 +70,7 @@ To approve every action yourself, override the server in `config.yaml` (a same-n
 mcp_servers:
   esp32agent:
     command: npx
-    args: [-y, esp32agent@0.1.5, mcp]
+    args: [-y, esp32agent@0.1.11, mcp]
     timeout: 120
     trust: untrusted   # Hermes asks before each tap, swipe, type and screenshot
 ```

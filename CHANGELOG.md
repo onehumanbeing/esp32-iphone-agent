@@ -2,6 +2,14 @@
 
 Full changelog with board firmware and every channel: [manina.ai/docs/changelog](https://manina.ai/docs/changelog?ref=github).
 
+## CLI npm `esp32agent` 0.1.11 (binary cli-v0.1.9, dsh plugin 0.1.9)
+
+- npm: the postinstall checks the downloaded binary against the SHA-256 written into the package's own
+  `package.json` (`binarySha256`, frozen per npm version) instead of the release's `checksums.txt`, so a replaced
+  release asset fails the install. CI checks the embedded sums against the release.
+- Release: CLI archives get a build provenance attestation (`actions/attest-build-provenance`).
+- Hermes plugin: `esp32agent@0.1.11`.
+
 ## App 1.0.16 · firmware 0.2.18 (TestFlight)
 
 **The app talks to the nearer server (Singapore or US) and reaches buttons low on the screen sooner.**

@@ -1,8 +1,16 @@
 {
   "name": "esp32agent",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "mcpName": "io.github.onehumanbeing/esp32agent",
   "binaryVersion": "0.1.9",
+  "binarySha256": {
+    "esp32agent_darwin_amd64.tar.gz": "08b09c0d48f318a870e8a3d414f089adbb62a531d213b9fa960793d7ee37b2d5",
+    "esp32agent_darwin_arm64.tar.gz": "366a3a00204de9df04bacad6a6ae8c7560e9dd31f113f5796a0b0b8e6d0dfb8f",
+    "esp32agent_linux_amd64.tar.gz": "25feae4184e3a42aa3b46f6102dd692b6c814647856a653adfa7497ade36d9b8",
+    "esp32agent_linux_arm64.tar.gz": "ef5a6b918235118387c09c3a8eb8565119686218fb3a2567af06e74d9d171d40",
+    "esp32agent_windows_amd64.zip": "2ae177c657715b98bdd6836d23d22e524f08f11118e35e43fad21c7542be4100",
+    "esp32agent_windows_arm64.zip": "50b76a0fd6b95ee625f4d7dfd79b57911c5cf8c553232c4753b5f0fd5d929372"
+  },
   "description": "See and drive an iPhone through an ESP32 Agent board over Bluetooth or Wi-Fi (CLI + MCP server for coding agents)",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/onehumanbeing/esp32-iphone-agent.git", "directory": "cli" },
