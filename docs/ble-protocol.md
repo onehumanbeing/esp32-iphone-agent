@@ -55,6 +55,10 @@ New:
   session sets it. Also from the CLI.
 When the link drops, the board releases all buttons/keys (same as before).
 
+`utype TEXT` is the optional direct Unicode HID command on firmware advertising `"uni":1`, in both USB
+and BLE input modes. It accepts up to 100 UTF-16 units of valid non-NUL UTF-8; see
+[HID Unicode](hid-unicode.md) for report IDs, error/progress semantics and the no-replay rule.
+
 ## status (JSON, one notify per second, must fit one MTU; keep short keys)
 ```json
 {"up":123456,"rst":"power-on","heap":81234,"psram":6200000,"usb":"ok|asleep|off",

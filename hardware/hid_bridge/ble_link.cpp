@@ -12,6 +12,7 @@
 #include "ble_hid_target.h"
 #include "ble_slots.h"
 #include "hid_mode.h"
+#include "src/hid/unicode.h"
 #include <atomic>
 #include <utility>
 #include <esp_heap_caps.h>
@@ -233,7 +234,7 @@ void ble_hid_subscribe(uint16_t handle, bool on) {
   if (slot < 0) return;
   hidSubscribed[slot] = on;
   if (on) ble_hid_claim(handle, true);
-  else ble_hid_disconnected(handle);
+  else ble_hid_release_target(handle);
 }
 #endif
 
@@ -362,7 +363,7 @@ class CharCb : public NimBLECharacteristicCallbacks {
     if (hid_ble() && !ble_hid_allows(ci.getConnHandle())) return;
 #endif
     if (c == netChar) { net_request(v); return; }
-    v.trim();
+    if (unicode_payload(v.c_str(), v.length()) > v.length()) v.trim();
     if (appWorks(v)) appSeenMs = millis() | 1;
     ble_push_cmd(FROM_APP, v.c_str(), v.length());
   }
@@ -746,6 +747,12 @@ void ble_push_cmd(char origin, const char *line, size_t n) {
   if (!n) return;
   cmd.recv = millis();
   memcpy(cmd.line, line, n < sizeof(cmd.line) - 1 ? n : sizeof(cmd.line) - 1);
+  size_t payload = unicode_payload(line, n);
+  if (payload <= n && (n >= sizeof(cmd.line) || memchr(line, 0, n))) {
+    // Never turn a truncated payload into valid shorter text. Queue an invalid UTF-8 payload instead.
+    if (payload + 1 < sizeof(cmd.line)) { cmd.line[payload] = char(0xFF); cmd.line[payload + 1] = 0; }
+    else return;
+  }
   lastCmdMs = millis();
   xQueueSend(cmdQueue, &cmd, 0);  // full queue: the sender times out and retries
 }
