@@ -356,7 +356,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             "stopped" -> context.getString(R.string.status_stopped)
             "needs" -> context.getString(R.string.status_needs, helpText(context, message))
             "max_steps" -> context.getString(R.string.status_max_steps, steps)
-            "secure" -> context.getString(R.string.status_secure)
+            "secure" -> context.getString(if (ai.manina.agent.run.Miui.isXiaomi) R.string.status_secure_xiaomi else R.string.status_secure)
             "board" -> context.getString(R.string.status_board)
             "capture" -> context.getString(R.string.status_capture)
             else -> error?.let { describe(context, it) } ?: context.getString(R.string.status_error, message)

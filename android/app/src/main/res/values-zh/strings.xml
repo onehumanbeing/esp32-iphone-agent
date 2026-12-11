@@ -41,6 +41,7 @@
     <string name="status_needs">需要你来：%1$s。请在手机上完成这一步，然后重新运行任务。</string>
     <string name="status_max_steps">已执行 %1$d 步仍未完成，已停止。试试更短、更明确的任务。</string>
     <string name="status_secure">这个画面受应用保护，Manina 看不到。这一步请你自己来。</string>
+    <string name="status_secure_xiaomi">Manina 看不到这个画面。小米、红米和 POCO 手机的「屏幕共享防护」会在共享屏幕时隐藏微信等应用：点状态栏的「防护中」，选「继续共享」，然后重新运行任务。</string>
     <string name="status_error">已停止：%1$s</string>
 
     <string name="err_signin">登录已失效。请在设置里重新登录，然后重新运行任务。</string>
