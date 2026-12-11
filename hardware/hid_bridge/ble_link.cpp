@@ -27,6 +27,7 @@ extern "C" {
 #include "netcfg.h"
 #include "cli_link.h"
 #include "src/cli/cli_proto.h"
+#include "src/hid/unicode.h"
 #include "logbuf.h"
 
 static_assert(MYNEWT_VAL(MSYS_1_BLOCK_COUNT) == 64 && MYNEWT_VAL(MSYS_1_BLOCK_SIZE) == 320,
@@ -362,7 +363,7 @@ class CharCb : public NimBLECharacteristicCallbacks {
     if (hid_ble() && !ble_hid_allows(ci.getConnHandle())) return;
 #endif
     if (c == netChar) { net_request(v); return; }
-    v.trim();
+    if (!uni_line(v.c_str(), v.length())) v.trim();  // `utype` keeps the spaces at the end of its text
     if (appWorks(v)) appSeenMs = millis() | 1;
     ble_push_cmd(FROM_APP, v.c_str(), v.length());
   }

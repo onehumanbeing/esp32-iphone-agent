@@ -1,5 +1,6 @@
 // Host unit tests for the board's pure-C parts: bplist codec, the GOP buffer / video chunker, and the
-// mirroring keystream, the AirPlay audio packets and sound gate, the CLI link crypto, the app/CLI HID arbiter, the RAM log ring, mouse move pacing.
+// mirroring keystream, the AirPlay audio packets and sound gate, the CLI link crypto, the app/CLI HID arbiter, the RAM log ring, mouse move pacing,
+// `utype`'s UTF-16.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +15,7 @@
 #include "../hid_bridge/src/hid/arbiter.h"
 #include "../hid_bridge/src/hid/pace.h"
 #include "../hid_bridge/src/hid/type_budget.h"
+#include "../hid_bridge/src/hid/unicode.h"
 #include "../hid_bridge/src/log/logring.h"
 #include "mdns.h"  // stubs/: the host stand-in for ESP-IDF mdns
 #include "../hid_bridge/src/airplay/ap_internal.h"
@@ -557,6 +559,67 @@ static void test_heard(void) {
   memcpy(big + HEARD_TEXT - 1, "中", 3);  // split by the cut
   heard_add(&r, 6000, big, sizeof big);
   CHECK(strlen(r.text[(r.next + HEARD_LINES - 1) % HEARD_LINES]) == HEARD_TEXT - 1);
+}
+
+// `utype`: s (len bytes, so a NUL inside counts) gives exactly the units of want, or the error at byte `at`
+static int utf16_is(const char *s, size_t len, int max, int want_n, const uint16_t *want, size_t want_at) {
+  uint16_t out[8];
+  size_t at = 999;
+  int n = uni_utf16(s, len, out, max, &at);
+  if (n != want_n) return 0;
+  if (n < 0) return at == want_at;
+  return n == 0 || !memcmp(out, want, n * sizeof *out);
+}
+
+static void test_unicode(void) {
+  CHECK(utf16_is("", 0, 8, 0, NULL, 0));
+  CHECK(utf16_is("ab c", 4, 8, 4, (const uint16_t[]){'a', 'b', ' ', 'c'}, 0));
+  CHECK(utf16_is("\xC3\xA9", 2, 8, 1, (const uint16_t[]){0xE9}, 0));                          // é
+  CHECK(utf16_is("\xE3\x83\xA1\xE3\x83\xA2", 6, 8, 2, (const uint16_t[]){0x30E1, 0x30E2}, 0));  // メモ
+  CHECK(utf16_is("\xE3\x81\x82\xE3\x81\x82", 6, 8, 2, (const uint16_t[]){0x3042, 0x3042}, 0));  // ああ: the 0 between is the sender's
+  CHECK(utf16_is("\xF0\x9F\x98\x80", 4, 8, 2, (const uint16_t[]){0xD83D, 0xDE00}, 0));        // U+1F600: a surrogate pair
+  CHECK(utf16_is("\xF4\x8F\xBF\xBF", 4, 8, 2, (const uint16_t[]){0xDBFF, 0xDFFF}, 0));        // U+10FFFF, the last
+  CHECK(utf16_is("\xEF\xBF\xBD", 3, 8, 1, (const uint16_t[]){0xFFFD}, 0));
+  // control characters: a line break is `key enter`; NUL, tab, DEL and C1 are refused too
+  CHECK(utf16_is("a\nb", 3, 8, UNI_CONTROL, NULL, 1));
+  CHECK(utf16_is("a\0b", 3, 8, UNI_CONTROL, NULL, 1));
+  CHECK(utf16_is("\t", 1, 8, UNI_CONTROL, NULL, 0));
+  CHECK(utf16_is("ab\x7F", 3, 8, UNI_CONTROL, NULL, 2));
+  CHECK(utf16_is("\xC2\x85", 2, 8, UNI_CONTROL, NULL, 0));                                      // U+0085
+  CHECK(utf16_is("\xC2\xA0", 2, 8, 1, (const uint16_t[]){0xA0}, 0));                            // NBSP is text
+  // malformed UTF-8, at the first byte of the bad character
+  CHECK(utf16_is("a\x80", 2, 8, UNI_BAD_UTF8, NULL, 1));                                         // a stray continuation
+  CHECK(utf16_is("a\xC3", 2, 8, UNI_BAD_UTF8, NULL, 1));                                         // cut off
+  CHECK(utf16_is("\xE3\x83", 2, 8, UNI_BAD_UTF8, NULL, 0));
+  CHECK(utf16_is("\xE3\x41\x82", 3, 8, UNI_BAD_UTF8, NULL, 0));                                 // not a continuation
+  CHECK(utf16_is("\xC0\x80", 2, 8, UNI_BAD_UTF8, NULL, 0));                                     // overlong NUL
+  CHECK(utf16_is("\xE0\x81\x81", 3, 8, UNI_BAD_UTF8, NULL, 0));                                 // overlong 'A'
+  CHECK(utf16_is("\xF0\x8F\xBF\xBF", 4, 8, UNI_BAD_UTF8, NULL, 0));                             // overlong U+FFFF
+  CHECK(utf16_is("\xED\xA0\xBD", 3, 8, UNI_BAD_UTF8, NULL, 0));                                 // a surrogate on its own
+  CHECK(utf16_is("\xF4\x90\x80\x80", 4, 8, UNI_BAD_UTF8, NULL, 0));                             // above U+10FFFF
+  CHECK(utf16_is("\xF5\x80\x80\x80", 4, 8, UNI_BAD_UTF8, NULL, 0));
+  CHECK(utf16_is("\xFF", 1, 8, UNI_BAD_UTF8, NULL, 0));
+  // the room is in units: a pair needs two
+  CHECK(utf16_is("abc", 3, 2, UNI_TOO_LONG, NULL, 2));
+  CHECK(utf16_is("a\xF0\x9F\x98\x80", 5, 2, UNI_TOO_LONG, NULL, 1));
+  CHECK(utf16_is("a\xF0\x9F\x98\x80", 5, 3, 3, (const uint16_t[]){'a', 0xD83D, 0xDE00}, 0));
+  // UNI_MAX_UNITS kana fit, one more does not
+  static char kana[3 * (UNI_MAX_UNITS + 1)];
+  static uint16_t units[UNI_MAX_UNITS];
+  for (int i = 0; i <= UNI_MAX_UNITS; i++) memcpy(kana + 3 * i, "\xE3\x81\x82", 3);
+  size_t at = 0;
+  CHECK(uni_utf16(kana, 3 * UNI_MAX_UNITS, units, UNI_MAX_UNITS, &at) == UNI_MAX_UNITS && units[UNI_MAX_UNITS - 1] == 0x3042);
+  CHECK(uni_utf16(kana, sizeof kana, units, UNI_MAX_UNITS, &at) == UNI_TOO_LONG && at == 3 * UNI_MAX_UNITS);
+  // a `utype` line keeps its spaces; any other line is trimmed as before
+  CHECK(uni_line("12 utype ab ", 12));
+  CHECK(uni_line("1 utype  ", 9));
+  CHECK(uni_line("1 utype ", 8));
+  CHECK(!uni_line("1 utype", 7));
+  CHECK(!uni_line("1 utypes a", 10));
+  CHECK(!uni_line("1 type a ", 9));
+  CHECK(!uni_line("utype a ", 8));
+  CHECK(!uni_line(" utype a ", 9));
+  CHECK(!uni_line("", 0));
 }
 
 static void test_type_budget(void) {
@@ -1257,6 +1320,7 @@ int main(void) {
   test_arbiter();
   test_pace();
   test_type_budget();
+  test_unicode();
   printf(fails ? "%d FAILED\n" : "all tests passed\n", fails);
   return fails != 0;
 }
