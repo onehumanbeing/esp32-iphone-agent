@@ -12,14 +12,23 @@ import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-data class LoginCallback(val email: String, val apiKey: String, val refreshToken: String)
+/**
+ * What the site's /cli/login page posts to /callback, as it does for the Manina CLI: Google and Apple sign-ins send
+ * (state, refresh_token, api_key, email), email and GitHub sign-ins (state, token_kind=manina, session_token, email).
+ * [maninaSession]: [refreshToken] is the site's own session token, not a Firebase one.
+ */
+data class LoginCallback(val email: String, val apiKey: String, val refreshToken: String, val maninaSession: Boolean = false)
 
 class LoginServer {
     val state: String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     private val socket = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10 * 60_000 }
     val port: Int get() = socket.localPort
 
-    fun url(env: Env) = "${env.site}/cli/login?port=$port&state=$state"
+    /**
+     * `kinds`: this app keeps both kinds of sign-in. `from` and `install` ([InstallSource.channel]) only name the channel
+     * (this app, and Play or an APK) to the sign-in page.
+     */
+    fun url(env: Env, install: String) = "${env.site}/cli/login?port=$port&state=$state&kinds=firebase,manina&from=android-app&install=$install"
 
     /** Waits (up to 10 minutes) for the page's post; wrong requests are answered 400 and waited past. */
     suspend fun await(): LoginCallback = withContext(Dispatchers.IO) {
@@ -56,9 +65,10 @@ class LoginServer {
             val form = parseForm(body)
             val got = form["state"] ?: return null
             if (!MessageDigest.isEqual(got.toByteArray(), state.toByteArray())) return null
-            val refresh = form["refresh_token"].orEmpty()
+            val manina = form["token_kind"] == "manina"
+            val refresh = form[if (manina) "session_token" else "refresh_token"].orEmpty()
             if (refresh.isEmpty()) return null
-            return LoginCallback(form["email"].orEmpty(), form["api_key"].orEmpty(), refresh)
+            return LoginCallback(form["email"].orEmpty(), if (manina) "" else form["api_key"].orEmpty(), refresh, manina)
         }
 
         fun parseForm(body: String): Map<String, String> = body.split('&').filter { it.isNotEmpty() }.associate {
