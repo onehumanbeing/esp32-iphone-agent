@@ -453,6 +453,11 @@ extension AppModel {
     /// if the user opened it, wait until they leave. The model never sees or taps this app's own screens.
     func holdWhileInFront() async throws {
         guard !appIsBackgrounded, agent.running, !MockMode.on else { return }
+        if now() - openedInFrontAt < 3 {  // up only to open the next app (AgentLoop.openInFront): it leaves on its own
+            for _ in 0..<20 where !appIsBackgrounded { try await Task.sleep(nanoseconds: 100_000_000) }
+            DebugLog.write("open in front: \(appIsBackgrounded ? "left for the target app" : "still in front after 2 s")")
+            if appIsBackgrounded { return }
+        }
         if let text = pendingClipboard {  // the agent came here for `write`: only a foreground app may set it
             Self.writeLocalClipboard(text)
             clipboardWritten = UIPasteboard.general.hasStrings

@@ -237,6 +237,7 @@ extension AgentLoop {
             if HomeSwipeGuard.onHome(steps, startsOnHome: homeAtStart), try await tapHomeIcon(app) {
                 return ("opened", OpenResult.opened.rawValue)
             }
+            if try await openInFront(app) { return ("opened", OpenResult.opened.rawValue) }
             return ("opened", try await phone.openApp(app).rawValue)
         case "back": return try await backChecked()
         case "wait": return try await waitFor(a).map { ("result", $0) }
@@ -713,5 +714,145 @@ extension AgentLoop {
         // the button left that spot: a later tap there is a plain tap, not another drag from empty content
         assistiveHits.removeAll { AssistiveButton.covers(CGPoint(x: $0.x / 1000, y: $0.y / 1000), tap: button, aspect: screen.aspect) }
         try await Task.sleep(nanoseconds: 400_000_000)  // the button settles against the edge
+    }
+}
+
+/// Opening an app mid-run without Spotlight (2026-12-04). This app runs in the background, and iOS opens another
+/// app's URL only for the app in front. So the agent brings this app up for a moment, and it opens the app's URL the
+/// moment it is in front (AppModel.openTargetInFront): about 2-5 s against about 15 s for Home, Spotlight, typing
+/// and reads. Two ways up, then Spotlight as before:
+/// - the status bar's back link: an app this app opened by URL shows "◀ <this app>" where the time was, so one tap
+///   at the top left; the next app shows it again (each open after the first);
+/// - the Live Activity's card: pulled down from the top left, a tap on it brings this app up (while `opensApp` is
+///   set it opens the app, not the run). For apps that hid the back link (WeChat's launch screen hides the status
+///   bar) or were opened from Spotlight or the Home Screen.
+/// Only for apps with a URL scheme (AppNames.schemeURLs); success is this app saying it opened the URL, not a read.
+extension AgentLoop {
+    func openInFront(_ app: String) async throws -> Bool {
+        guard phone != nil, let screen, screen.live, let url = AppNames.schemeURLs(app).first else { return false }
+        if try await openByBackLink(app, url) { return true }
+        return try await openByCard(app, url)
+    }
+
+    /// Waits up to `seconds` for this app to say it opened the target (AppModel.openedInFrontAt past `mark`).
+    private func openedInFront(since mark: Double, within seconds: Double) async throws -> Bool {
+        let end = now() + seconds
+        while now() < end, openedInFrontAt() <= mark { try await Task.sleep(nanoseconds: 100_000_000) }
+        return openedInFrontAt() > mark
+    }
+
+    func openByBackLink(_ app: String, _ url: URL) async throws -> Bool {
+        guard let phone, let screen, let frame = screen.frame, let image = Vision.image(frame) else { return false }
+        let t0 = now(), mark = openedInFrontAt()
+        func log(_ s: String) { DebugLog.write(String(format: "back-link %@: +%.2fs ", app, now() - t0) + s) }
+        let lines = await UITreeOCR.lines(image, languages: UITreeOCR.languages(for: AppName.current), whole: true)
+        let size = CGSize(width: image.width, height: image.height)
+        guard let spot = Self.backLinkSpot(lines, size: size, appName: AppName.current) else {
+            log("no back link at the top left; the card next")
+            return false
+        }
+        setOpenTarget(url)
+        log(String(format: "tapping the back link at (%.2f, %.2f)", spot.x, spot.y))
+        try await phone.tap(spot.x, spot.y, aim: false)
+        lastActed = now()
+        guard try await openedInFront(since: mark, within: 2.5) else {
+            setOpenTarget(nil)
+            log("this app did not come up (the tap missed the back link?); the card next")
+            return false
+        }
+        _ = await settle()
+        log("opened")
+        return true
+    }
+
+    func openByCard(_ app: String, _ url: URL) async throws -> Bool {
+        guard let phone, let screen else { return false }
+        let t0 = now(), mark = openedInFrontAt()
+        func log(_ s: String) { DebugLog.write(String(format: "card %@: +%.2fs ", app, now() - t0) + s) }
+        func opened(_ how: String) async -> Bool {
+            log("this app opened it (\(how))")
+            lastActed = now()
+            _ = await settle()
+            log("opened")
+            return true
+        }
+        guard setCardOpens(true) else { log("no running Live Activity; Spotlight"); return false }
+        defer { _ = setCardOpens(false) }
+        setOpenTarget(url)
+        try await Task.sleep(nanoseconds: 500_000_000)  // the card's new link reaches the system
+        // to 0.22 of the height iOS did not take it as a pull (2026-12-02); one ending on the card may tap it: counted
+        try await phone.swipe(0.15, 0.003, 0.15, 0.6, hold: false)
+        lastActed = now()
+        // a fixed wait, not a settle: an alarm's or a timer's countdown on its card kept the screen moving and the
+        // settle waited its whole 3 s (2026-12-05); the card is found by its text, so the slide only has to be over
+        try await Task.sleep(nanoseconds: 700_000_000)
+        log("pulled Notification Center down")
+        if try await openedInFront(since: mark, within: 0.1) { return await opened("on the pull") }
+        // Read where the card is, never a fixed spot: other Live Activities (an alarm, a timer, a delivery) sit above
+        // it, and a tap there opened the alarm and the open went to Spotlight (2026-12-05). The card's first line is
+        // the agent's name: a Latin one is found by Vision's fast level (~0.2 s); else the task line, accurately.
+        // Twice: once a tap on the card's name brought nothing up while the same tap worked in the next runs.
+        var taps = 0, reads = 0
+        while taps < 2, reads < 4 {
+            reads += 1
+            guard let spot = await Self.cardSpot(on: screen, agentName: Settings.storedAgentName, task: task) else {
+                log("the card was not read (read \(reads))")
+                try await Task.sleep(nanoseconds: 400_000_000)  // Notification Center may still be sliding in
+                continue
+            }
+            taps += 1
+            let attempt = taps
+            try await phone.tap(spot.point.x, spot.point.y, aim: false)  // a whole line of the card: no aiming (4.8 s)
+            log(String(format: "tapped the card's %@ at (%.2f, %.2f), try %d", spot.what, spot.point.x, spot.point.y, attempt))
+            if try await openedInFront(since: mark, within: attempt == 1 ? 1.5 : 2.0) { return await opened(spot.what) }
+        }
+        setOpenTarget(nil)
+        log("this app did not come up; closing Notification Center, Spotlight")
+        try await phone.homeKey()
+        lastActed = now()
+        _ = await settle()
+        return false
+    }
+
+    /// Where Manina's Live Activity card is in Notification Center: its first line, the agent's name (fast level when
+    /// the name is Latin), else its task line (the first 6 characters, accurate level). nil: not read.
+    static func cardSpot(on screen: ScreenSource, agentName: String, task: String) async -> (point: CGPoint, what: String)? {
+        guard let frame = screen.frame, let image = Vision.image(frame) else { return nil }
+        let size = CGSize(width: image.width, height: image.height)
+        func center(_ box: [Int]) -> CGPoint {
+            CGPoint(x: Double(box[0] + box[2]) / 2 / size.width, y: Double(box[1] + box[3]) / 2 / size.height)
+        }
+        if !agentName.isEmpty, agentName.allSatisfy(\.isASCII) {
+            let lines = await UITreeOCR.lines(image, languages: ["en-US"], whole: true, fast: true)
+            if let line = cardLine(lines, matching: agentName, height: size.height) { return (center(line.box), "name") }
+        }
+        let start = String(task.prefix(6))
+        guard !start.isEmpty else { return nil }
+        let lines = await UITreeOCR.lines(image, languages: UITreeOCR.languages(for: task), whole: true)
+        return cardLine(lines, matching: start, height: size.height).map { (center($0.box), "task line") }
+    }
+
+    /// The first read line that holds `text` (letters and digits only, case folded), below the top 15% of the screen
+    /// (`height`): the card sits under Notification Center's clock. Higher up it was read mid-slide and the tap, the
+    /// slide over, hit AssistiveTouch's button at the top (2026-12-05); the status bar's back link is there too.
+    static func cardLine(_ lines: [(text: String, box: [Int])], matching text: String, height: Double) -> (text: String, box: [Int])? {
+        func fold(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let want = fold(text)
+        guard !want.isEmpty else { return nil }
+        return lines.first { $0.box.count == 4 && Double($0.box[1]) > height * 0.15 && fold($0.text).contains(want) }
+    }
+
+    /// Where the status bar's back link to this app is: at the top left (above 7% of the height, left of 45% of the
+    /// width), its text this app's name ("◀ Manina AI"; OCR may drop the ◀ or read part of the name), or the ◀.
+    static func backLinkSpot(_ lines: [(text: String, box: [Int])], size: CGSize, appName: String) -> CGPoint? {
+        func fold(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let name = fold(appName)
+        guard size.width > 0, size.height > 0, let link = lines.first(where: { line in
+            guard line.box.count == 4, Double(line.box[3]) < size.height * 0.07, Double(line.box[0]) < size.width * 0.45
+            else { return false }
+            let text = fold(line.text)
+            return line.text.contains("◀") || (!name.isEmpty && (text.contains(name) || (text.count >= 4 && name.contains(text))))
+        }) else { return nil }
+        return CGPoint(x: Double(link.box[0] + link.box[2]) / 2 / size.width, y: Double(link.box[1] + link.box[3]) / 2 / size.height)
     }
 }

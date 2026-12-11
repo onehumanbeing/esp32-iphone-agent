@@ -744,4 +744,45 @@ import XCTest
         // Settings on iOS 27: left-aligned search fields low on the screen (measured at 73% and 93%, x 0.18)
         XCTAssertNil(SearchPill.label([("Search", [180, 1452, 320, 1492]), ("Search", [175, 1862, 313, 1902])], size: size))
     }
+
+    /// The status bar's "◀ <this app>" after an open by URL (2026-12-04, 13 Pro: "◀ ESP32 Agent" where the time was).
+    func testTheBackLinkIsFoundAtTheTopLeftByThisAppsName() {
+        let size = CGSize(width: 1170, height: 2532)
+        let withArrow: [(text: String, box: [Int])] = [("◀ ESP32 Agent", [40, 60, 330, 110]), ("备忘录", [400, 200, 760, 260])]
+        let spot = AgentLoop.backLinkSpot(withArrow, size: size, appName: "ESP32 Agent")
+        XCTAssertNotNil(spot)
+        XCTAssertEqual(spot!.x, 185.0 / 1170, accuracy: 0.001)
+        XCTAssertEqual(spot!.y, 85.0 / 2532, accuracy: 0.001)
+        // OCR drops the ◀, or reads part of the name
+        XCTAssertNotNil(AgentLoop.backLinkSpot([("Manina AI", [40, 60, 300, 110])], size: size, appName: "Manina AI"))
+        XCTAssertNotNil(AgentLoop.backLinkSpot([("ESP32 Ag", [40, 60, 260, 110])], size: size, appName: "ESP32 Agent"))
+        // the name further down (a note, a chat) or on the right is not the back link; the time alone is not either
+        XCTAssertNil(AgentLoop.backLinkSpot([("ESP32 Agent", [40, 600, 330, 650])], size: size, appName: "ESP32 Agent"))
+        XCTAssertNil(AgentLoop.backLinkSpot([("ESP32 Agent", [800, 60, 1100, 110])], size: size, appName: "ESP32 Agent"))
+        XCTAssertNil(AgentLoop.backLinkSpot([("15:16", [60, 60, 200, 110])], size: size, appName: "ESP32 Agent"))
+    }
+
+    /// The Live Activity's card opens the run unless the agent is opening an app through it (openByCard).
+    func testTheCardOpensTheAppOnlyWhileTheAgentAsks() {
+        var state = AgentActivityAttributes.ContentState(mood: .idle, step: 0, limit: 0, line: "")
+        XCTAssertNil(state.opensApp)
+        state.opensApp = true
+        XCTAssertEqual(AgentActivityAttributes.openURL.absoluteString, "iphoneagent://open")
+        // an activity from before this field (no key) still decodes
+        let old = try? JSONEncoder().encode(AgentActivityAttributes.ContentState(mood: .idle, step: 1, limit: 300, line: "x"))
+        XCTAssertNotNil(old.flatMap { try? JSONDecoder().decode(AgentActivityAttributes.ContentState.self, from: $0) })
+    }
+
+    /// Notification Center with an alarm's Live Activity above the agent's card (2026-12-05): the card's line is found
+    /// by the agent's name or the task, not by where the card usually is.
+    func testTheCardIsFoundByItsTextNotItsUsualSpot() {
+        let lines: [(text: String, box: [Int])] = [("闹钟", [80, 700, 300, 760]), ("7:00", [800, 700, 1000, 760]),
+                                                  ("ESP32 Agent", [200, 1100, 600, 1150]), ("打开日历，再打开备忘录", [200, 1160, 900, 1220])]
+        XCTAssertEqual(AgentLoop.cardLine(lines, matching: "ESP32 Agent", height: 2532)?.box, [200, 1100, 600, 1150])
+        XCTAssertEqual(AgentLoop.cardLine(lines, matching: "打开日历，再", height: 2532)?.box, [200, 1160, 900, 1220])
+        XCTAssertNil(AgentLoop.cardLine(lines, matching: "Manina AI", height: 2532))
+        XCTAssertNil(AgentLoop.cardLine(lines, matching: "", height: 2532))
+        // read at the very top (the card mid-slide, the status bar's back link): not the card (2026-12-05)
+        XCTAssertNil(AgentLoop.cardLine([("打开日历，再打开备忘录", [300, 120, 900, 180])], matching: "打开日历，再", height: 2532))
+    }
 }

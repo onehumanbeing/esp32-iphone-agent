@@ -117,7 +117,8 @@ private struct CountRing: View {
 
 /// Standby opens the quick task sheet; anything else its run.
 private func link(_ context: ActivityViewContext<AgentActivityAttributes>) -> URL {
-    context.state.phase == .standby ? AgentActivityAttributes.quickURL : AgentActivityAttributes.url(run: context.attributes.runID)
+    if context.state.opensApp == true { return AgentActivityAttributes.openURL }  // the agent opening an app through it
+    return context.state.phase == .standby ? AgentActivityAttributes.quickURL : AgentActivityAttributes.url(run: context.attributes.runID)
 }
 
 /// "3/12" while running, 3-2-1 before a recording, the elapsed time while recording.
