@@ -192,6 +192,7 @@ import UIKit
         pointer = Pointer(device: board.commands, calibrationFile: support.appendingPathComponent("calibration.json"),
                           screen: screen)
         agent = AgentLoop(phone: pointer, screen: screen, actor: nil, planner: nil, trace: traces)
+        agent.boardUnicode = { [weak self] in self?.board.status?.unicodeTyping == true }
         PhoneMouse.start()
         MainLag.shared.start()
         OSUpdate.note()
@@ -220,6 +221,7 @@ import UIKit
         }
         pointer.locate = { [weak self] jpeg in await self?.locatePointer(jpeg) }
         pointer.ownAppInFront = { [weak self] in self.map { !$0.appIsBackgrounded } ?? false }
+        pointer.boardUnicode = { [weak self] in self?.board.status?.unicodeTyping == true }
         pointer.openByScheme = { [weak self] in await self?.openByScheme($0) ?? false }
         // Lines come from any thread (a firmware check, MetricKit's crash report): hop to the main actor when
         // needed instead of asserting, which crashed build 24 and then every launch that got the report.

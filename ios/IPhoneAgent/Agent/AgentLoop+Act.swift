@@ -168,6 +168,8 @@ extension AgentLoop {
                 DebugLog.write("type: \"\(text)\" is part of the text the last type put in the field whole; not typed again")
                 return ("result", note)
             }
+            // non-ASCII through the board's Unicode report when it has one and the switch is on; nil: the ways below
+            if let typed = try await typeWithBoardUnicode(text) { return typed }
             if Scripts.needsPaste(text) {  // the board can't type it
                 let note = try await pasteInstead(text)
                 typeStats.pasted(note, pinyin: false)
