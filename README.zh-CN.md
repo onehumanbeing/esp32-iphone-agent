@@ -22,12 +22,12 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
   <b>一个像人一样操作真 iPhone 的 AI Agent。</b><br>
   一块约 40 元的 ESP32-S3 板子当它的眼睛（AirPlay）和手（USB 或蓝牙键鼠）。不越狱，不用电脑，开源。<br>
   <b>从 iPhone 8 到最新款 iPhone 都能用（iOS 16.4+），安卓 6.0 及以上也支持。</b><br>
-  <a href="https://manina.ai/llm?utm_source=github"><b>浏览器在线试玩 Manina-4B → manina.ai/llm</b></a>
+  <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent"><b>浏览器在线试玩 Manina-4B → manina.ai/llm</b></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers"><img src="https://img.shields.io/github/stars/onehumanbeing/esp32-iphone-agent?style=flat-square&color=111111&logo=github" alt="GitHub stars"></a>
-  <a href="https://manina.ai/llm?utm_source=github"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%8E%A9-manina.ai%2Fllm-111111?style=flat-square" alt="浏览器在线试玩 Manina-4B"></a>
+  <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%8E%A9-manina.ai%2Fllm-111111?style=flat-square" alt="浏览器在线试玩 Manina-4B"></a>
   <a href="https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20HF-Manina--4B--HD--1.0-111111?style=flat-square" alt="Hugging Face Model: Manina-4B-HD-1.0"></a>
   <a href="https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%94%A8-111111?style=flat-square" alt="Hugging Face Demo Space"></a>
   <a href="https://arxiv.org/abs/2612.00985"><img src="https://img.shields.io/badge/arXiv-2612.00985-111111?style=flat-square" alt="arXiv: 2612.00985"></a>
@@ -57,6 +57,20 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
   <sub><b>媒体报道</b> <a href="https://hackaday.com/2026/10/14/ai-controls-iphone-via-esp32/">Hackaday</a> · <a href="https://www.digitaltrends.com/phones/a-7-board-lets-an-ai-control-an-iphone-without-jailbreaking-it/">Digital Trends</a> · <a href="https://github.com/ruanyf/weekly/blob/master/docs/issue-415.md">阮一峰《科技爱好者周刊》#415</a> · <a href="https://x.com/seeedstudio/status/2112166890818986187">Seeed Studio</a> &nbsp;|&nbsp; <a href="https://x.com/iamhenryyuan">X @iamhenryyuan</a> · <a href="https://www.xiaohongshu.com/user/profile/5eb444030000000001000194">小红书 袁老板讲黑客松</a> · <a href="https://manina.ai/zh?ref=github">manina.ai</a></sub><br>
   <sub><b>使用指南：</b> <a href="https://manina.ai/zh/ai-control-iphone?ref=github">让 AI 操作 iPhone</a> · <a href="https://manina.ai/zh/iphone-mcp?ref=github">iPhone MCP 服务器</a> · <a href="https://manina.ai/zh/claude-code-iphone?ref=github">用 Claude Code 控制 iPhone</a> · <a href="https://manina.ai/zh/iphone-automation-without-jailbreak?ref=github">不越狱的 iPhone 自动化</a></sub>
 </p>
+
+## 快速上手：5 行代码定位一个元素
+
+先在 [manina.ai/llm](https://manina.ai/llm?utm_source=github&utm_medium=readme&utm_content=esp32-iphone-agent) 拿一个 API key，再把截图和一句话描述的目标发给 `POST /v1/locate`：
+
+```python
+import base64, requests
+img = base64.b64encode(open("screenshot.png", "rb").read()).decode()
+r = requests.post("https://llm.manina.ai/v1/locate", json={"image": img, "text": "蓝色的登录按钮"},
+                  headers={"Authorization": "Bearer hsk_live_..."}).json()
+print(r["point"] if r["on_screen"] else "不在屏幕上")  # {'x': 1203, 'y': 330}
+```
+
+`point` 是点击位置，单位是你发送的截图的像素；`on_screen` 为 `false` 时不要点。每次成功应答 $0.0003，出错不收费，注册送 $0.10 额度。完整说明：[Locate API](https://manina.ai/zh/docs/api-locate)。
 
 ## 手机操作模型与近期亮点
 
