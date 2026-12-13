@@ -22,12 +22,12 @@ AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, p
   <b>An AI agent that uses a real iPhone like a person.</b><br>
   A $7 ESP32-S3 board is its eyes (AirPlay) and hands (USB or Bluetooth HID). No jailbreak, no computer, open source.<br>
   <b>Works on every iPhone from iPhone 8 to the latest (iOS 16.4+) and on Android 6.0+.</b><br>
-  <a href="https://manina.ai/llm?utm_source=github"><b>Try Manina-4B in browser → manina.ai/llm</b></a>
+  <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent"><b>Try Manina-4B in browser → manina.ai/llm</b></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers"><img src="https://img.shields.io/github/stars/onehumanbeing/esp32-iphone-agent?style=flat-square&color=111111&logo=github" alt="GitHub stars"></a>
-  <a href="https://manina.ai/llm?utm_source=github"><img src="https://img.shields.io/badge/Try%20in%20Browser-manina.ai%2Fllm-111111?style=flat-square" alt="Try Manina-4B in Browser"></a>
+  <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent"><img src="https://img.shields.io/badge/Try%20in%20Browser-manina.ai%2Fllm-111111?style=flat-square" alt="Try Manina-4B in Browser"></a>
   <a href="https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20HF-Manina--4B--HD--1.0-111111?style=flat-square" alt="Hugging Face Model: Manina-4B-HD-1.0"></a>
   <a href="https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-Live%20Demo-111111?style=flat-square" alt="Hugging Face Demo Space"></a>
   <a href="https://arxiv.org/abs/2612.00985"><img src="https://img.shields.io/badge/arXiv-2612.00985-111111?style=flat-square" alt="arXiv: 2612.00985"></a>
@@ -57,6 +57,20 @@ AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, p
   <sub><b>Featured on</b> <a href="https://hackaday.com/2026/10/14/ai-controls-iphone-via-esp32/">Hackaday</a> · <a href="https://www.digitaltrends.com/phones/a-7-board-lets-an-ai-control-an-iphone-without-jailbreaking-it/">Digital Trends</a> · <a href="https://github.com/ruanyf/weekly/blob/master/docs/issue-415.md">Ruanyf Weekly #415</a> · <a href="https://x.com/seeedstudio/status/2112166890818986187">Seeed Studio</a> &nbsp;|&nbsp; <a href="https://x.com/iamhenryyuan">X @iamhenryyuan</a> · <a href="https://www.xiaohongshu.com/user/profile/5eb444030000000001000194">Xiaohongshu</a> · <a href="https://manina.ai/?ref=github">manina.ai</a></sub><br>
   <sub><b>Guides:</b> <a href="https://manina.ai/ai-control-iphone?ref=github">Let an AI control an iPhone</a> · <a href="https://manina.ai/iphone-mcp?ref=github">iPhone MCP server</a> · <a href="https://manina.ai/claude-code-iphone?ref=github">Claude Code on iPhone</a> · <a href="https://manina.ai/iphone-automation-without-jailbreak?ref=github">iPhone automation without jailbreak</a></sub>
 </p>
+
+## Quickstart: locate an element in 5 lines
+
+Get an API key at [manina.ai/llm](https://manina.ai/llm?utm_source=github&utm_medium=readme&utm_content=esp32-iphone-agent), then send a screenshot and a plain-language target to `POST /v1/locate`:
+
+```python
+import base64, requests
+img = base64.b64encode(open("screenshot.png", "rb").read()).decode()
+r = requests.post("https://llm.manina.ai/v1/locate", json={"image": img, "text": "blue Login button"},
+                  headers={"Authorization": "Bearer hsk_live_..."}).json()
+print(r["point"] if r["on_screen"] else "not on screen")  # {'x': 1203, 'y': 330}
+```
+
+`point` is the tap point in the pixels of the screenshot you sent; don't tap when `on_screen` is `false`. $0.0003 per answered call, errors free, $0.10 signup credit. Full reference: [Locate API](https://manina.ai/docs/api-locate).
 
 ## Phone-Use Models & Recent Highlights
 
