@@ -11,8 +11,9 @@
 <p align="center"><img src="docs/cover.png" alt="Manina AI 安卓版" width="640"></p>
 
 <p align="center">
+  <a href="https://play.google.com/store/apps/details?id=ai.manina.agent"><img src="https://img.shields.io/badge/Google%20Play-Manina%20AI-111111?style=for-the-badge&logo=googleplay&logoColor=white" alt="Google Play 下载"></a>
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.9/manina-ai-android-0.2.9-oss.apk"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-0.2.9-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
-  <sub>开源版，Android 6.0 及以上，需要配你自己的模型服务商 key（设置 › 模型）。不用 key 的 Google Play 版正在审核。</sub>
+  <sub>Google Play 版（Android 7.0+）：内置 Manina AI Free，免账号、不用 key。开源版 APK（Android 6.0+）：配你自己的模型服务商 key（设置 › 模型）。</sub>
 </p>
 
 <p align="center">
@@ -20,7 +21,7 @@
   &nbsp;<a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers"><img src="https://img.shields.io/github/stars/onehumanbeing/esp32-iphone-agent?style=flat-square&color=111111&logo=github" alt="GitHub stars"></a>
 </p>
 
-> 安卓版由 AI 编程助手基于 iOS 版几乎一次移植出来，再在真机上测试。遇到 bug 请开 issue 并附上那次运行的 trace（记录 › 某次运行 › ⋯ › 导出 trace），我们来分析。Google Play 版正在审核。
+> 安卓版由 AI 编程助手基于 iOS 版几乎一次移植出来，再在真机上测试。遇到 bug 请开 issue 并附上那次运行的 trace（记录 › 某次运行 › ⋯ › 导出 trace），我们来分析。已正式上架 [Google Play](https://play.google.com/store/apps/details?id=ai.manina.agent)。
 
 ## 这是什么
 
@@ -56,7 +57,7 @@
 
 ## 快速上手
 
-1. [下载 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.9/manina-ai-android-0.2.9-oss.apk)，在手机上打开安装（系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。Google Play 版上架后也可以直接装。
+1. 在 **[Google Play](https://play.google.com/store/apps/details?id=ai.manina.agent)** 安装 **Manina AI**（Android 7.0+，免 key），或[下载开源版 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.9/manina-ai-android-0.2.9-oss.apk)（Android 6.0+，系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。
 2. 打开它，阅读说明后点 **同意并继续**。
 3. **设置 › 模型**：选一个服务商，填它的 key（Play 版不需要）。
 4. **设置 › 板子 › 配对板子**：在手机旁打开板子，在 Android 的列表里选中并确认。App 会检查 Android 是否把它连接成指针和键盘。
