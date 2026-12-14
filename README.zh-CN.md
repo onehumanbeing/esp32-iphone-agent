@@ -27,6 +27,8 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 
 <p align="center">
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers"><img src="https://img.shields.io/github/stars/onehumanbeing/esp32-iphone-agent?style=flat-square&color=111111&logo=github" alt="GitHub stars"></a>
+  <a href="https://apps.apple.com/app/manina-ai/id6822927873"><img src="https://img.shields.io/badge/App%20Store-Manina%20AI-111111?style=flat-square&logo=apple&logoColor=white" alt="App Store 下载 Manina AI"></a>
+  <a href="https://play.google.com/store/apps/details?id=ai.manina.agent"><img src="https://img.shields.io/badge/Google%20Play-Manina%20AI-111111?style=flat-square&logo=googleplay&logoColor=white" alt="Google Play 下载 Manina AI"></a>
   <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%8E%A9-manina.ai%2Fllm-111111?style=flat-square" alt="浏览器在线试玩 Manina-4B"></a>
   <a href="https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20HF-Manina--4B--HD--1.0-111111?style=flat-square" alt="Hugging Face Model: Manina-4B-HD-1.0"></a>
   <a href="https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%94%A8-111111?style=flat-square" alt="Hugging Face Demo Space"></a>
@@ -49,7 +51,7 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
 
 | 1. 买板子 | 2. 网页一键烧录 | 3. 装 App |
 |---|---|---|
-| 推荐 Seeed Studio XIAO ESP32S3 标准版，带外置天线（约 40 元，非 Sense），支持网页一键烧录；Plus 也能用，但需要[本地烧录](#build-from-source)。<br>**[买哪块板子 →](https://manina.ai/zh/where-to-buy-esp32?from=github)** | 插上电脑，用 Chrome 或 Edge 网页直刷，零工具安装。<br>**[烧录板子 →](https://manina.ai/zh/install?from=github)** | 安装 **ESP32 Agent**，跟着四步引导完成配对。<br>**[在 TestFlight 安装 →](https://testflight.apple.com/join/1xQHgJcA)** |
+| 推荐 Seeed Studio XIAO ESP32S3 标准版，带外置天线（约 40 元，非 Sense），支持网页一键烧录；Plus 也能用，但需要[本地烧录](#build-from-source)。<br>**[买哪块板子 →](https://manina.ai/zh/where-to-buy-esp32?from=github)** | 插上电脑，用 Chrome 或 Edge 网页直刷，零工具安装。<br>**[烧录板子 →](https://manina.ai/zh/install?from=github)** | 安装 **Manina AI**，跟着引导完成配对。<br>**[App Store →](https://apps.apple.com/app/manina-ai/id6822927873)** · **[Google Play →](https://play.google.com/store/apps/details?id=ai.manina.agent)** · [TestFlight（公测）](https://testflight.apple.com/join/1xQHgJcA) |
 
 <p align="center">
   <sub>不想刷板子？<a href="https://manina.ai/zh/hardware?from=github">即插即用硬件等候名单</a> · <a href="https://manina.ai/zh/esp32-iphone-agent-setup?ref=github">图文设置指南</a> · <a href="https://manina.ai/zh/docs?ref=github">文档</a> · <a href="https://manina.ai/zh/docs/changelog?ref=github">更新记录</a> · <a href="https://manina.ai/zh/troubleshooting?ref=github">常见问题排查</a></sub><br>
@@ -79,7 +81,7 @@ print(r["point"] if r["on_screen"] else "不在屏幕上")  # {'x': 1203, 'y': 3
 | **Manina&#8209;4B&#8209;HD&#8209;1.0** | **开放权重 4B 定位模型**（基于 [`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B)，全程 0 用户数据）。单次前向（`<= 1,280` 视觉 token，无裁剪放大）：`ScreenSpot-v2 mobile` 得 **485 / 501 (96.81%)**（无文字图标 **93.36%**；公开榜仅两款 72B 更高），全集 1,272 题得 **1,198 / 1,272 (94.18%)**（`support_kl`）/ **1,200 / 1,272 (94.34%)**（`support_kl_iou`）。 | [🤗&nbsp;模型权重](https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[🤗&nbsp;在线&nbsp;Demo](https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📄&nbsp;arXiv&nbsp;论文](https://arxiv.org/abs/2612.00985) |
 | **Manina&#8209;4B&#8209;Lite&#8209;1.0** | **线上极速定位与动作引擎**（640 token）：A100 服务端 P50 延迟 **`84 ms /v1/locate · 113 ms /v1/act`**，已在 2,250+ TestFlight 用户中承担 50% 以上实时动作步。支持网页 Playground USB 直连安卓或搭配 ESP32-S3 控 iPhone（`npm i -g esp32agent`；终端里用 [**Manina CLI**](https://github.com/Manina-AI/manina)：`npm i -g manina`）。 | [⚡&nbsp;Playground](https://manina.ai/zh?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📖&nbsp;API&nbsp;文档](https://manina.ai/zh/docs?ref=github) |
 
-- **安卓 App（[`android/`](android/)）。** 同一套 Agent 跑在 Android 6.0+ 上（Google Play 版需 Android 7.0+，免登录内置免费 AI 线路）：板子做蓝牙键鼠/触控笔，App 本机直接截屏。
+- **安卓 App（[`android/`](android/)）。** 同一套 Agent 跑在 Android 6.0+ 上（[Google Play](https://play.google.com/store/apps/details?id=ai.manina.agent) 版需 Android 7.0+，免登录内置免费 AI 线路）：板子做蓝牙键鼠/触控笔，App 本机直接截屏。
 - **有线 USB / 无线蓝牙双模（App 1.0.8+，固件 v0.2.7+）。** 在 App 内一键切换 USB 或蓝牙键鼠；蓝牙模式下板子独立供电，Lightning 机型无需相机转换器（基于 [@cy41](https://github.com/cy41) 的贡献 [#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94)）。
 - **听见声音与长任务回放。** 板子转发 AirPlay 音频由 iPhone 本机转文字，可做听力题与语音交互（[原理](https://manina.ai/zh/docs/listen?ref=github)）；内置免费体验线（也可换任意 OpenAI 兼容视觉 Key），支持无限步数断点续跑与逐帧轨迹回放。
 
@@ -90,7 +92,7 @@ print(r["point"] if r["on_screen"] else "不在屏幕上")  # {'x': 1203, 'y': 3
 | | **ESP32 iPhone Agent** | 依赖电脑的方案<br><sub>WebDriverAgent、CoreDevice、idevice</sub> |
 |---|---|---|
 | **需要什么** | **一台 iPhone + 一块约 40 元的板子** | Mac 电脑、完整 Xcode、开发工具链 |
-| **首次安装** | **浏览器刷固件 + TestFlight + App 内四步引导** | 终端克隆、编译、装依赖、给辅助 App 签名 |
+| **首次安装** | **浏览器刷固件 + App Store / Google Play + App 内引导** | 终端克隆、编译、装依赖、给辅助 App 签名 |
 | **iPhone 改动** | **仅开启辅助触控（App 逐步引导）** | 开发者模式、USB 信任与配对 |
 | **运行时** | **只要手机，随身带走** | 电脑必须一直开着、连着 |
 | **能力范围** | **人能点的 App 都能用 + 能听手机音频** | 受限于调试接口与无障碍树暴露内容 |
@@ -128,14 +130,14 @@ iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TC
 |---|---|
 | **ESP32-S3 板子** | 推荐 [Seeed Studio XIAO ESP32S3](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) 标准版，带外置天线（8 MB PSRAM；**非** Sense），支持网页一键烧录，约 40–50 元，国内 [淘宝](https://s.click.taobao.com/t?e=m%3D2%26s%3D5GNQUbBw0b9w4vFB6t2Z2ueEDrYVVa647vlx7%2B4h29HRnNAdhLhtk7V42TnPCm2teEE6pIlNigjjdxLr1K0AimO31T8ypyDEYm2mHQYTzQQwMl7hyk9h08yus5Zh%2FD8E8kftjCRdkjxgDdna%2Bd4UzOubit7e5I6oQnPvXdJbe0BoYRlKZTeZhAR%2FZ83zIfaBwrhMSItsiOuwnXkFs%2BymU52Pvj%2B8HiGW1DSrQ7rHBAf3WZV7yuN%2BuQTVKADrMFDIIYULNg46oBA%3D)\*（选 ESP32S3 标准版），海外 [Seeed Studio](https://www.seeedstudio.com/XIAO-ESP32S3-p-5627.html?sensecap_affiliate=MYRJTXl&referring_service=link)\* · [购买指南](https://manina.ai/zh/docs/hardware?ref=github)。**Plus** 也能用，但需要[本地烧录](#build-from-source)（网页烧录暂不支持）。 |
 | **USB-C 数据线** | 短款 USB-C 对 USB-C 数据线，如 [Anker 60W 1 英尺](https://amzn.to/4yvNyvi)\*（蓝牙模式下改接充电头/充电宝）。 |
-| **iPhone** | iOS 18+（App Store 版）或 iOS 16.4+ 配 [TestFlight](https://testflight.apple.com/join/1xQHgJcA) 1.0.9+（含 iPhone 8 / X）。USB-C 直插；Lightning 走蓝牙模式或配相机转换器。 |
+| **iPhone** | iOS 16.4+（[App Store](https://apps.apple.com/app/manina-ai/id6822927873)，含 iPhone 8 / X；抢先体验版见 [TestFlight](https://testflight.apple.com/join/1xQHgJcA)）。USB-C 直插；Lightning 走蓝牙模式或配相机转换器。 |
 | **视觉模型** | 内置免费体验线、[Manina API](https://manina.ai/zh?ref=github)，或任意兼容 OpenAI 接口的视觉模型。 |
 | **3D 打印外壳（可选）** | 适配 XIAO ESP32S3 / Plus 的无螺丝黑白卡扣外壳（零支撑，Bambu AMS `.3mf`）：[`hardware/case/manina-xiao-esp32s3-case.3mf`](hardware/case/manina-xiao-esp32s3-case.3mf) · [MakerWorld](https://makerworld.com/en/models/3780514-manina-ai-case-for-xiao-esp32s3-plus)。 |
 
 <sub>\* 推广链接（淘宝、Seeed Studio、亚马逊联盟）：通过链接购买我们可能获得佣金，你的价格不变。选型、线材与转接头排查见：<a href="https://manina.ai/zh/docs/hardware?ref=github">硬件指南</a> · <a href="https://manina.ai/zh/esp32-iphone-agent-setup?ref=github">安装设置指南</a>。</sub>
 
 1. **网页刷固件：** 用 Chrome 或 Edge 打开 **[manina.ai/zh/install](https://manina.ai/zh/install?ref=github)**，USB 插上板子半分钟刷完。
-2. **安装 App：** 在 iPhone 上加入 **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)** 安装 **ESP32 Agent**。
+2. **安装 App：** 在 **[App Store](https://apps.apple.com/app/manina-ai/id6822927873)**（iOS）或 **[Google Play](https://play.google.com/store/apps/details?id=ai.manina.agent)**（Android）安装 **Manina AI**（抢先公测版见 **[TestFlight](https://testflight.apple.com/join/1xQHgJcA)**）。
 3. **App 内四步引导：** 蓝牙配对 → 控制中心「屏幕镜像」连 *ESP32 Agent* → 开启辅助触控自动校准指针 → 选免费模型线路或填入 API Key。
 4. **开始任务：** 输入目标（如 *“打开设置，进入无线局域网”*）点 **Start**；也支持 Siri、快捷指令、小组件与控制中心触发。
 
@@ -258,7 +260,7 @@ docs/       蓝牙协议 (ble-protocol.md)、轨迹导出、旧版与板型说�
 - **怎么在不越狱、不连 Xcode 的情况下让 AI 操作真 iPhone？** 一块约 40 元的 Seeed Studio XIAO ESP32S3 板子通过 AirPlay 屏幕镜像接收画面，并作为标准 USB 或蓝牙 HID 鼠标键盘配合 iOS 辅助触控点击滑动，原厂系统零改装，脱离电脑独立运行。
 - **怎么让 Claude Code、Codex 或 Cursor 通过 MCP 控制真机 iPhone？** 运行 `claude mcp add esp32agent -- npx -y esp32agent mcp`（或 Codex `codex mcp add esp32agent -- npx -y esp32agent mcp`），蓝牙配对板子（`esp32agent pair`）即可；也可直接将 [`manina.ai/llms.txt`](https://manina.ai/llms.txt) 喂给 AI 助手自动对接。
 - **`Manina-4B-HD-1.0` 和 `Manina-4B-Lite-1.0` 有什么区别？** `Manina-4B-HD-1.0`（`arXiv:2612.00985`）是开放权重的 1,280 视觉 token 单次前向定位模型（`ScreenSpot-v2 mobile` `96.81%`，非商业研究许可）；`Manina-4B-Lite-1.0` 是线上商用极速定位与动作 API（A100 服务端 P50 `84 ms /v1/locate · 113 ms /v1/act`）。App 同时兼容任意 OpenAI 格式视觉接口。
-- **支持 Lightning 老款 iPhone 和安卓手机吗？** 支持：Lightning 机型（TestFlight 支持 `iOS 16.4+`，含 iPhone 8 / X）可用蓝牙无线模式免转接头运行，或配相机转换器走有线；安卓 `6.0+` 可用 [`android/`](android/) App 或在 [Web Playground](https://manina.ai/zh/llm?ref=github) 通过 USB 直接体验。
+- **支持 Lightning 老款 iPhone 和安卓手机吗？** 支持：Lightning 机型（App Store 与 TestFlight 均支持 `iOS 16.4+`，含 iPhone 8 / X）可用蓝牙无线模式免转接头运行，或配相机转换器走有线；安卓 `6.0+` 可用 [`android/`](android/) App（[Google Play](https://play.google.com/store/apps/details?id=ai.manina.agent) 支持 `7.0+`）或在 [Web Playground](https://manina.ai/zh/llm?ref=github) 通过 USB 直接体验。
 
 </details>
 
