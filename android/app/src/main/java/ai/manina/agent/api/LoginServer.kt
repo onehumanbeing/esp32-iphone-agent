@@ -26,9 +26,12 @@ class LoginServer {
 
     /**
      * `kinds`: this app keeps both kinds of sign-in. `from` and `install` ([InstallSource.channel]) only name the channel
-     * (this app, and Play or an APK) to the sign-in page.
+     * (this app, and Play or an APK) to the sign-in page. [zh]: the page in Chinese, as the phone's language is.
      */
-    fun url(env: Env, install: String) = "${env.site}/cli/login?port=$port&state=$state&kinds=firebase,manina&from=android-app&install=$install"
+    fun url(env: Env, install: String, zh: Boolean = false) =
+        "${env.site}${if (zh) "/zh" else ""}/cli/login?port=$port&state=$state&kinds=firebase,manina&from=android-app&install=$install"
+
+    val isOpen: Boolean get() = !socket.isClosed
 
     /** Waits (up to 10 minutes) for the page's post; wrong requests are answered 400 and waited past. */
     suspend fun await(): LoginCallback = withContext(Dispatchers.IO) {

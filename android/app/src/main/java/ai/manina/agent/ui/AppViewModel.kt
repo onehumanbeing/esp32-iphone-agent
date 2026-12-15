@@ -294,8 +294,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         env = e
     }
 
-    /** Starts the CLI's handoff; [open] shows the sign-in page (a Custom Tab). */
+    /**
+     * Starts the CLI's handoff; [open] shows the sign-in page (a Custom Tab). Tapped again while it waits, it opens the
+     * same page again: a new port and state would turn the page already open in the browser into a dead link.
+     */
     fun signIn(open: (String) -> Unit) {
+        val waiting = login
+        if (signingIn && waiting != null && waiting.isOpen && signInJob?.isActive == true) { open(signInUrl(waiting)); return }
         cancelSignIn()
         val server = LoginServer().also { login = it }
         if (ai.manina.agent.BuildConfig.DEBUG) android.util.Log.d("Manina", "signin: port ${server.port} state ${server.state}")
@@ -314,8 +319,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 signingIn = false
             }
         }
-        open(server.url(env, ai.manina.agent.api.InstallSource.of(app)))
+        open(signInUrl(server))
     }
+
+    private fun signInUrl(server: LoginServer) = server.url(env, ai.manina.agent.api.InstallSource.of(app),
+        zh = java.util.Locale.getDefault().language == "zh")
 
     fun cancelSignIn() {
         login?.close()
