@@ -309,9 +309,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val cb = server.await()
                 app.auth.saveAccount(cb)
-                app.auth.bearer() // checks the token now, not at the first task
                 credentials = app.auth.credentials()
                 notice = null
+                // Checks the token now, not at the first task. A refused one signs out again; a slow or unreachable
+                // network keeps the account (the first task asks again): a request that hung used to leave the screen
+                // saying "not signed in" although the account was saved.
+                try { app.auth.bearer() } catch (e: ai.manina.agent.api.SignedOut) {
+                    app.auth.signOut(); credentials = null; throw e
+                } catch (e: java.io.IOException) { /* kept */ }
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) notice = e.message
             } finally {
