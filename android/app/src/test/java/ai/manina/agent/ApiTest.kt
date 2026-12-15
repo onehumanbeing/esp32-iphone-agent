@@ -42,9 +42,12 @@ class ApiTest {
             val url = server.url(Env.LIVE, "apk")
             assertTrue(url, url.startsWith("https://manina.ai/cli/login?port=${server.port}&state=${server.state}&"))
             assertTrue(url, url.endsWith("&kinds=firebase,manina&from=android-app&install=apk"))
+            assertTrue(server.url(Env.LIVE, "apk", zh = true).startsWith("https://manina.ai/zh/cli/login?port=${server.port}&"))
+            assertTrue(server.isOpen)
         } finally {
             server.close()
         }
+        assertFalse(server.isOpen)
     }
 
     @Test fun installChannel() {
