@@ -30,6 +30,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -318,7 +319,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     app.auth.signOut(); credentials = null; throw e
                 } catch (e: java.io.IOException) { /* kept */ }
             } catch (e: Exception) {
-                if (e !is kotlinx.coroutines.CancellationException) notice = e.message
+                // Cancel closes the waiting server, which ends with "Socket closed": not an error to show.
+                if (e !is kotlinx.coroutines.CancellationException && isActive) notice = e.message
             } finally {
                 server.close()
                 signingIn = false
@@ -331,8 +333,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         zh = java.util.Locale.getDefault().language == "zh")
 
     fun cancelSignIn() {
+        signInJob?.cancel() // first, so the closed socket below reads as a cancel
         login?.close()
-        signInJob?.cancel()
         signingIn = false
     }
 

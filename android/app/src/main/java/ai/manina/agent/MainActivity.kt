@@ -49,7 +49,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -383,10 +382,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openTab(url: String) {
-        runCatching { CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url)) }
-            .onFailure { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
-    }
+    private fun openTab(url: String) = ai.manina.agent.ui.Browser.open(this, url)
 
     private fun email(subject: String, body: String) {
         val uri = Uri.parse("mailto:${Links.SUPPORT_EMAIL}?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}")
