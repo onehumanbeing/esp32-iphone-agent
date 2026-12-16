@@ -23,8 +23,8 @@ android {
         applicationId = "ai.manina.agent"
         minSdk = 23
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.2.13"
+        versionCode = 18
+        versionName = "0.2.14"
         // Debug builds' sandbox backend (Settings › Diagnostics), from ~/.gradle/gradle.properties; empty in the public build
         buildConfigField("String", "SANDBOX_SITE", "\"${(findProperty("manina.sandboxSite") ?: "")}\"")
         buildConfigField("String", "SANDBOX_API", "\"${(findProperty("manina.sandboxApi") ?: "")}\"")

@@ -45,11 +45,13 @@ object HidCommands {
     val BACK: List<String> = listOf(key("esc"))
 
     /**
-     * Home: Meta+Enter (measured on the Mi Note, Android 6, BLE HID). The consumer `homescreen` key is refused over
-     * Bluetooth HID by the firmware, so it isn't sent. Tried in order until one answers ok; after that the app starts
-     * the launcher itself.
+     * Home: Alt+Escape. Android's Generic.kcm falls back to HOME for Escape with Alt (or Meta) held; checked on our
+     * test phone (Android 13). Never the Meta (Windows/Command) key: newer Android versions and vendor skins give it
+     * system actions of their own (the assistant, all apps, the keyboard shortcut help). The consumer `homescreen`
+     * key is refused over Bluetooth HID by the firmware, so it isn't sent. Tried in order until one answers ok;
+     * after that the app starts the launcher itself.
      */
-    val HOME: List<String> = listOf(key("cmd+enter"))
+    val HOME: List<String> = listOf(key("alt+esc"))
 
     /** ASCII the board's US keyboard can type (printable 0x20..0x7e). Anything else goes through the clipboard. */
     fun isTypable(text: String) = text.isNotEmpty() && text.all { it in ' '..'~' }

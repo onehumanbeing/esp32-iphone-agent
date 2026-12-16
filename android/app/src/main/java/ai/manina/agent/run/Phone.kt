@@ -8,6 +8,7 @@ import ai.manina.agent.board.Board
 import ai.manina.agent.board.Coords
 import ai.manina.agent.capture.ScreenCapture
 import ai.manina.agent.capture.Shot
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -66,6 +67,9 @@ class BoardPhone(
     override suspend fun back() = board.back()
 
     override suspend fun home() {
+        // Manina itself in front (a run's start): start the launcher, no key. Its own text field may have the
+        // keyboard up, and the keyboard can take a key before the system does.
+        if (inFront()) { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)); return }
         if (board.home()) return
         // The board's keys were all refused: start the launcher ourselves.
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
@@ -83,6 +87,12 @@ class BoardPhone(
         // scrolled down, "我的设备" wasn't there and the run handed back; Redmi Note 11, Android 12).
         startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
         return true
+    }
+
+    private fun inFront(): Boolean {
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     private suspend fun startActivity(intent: Intent) = withContext(Dispatchers.Main) {
