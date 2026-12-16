@@ -3,6 +3,7 @@
 // ("Try without a board") only tells the person what to do and waits for Next: no input of any kind.
 package ai.manina.agent.run
 
+import ai.manina.agent.act.appInText
 import ai.manina.agent.act.matchInstalled
 import ai.manina.agent.board.Board
 import ai.manina.agent.board.Coords
@@ -28,6 +29,8 @@ interface Phone {
     /** Opens the app with this name; false when no installed app matches. */
     suspend fun open(app: String): Boolean
     fun isInstalled(app: String): Boolean
+    /** The installed app [text] names (a goal), or "". */
+    fun appIn(text: String): String = ""
     /** A planner clock line ("设置闹钟 07:30"): the clock's editor with that time; false when the phone can't. */
     suspend fun setClock(line: ClockLine): Boolean = false
     /** Lets go of everything the board holds (task end, stop, failure). */
@@ -78,6 +81,7 @@ class BoardPhone(
     override suspend fun type(text: String) = board.type(text)
 
     override fun isInstalled(app: String) = matchInstalled(app, apps) != null
+    override fun appIn(text: String) = appInText(text, apps)
 
     override suspend fun open(app: String): Boolean {
         val pkg = matchInstalled(app, apps) ?: return false
@@ -134,6 +138,7 @@ class GuidePhone(
     override suspend fun type(text: String) = ask("type", text)
     override suspend fun open(app: String): Boolean { ask("open", app); return true }
     override fun isInstalled(app: String) = matchInstalled(app, apps) != null
+    override fun appIn(text: String) = appInText(text, apps)
     override suspend fun reset() {}
 }
 

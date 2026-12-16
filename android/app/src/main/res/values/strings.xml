@@ -114,6 +114,8 @@
     <string name="notif_channel_guide">Next step (without a board)</string>
     <string name="status_board">Stopped: the board disconnected. Check it is on and near the phone, then run the task again.</string>
     <string name="status_capture">Stopped: screen sharing ended (the phone locked, or sharing was stopped).</string>
+    <string name="reshare_title">Screen sharing stopped. The task is waiting.</string>
+    <string name="reshare_detail">The phone locked, or sharing was ended. Tap here and share the entire screen again: the task goes on where it was.</string>
     <string name="task_consent_title">Start this task?</string>
     <string name="task_consent">Screenshots of what you share will be sent to Manina\'s AI service while the task runs, and your board will tap and type. Android will ask you to choose what to share next.</string>
     <string name="task_consent_guide">Screenshots of what you share will be sent to Manina\'s AI service while the task runs. Manina only shows the steps; you tap them. Android will ask you to choose what to share next.</string>

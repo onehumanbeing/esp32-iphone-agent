@@ -71,6 +71,8 @@ class TaskService : Service() {
         private const val CHANNEL_GUIDE = RunNotices.CHANNEL_GUIDE
         private const val ID_RUNNING = 1
         private const val ID_JEV = 5 // 2 finished, 3 health (RunNotices), 4 recording ready
+        private const val ID_RESHARE = 7
+        const val ACTION_RESHARE = "ai.manina.agent.RESHARE"
         const val EXTRA_GOAL = "goal"
         const val EXTRA_NO_BOARD = "no_board"
         const val EXTRA_STEPS = "steps"
@@ -93,6 +95,13 @@ class TaskService : Service() {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
         }
 
+        /** The person shared the screen again after it stopped mid-task: the run goes on with this consent. */
+        fun reshare(context: Context, resultCode: Int, data: Intent) {
+            val i = Intent(context, TaskService::class.java).setAction(ACTION_RESHARE)
+                .putExtra(EXTRA_RESULT_CODE, resultCode).putExtra(EXTRA_RESULT_DATA, data)
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
+        }
+
         fun stop(context: Context) {
             context.startService(Intent(context, TaskService::class.java).setAction(ACTION_STOP))
         }
@@ -111,6 +120,9 @@ class TaskService : Service() {
     /** Why the run was cancelled from outside the loop: board, capture (else the person's Stop). */
     @Volatile private var cause = ""
     private var loop: RunLoop? = null
+    private var capture: ScreenCapture? = null
+    /** Unattended: how long a stopped share may wait for the person before the run ends blind. */
+    private var shareTimeout: Job? = null
     private var health: HealthWatch? = null
 
     /** Pause holds the run before its next step; the notification and the run card both toggle it. */
@@ -176,6 +188,7 @@ class TaskService : Service() {
             ACTION_NEXT -> { TaskBus.next.trySend(Unit); return START_NOT_STICKY }
             ACTION_PAUSE -> { setPaused(!TaskBus.paused.value); return START_NOT_STICKY }
             ACTION_ANSWER -> { TaskBus.answer.trySend(intent.getStringExtra(EXTRA_ANSWER) ?: "resume"); return START_NOT_STICKY }
+            ACTION_RESHARE -> { reshare(intent); return START_NOT_STICKY }
         }
         val g = intent?.getStringExtra(EXTRA_GOAL)
         @Suppress("DEPRECATION")
@@ -212,7 +225,8 @@ class TaskService : Service() {
         TaskBus.shots.clear()
         try {
             if (capture == null) throw IllegalStateException("screen capture wasn't allowed")
-            capture.onStop = { cause = "capture"; job?.cancel() }
+            this.capture = capture
+            capture.onStop = ::shareStopped
             capture.start()
             phone = if (noBoard) guidePhone(capture) else boardPhone(app, board, capture)
             val nm = getSystemService(NotificationManager::class.java)
@@ -264,6 +278,9 @@ class TaskService : Service() {
             health = null
             TaskBus.paused.value = false
             video?.cancel()
+            shareTimeout?.cancel(); shareTimeout = null
+            RunNotices.cancel(this@TaskService, ID_RESHARE)
+            this@TaskService.capture = null
             capture?.stop()
             runCatching { ocr?.close() }
             if (!noBoard) board.close()
@@ -271,6 +288,55 @@ class TaskService : Service() {
             @Suppress("DEPRECATION") stopForeground(true)
             stopSelf()
         }
+    }
+
+    /**
+     * Sharing stopped mid-task (the phone locked while the run waited, or the person ended it): the run waits for the
+     * person to share again (a tap on the notification) instead of ending blind. Unattended it waits as long as a
+     * question does, then ends as before.
+     */
+    private fun shareStopped() {
+        val c = capture ?: return
+        if (job == null) return
+        c.awaitingShare = true
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val again = PendingIntent.getActivity(this, 7, Intent(this, MainActivity::class.java).setAction(ACTION_RESHARE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
+        val detail = getString(R.string.reshare_detail)
+        val b = RunNotices.builder(this, CHANNEL_GUIDE).setSmallIcon(R.drawable.ic_notification).setContentTitle(getString(R.string.reshare_title))
+            .setContentText(detail).setStyle(Notification.BigTextStyle().bigText(detail)).setContentIntent(again).setAutoCancel(true)
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH)
+        getSystemService(NotificationManager::class.java)?.notify(ID_RESHARE, b.build())
+        notifyRunning(getString(R.string.reshare_title))
+        shareTimeout?.cancel()
+        if ((application as App).settings.unattended) shareTimeout = scope.launch {
+            kotlinx.coroutines.delay(UNATTENDED_WAIT_MS)
+            c.awaitingShare = false
+            cause = "capture"
+            job?.cancel()
+        }
+    }
+
+    private fun reshare(intent: Intent) {
+        val c = capture
+        @Suppress("DEPRECATION")
+        val data = intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
+        if (c == null || data == null || job == null) return
+        // Android 14+: a new consent goes with the service in front again as a screen capture.
+        if (Build.VERSION.SDK_INT >= 29) {
+            val type = if (noBoard) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            else ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            startForeground(ID_RUNNING, notification(getString(R.string.notif_running), goal), type)
+        }
+        val p = runCatching {
+            (getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).getMediaProjection(intent.getIntExtra(EXTRA_RESULT_CODE, 0), data)
+        }.onFailure { Log.w(TAG, "sharing again failed", it) }.getOrNull() ?: return
+        shareTimeout?.cancel(); shareTimeout = null
+        RunNotices.cancel(this, ID_RESHARE)
+        c.restart(p)
+        c.awaitingShare = false
+        notifyRunning(getString(R.string.notif_running))
     }
 
     /** A list read to its end (each, collect): README.md in a result folder named after the goal, like iOS saveListResult. */

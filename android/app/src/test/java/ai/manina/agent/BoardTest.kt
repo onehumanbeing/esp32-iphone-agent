@@ -34,6 +34,8 @@ class BoardTest {
         assertEquals("move 5 -6", HidCommands.move(5, -6))
         assertEquals(listOf("key esc"), HidCommands.BACK)
         assertEquals(listOf("key alt+esc"), HidCommands.HOME)
+        // Never the Meta key: with it held, a typed N opens the notification shade (Meta+N; checked on our test phone).
+        for (c in HidCommands.HOME + HidCommands.BACK + listOf(HidCommands.PASTE)) assertFalse(c, "cmd" in c)
         assertEquals("key ctrl+v", HidCommands.PASTE)
         assertEquals(7, HidCommands.typedCount("err typed 7 of 16: budget"))
         assertNull(HidCommands.typedCount("err unknown command"))

@@ -79,6 +79,23 @@ fun matchInstalled(name: String, installed: Map<String, String>): String? {
     return labels.entries.firstOrNull { it.value.length > 1 && (it.value.contains(wanted) || wanted.contains(it.value)) }?.key
 }
 
+/**
+ * The installed app a text names ("Abre la aplicación YouTube y ..."): the longest label found in it as a word, at
+ * least 3 characters (CJK: 2), or "".
+ */
+fun appInText(text: String, installed: Map<String, String>): String {
+    val t = text.lowercase()
+    return installed.values.map { it.trim() }.filter { label ->
+        val l = label.lowercase()
+        val cjk = l.any(::isCjk)
+        if (l.length < (if (cjk) 2 else 3)) return@filter false
+        if (cjk) t.contains(l) else Regex("""(?<![\p{L}\p{N}])${Regex.escape(l)}(?![\p{L}\p{N}])""").containsMatchIn(t)
+    }.maxByOrNull { it.length }.orEmpty()
+}
+
+/** Kana, CJK ideographs, Hangul: labels written without spaces between words (Character.UnicodeScript needs API 24). */
+private fun isCjk(c: Char) = c in '\u3040'..'\u30ff' || c in '\u3400'..'\u9fff' || c in '\uac00'..'\ud7af' || c in '\uf900'..'\ufaff'
+
 private val OPEN_STEP = Regex("""(?i)^(?:\d+\.\s*)?(?:打开|启动|open|launch)\s*[「"“]?(.+?)[」"”]?(?:\s*app)?$""")
 private val QUOTED_TEXT = Regex("""(?i)(?:输入|键入|写上|type|enter)\s*[「"“'](.+?)[」"”']""")
 private val LEADING_TEXT = Regex("""(?i)^(?:输入|键入|写上|type|enter)[:：]?\s*(\S.*)$""")

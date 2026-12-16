@@ -31,6 +31,9 @@ object Boards {
     var sim: Board? = null
 }
 
+/** From writing the clipboard to Ctrl+V (was 150 ms). The run checks the screen after a paste (RunLoop.pasted). */
+private const val PASTE_WAIT_MS = 500L
+
 /** The paired ESP32 board: its pointer ([pointer], pen or mouse) and keyboard over the BLE command link. */
 class BleBoard(private val context: Context, private val link: BoardLink, private val pointer: PointerMode) : Board {
     override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) = pointer.tap(x, y, w, h, rotation)
@@ -64,7 +67,7 @@ class BleBoard(private val context: Context, private val link: BoardLink, privat
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Manina", text))
         }
-        delay(150)
+        delay(PASTE_WAIT_MS)
         link.ok(HidCommands.PASTE)
     }
 
