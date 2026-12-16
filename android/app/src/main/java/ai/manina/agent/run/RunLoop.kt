@@ -573,12 +573,12 @@ class RunLoop(
         return true
     }
 
-    /** The phone refused to start an app from the background (seen once): open goes Home and taps the icon instead. */
+    /** The phone refused to start an app from the background: open goes Home and taps the icon instead. */
     private var launchBlocked = false
 
     /**
      * An open with no app named in its plan line ("tap the icon to open the app"): the app this run opened last, else
-     * the installed app the goal names. Without it the person was asked to open an app the goal already names.
+     * the installed app the goal names. Otherwise the person would be asked to open an app the goal already names.
      */
     private fun goalApp(): String = lastOpen.ifEmpty { phone.appIn(goal) }
 

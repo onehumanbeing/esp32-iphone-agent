@@ -63,37 +63,37 @@ class RunLoopTest {
         assertTrue("every step is stamped with its time and timing", s.steps.all { it.t != null && it.timing != null })
     }
 
-    /** An intent with its own steps: no planner call, the steps are the plan, and the tap is kept with its point. */
     @Test fun openWithoutAnAppNameOpensTheGoalsApp() = runTest {
         // The plan line names no app ("tap the icon to open the app") and the planner gives none: the goal's app is
         // opened instead of asking the person to open it.
         val phone = object : Phone by FakePhone() {
             val opened = mutableListOf<String>()
             override suspend fun open(app: String): Boolean { opened += app; return true }
-            override fun appIn(text: String) = if ("YouTube" in text) "YouTube" else ""
+            override fun appIn(text: String) = if ("Clock" in text) "Clock" else ""
         }
         val answers = mutableListOf(
-            """{"op":"OPEN","op_prob":0.9,"step":"step 2","step_text":"Tocar el ícono para abrir la app"}""",
+            """{"op":"OPEN","op_prob":0.9,"step":"step 2","step_text":"Tap the icon to open the app"}""",
             """{"op":"DONE","op_prob":0.9,"step":"done"}""",
         )
         val brain = object : Brain {
             override suspend fun plan(goal: String, image: String, runId: String, ask: Ask) =
-                if (ask.kind == "plan") "1. Buscar el ícono de YouTube\n2. Tocar el ícono para abrir la app" else ""
+                if (ask.kind == "plan") "1. Find the Clock icon\n2. Tap the icon to open the app" else ""
             override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String) = readAct(answers.removeAt(0))
         }
-        val s = RunLoop(brain, phone, "Abre la aplicación YouTube y déjala en la pantalla de inicio").run()
+        val s = RunLoop(brain, phone, "Open the Clock app and leave it on screen").run()
         assertEquals("done", s.status)
-        assertEquals(listOf("YouTube"), phone.opened)
+        assertEquals(listOf("Clock"), phone.opened)
     }
 
     @Test fun appInText() {
-        val apps = mapOf("com.google.android.youtube" to "YouTube", "a.b" to "Mail", "c.d" to "時計", "e.f" to "YouTube Music")
-        assertEquals("YouTube", ai.manina.agent.act.appInText("Abre la aplicación YouTube en el teléfono", apps))
-        assertEquals("YouTube Music", ai.manina.agent.act.appInText("open youtube music and play", apps))
-        assertEquals("時計", ai.manina.agent.act.appInText("時計アプリでタイマー", apps))
+        val apps = mapOf("com.example.clock" to "Clock", "a.b" to "Mail", "c.d" to "时钟", "e.f" to "Clock Pro")
+        assertEquals("Clock", ai.manina.agent.act.appInText("Open the Clock app on the phone", apps))
+        assertEquals("Clock Pro", ai.manina.agent.act.appInText("open clock pro and start a timer", apps))
+        assertEquals("时钟", ai.manina.agent.act.appInText("打开时钟设个闹钟", apps))
         assertEquals("", ai.manina.agent.act.appInText("check my mailbox", apps)) // a word, not part of one
     }
 
+    /** An intent with its own steps: no planner call, the steps are the plan, and the tap is kept with its point. */
     @Test fun ownStepsSkipThePlanner() = runTest {
         val brain = FakeBrain(mutableListOf(
             """{"op":"TAP","op_prob":0.9,"step":"step 1","step_text":"点WLAN","point":{"x":270,"y":480},"present_prob":0.9}""",
