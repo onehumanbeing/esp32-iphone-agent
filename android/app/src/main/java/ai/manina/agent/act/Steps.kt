@@ -80,7 +80,7 @@ fun matchInstalled(name: String, installed: Map<String, String>): String? {
 }
 
 /**
- * The installed app a text names ("Abre la aplicación YouTube y ..."): the longest label found in it as a word, at
+ * The installed app a text names ("Open the Clock app and ..."): the longest label found in it as a word, at
  * least 3 characters (CJK: 2), or "".
  */
 fun appInText(text: String, installed: Map<String, String>): String {
