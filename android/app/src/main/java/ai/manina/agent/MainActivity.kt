@@ -92,6 +92,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Sharing stopped mid-task and the person tapped "Share the screen again": the same task goes on. */
+    private val reshareProjection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val data = r.data
+        if (r.resultCode == Activity.RESULT_OK && data != null) {
+            TaskService.reshare(this, r.resultCode, data)
+            moveTaskToBack(true) // back to the screen the task was on
+        }
+    }
+
+    private fun reshare(intent: Intent?) {
+        if (intent?.action != TaskService.ACTION_RESHARE) return
+        intent.action = null
+        reshareProjection.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).wholeScreenIntent())
+    }
+
     /** Record me doing it: a fresh capture token for this recording, then out of the way to the Home screen. */
     private val recordProjection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val data = r.data
@@ -135,7 +150,7 @@ class MainActivity : ComponentActivity() {
         ai.manina.agent.record.DemoRecorder.restore(application as App)
         harnessGoal(intent)
         if (savedInstanceState == null) openFile(intent)
-        if (savedInstanceState == null) entry(intent)
+        if (savedInstanceState == null) { entry(intent); reshare(intent) }
         val actions = RootActions(
             home = HomeActions(start = ::askToStart, stop = { if (vm.demo) MockRunner.stop() else TaskService.stop(this) },
                 next = { moveTaskToBack(true); TaskBus.next.trySend(Unit) }, report = ::report,
@@ -228,6 +243,7 @@ class MainActivity : ComponentActivity() {
         harnessGoal(intent)
         openFile(intent)
         entry(intent)
+        reshare(intent)
     }
 
     /** Tiles, shortcuts, the widget and manina:// links (iOS: controls, App Shortcuts, iphoneagent:// links). */

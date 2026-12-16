@@ -546,16 +546,18 @@ class RunLoop(
         if (d.kind == "type" || d.kind == "open") {
             var v = if (d.kind == "open") stepApp else ""
             if (v.isEmpty()) v = planner(s, Ask(d.kind, plan, historyText(history), text))
+            if (v.isEmpty() && d.kind == "open") v = goalApp()
             if (v.isEmpty()) return handBack((if (d.kind == "type") TYPE_HELP else OPEN_HELP) + " ($text)")
             value(v)
             val ok = if (d.kind == "type") {
-                record(Action("type", text = v)); runCatching { phone.type(v) }.isSuccess
+                record(Action("type", text = v)); runCatching { phone.type(v) }.isSuccess && pasted(v, s)
             } else {
                 record(Action("open", app = v)); lastOpen = v
-                runCatching { phone.open(v) }.getOrDefault(false) || runCatching { phone.home() }.isSuccess.also {
-                    // Not installed under that name: go Home and let the next steps find it.
-                    if (it) { record(Action("home")) }
-                }
+                (!launchBlocked && runCatching { phone.open(v) }.getOrDefault(false) && opened(v, s)) ||
+                    runCatching { phone.home() }.isSuccess.also {
+                        // Not installed under that name, or the launch was blocked: go Home and let the next steps find it.
+                        if (it) { record(Action("home")) }
+                    }
             }
             return ok || handBack("${d.kind} \"$v\"")
         }
@@ -569,6 +571,45 @@ class RunLoop(
             "back" -> { phone.back(); record(Action("back")) }
         }
         return true
+    }
+
+    /** The phone refused to start an app from the background (seen once): open goes Home and taps the icon instead. */
+    private var launchBlocked = false
+
+    /**
+     * An open with no app named in its plan line ("tap the icon to open the app"): the app this run opened last, else
+     * the installed app the goal names. Without it the person was asked to open an app the goal already names.
+     */
+    private fun goalApp(): String = lastOpen.ifEmpty { phone.appIn(goal) }
+
+    /**
+     * Whether an app launch showed on screen. Some phones drop a launch from the background without an error (the
+     * screen stays as it was): then Home through the board, and every later open taps the icon.
+     */
+    private suspend fun opened(app: String, before: Shot): Boolean {
+        if (phone !is BoardPhone) return true
+        delay(OPEN_MS)
+        val after = try { phone.shot() } catch (e: CancellationException) { throw e } catch (e: Exception) { return true }
+        if (Shot.changed(before.gray, after.gray)) return true
+        launchBlocked = true
+        history += "{\"action\": \"open\", \"app\": ${org.json.JSONObject.quote(app)}} -> nothing opened (this phone blocks app launches from the background); went Home: tap its icon instead of open"
+        return false
+    }
+
+    /**
+     * Text that is not plain ASCII goes in through the clipboard and Ctrl+V. When the screen did not change, paste
+     * once more; still nothing: the person is asked (the text is on the clipboard) instead of the run going on as if
+     * it had been typed.
+     */
+    private suspend fun pasted(text: String, before: Shot): Boolean {
+        if (phone !is BoardPhone || ai.manina.agent.board.HidCommands.isTypable(text)) return true
+        repeat(2) { attempt ->
+            delay(SETTLE_MS)
+            val after = try { phone.shot() } catch (e: CancellationException) { throw e } catch (e: Exception) { return true }
+            if (Shot.changed(before.gray, after.gray)) return true
+            if (attempt == 0) runCatching { phone.type(text) }
+        }
+        return false
     }
 
     /** A plan line the app runs itself with OCR; null: not done that way, the model's own action goes on. */

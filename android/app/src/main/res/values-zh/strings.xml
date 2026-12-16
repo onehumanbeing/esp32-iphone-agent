@@ -114,6 +114,8 @@
     <string name="notif_channel_guide">下一步（不用板子）</string>
     <string name="status_board">已停止：板子断开了。请确认它已打开并在手机旁边，然后重新运行任务。</string>
     <string name="status_capture">已停止：屏幕共享结束了（手机锁屏了，或共享被停止）。</string>
+    <string name="reshare_title">屏幕共享停止了，任务在等你。</string>
+    <string name="reshare_detail">手机锁屏了，或共享被结束了。点这里重新共享整个屏幕，任务会从刚才的地方继续。</string>
     <string name="task_consent_title">开始这个任务？</string>
     <string name="task_consent">任务运行期间，你共享的画面截图会发送到 Manina 的 AI 服务，你的板子会替你点按和输入。接下来 Android 会让你选择要共享什么。</string>
     <string name="task_consent_guide">任务运行期间，你共享的画面截图会发送到 Manina 的 AI 服务。Manina 只显示步骤，由你来点。接下来 Android 会让你选择要共享什么。</string>

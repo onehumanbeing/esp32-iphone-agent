@@ -35,7 +35,7 @@ fun MediaProjectionManager.wholeScreenIntent(): Intent =
 /** How long an all-black frame is read again before the screen counts as protected. */
 private const val BLACK_WAIT_MS = 3_000L
 
-class ScreenCapture(private val context: Context, private val projection: MediaProjection) {
+class ScreenCapture(private val context: Context, private var projection: MediaProjection) {
     private val thread = HandlerThread("capture").apply { start() }
     private val handler = Handler(thread.looper)
     private val display: Display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)
@@ -52,32 +52,66 @@ class ScreenCapture(private val context: Context, private val projection: MediaP
     /** Called by the system when the person stops sharing (status bar chip, lock screen): the run must stop. */
     var onStop: (() -> Unit)? = null
 
+    /**
+     * While true, a stopped share makes [shot] wait for [restart] (the person shares again) instead of failing; the
+     * owner gives up by setting it false (or calling [stop]).
+     */
+    @Volatile var awaitingShare = false
+    @Volatile private var closed = false
+
     fun start() {
-        // Android 14: a callback must be registered before the virtual display.
-        projection.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                stopped = true
-                this@ScreenCapture.onStop?.invoke()
-            }
-        }, handler)
+        watch(projection)
         reader.setOnImageAvailableListener({ r ->
             val img = runCatching { r.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
             synchronized(lock) { latest?.close(); latest = img; frames++ }
         }, handler)
+        mirror()
+    }
+
+    private fun watch(p: MediaProjection) {
+        // Android 14: a callback must be registered before the virtual display.
+        p.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                if (p !== projection) return // an earlier share, already replaced
+                stopped = true
+                this@ScreenCapture.onStop?.invoke()
+            }
+        }, handler)
+    }
+
+    private fun mirror() {
         virtual = projection.createVirtualDisplay(
             "manina", metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.surface, null, handler,
         )
     }
 
+    /** The person shared the screen again after it stopped (a new consent, a new projection): mirroring resumes. */
+    fun restart(p: MediaProjection) {
+        if (closed) { runCatching { p.stop() }; return }
+        runCatching { virtual?.release() }
+        synchronized(lock) { latest?.close(); latest = null }
+        projection = p
+        watch(p)
+        stopped = false
+        mirror()
+    }
+
+    /** Throws when sharing stopped, unless the person may still share again (then waits for it). */
+    private suspend fun checkStopped() {
+        while (stopped && awaitingShare && !closed) delay(250)
+        if (stopped) throw IllegalStateException("screen capture stopped")
+    }
+
     /** The current screen. Waits briefly for the first frame; throws SecureScreen on an all-black frame. */
     suspend fun shot(): Shot {
         var bitmap: Bitmap? = null
-        for (i in 0 until 50) { // up to 5 s for the first frame after start
-            if (stopped) throw IllegalStateException("screen capture stopped")
+        var tries = 0
+        while (tries < 50) { // up to 5 s for the first frame after start (or after sharing again)
+            if (stopped) { checkStopped(); tries = 0; continue }
             bitmap = synchronized(lock) { latest?.let { toBitmap(it) } }
             if (bitmap != null) break
-            delay(100)
+            delay(100); tries++
         }
         val b = bitmap ?: throw IllegalStateException("no screen frame arrived")
         var shot = Shot.make(b, display.rotation)
@@ -86,7 +120,7 @@ class ScreenCapture(private val context: Context, private val projection: MediaP
         var waited = 0L
         while (Shot.allBlack(shot.gray) && waited < BLACK_WAIT_MS) {
             delay(200); waited += 200
-            if (stopped) throw IllegalStateException("screen capture stopped")
+            checkStopped()
             synchronized(lock) { latest?.let { toBitmap(it) } }?.let { shot = Shot.make(it, display.rotation) }
         }
         if (Shot.allBlack(shot.gray)) throw SecureScreen()
@@ -120,6 +154,8 @@ class ScreenCapture(private val context: Context, private val projection: MediaP
 
     fun stop() {
         onStop = null
+        closed = true
+        awaitingShare = false
         stopped = true
         runCatching { virtual?.release() }
         synchronized(lock) { latest?.close(); latest = null }
