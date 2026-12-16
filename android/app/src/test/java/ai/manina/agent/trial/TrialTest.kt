@@ -86,6 +86,10 @@ class TrialTest {
         assertEquals("stopped", j.getString("outcome"))
         assertEquals("0.1.0", j.getString("app_version"))
         assertEquals("other", TrialWire.runEnd(null, 0, "x").getString("reason"))
+        assertEquals("blind_mirroring", TrialWire.runEnd("secure", 3, "x").getString("reason"))
+        assertEquals("secure", TrialWire.runEnd("secure", 3, "x").getString("error"))
+        assertEquals("capture_stopped", TrialWire.runEnd("capture", 5, "x").getString("error"))
+        assertFalse(TrialWire.runEnd("done", 5, "x").has("error"))
         assertFalse(TrialWire.runEnd(null, 0, "x").has("app_version"))
     }
 

@@ -4,6 +4,7 @@
 package ai.manina.agent.capture
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -11,6 +12,9 @@ import android.hardware.display.VirtualDisplay
 import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.DisplayMetrics
@@ -18,6 +22,15 @@ import android.view.Display
 import kotlinx.coroutines.delay
 
 class SecureScreen : Exception("the screen is protected (all black)")
+
+/**
+ * Android's capture dialog, for the whole screen. From Android 14 the dialog also offers "A single app" (the default on
+ * Android 15): then only that app reaches the capture and every other screen stays black or frozen, so a task that
+ * opens another app ends as "protected" (reproduced on our test phone). The default-display config removes that choice.
+ */
+fun MediaProjectionManager.wholeScreenIntent(): Intent =
+    if (Build.VERSION.SDK_INT >= 34) createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+    else createScreenCaptureIntent()
 
 /** How long an all-black frame is read again before the screen counts as protected. */
 private const val BLACK_WAIT_MS = 3_000L

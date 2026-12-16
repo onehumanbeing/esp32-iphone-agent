@@ -119,12 +119,14 @@ object TrialWire {
             "needs" -> "help_stop"
             "max_steps" -> "step_limit"
             "board" -> "board_lost"
-            "capture" -> "blind_mirroring"
+            "capture", "secure" -> "blind_mirroring"
             "error" -> "model_error"
             else -> "other"
         }
         val outcome = when (reason) { "done" -> "done"; "user_stop", "help_stop" -> "stopped"; else -> "failed" }
         val j = JSONObject().put("outcome", outcome).put("reason", reason).put("stage", "running").put("steps", steps.coerceIn(0, 10_000))
+        // which blind part (the gateway keeps one short word, as iOS sends its own): screen black, or sharing stopped
+        when (status) { "secure" -> j.put("error", "secure"); "capture" -> j.put("error", "capture_stopped") }
         Regex("""^\d{1,3}(\.\d{1,3}){0,3}""").find(appVersion)?.let { j.put("app_version", it.value) } // "0.1.0-debug" -> "0.1.0"
         return j
     }

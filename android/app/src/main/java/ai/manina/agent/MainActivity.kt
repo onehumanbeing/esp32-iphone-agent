@@ -40,6 +40,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import ai.manina.agent.capture.wholeScreenIntent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -110,7 +111,7 @@ class MainActivity : ComponentActivity() {
         if (vm.demo) { vm.notice = getString(R.string.demo_off_here); return }
         if (TaskBus.run.value?.status == "running" || ai.manina.agent.record.DemoRecorder.state.value.busy) return
         withPermissions(board = true) {
-            shareProjection.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent())
+            shareProjection.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).wholeScreenIntent())
         }
     }
 
@@ -119,7 +120,7 @@ class MainActivity : ComponentActivity() {
         if (TaskBus.run.value?.status == "running" || ai.manina.agent.record.DemoRecorder.state.value.busy) return
         withPermissions(board = false) {
             ai.manina.agent.service.ShareService.stop(this, ai.manina.agent.service.ShareService.BUSY_TASK)
-            recordProjection.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent())
+            recordProjection.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).wholeScreenIntent())
         }
     }
 
@@ -347,7 +348,7 @@ class MainActivity : ComponentActivity() {
         pendingNoBoard = noBoard
         ai.manina.agent.service.ShareService.stop(this, ai.manina.agent.service.ShareService.BUSY_TASK) // one capture at a time
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection.launch(mpm.createScreenCaptureIntent())
+        projection.launch(mpm.wholeScreenIntent())
     }
 
     /** Asks for the Bluetooth permissions (when the board is used) and notifications (Android 13+), then runs [then]. */
