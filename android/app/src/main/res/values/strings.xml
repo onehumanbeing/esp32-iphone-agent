@@ -58,7 +58,7 @@
     <string name="need_bluetooth">Manina needs Bluetooth permission to talk to the board.</string>
 
     <string name="disclosure_title">Before you start</string>
-    <string name="disclosure_1">captures the screen you choose to share (one app or the whole screen), only while that task runs;</string>
+    <string name="disclosure_1">captures your whole screen, only while that task runs;</string>
     <string name="disclosure_2">sends those screenshots and your task to Manina\'s AI service (Holomix, Inc.) to decide each step. Screenshots can show messages, names, account details or anything else on your screen. We keep them to run and improve the service; see the privacy policy for how long and how to delete them;</string>
     <string name="disclosure_3">performs each step through your Manina board, like a Bluetooth mouse and keyboard (or, without a board, shows each step for you to do).</string>
     <string name="disclosure_4">The AI can make mistakes. Protected screens that appear black stop the task. You can stop any time with Stop, from the notification, by locking the phone, or by turning off the board.</string>

@@ -58,7 +58,7 @@
     <string name="need_bluetooth">Manina 需要蓝牙权限才能连接板子。</string>
 
     <string name="disclosure_title">开始之前</string>
-    <string name="disclosure_1">截取你选择共享的画面（一个应用或整个屏幕），仅在该任务运行期间；</string>
+    <string name="disclosure_1">截取整个屏幕的画面，仅在该任务运行期间；</string>
     <string name="disclosure_2">把这些截图和你的任务发送到 Manina 的 AI 服务（Holomix, Inc.）来决定每一步。截图可能包含消息、姓名、账号信息或屏幕上的任何内容。我们保存它们用于运行和改进服务；保存多久、如何删除见隐私政策；</string>
     <string name="disclosure_3">通过你的 Manina 板子执行每一步，就像蓝牙鼠标和键盘（不用板子时，则显示每一步由你来做）。</string>
     <string name="disclosure_4">AI 可能会出错。显示为黑色的受保护画面会让任务停止。你随时可以停止：点「停止」、在通知里停止、锁屏，或关掉板子。</string>

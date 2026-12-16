@@ -245,7 +245,8 @@ class TaskService : Service() {
             final = loop.run()
         } catch (e: Exception) {
             if (e !is CancellationException) Log.w(TAG, "task failed", e)
-            val s = TaskBus.run.value?.takeIf { it.status == "running" } ?: RunState(java.util.UUID.randomUUID().toString(), goal)
+            // the loop's own state: a cancel (sharing stopped) already marked it "stopped", and its steps still count
+            val s = loop?.state ?: TaskBus.run.value?.takeIf { it.status == "running" } ?: RunState(java.util.UUID.randomUUID().toString(), goal)
             final = if (e is CancellationException) s.copy(status = "stopped", message = "stopped")
             else s.copy(status = "error", message = e.message ?: e.toString())
         } finally {
