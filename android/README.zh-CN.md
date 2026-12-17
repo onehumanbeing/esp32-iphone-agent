@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://play.google.com/store/apps/details?id=ai.manina.agent"><img src="https://img.shields.io/badge/Google%20Play-Manina%20AI-111111?style=for-the-badge&logo=googleplay&logoColor=white" alt="Google Play 下载"></a>
-  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.16/manina-ai-android-0.2.16-oss.apk"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-0.2.16-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
+  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.17/manina-ai-android-0.2.17-oss.apk"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-0.2.17-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
   <sub>Google Play 版（Android 7.0+）：内置 Manina AI Free，免账号、不用 key。开源版 APK（Android 6.0+）：配你自己的模型服务商 key（设置 › 模型）。</sub>
 </p>
 
@@ -57,7 +57,7 @@
 
 ## 快速上手
 
-1. 在 **[Google Play](https://play.google.com/store/apps/details?id=ai.manina.agent)** 安装 **Manina AI**（Android 7.0+，免 key），或[下载开源版 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.16/manina-ai-android-0.2.16-oss.apk)（Android 6.0+，系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。
+1. 在 **[Google Play](https://play.google.com/store/apps/details?id=ai.manina.agent)** 安装 **Manina AI**（Android 7.0+，免 key），或[下载开源版 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.17/manina-ai-android-0.2.17-oss.apk)（Android 6.0+，系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。
 2. 打开它，阅读说明后点 **同意并继续**。
 3. **设置 › 模型**：选一个服务商，填它的 key（Play 版不需要）。
 4. **设置 › 板子 › 配对板子**：在手机旁打开板子，在 Android 的列表里选中并确认。App 会检查 Android 是否把它连接成指针和键盘。
