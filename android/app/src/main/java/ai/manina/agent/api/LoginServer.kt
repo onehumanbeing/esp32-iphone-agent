@@ -21,7 +21,9 @@ data class LoginCallback(val email: String, val apiKey: String, val refreshToken
 
 class LoginServer {
     val state: String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-    private val socket = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10 * 60_000 }
+    // No accept timeout: a sign-in on a slow network can take longer than any fixed wait, and a server that stopped
+    // turns Allow into "can't reach this page". It ends when the post arrives or the app closes it (Cancel, a new sign-in).
+    private val socket = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
     val port: Int get() = socket.localPort
 
     /**
@@ -33,7 +35,7 @@ class LoginServer {
 
     val isOpen: Boolean get() = !socket.isClosed
 
-    /** Waits (up to 10 minutes) for the page's post; wrong requests are answered 400 and waited past. */
+    /** Waits for the page's post until [close]; wrong requests are answered 400 and waited past. */
     suspend fun await(): LoginCallback = withContext(Dispatchers.IO) {
         socket.use { server ->
             while (true) {
