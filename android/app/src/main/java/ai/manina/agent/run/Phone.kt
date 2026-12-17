@@ -28,6 +28,10 @@ interface Phone {
     suspend fun type(text: String)
     /** Opens the app with this name; false when no installed app matches. */
     suspend fun open(app: String): Boolean
+    /** Whether the run checks on screen that an open showed something (the board's phone; a guided person opens it). */
+    val checksLaunch: Boolean get() = false
+    /** Whether Manina's own screen is in front: nothing the model picked on it is meant for it. */
+    fun selfInFront(): Boolean = false
     fun isInstalled(app: String): Boolean
     /** The installed app [text] names (a goal), or "". */
     fun appIn(text: String): String = ""
@@ -72,15 +76,20 @@ class BoardPhone(
     override suspend fun home() {
         // Manina itself in front (a run's start): start the launcher, no key. Its own text field may have the
         // keyboard up, and the keyboard can take a key before the system does.
-        if (inFront()) { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)); return }
-        if (board.home()) return
-        // The board's keys were all refused: start the launcher ourselves.
-        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        if (inFront()) { startActivity(launcher); return }
+        // Alt+Escape, then the launcher too wherever this app may start activities: some vendor skins don't map
+        // Alt+Escape to Home, and the key going through says nothing about that. A second Home on the Home Screen is
+        // harmless. Where background starts are off (MIUI) the key is all there is.
+        if (board.home() && !Miui.backgroundStartAllowed(context)) return
+        startActivity(launcher)
     }
 
     override suspend fun type(text: String) = board.type(text)
 
     override fun isInstalled(app: String) = matchInstalled(app, apps) != null
+    override val checksLaunch: Boolean get() = true
+    override fun selfInFront() = inFront()
     override fun appIn(text: String) = appInText(text, apps)
 
     override suspend fun open(app: String): Boolean {

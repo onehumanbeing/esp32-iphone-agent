@@ -47,9 +47,12 @@ private val QUOTES = Regex("""[「」"“”'‘’\s]""")
 fun cleanAppName(name: String): String = QUOTES.replace(OPEN_PREFIX.replace(name.trim(), ""), "").lowercase()
 
 /** The packages that may be the app with this name, best first (from the known table). */
-fun appPackages(name: String): List<String> {
+fun appPackages(name: String): List<String> = knownPackages(name).let { it.first + it.second }
+
+/** Known packages named exactly [name], and those whose names only overlap it. */
+private fun knownPackages(name: String): Pair<List<String>, List<String>> {
     val wanted = cleanAppName(name)
-    if (wanted.isEmpty()) return emptyList()
+    if (wanted.isEmpty()) return emptyList<String>() to emptyList()
     val exact = mutableListOf<String>()
     val partial = mutableListOf<String>()
     for (row in KNOWN_APPS) {
@@ -63,20 +66,33 @@ fun appPackages(name: String): List<String> {
         }
         if (hit) exact += pkg else if (near) partial += pkg
     }
-    return exact + partial
+    return exact to partial
 }
 
 /**
- * Picks the installed launcher app for a name: the known table first, then the apps' own labels (exact, then
- * containing). [installed] is package to label, from the launcher-intent query.
+ * Picks the installed launcher app for a name, closest first: a known name for it, the app's own label (or package),
+ * a known alias, then a label that starts with the name or nearly equals it. Never a different app that only shares
+ * a word with it ("Music Maker" is not "Music"). [installed] is package to label, from the launcher-intent query.
  */
 fun matchInstalled(name: String, installed: Map<String, String>): String? {
-    appPackages(name).firstOrNull { it in installed }?.let { return it }
     val wanted = cleanAppName(name)
     if (wanted.isEmpty()) return null
+    val (exact, partial) = knownPackages(name)
     val labels = installed.mapValues { cleanAppName(it.value) }
-    labels.entries.firstOrNull { it.value == wanted }?.let { return it.key }
-    return labels.entries.firstOrNull { it.value.length > 1 && (it.value.contains(wanted) || wanted.contains(it.value)) }?.key
+    return exact.firstOrNull { it in installed }
+        ?: labels.entries.firstOrNull { it.value == wanted || it.key.lowercase() == wanted }?.key
+        ?: partial.firstOrNull { it in installed }
+        ?: labels.entries.filter { close(wanted, it.value) }.minByOrNull { (it.value.length - wanted.length).let(Math::abs) }?.key
+}
+
+/** [label] starts with [wanted] as a word ("Clock" for "Clock & Alarm"), or one holds the other and is most of it. */
+private fun close(wanted: String, label: String): Boolean {
+    if (label.length < 2) return false
+    val cjk = (wanted + label).any(::isCjk)
+    fun word(a: String, b: String) = Regex("""(?<![\p{L}\p{N}])${Regex.escape(b)}(?![\p{L}\p{N}])""").containsMatchIn(a)
+    if (!cjk && label.startsWith(wanted) && word(label, wanted)) return true
+    val (short, long) = if (label.length < wanted.length) label to wanted else wanted to label
+    return short.length * 2 > long.length && (if (cjk) long.contains(short) else word(long, short))
 }
 
 /**
@@ -104,9 +120,14 @@ private val STEP_NUMBER = Regex("""^\d+\.\s*""")
 /** The app a step like "打开设置" / "Open Settings" names, when it is one we know (or [isInstalled]); else "". */
 fun appFromStep(step: String, isInstalled: (String) -> Boolean = { false }): String {
     val m = OPEN_STEP.find(step.trim()) ?: return ""
-    val name = m.groupValues[1].trim()
-    return if (appPackages(name).isNotEmpty() || isInstalled(name)) name else ""
+    // "打开X，进入Y" / "Open X, then ...": the app is the part before the first comma or full stop
+    val whole = m.groupValues[1].trim()
+    return listOf(STEP_REST.split(whole, 2)[0].trim().trimEnd('」', '"', '”'), whole).distinct().firstOrNull {
+        it.isNotEmpty() && (appPackages(it).isNotEmpty() || isInstalled(it))
+    }.orEmpty()
 }
+
+private val STEP_REST = Regex("""[，,。；;]""")
 
 /** The text a step like 输入"你好" / Type "hello" quotes; unquoted only at the start. */
 fun textFromStep(step: String): String {
