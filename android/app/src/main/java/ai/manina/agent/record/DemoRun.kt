@@ -41,7 +41,7 @@ object DemoRun {
 
     /** A run's step back as a recorded step's action (iOS's format, 0-1000). */
     fun action(s: Step): JSONObject = when (s.action) {
-        "tap" -> IntentLearner.action(s).apply { if (s.value.length >= 2) put("label", s.value) }
+        "tap" -> IntentLearner.action(s).apply { if (s.value.length >= 2 && !DemoAnalysis.clockLike(s.value)) put("label", s.value) }
         "swipe", "type", "open" -> IntentLearner.action(s)
         "key" -> JSONObject().put("action", "key").put("combo", s.value)
         "note" -> JSONObject().put("action", "note").put("text", s.text)

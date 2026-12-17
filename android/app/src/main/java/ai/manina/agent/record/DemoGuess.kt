@@ -81,8 +81,8 @@ object DemoGuess {
                 c is Change.Small -> add(JSONObject().put("action", "tap").put("x", c.x).put("y", c.y)
                     .apply { DemoAnalysis.labelAt(c.x, c.y, before)?.let { put("label", it) } }, false)
                 else -> {
-                    val titles = after.filter { it.y < 250 }.map { norm(it.text) }.filter { it.length >= 2 }
-                    val hit = before.filter { norm(it.text).length >= 2 }.firstOrNull { l -> titles.any { it == norm(l.text) } }
+                    val titles = after.filter { it.y < 250 && DemoAnalysis.nameable(it) }.map { norm(it.text) }.filter { it.length >= 2 }
+                    val hit = before.filter { norm(it.text).length >= 2 && DemoAnalysis.nameable(it) }.firstOrNull { l -> titles.any { it == norm(l.text) } }
                     if (hit != null) add(JSONObject().put("action", "tap").put("x", hit.x).put("y", hit.y).put("label", hit.text.trim()), false)
                     else add(JSONObject().put("action", "note").put("text", words.unknown), false)
                 }

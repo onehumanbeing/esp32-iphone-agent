@@ -98,7 +98,8 @@ internal class ScriptRun(private val loop: RunLoop, private val steps: List<Repl
     private suspend fun move(r: ReplayStep, s: Shot): String? {
         val o = r.action
         val words = Replay.words(o)
-        val label = o.optString("label").takeIf { r.name == "tap" && it.length >= 2 }
+        // a clock read as a label (older records) is a position, not words: the time has changed since
+        val label = o.optString("label").takeIf { r.name == "tap" && it.length >= 2 && !ai.manina.agent.record.DemoAnalysis.clockLike(it) }
         val runner = loop.ocrRunner
         var at: Pair<Double, Double>? = null
         if (label != null && runner != null) {

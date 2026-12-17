@@ -26,7 +26,7 @@ object IntentLearner {
         when (s.action) {
             "tap" -> {
                 s.x?.let { o.put("x", it) }; s.y?.let { o.put("y", it) }
-                s.value.trim().takeIf { it.length in 2..30 }?.let { o.put("label", it) } // the words tapped (OCR), like iOS
+                s.value.trim().takeIf { it.length in 2..30 && !ai.manina.agent.record.DemoAnalysis.clockLike(it) }?.let { o.put("label", it) } // the words tapped (OCR), like iOS
             }
             "swipe" -> {
                 o.put("direction", s.value)

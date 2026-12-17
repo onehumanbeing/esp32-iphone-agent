@@ -133,6 +133,80 @@ class RunLoopTest {
         assertEquals(listOf("plan", "replan", "replan"), brain.asks)
     }
 
+    /** A phone whose launches the screen never shows (the launch was dropped), as the board's phone checks them. */
+    private inner class DroppedLaunches : Phone by FakePhone() {
+        val did = mutableListOf<String>()
+        override val checksLaunch = true
+        override suspend fun shot() = Shot("img", 540, 960, 1080, 1920, 0, ByteArray(n) { 40 }, ByteArray(0))
+        override suspend fun open(app: String): Boolean { did += "open $app"; return true }
+        override suspend fun home() { did += "home" }
+        override suspend fun tap(s: Shot, x: Double, y: Double, what: String) { did += "tap" }
+    }
+
+    @Test fun anOpenTheScreenDoesNotShowIsToldOnceThenAsked() = runTest {
+        val phone = DroppedLaunches()
+        val histories = mutableListOf<String>()
+        val brain = object : Brain {
+            override suspend fun plan(goal: String, image: String, runId: String, ask: Ask) = ""
+            override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String): ActResult {
+                histories += history
+                return readAct("""{"op":"OPEN","op_prob":0.9,"step":"step 1","step_text":"Open Clock"}""")
+            }
+        }
+        val s = RunLoop(brain, phone, "Open the Clock app", steps = "Open Clock\nTap Alarm").run()
+        // no Home pressed on its own; the model hears why, then the second failed open asks the person
+        assertEquals(listOf("open Clock", "open Clock"), phone.did)
+        assertTrue(histories[1].contains("the screen did not change"))
+        assertEquals("needs", s.status)
+    }
+
+    @Test fun nothingIsTappedOnManinasOwnScreen() = runTest {
+        var front = 2 // Manina stays in front for the first step's two looks, then the launcher is
+        val phone = object : Phone by DroppedLaunches() {
+            val did = mutableListOf<String>()
+            override fun selfInFront() = front-- > 0
+            override suspend fun home() { did += "home" }
+            override suspend fun tap(s: Shot, x: Double, y: Double, what: String) { did += "tap" }
+        }
+        val answers = mutableListOf(
+            """{"op":"TAP","op_prob":0.9,"step":"step 1","step_text":"Tap Alarm","point":{"x":270,"y":480},"present_prob":0.9}""",
+            """{"op":"TAP","op_prob":0.9,"step":"step 1","step_text":"Tap Alarm","point":{"x":270,"y":480},"present_prob":0.9}""",
+            """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+        )
+        val brain = object : Brain {
+            override suspend fun plan(goal: String, image: String, runId: String, ask: Ask) = ""
+            override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String) = readAct(answers.removeAt(0))
+        }
+        RunLoop(brain, phone, "Open the Clock app", steps = "Tap Alarm").run()
+        assertEquals(listOf("home", "tap"), phone.did)
+    }
+
+    @Test fun aFailedOpenNoLongerForcesTheModelsTap() = runTest {
+        val phone = DroppedLaunches()
+        val answers = mutableListOf(
+            """{"op":"OPEN","op_prob":0.9,"step":"step 1","step_text":"Open Clock"}""",
+            """{"op":"TAP","op_prob":0.9,"step":"step 1","step_text":"Open Clock","point":{"x":270,"y":480},"present_prob":0.9}""",
+            """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+        )
+        val brain = object : Brain {
+            override suspend fun plan(goal: String, image: String, runId: String, ask: Ask) = ""
+            override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String) = readAct(answers.removeAt(0))
+        }
+        RunLoop(brain, phone, "Open the Clock app", steps = "Open Clock").run()
+        // the plan line still says "Open Clock", but the model's tap on the icon is what is done
+        assertEquals(listOf("open Clock", "tap"), phone.did)
+    }
+
+    @Test fun aHiddenScreenAsksThePersonAndGoesOn() = runTest {
+        val phone = FakePhone(secure = true)
+        val control = object : RunControl {
+            override suspend fun help(reason: String, takingOver: Boolean): String { phone.secure = false; return "resume" }
+        }
+        val brain = FakeBrain(mutableListOf("""{"op":"DONE","op_prob":0.9,"step":"done"}"""))
+        val s = RunLoop(brain, phone, "x", steps = "a", control = control).run()
+        assertEquals("done", s.status)
+    }
+
     @Test fun secureScreenHandsBack() = runTest {
         val s = RunLoop(FakeBrain(mutableListOf()), FakePhone(secure = true), "x").run()
         assertEquals("secure", s.status)

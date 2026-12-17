@@ -21,6 +21,17 @@ class DemoTest {
     /** Horizontal stripes whose pattern depends on the row, shifted up by [shift] rows. */
     private fun stripes(shift: Int) = ByteArray(w * h) { i -> val y = i / w + shift; (if ((y / 7) % 2 == 0) 30 + (y * 3) % 60 else 200).toByte() }
 
+    @Test fun theStatusBarClockNamesNoTap() {
+        val clock = DemoLine("9:41", 80, 20, 30, 12)
+        val alarm = DemoLine("Alarm", 160, 80, 60, 15)
+        // a tap just under the status bar takes the page's words, never the time; with only the time near, no name
+        assertEquals("Alarm", DemoAnalysis.labelAt(100, 60, listOf(clock, alarm)))
+        assertNull(DemoAnalysis.labelAt(80, 20, listOf(clock)))
+        assertNull(DemoAnalysis.labelAt(500, 500, listOf(DemoLine("10:30 PM", 500, 500, 60, 15))))
+        assertTrue(DemoAnalysis.clockLike("21:05"))
+        assertFalse(DemoAnalysis.clockLike("Alarm 2"))
+    }
+
     @Test fun scrollIsSeen() {
         val c = DemoVision.change(stripes(0), stripes(30))
         assertTrue(c is Change.Scroll)

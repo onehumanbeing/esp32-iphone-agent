@@ -22,7 +22,7 @@ object Replay {
         val name = step.name
         if (name !in REPLAYABLE) return "not a move"
         if (!step.sure) return "unsure"
-        if (name == "open") return if (step.action.optString("app").isEmpty()) "unknown app" else null // from any screen
+        if (name == "open") return step.action.optString("app").let { if (it.isEmpty() || ai.manina.agent.record.DemoAnalysis.clockLike(it)) "unknown app" else null } // from any screen
         if (name == "type" && step.action.optString("text").isEmpty()) return "unknown text"
         if (name == "swipe" && direction(step.action).isEmpty()) return "unknown swipe"
         val ref = step.gray ?: return "no reference screen"
@@ -44,7 +44,7 @@ object Replay {
      * other screens). A tap is named by its label, else as something nothing names.
      */
     fun words(a: JSONObject): String = when (a.optString("action")) {
-        "tap" -> a.optString("label").takeIf { it.length >= 2 }?.let { "Tap \"$it\"" } ?: "Tap an icon or picture (no text names it)"
+        "tap" -> a.optString("label").takeIf { it.length >= 2 && !ai.manina.agent.record.DemoAnalysis.clockLike(it) }?.let { "Tap \"$it\"" } ?: "Tap an icon or picture (no text names it)"
         "swipe" -> "Swipe " + direction(a).ifEmpty { "up" }
         "type" -> "Type \"${a.optString("text")}\""
         "clear" -> "Clear the text field"
