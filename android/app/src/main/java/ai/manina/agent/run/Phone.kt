@@ -26,6 +26,8 @@ interface Phone {
     suspend fun back()
     suspend fun home()
     suspend fun type(text: String)
+    /** Types [text] again over the field's own text (select all first); [paste]: through the clipboard. */
+    suspend fun retype(text: String, paste: Boolean) = type(text)
     /** Opens the app with this name; false when no installed app matches. */
     suspend fun open(app: String): Boolean
     /** Whether the run checks on screen that an open showed something (the board's phone; a guided person opens it). */
@@ -86,6 +88,10 @@ class BoardPhone(
     }
 
     override suspend fun type(text: String) = board.type(text)
+    override suspend fun retype(text: String, paste: Boolean) {
+        board.selectAll()
+        if (paste) board.paste(text) else board.type(text)
+    }
 
     override fun isInstalled(app: String) = matchInstalled(app, apps) != null
     override val checksLaunch: Boolean get() = true

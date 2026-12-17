@@ -37,6 +37,8 @@ object HidCommands {
 
     /** Paste what the app put on the clipboard (non-ASCII text: Chinese, emoji). Firmware keys: `ctrl`, single chars. */
     val PASTE = key("ctrl+v")
+    /** Select all in the focused field, so the next text replaces what is there. */
+    val SELECT_ALL = key("ctrl+a")
 
     /**
      * Back: Escape (Android's Generic.kcm turns it into BACK; measured on the Mi Note). Options tried in order until

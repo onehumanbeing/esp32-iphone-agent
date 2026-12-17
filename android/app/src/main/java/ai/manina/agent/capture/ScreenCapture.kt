@@ -21,7 +21,8 @@ import android.util.DisplayMetrics
 import android.view.Display
 import kotlinx.coroutines.delay
 
-class SecureScreen : Exception("the screen is protected (all black)")
+/** A screen the capture can't see: all black, or [blurred] by the phone's own screen-sharing protection. */
+class SecureScreen(val blurred: Boolean = false) : Exception(if (blurred) "the screen is blurred for screen sharing" else "the screen is protected (all black)")
 
 /**
  * Android's capture dialog, for the whole screen. From Android 14 the dialog also offers "A single app" (the default on
@@ -34,6 +35,9 @@ fun MediaProjectionManager.wholeScreenIntent(): Intent =
 
 /** How long an all-black frame is read again before the screen counts as protected. */
 private const val BLACK_WAIT_MS = 3_000L
+
+/** How long a blurred frame is read again: opening an app or a folder blurs the screen behind it for a moment. */
+private const val BLUR_WAIT_MS = 2_000L
 
 class ScreenCapture(private val context: Context, private var projection: MediaProjection) {
     private val thread = HandlerThread("capture").apply { start() }
@@ -103,7 +107,7 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
         if (stopped) throw IllegalStateException("screen capture stopped")
     }
 
-    /** The current screen. Waits briefly for the first frame; throws SecureScreen on an all-black frame. */
+    /** The current screen. Waits briefly for the first frame; throws SecureScreen on a frame that stays black or blurred. */
     suspend fun shot(): Shot {
         var bitmap: Bitmap? = null
         var tries = 0
@@ -113,17 +117,25 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
             if (bitmap != null) break
             delay(100); tries++
         }
-        val b = bitmap ?: throw IllegalStateException("no screen frame arrived")
-        var shot = Shot.make(b, display.rotation)
+        var frame = bitmap ?: throw IllegalStateException("no screen frame arrived")
+        var shot = Shot.make(frame, display.rotation)
         // An app starting in dark mode shows an all-black window for a moment (Redmi Note 11, Android 13: every task
         // after dark mode was turned on ended as "protected"). Read again; only a screen that stays black is secure.
         var waited = 0L
         while (Shot.allBlack(shot.gray) && waited < BLACK_WAIT_MS) {
             delay(200); waited += 200
             checkStopped()
-            synchronized(lock) { latest?.let { toBitmap(it) } }?.let { shot = Shot.make(it, display.rotation) }
+            synchronized(lock) { latest?.let { toBitmap(it) } }?.let { frame = it; shot = Shot.make(it, display.rotation) }
         }
         if (Shot.allBlack(shot.gray)) throw SecureScreen()
+        // Some phones blur an app for screen sharing instead of blacking it out: soft all over, no sharp edge.
+        waited = 0L
+        while (Shot.blurred(Shot.detail(frame)) && waited < BLUR_WAIT_MS) {
+            delay(250); waited += 250
+            checkStopped()
+            synchronized(lock) { latest?.let { toBitmap(it) } }?.let { frame = it; shot = Shot.make(it, display.rotation) }
+        }
+        if (waited >= BLUR_WAIT_MS && Shot.blurred(Shot.detail(frame))) throw SecureScreen(blurred = true)
         return shot
     }
 

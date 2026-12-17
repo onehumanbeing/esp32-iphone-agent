@@ -395,7 +395,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val key = RunLoop.WHY.entries.firstOrNull { it.value == msg }?.key
             val res = when (key) {
                 "home" -> R.string.why_home; "wait" -> R.string.why_wait; "unsure" -> R.string.why_unsure
-                "offscreen" -> R.string.why_offscreen; "lost" -> R.string.why_lost; "secure" -> R.string.why_secure; else -> null
+                "offscreen" -> R.string.why_offscreen; "lost" -> R.string.why_lost; "secure" -> R.string.why_secure; "blurred" -> R.string.why_blurred; else -> null
             }
             if (res != null) return context.getString(res)
             val step = msg.substringAfter(" (", "").removeSuffix(")")

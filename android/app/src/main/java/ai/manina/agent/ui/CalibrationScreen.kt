@@ -24,7 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun CalibrationScreen(vm: AppViewModel) {
-    val view = LocalView.current
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     LaunchedEffect(Unit) { vm.calibrate() }
     Box(
@@ -46,9 +44,11 @@ fun CalibrationScreen(vm: AppViewModel) {
                     while (true) {
                         val e = awaitPointerEvent()
                         val pt = e.changes.firstOrNull { it.pressed } ?: continue
-                        val inWindow = coords?.localToWindow(pt.position) ?: Offset.Zero
-                        val loc = IntArray(2).also { view.getLocationOnScreen(it) }
-                        vm.onCalibrationClick(inWindow.x + loc[0], inWindow.y + loc[1])
+                        // On the screen: localToWindow already counts this view's place in its window, so adding the
+                        // view's place on the screen counted it twice. Where the app sits below the status bar (not
+                        // edge to edge), every click read one status bar too low and taps landed that much off.
+                        val onScreen = coords?.localToScreen(pt.position) ?: Offset.Zero
+                        vm.onCalibrationClick(onScreen.x, onScreen.y)
                     }
                 }
             },

@@ -19,11 +19,11 @@ class RunLoopTest {
     private val n = Shot.THUMB_W * Shot.THUMB_H
 
     /** Each shot gets a different gray level so the screen always "changed". */
-    private inner class FakePhone(var secure: Boolean = false) : Phone {
+    private inner class FakePhone(var secure: Boolean = false, val blurred: Boolean = false) : Phone {
         val did = mutableListOf<String>()
         private var level = 0
         override suspend fun shot(): Shot {
-            if (secure) throw SecureScreen()
+            if (secure) throw SecureScreen(blurred)
             level += 40
             return Shot("img", 540, 960, 1080, 1920, 0, ByteArray(n) { level.toByte() }, ByteArray(0))
         }
@@ -205,6 +205,39 @@ class RunLoopTest {
         val brain = FakeBrain(mutableListOf("""{"op":"DONE","op_prob":0.9,"step":"done"}"""))
         val s = RunLoop(brain, phone, "x", steps = "a", control = control).run()
         assertEquals("done", s.status)
+    }
+
+    @Test fun typingThatDidNotLandIsRetypedThenPasted() = runTest {
+        var landed = false
+        val phone = object : Phone by DroppedLaunches() {
+            val did = mutableListOf<String>()
+            override suspend fun shot() = Shot("img", 540, 960, 1080, 1920, 0, ByteArray(n) { if (landed) 90 else 40 }, ByteArray(0))
+            override suspend fun type(text: String) { did += "type $text" }
+            override suspend fun retype(text: String, paste: Boolean) { did += if (paste) "paste $text" else "retype $text"; landed = paste }
+        }
+        val answers = mutableListOf(
+            """{"op":"TYPE","op_prob":0.9,"step":"step 1","step_text":"Type hello","text":"hello"}""",
+            """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+        )
+        val brain = object : Brain {
+            override suspend fun plan(goal: String, image: String, runId: String, ask: Ask) = if (ask.kind == "type") "hello" else "1. Type hello"
+            override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String) = readAct(answers.removeAt(0))
+        }
+        val s = RunLoop(brain, phone, "Type hello in the search box").run()
+        // keys lost while the field took focus: select all and type again, then paste
+        assertEquals(listOf("type hello", "retype hello", "paste hello"), phone.did)
+        assertEquals("done", s.status)
+    }
+
+    @Test fun aBlurredScreenAsksWithItsOwnHint() = runTest {
+        val phone = FakePhone(secure = true, blurred = true)
+        val asked = mutableListOf<String>()
+        val control = object : RunControl {
+            override suspend fun help(reason: String, takingOver: Boolean): String { asked += reason; phone.secure = false; return "resume" }
+        }
+        val brain = FakeBrain(mutableListOf("""{"op":"DONE","op_prob":0.9,"step":"done"}"""))
+        assertEquals("done", RunLoop(brain, phone, "x", steps = "a", control = control).run().status)
+        assertTrue(asked.single().contains("screen-sharing protection off"))
     }
 
     @Test fun secureScreenHandsBack() = runTest {
