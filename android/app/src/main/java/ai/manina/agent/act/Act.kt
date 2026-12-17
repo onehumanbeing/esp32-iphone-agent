@@ -110,10 +110,19 @@ fun historyLine(a: Action, changed: Boolean?): String {
     val outcome = when (changed) {
         null -> "unknown"
         true -> "screen changed"
-        false -> "screen did NOT change"
+        false -> "screen did NOT change" + (KEY_MISSED[a.action] ?: "")
     }
     return "{" + parts.joinToString(", ") + "} -> " + outcome
 }
+
+/**
+ * Back and Home are keys from the board, and some screens never see them (an app keeps Escape for itself, a vendor skin
+ * maps no Home key). The buttons on the screen still work: the model is pointed at them.
+ */
+private val KEY_MISSED = mapOf(
+    "back" to " (the Back key did nothing here: tap the app's own back arrow, or the Back button of the navigation bar at the bottom if the phone shows one)",
+    "home" to " (the Home key did nothing here: tap the Home button of the navigation bar at the bottom if the phone shows one)",
+)
 
 /** What the model gets: the last five lines, oldest first, or "" before the first action. */
 fun historyText(lines: List<String>): String = lines.takeLast(5).joinToString("\n")

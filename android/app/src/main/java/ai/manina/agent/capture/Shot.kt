@@ -99,6 +99,41 @@ class Shot(
          * never works around it. "All" = every thumbnail pixel under 8 levels between 8% and 90% of the height (the
          * status and navigation bars are still drawn over a secure window).
          */
+        /** Width of the gray copy [blurred] reads: edges a sixth of a 1080 screen apart still show. */
+        const val DETAIL_W = 180
+
+        /** A gray copy of [src], [DETAIL_W] wide, for [blurred]. */
+        fun detail(src: Bitmap): ByteArray {
+            val h = maxOf(1, src.height * DETAIL_W / maxOf(1, src.width))
+            val t = Bitmap.createBitmap(DETAIL_W, h, Bitmap.Config.ARGB_8888)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
+            Canvas(t).drawBitmap(src, null, android.graphics.Rect(0, 0, DETAIL_W, h), paint)
+            val px = IntArray(DETAIL_W * h)
+            t.getPixels(px, 0, DETAIL_W, 0, 0, DETAIL_W, h)
+            return ByteArray(px.size) { (px[it] and 0xff).toByte() }
+        }
+
+        /**
+         * A screen the phone blurred for screen sharing: between 10% and 90% of the height, many pixels step softly
+         * from their neighbours and almost none sharply. A flat page or a splash (an icon on a plain background) has
+         * few soft steps; text, icons and photos have sharp ones. [gray] is [DETAIL_W] wide (see [detail]).
+         */
+        fun blurred(gray: ByteArray, w: Int = DETAIL_W): Boolean {
+            val h = gray.size / w
+            if (w < 2 || h < 10) return false
+            var sharp = 0
+            var soft = 0
+            var n = 0
+            for (y in h * 10 / 100 until h * 90 / 100) for (x in 0 until w - 1) {
+                val i = y * w + x
+                val v = gray[i].toInt() and 0xff
+                val d = maxOf(abs(v - (gray[i + 1].toInt() and 0xff)), abs(v - (gray[i + w].toInt() and 0xff)))
+                n++
+                if (d > 24) sharp++ else if (d >= 3) soft++
+            }
+            return soft > n / 5 && sharp * 100 < (sharp + soft) * 7
+        }
+
         fun allBlack(gray: ByteArray): Boolean {
             val rows = gray.size / THUMB_W
             if (rows == 0) return false

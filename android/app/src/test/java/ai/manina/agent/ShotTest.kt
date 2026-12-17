@@ -33,6 +33,19 @@ class ShotTest {
         assertFalse(Shot.allBlack(content))
     }
 
+    @Test fun blurred() {
+        val w = Shot.DETAIL_W
+        val h = 390
+        fun frame(f: (Int, Int) -> Int) = ByteArray(w * h) { f(it % w, it / w).coerceIn(0, 255).toByte() }
+        // smeared shapes: every pixel a few levels from its neighbours, none far
+        assertTrue(Shot.blurred(frame { x, y -> (128 + 60 * Math.sin(x / 8.0) * Math.cos(y / 10.0)).toInt() }))
+        // a plain page, and a splash (one sharp square on a plain page), are not
+        assertFalse(Shot.blurred(frame { _, _ -> 245 }))
+        assertFalse(Shot.blurred(frame { x, y -> if (x in 60..120 && y in 160..220) 30 else 245 }))
+        // text-like stripes over the same smear: sharp edges, a normal screen
+        assertFalse(Shot.blurred(frame { x, y -> if (y % 12 < 3 && x % 9 < 6) 20 else (128 + 60 * Math.sin(x / 8.0) * Math.cos(y / 10.0)).toInt() }))
+    }
+
     @Test fun toDevice() {
         val s = Shot("", 540, 960, 1080, 1920, 0, ByteArray(0), ByteArray(0))
         assertEquals(1080.0 to 1920.0, s.toDevice(540.0, 960.0))

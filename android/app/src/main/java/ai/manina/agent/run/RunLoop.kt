@@ -106,6 +106,7 @@ class RunLoop(
             "home" to "go to the Home Screen", "wait" to "wait for the phone", "unsure" to "Manina isn't sure about this step",
             "offscreen" to "what Manina wants to tap isn't on the screen", "lost" to "Manina is lost on this screen",
             "secure" to "this screen is hidden from screen sharing: do this step yourself, then continue",
+            "blurred" to "the phone blurs this screen for screen sharing: turn its screen-sharing protection off in Settings, or do this step yourself, then continue",
         )
     }
 
@@ -182,7 +183,7 @@ class RunLoop(
             recorder?.close()
             throw e
         } catch (e: SecureScreen) {
-            end("secure", "this screen is protected: Manina doesn't capture it")
+            end("secure", if (e.blurred) "the phone blurs this screen for screen sharing" else "this screen is protected: Manina doesn't capture it")
         } catch (e: ApiError) {
             end("error", e.message.orEmpty(), e)
         } catch (e: Exception) {
@@ -197,9 +198,10 @@ class RunLoop(
     internal suspend fun tryStep(n: Int): Boolean? = try {
         step(n)
     } catch (e: SecureScreen) {
-        // A black frame: a password field, a protected app, or the phone's own screen-sharing protection. The person
-        // does this step (or turns that protection off) and goes on; Stop, or no answer, ends the run as before.
-        if (ask(WHY.getValue("secure")) !in setOf("resume", "skip")) throw e
+        // A black frame (a password field, a protected app) or a blurred one (the phone's own screen-sharing
+        // protection): the model can't see it. The person does this step (or turns that protection off) and goes on;
+        // Stop, or no answer, ends the run as before.
+        if (ask(WHY.getValue(if (e.blurred) "blurred" else "secure")) !in setOf("resume", "skip")) throw e
         history += "The screen was hidden from screen sharing; the user handled it and said to continue."
         action = null; last = null
         null
@@ -618,17 +620,18 @@ class RunLoop(
     }
 
     /**
-     * Text that is not plain ASCII goes in through the clipboard and Ctrl+V. When the screen did not change, paste
-     * once more; still nothing: the person is asked (the text is on the clipboard) instead of the run going on as if
-     * it had been typed.
+     * Whether typed text reached the screen. Keys typed while a field is still taking focus are lost (a browser's
+     * start page moves its search box into the address bar first): when the screen did not change, select the field's
+     * text and type again, then paste it from the clipboard. Still nothing: the person is asked (the text is on the
+     * clipboard) instead of the run going on as if it had been typed.
      */
     private suspend fun pasted(text: String, before: Shot): Boolean {
-        if (phone !is BoardPhone || ai.manina.agent.board.HidCommands.isTypable(text)) return true
-        repeat(2) { attempt ->
+        if (!phone.checksLaunch) return true
+        repeat(3) { attempt ->
             delay(SETTLE_MS)
             val after = try { phone.shot() } catch (e: CancellationException) { throw e } catch (e: Exception) { return true }
             if (Shot.changed(before.gray, after.gray)) return true
-            if (attempt == 0) runCatching { phone.type(text) }
+            if (attempt < 2) runCatching { phone.retype(text, paste = attempt == 1) }
         }
         return false
     }

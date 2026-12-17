@@ -689,4 +689,5 @@
     <string name="why_type">Type the text (%1$s)</string>
     <string name="why_open">Open the app (%1$s)</string>
     <string name="why_secure">This screen is hidden from screen sharing (a password, a protected app, or the phone\'s screen-sharing protection). Do this step yourself, then tap Continue.</string>
+    <string name="why_blurred">The phone blurs this screen for screen sharing (its screen-sharing protection, found on Xiaomi phones among others). Turn that protection off in Settings, or do this step yourself, then tap Continue.</string>
 </resources>
