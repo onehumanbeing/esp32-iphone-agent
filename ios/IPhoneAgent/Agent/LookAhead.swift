@@ -200,7 +200,7 @@ extension AgentLoop {
     /// the log did not say why the other 474 never tried.
     var speculateBlocker: String? {
         if !speculate { return "off in Settings" }
-        if DeviceKind.isPad || screen?.geometry != nil || screen?.behind == true { return "iPad frame check" }
+        if screen?.geometry != nil || screen?.behind == true { return "iPad frame check" }
         if steps.last?["action"]?.str == "wait" { return "just waited" }
         if inventory.needed { return "inventory" }
         if FrameMode.current == .snap { return "snap frames" }
