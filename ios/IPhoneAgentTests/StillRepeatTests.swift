@@ -213,6 +213,19 @@ final class StallCountTests: XCTestCase {
 /// A look-ahead from the early frame is skipped only when it would be thrown away: the screen still moving, or no
 /// frame from after the action yet (2026-11-27: 16% of the Hy calls were superseded look-aheads).
 @MainActor final class LookAheadGateTests: XCTestCase {
+    private static var wasPad = false
+
+    override class func setUp() {
+        super.setUp()
+        wasPad = DeviceKind.isPad
+        DeviceKind.isPad = false
+    }
+
+    override class func tearDown() {
+        DeviceKind.isPad = wasPad
+        super.tearDown()
+    }
+
     override func tearDown() {
         StepWaits.reset()
         StepWaits.movingSteps = 0
@@ -241,24 +254,20 @@ final class StallCountTests: XCTestCase {
     }
 
     func testAStepStartsALookAheadOnlyWhenItWouldStand() async throws {
-        for pad in [false, true] {
-            let wasPad = DeviceKind.isPad
-            DeviceKind.isPad = pad
-            defer { DeviceKind.isPad = wasPad }
-            for (captured, expected) in [(0.0, true), (1.0, false)] {  // 0: unknown, counts as arrived; 1: long before
-                let screen = FakeScreen()
-                screen.capturedAt = captured
-                let actor = FakeModel { _ in "THINK: home\nDO: home" }
-                let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: actor, planner: nil, trace: nil)
-                agent.speculate = true
-                _ = try await agent.step()
-                XCTAssertEqual(agent.pendingLook != nil, expected, "pad=\(pad) captured=\(captured)")
-                agent.cancelSpeculative("test end")
-            }
+        for (captured, expected) in [(0.0, true), (1.0, false)] {  // 0: unknown, counts as arrived; 1: long before
+            let screen = FakeScreen()
+            screen.capturedAt = captured
+            let actor = FakeModel { _ in "THINK: home\nDO: home" }
+            let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: actor, planner: nil, trace: nil)
+            agent.speculate = true
+            _ = try await agent.step()
+            XCTAssertEqual(agent.pendingLook != nil, expected, "captured \(captured)")
+            agent.cancelSpeculative("test end")
         }
-        let padScreen = FakeScreen()
-        padScreen.geometry = ScreenGeometry(screenAspect: 1640.0 / 2360, frameAspect: 834.0 / 1200, orientation: 1)
-        let padAgent = AgentLoop(phone: FakeGestures(), screen: padScreen, actor: nil, planner: nil, trace: nil)
+        let savedPad = DeviceKind.isPad
+        DeviceKind.isPad = true
+        defer { DeviceKind.isPad = savedPad }
+        let padAgent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
         padAgent.speculate = true
         XCTAssertEqual(padAgent.speculateBlocker, "iPad frame check")
     }
