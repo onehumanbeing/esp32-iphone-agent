@@ -95,10 +95,19 @@ import Foundation
         return ready
     }
 
+    /// The tree of `jpeg` only when it has already finished building; never waits.
+    func builtTree(for jpeg: Data) -> UITree? {
+        guard let built, built.token == Self.token(for: jpeg) else { return nil }
+        return built.tree
+    }
+
     /// The tree of `jpeg` that came too late for its look but went on building: by the tap checks (after the model
     /// answered) it is usually there. nil when it is another frame, was never started, or is still not built in `wait`.
     func lateTree(for jpeg: Data, within wait: Double) async -> UITree? {
-        guard Self.token(for: jpeg) == token, let treeTask else { return nil }
+        let token = Self.token(for: jpeg)
+        guard token == self.token else { return nil }
+        if let built, built.token == token { return built.tree }
+        guard wait > 0, let treeTask else { return nil }
         return await Self.value(of: treeTask, within: wait)?.0
     }
 
@@ -111,7 +120,7 @@ import Foundation
         let token = Self.token(for: jpeg)
         guard token == self.token else { return nil }
         if let built, built.token == token { return built.tree }
-        guard let treeTask else { return nil }
+        guard seconds > 0, let treeTask else { return nil }
         return await Self.value(of: treeTask, within: seconds)?.0
     }
 
@@ -191,6 +200,8 @@ extension AgentLoop {
     /// the log did not say why the other 474 never tried.
     var speculateBlocker: String? {
         if !speculate { return "off in Settings" }
+        if DeviceKind.isPad || screen?.geometry != nil || screen?.behind == true { return "iPad frame check" }
+        if steps.last?["action"]?.str == "wait" { return "just waited" }
         if inventory.needed { return "inventory" }
         if FrameMode.current == .snap { return "snap frames" }
         if StepWaits.moving { return "screen moving" }
@@ -269,7 +280,7 @@ extension AgentLoop {
             return nil
         }
         let pointer = pointerAt
-        if let frame, let nowFrame = screen?.frame,
+        if let frame, let nowFrame = screen?.frame, frame != nowFrame,
            await Vision.off({ Vision.changed(frame, nowFrame, ignore: [pointer]) }) {
             specCancelled = true
             trace?.write(kind: "llm_cancelled", ["reason": .str("screen moved")])

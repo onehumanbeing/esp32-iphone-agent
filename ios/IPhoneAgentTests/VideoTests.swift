@@ -267,6 +267,72 @@ final class VideoTests: XCTestCase {
         }
         await fulfillment(of: [stopped], timeout: 1)
     }
+
+    /// On a healthy iPhone stream, a still screen after `settled` uses the short post-settle grace instead of 1.5 s.
+    func testAfterActionTrimsPostSettleWaitOnHealthyIPhoneStream() async throws {
+        let wasPad = DeviceKind.isPad
+        DeviceKind.isPad = false
+        defer { DeviceKind.isPad = wasPad; StepWaits.reset() }
+        let device = FrameDevice(), feed = VideoFeed()
+        feed.device = device
+        var commands: [String] = []
+        device.onSend = { commands.append($0) }
+        feed.mirroring = true
+        try await feed.stream(true)
+        feed.show(Data([1]), width: 10, height: 20)
+        try await Task.sleep(for: .milliseconds(550))  // screen has been still before the gesture
+        let since = now()
+        await feed.afterAction(since: since, ignoring: [], busy: [])
+        let elapsed = now() - since
+        XCTAssertLessThan(elapsed, 1.0, "healthy still screen must not stall for 1.5 s after settle")
+        XCTAssertFalse(feed.stale)
+        XCTAssertFalse(feed.behind)
+        XCTAssertFalse(commands.contains("snap"))
+
+        // A frame arriving within the 0.25 s post-settle grace is still caught before returning.
+        let secondSince = now()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(380))
+            feed.show(Data([2]), width: 10, height: 20)
+        }
+        await feed.afterAction(since: secondSince, ignoring: [], busy: [])
+        XCTAssertEqual(feed.frame, Data([2]))
+        XCTAssertGreaterThanOrEqual(feed.capturedAt, secondSince)
+    }
+
+    /// iPad keeps the full 1.5 s post-settle wait and pointer nudge when AirPlay holds frames back.
+    func testAfterActionKeepsFullPostSettleWaitAndNudgesOnIPad() async throws {
+        let wasPad = DeviceKind.isPad
+        DeviceKind.isPad = true
+        defer { DeviceKind.isPad = wasPad; StepWaits.reset() }
+        let device = FrameDevice(), feed = VideoFeed()
+        feed.device = device
+        var commands: [String] = []
+        device.onSend = { cmd in
+            commands.append(cmd)
+            if cmd == "move -\(VideoFeed.stallNudge) 0" {
+                feed.show(Data([3]), width: 10, height: 20)
+            }
+        }
+        feed.mirroring = true
+        try await feed.stream(true)
+        feed.show(Data([1]), width: 10, height: 20)
+        try await Task.sleep(for: .milliseconds(550))
+        let since = now()
+        await feed.afterAction(since: since, ignoring: [], busy: [])
+        XCTAssertGreaterThanOrEqual(now() - since, VideoFeed.postSettleWait)
+        XCTAssertTrue(commands.contains("move \(VideoFeed.stallNudge) 0"))
+        XCTAssertFalse(feed.behind)
+    }
+
+    func testScreenCaptureAfterActionTrimsPostSettleWait() async throws {
+        guard #available(iOS 27.0, *) else { throw XCTSkip("Requires iOS 27") }
+        defer { StepWaits.reset() }
+        let capture = ScreenCaptureFeed()
+        let since = now()
+        await capture.afterAction(since: since, ignoring: [], busy: [])
+        XCTAssertLessThan(now() - since, 1.1)
+    }
 }
 
 @MainActor private final class FrameDevice: HIDDevice {

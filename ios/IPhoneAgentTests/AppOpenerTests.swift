@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import IPhoneAgent
 
@@ -743,5 +744,127 @@ import XCTest
         XCTAssertNil(SearchPill.label([("Search", [440, 120, 560, 160])], size: size), "an app's own search field at the top")
         // Settings on iOS 27: left-aligned search fields low on the screen (measured at 73% and 93%, x 0.18)
         XCTAssertNil(SearchPill.label([("Search", [180, 1452, 320, 1492]), ("Search", [175, 1862, 313, 1902])], size: size))
+    }
+
+    func testTopHitReturnCoversCommittedNonASCIIAndPastedQueries() async throws {
+        // Mixed ASCII + Han ("QQ音乐") and pasted kana ("メモ"): already committed characters, so Top Hit opens with Return.
+        for (name, header, pasting) in [("QQ音乐", "最佳搜索结果", false), ("メモ", "トップヒット", true)] {
+            var queue: [Data?] = [home, spotlight, app]
+            var sent: [String] = [], tapped = 0, freshCalls = 0
+            var opener = AppOpener(home: {}, key: { sent.append($0) }, type: { sent.append("type \($0)") },
+                                   look: { queue.isEmpty ? nil : queue.removeFirst() },
+                                   read: { [home, app] in $0 == home ? [] : $0 == app ? ["Playlist"] : [header, name, name] },
+                                   same: { $0 == $1 }, pause: { _ in })
+            opener.language = pasting ? "ja" : "zh-Hans"
+            if pasting { opener.paste = { _ in true } }
+            opener.readBoxes = { _ in ([(header, [40, 200, 320, 240]), (name, [140, 320, 420, 360])], CGSize(width: 1000, height: 2000)) }
+            opener.tapAt = { _ in tapped += 1 }
+            opener.freshAfter = { _ in freshCalls += 1; return self.spotlight }
+            let result = try await opener.open(name)
+            XCTAssertEqual(result, .opened, name)
+            XCTAssertEqual(sent.filter { $0 == "enter" }, ["enter"], name)
+            XCTAssertEqual(tapped, 0, "\(name) Top Hit must use Return instead of aimed pointer tap")
+            XCTAssertEqual(freshCalls, 0, "\(name) is already committed, so no post-Return composing wait")
+        }
+    }
+
+    func testKnownPinyinSkipsPostReturnComposingDelay() async throws {
+        var queue: [Data?] = [home, spotlight, app]
+        var sent: [String] = [], freshCalls = 0
+        var opener = AppOpener(home: {}, key: { sent.append($0) }, type: { _ in },
+                               look: { queue.isEmpty ? nil : queue.removeFirst() },
+                               read: { [home, app] in $0 == home ? [] : $0 == app ? ["iCloud"] : ["最佳搜索结果", "备忘录"] },
+                               same: { $0 == $1 }, pause: { _ in })
+        opener.language = "zh-Hans"
+        opener.big = { _, _ in true }
+        opener.pinyinKnown = { true }
+        opener.readBoxes = { _ in ([("最佳搜索结果", [40, 300, 400, 340]), ("备忘录", [140, 400, 400, 440])], CGSize(width: 1000, height: 2000)) }
+        opener.tapAt = { _ in XCTFail("no tap") }
+        opener.freshAfter = { _ in freshCalls += 1; return self.spotlight }
+        let result = try await opener.open("备忘录")
+        XCTAssertEqual(result, .opened)
+        XCTAssertEqual(sent.filter { $0 == "space" || $0 == "enter" }, ["space", "enter"])
+        XCTAssertEqual(freshCalls, 0, "space already committed the letters before Return")
+    }
+
+    func testSameNameOpenSkipsHomeScreenOCRUntilNeeded() async throws {
+        var homeReads = 0
+        var queue: [Data?] = [home, spotlight, app]
+        let listedOpener = AppOpener(home: {}, key: { _ in }, type: { _ in },
+                                     look: { queue.isEmpty ? nil : queue.removeFirst() },
+                                     read: { [home, app] in
+                                         if $0 == home { homeReads += 1; return ["Settings"] }
+                                         return $0 == app ? ["General"] : ["Settings", "Settings"]
+                                     },
+                                     same: { $0 == $1 }, pause: { _ in })
+        let opened = try await listedOpener.open("Settings")
+        XCTAssertEqual(opened, .opened)
+        XCTAssertEqual(homeReads, 0, "homeFrame is not OCR'd in the background when query == name and Spotlight lists it")
+
+        // When Spotlight fails to list the app, homeFrame is lazily read once to check if cmd+space missed.
+        queue = [home, spotlight, spotlight, spotlight]
+        let missingOpener = AppOpener(home: {}, key: { _ in }, type: { _ in },
+                                      look: { queue.isEmpty ? nil : queue.removeFirst() },
+                                      read: { [home] in
+                                          if $0 == home { homeReads += 1; return [] }
+                                          return ["Settings"]
+                                      },
+                                      same: { $0 == $1 }, pause: { _ in })
+        let notFound = try await missingOpener.open("Settings")
+        XCTAssertEqual(notFound, .notFound)
+        XCTAssertEqual(homeReads, 1)
+    }
+
+    func testPostReturnFrameReturnsEarlyWhenTheScreenChanges() async {
+        let v = VisionTests()
+        let before = v.screen(), opened = v.screen(button: true)
+        let screen = FakeScreen()
+        screen.frame = before
+        screen.capturedAt = now()
+        let started = now()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            screen.frame = opened
+            screen.capturedAt = now()
+        }
+        let fast = await Pointer.postReturnFrame(on: screen, before: before, delay: 0.8)
+        XCTAssertEqual(fast, opened)
+        XCTAssertLessThan(now() - started, 0.5, "exits as soon as a post-Return frame leaves Spotlight")
+
+        // When a post-Return frame stays unchanged and no further frames arrive, returns at `delay` without timing out.
+        let stillScreen = FakeScreen()
+        stillScreen.frame = before
+        stillScreen.capturedAt = now()
+        let secondStarted = now()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            stillScreen.capturedAt = now()
+        }
+        let unchanged = await Pointer.postReturnFrame(on: stillScreen, before: before, delay: 0.25)
+        XCTAssertEqual(unchanged, before)
+        XCTAssertLessThan(now() - secondStarted, 0.55)
+    }
+
+    func testSearchPillInImageFindsCentredPillAndRejectsLeftAlignedField() async throws {
+        func pillImage(centerX: CGFloat) -> CGImage {
+            let size = CGSize(width: 400, height: 860)
+            return UIGraphicsImageRenderer(size: size).image { ctx in
+                UIColor.white.setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 24, weight: .medium),
+                    .foregroundColor: UIColor.black,
+                ]
+                let label = "Search" as NSString
+                let textSize = label.size(withAttributes: attrs)
+                label.draw(at: CGPoint(x: size.width * centerX - textSize.width / 2, y: size.height * 0.80), withAttributes: attrs)
+            }.cgImage!
+        }
+        let centred = await SearchPill.inImage(pillImage(centerX: 0.50))
+        let found = try XCTUnwrap(centred)
+        XCTAssertEqual(found.midX, 0.50, accuracy: 0.08)
+        XCTAssertEqual(found.midY, 0.81, accuracy: 0.06)
+        let leftAligned = await SearchPill.inImage(pillImage(centerX: 0.18))
+        XCTAssertNil(leftAligned, "left-aligned search bar low on screen is not the Home Screen pill")
     }
 }

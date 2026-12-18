@@ -192,6 +192,7 @@ import UIKit
         pointer = Pointer(device: board.commands, calibrationFile: support.appendingPathComponent("calibration.json"),
                           screen: screen)
         agent = AgentLoop(phone: pointer, screen: screen, actor: nil, planner: nil, trace: traces)
+        agent.speculate = settings.speculativeLook
         PhoneMouse.start()
         MainLag.shared.start()
         OSUpdate.note()

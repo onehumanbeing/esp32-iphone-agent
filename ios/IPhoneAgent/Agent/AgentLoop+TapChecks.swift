@@ -18,21 +18,27 @@ extension AgentLoop {
         return lines
     }
 
-    /// The text under a tap (PayGuard, inventory, send): from the look's lines when they are read, else from a read
-    /// of a band around the tap only (2026-11-28: the whole screen took 1.1 s before a tap; the label is within
-    /// `IntentLearner.reach` of the tap). Kept for the tap's other checks.
+    static let bandReuseX = 100, bandReuseY = 30
+
+    /// The text under a tap (PayGuard, inventory, send): from the look's lines when they are already read, else from
+    /// a read of a small box around the tap only (never waiting on a still-building full-screen `UITree`, which goes on
+    /// in the background for `ElementsReport`). Kept for the tap's other checks.
     func tapLabel(_ x: Int, _ y: Int, on shot: Data) async -> String? {
         if let read = readLines(for: shot) { return IntentLearner.label(at: x, y, in: read) }
-        if let tree = await framePrep.lateTree(for: shot, within: 0.3) {
+        if let tree = framePrep.builtTree(for: shot) {
+            if shot == lookFrame, lookTree == nil { lookTree = tree }
             let lines = DemoAnalysis.texts(of: tree, limit: 200)
             shotLines = (shot, lines)
-            DebugLog.write("tap checks: the late tree of the look read the screen")
+            DebugLog.write("tap checks: the built tree of the look read the screen")
             return IntentLearner.label(at: x, y, in: lines)
         }
-        if let band = tapBand, band.shot == shot, band.y == y { return IntentLearner.label(at: x, y, in: band.lines) }
+        if let band = tapBand, band.shot == shot, abs(band.x - x) <= Self.bandReuseX, abs(band.y - y) <= Self.bandReuseY {
+            return IntentLearner.label(at: x, y, in: band.lines)
+        }
         let started = now()
-        let lines = await Self.bandLines(shot, around: x, y)
-        tapBand = (shot, y, lines)
+        let source = (shot == lookFrame ? lookSent : nil) ?? shot
+        let lines = await Self.bandLines(source, around: x, y)
+        tapBand = (shot, x, y, lines)
         DebugLog.write(String(format: "tap checks: read the band around the tap in %.0f ms", (now() - started) * 1000))
         return IntentLearner.label(at: x, y, in: lines)
     }
@@ -50,7 +56,9 @@ extension AgentLoop {
         return await UITreeOCR.lines(box, whole: true).filter { $0.box.count == 4 }.map { line in
             let b = line.box.map(Double.init)
             return DemoAnalysis.Line(text: line.text, x: Int((Double(left) + (b[0] + b[2]) / 2) / w * 1000),
-                                     y: Int((Double(top) + (b[1] + b[3]) / 2) / h * 1000))
+                                     y: Int((Double(top) + (b[1] + b[3]) / 2) / h * 1000),
+                                     halfW: Int((b[2] - b[0]) / 2 / w * 1000),
+                                     halfH: Int((b[3] - b[1]) / 2 / h * 1000))
         }
     }
 
@@ -93,6 +101,7 @@ extension AgentLoop {
     /// The lines of `shot` only when they are already read (the look's tree, or kept): Enter never waits for a read.
     func readLines(for shot: Data) -> [DemoAnalysis.Line]? {
         if shot == limitFrame, !limitLines.isEmpty { return limitLines }
+        if shot == lookFrame, lookTree == nil, let tree = framePrep.builtTree(for: shot) { lookTree = tree }
         if shot == lookFrame, let tree = lookTree { return DemoAnalysis.texts(of: tree, limit: 200) }
         if let kept = shotLines, kept.shot == shot { return kept.lines }
         return nil
@@ -105,11 +114,14 @@ extension AgentLoop {
     func sendCheck(_ act: JObject, on shot: Data?, fresh: Bool) async -> TapCheck {
         var lines: [DemoAnalysis.Line] = []
         let again: String
+        let step = steps.count + 1
         if act["action"]?.str == "tap" {
             var under: String?
             if let x = act["x"]?.int, let y = act["y"]?.int, let shot { under = await tapLabel(x, y, on: shot) }
             guard SendGuard.isSend(under) || SendGuard.isSend(act["text"]?.str) else { return .send }
-            if let shot { lines = await lookLines(for: shot) }  // a send: the whole screen shows what the field holds
+            if fresh, sendGuard.needsScreenLines(step: step), let shot {
+                lines = await lookLines(for: shot)  // a send: the whole screen shows what the field holds
+            }
             again = "tap it again"
         } else if Actions.isEnter(act), let read = shot.flatMap({ readLines(for: $0) }), SendGuard.sendShown(read) {
             lines = read
@@ -117,7 +129,6 @@ extension AgentLoop {
         } else {
             return .send  // not a send: Enter in a search field stays with the soft hold in perform
         }
-        let step = steps.count + 1
         switch sendGuard.send(step: step, lines: fresh && !lines.isEmpty ? lines : nil, again: again) {
         case .go: return .send
         case .hold(let why):

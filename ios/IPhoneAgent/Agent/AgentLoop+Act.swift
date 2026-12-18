@@ -572,6 +572,13 @@ struct SendGuard {
         return nil
     }
 
+    /// Whether `send` inspects OCR lines from the screen (only for a recent incomplete or Chinese `type`).
+    func needsScreenLines(step: Int) -> Bool {
+        if let at = typedAt, step - at > Self.recentType { return false }
+        if missing != nil { return true }
+        return pending.map(HanTyper.isHan) ?? false
+    }
+
     /// Before a real send at `step`. `lines`: the screen the model saw, when it shows the field as typed (nil: typed
     /// in this same round, after that screen was taken, or not read).
     mutating func send(step: Int, lines: [DemoAnalysis.Line]?, again: String) -> Verdict {

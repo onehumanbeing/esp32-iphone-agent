@@ -80,11 +80,19 @@ struct ScreenCaptureError: LocalizedError {
         }
     }
 
+    static let postSettleWait = 1.0
+    static let settledPostSettleWait = 0.25
+    static let minPostActionWindow = 0.75
+
     /// The capture sends a frame only when the screen changes, so a frame from after the gesture is its result; a
-    /// gesture that changed nothing still moved the pointer, which brings one within the timeout.
+    /// gesture that changed nothing still moved the pointer, which brings one within the timeout. Once `settled`
+    /// already covered 0.5 s+, a 0.25 s grace covers `FrameThrottle`'s 0.25 s window without stalling 1 s more.
     func afterAction(since: Double, ignoring spots: [CGPoint], busy: [CGRect]) async {
+        let started = now()
         await settled(ignoring: spots, busy: busy)
-        _ = await fresh(since: since, timeout: 1)
+        let elapsed = max(now() - started, now() - since)
+        let wait = elapsed >= 0.5 ? Self.settledPostSettleWait : max(Self.settledPostSettleWait, Self.minPostActionWindow - elapsed)
+        _ = await fresh(since: since, timeout: wait)
     }
 
     /// The picker is always presented in front; a cancelled request cannot start a late stream.

@@ -278,6 +278,100 @@ import XCTest
         XCTAssertEqual(store.runs.map(\.task), ["New", "Old A"])
         XCTAssertEqual(store.runs.first?.steps.count, 1)
     }
+
+    // MARK: fast tap checks & look-ahead default
+
+    /// While full-screen UITree is still building in the background, `checkTap` reads a small local band around the tap
+    /// (preserving bounding-box width for off-centre taps on wide buttons) and reuses `tapBand` across checks in 0 ms.
+    func testTapChecksReadLocalBandWithoutWaitingForInFlightTree() async throws {
+        let shot = Self.paymentScreen(button: "立即支付")
+        let agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        agent.screenTree = true
+        agent.askMode = .payments
+        agent.framePrep.start(shot, wantTree: true)
+        XCTAssertNil(agent.framePrep.builtTree(for: shot), "full-screen tree has not finished yet")
+
+        // Tap 100 units right of centre (x 600, centre 500, past the 90-unit centre reach): caught via bandLines + halfW.
+        var act: JObject = ["action": .str("tap"), "x": .int(600), "y": .int(880)]
+        let verdict = await agent.checkTap(&act, shot: shot, earlierTap: false, fresh: true)
+        guard case .ask(let reason) = verdict else { return XCTFail("expected PayGuard ask, got \(verdict)") }
+        XCTAssertTrue(reason.contains("立即支付"), reason)
+
+        // A second label read on the same tap neighborhood hits `tapBand` immediately without a 0.3 s tree wait.
+        let started = now()
+        let cached = await agent.tapLabel(600, 880, on: shot)
+        XCTAssertLessThan(now() - started, 0.05)
+        XCTAssertEqual(cached?.contains("立即支付"), true)
+
+        // Background UITree keeps building undisturbed for ElementsReport.
+        let builtLater = await agent.framePrep.tree(for: shot, within: 30)
+        XCTAssertNotNil(builtLater)
+    }
+
+    func testSendCheckSkipsFullScreenReadWhenNoChineseOrIncompleteTypeIsPending() async {
+        var guardState = SendGuard()
+        XCTAssertFalse(guardState.needsScreenLines(step: 1))
+        guardState.typed("hello world", missing: nil, at: 1)
+        XCTAssertFalse(guardState.needsScreenLines(step: 2), "complete ASCII needs no full-screen OCR")
+        guardState.typed("明天见", missing: nil, at: 2)
+        XCTAssertTrue(guardState.needsScreenLines(step: 3), "recent Chinese text checks the field")
+        XCTAssertFalse(guardState.needsScreenLines(step: 3 + SendGuard.recentType + 1), "old type falls back to soft hold")
+        guardState.typed("hi", missing: "there", at: 10)
+        XCTAssertTrue(guardState.needsScreenLines(step: 11), "incomplete type checks whether screen shows it")
+
+        let agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        agent.sendGuard.typed("hello world", missing: nil, at: 1)
+        let shot = Self.paymentScreen(button: "Send")
+        let check = await agent.sendCheck(["action": .str("tap"), "text": .str("Send")], on: shot, fresh: true)
+        XCTAssertEqual(check, .send)
+        XCTAssertNil(agent.shotLines, "no full-screen OCR run for a complete ASCII send")
+    }
+
+    func testSpeculateDefaultsToTrueAndHonorsSettingsOverride() {
+        let saved = UserDefaults.standard.object(forKey: Settings.speculativeLookKey)
+        defer {
+            if let saved { UserDefaults.standard.set(saved, forKey: Settings.speculativeLookKey) }
+            else { UserDefaults.standard.removeObject(forKey: Settings.speculativeLookKey) }
+        }
+        UserDefaults.standard.removeObject(forKey: Settings.speculativeLookKey)
+        let defaultAgent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        XCTAssertTrue(defaultAgent.speculate)
+        XCTAssertNotEqual(defaultAgent.speculateBlocker, "off in Settings")
+
+        UserDefaults.standard.set(false, forKey: Settings.speculativeLookKey)
+        let disabledAgent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        XCTAssertFalse(disabledAgent.speculate)
+        XCTAssertEqual(disabledAgent.speculateBlocker, "off in Settings")
+    }
+
+    private static func paymentScreen(button: String) -> Data {
+        let size = CGSize(width: 540, height: 1170)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            let rowAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 22, weight: .regular),
+                .foregroundColor: UIColor.darkGray,
+            ]
+            for i in 0..<12 {
+                ("Order item row \(i + 1)   x1" as NSString).draw(at: CGPoint(x: 36, y: CGFloat(90 + i * 62)), withAttributes: rowAttrs)
+            }
+            let rect = CGRect(x: 60, y: 1000, width: 420, height: 60)  // centre y ≈ 880 in 0-1000
+            UIColor(white: 0.92, alpha: 1).setFill()
+            UIBezierPath(roundedRect: rect, cornerRadius: 12).fill()
+            let btnAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 30, weight: .semibold),
+                .foregroundColor: UIColor.black,
+            ]
+            let textSize = (button as NSString).size(withAttributes: btnAttrs)
+            (button as NSString).draw(
+                at: CGPoint(x: rect.midX - textSize.width / 2, y: rect.midY - textSize.height / 2),
+                withAttributes: btnAttrs
+            )
+        }.jpegData(compressionQuality: 0.92)!
+    }
 }
 
 /// Every read of `frame` shows the next of `frames` (like VideoTests' still screen).

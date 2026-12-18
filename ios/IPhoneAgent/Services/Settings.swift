@@ -76,7 +76,11 @@ import UIKit
     /// Start the next model look while the screen is still settling; cancelled if the screen moves. On by default
     /// since 2026-11-25 (the settle wait, 2 s a step, now overlaps the model call); a user who turned it off keeps
     /// it off.
-    @Published var speculativeLook: Bool { didSet { defaults.set(speculativeLook, forKey: "speculativeLook") } }
+    nonisolated static let speculativeLookKey = "speculativeLook"
+    nonisolated static func defaultSpeculativeLook(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: speculativeLookKey) as? Bool ?? true
+    }
+    @Published var speculativeLook: Bool { didSet { defaults.set(speculativeLook, forKey: Self.speculativeLookKey) } }
     @Published var acceptedDisclaimer: Bool { didSet { defaults.set(acceptedDisclaimer, forKey: "acceptedDisclaimer") } }
 
     /// info: where build-time presets are read from (the app's Info.plist; tests pass none).
@@ -104,7 +108,7 @@ import UIKit
         unattendedMode = defaults.bool(forKey: "unattendedMode")
         runEndNotifications = defaults.object(forKey: Self.runEndNotificationsKey) as? Bool ?? true
         runEndSound = defaults.bool(forKey: Self.runEndSoundKey)
-        speculativeLook = defaults.object(forKey: "speculativeLook") as? Bool ?? true
+        speculativeLook = Self.defaultSpeculativeLook(defaults)
         acceptedDisclaimer = defaults.bool(forKey: "acceptedDisclaimer")
         provider = defaults.string(forKey: "modelProvider").flatMap(ModelProvider.init(rawValue:))
             ?? ModelProvider.infer(baseURL: baseURL, model: model)

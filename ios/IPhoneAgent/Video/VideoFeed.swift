@@ -271,6 +271,10 @@ struct BusySpot {
         return DeviceScreen.geometry(frameAspect: aspect)
     }
     private(set) var behind = false
+    /// Seconds to wait after `settled` for a frame captured after the action: short on a healthy iPhone stream (a
+    /// still screen sends no new frames and `settled` already waited), full `postSettleWait` on iPad or an impaired link.
+    static let postSettleWait = 1.5
+    static let healthyPostSettleWait = 0.25
     /// iPad: seconds to wait for a frame after the pointer nudge (see afterAction).
     static let stallWait = 4.5
     /// iPad: mouse units the pointer is wiggled by (and back) to make the screen redraw; small, so it stays on target.
@@ -482,7 +486,8 @@ struct BusySpot {
                 try await currentFrame()
             } else {
                 await settled(ignoring: spots, busy: busy)
-                if await newer(than: since, timeout: 1.5) { return }
+                let grace = !DeviceKind.isPad && !broken && !frozen && streamOn ? Self.healthyPostSettleWait : Self.postSettleWait
+                if await newer(than: since, timeout: grace) { return }
                 if frozen { return DebugLog.write("frame: none after the action; the board's video is frozen (no keyframe)") }
                 if DeviceKind.isPad, !broken, streamOn { return await padStalled(since) }
                 guard broken || !streamOn else { return DebugLog.write("frame: none after the action; screen unchanged") }
@@ -535,7 +540,7 @@ struct BusySpot {
         let deadline = now() + timeout
         while capturedAt < t {
             if Task.isCancelled || now() > deadline { return false }
-            try? await Task.sleep(nanoseconds: 50_000_000)
+            try? await Task.sleep(nanoseconds: 20_000_000)
         }
         return true
     }

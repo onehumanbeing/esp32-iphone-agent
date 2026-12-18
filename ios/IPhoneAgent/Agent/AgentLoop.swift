@@ -209,8 +209,8 @@ extension Gestures {
     var onHelpTimeout: ((HelpChoice) -> Void)?
     /// True while this app is the one on screen. Mirroring repair stops instead of fighting the person.
     var userInFront: () -> Bool = { false }
-    /// Start the next model look once the screen is nearly settled. Off unless Settings turns it on.
-    var speculate = false
+    /// Start the next model look once the screen is nearly settled. On by default unless turned off in Settings.
+    var speculate = Settings.defaultSpeculativeLook()
     let framePrep = FramePrep()
     var pendingLook: PendingLook?
     struct LookClock { var imageMs = 0.0, treeMs = 0.0, firstTokenMs = 0.0, firstDoMs = 0.0, streamEndMs = 0.0 }
@@ -255,7 +255,7 @@ extension Gestures {
     var lookTree: UITree?, lookFrame: Data?  // the actor's last look and its frame: its OCR, read once (lookLines)
     var lookSent: Data?  // that look's model image (the tree is built on it; ElementsReport names it by its sha256)
     var shotLines: (shot: Data, lines: [DemoAnalysis.Line])?
-    var tapBand: (shot: Data, y: Int, lines: [DemoAnalysis.Line])?  // the band read around a tap (tapLabel)
+    var tapBand: (shot: Data, x: Int, y: Int, lines: [DemoAnalysis.Line])?  // the band read around a tap (tapLabel)
     var seenLines = SeenLines(), recordAudits = 0  // RecordAudit
     var readPastStart = false  // the last screen read: its dated items all before the goal's dates
     var treeWait = FramePrep.treeWait  // a look waits this long for the on-device tree (tests on a slow runner: longer)
@@ -1004,8 +1004,7 @@ extension Gestures {
                 record(nil, act)
                 continue
             }
-            if i == 0, planned.speculative, let shot = planned.shot {
-                let nowFrame = screen?.frame
+            if i == 0, planned.speculative, let shot = planned.shot, let nowFrame = screen?.frame, shot != nowFrame {
                 let pointer = pointerAt
                 let moved = await Vision.off { Vision.changed(shot, nowFrame, ignore: [pointer]) }
                 if moved {
@@ -1158,7 +1157,7 @@ extension Gestures {
         if canSpeculate, let screen {
             let earlyStarted = now()
             let stood = await screen.settled(quiet: Self.earlyQuiet, least: Self.earlyLeast, most: 1.5, ignoring: spots, busy: moving)
-            _ = await awaitFrameSinceAction()  // the early frame must be from after the action
+            if stood { _ = await awaitFrameSinceAction() }  // the early frame must be from after the action
             timing.frameMs += (now() - earlyStarted) * 1000
             let early = screen.frame
             let mask = spots
@@ -1182,9 +1181,10 @@ extension Gestures {
             // the aimed press again; the model asked for the same tap and the repeat guard held it twice (12-04,
             // 13 Pro Notes; user runs: Clock's tab tapped 45 off, twice)
             let needsLanding = !big && target != nil && !(small && Self.changedNearTarget(near))
-            if !needsLanding { DebugLog.write("look-ahead: early settle \(stood ? "stood" : "moving")") }
+            if small, !needsLanding { DebugLog.write("look-ahead: early settle \(stood ? "stood" : "moving")") }
             if needsLanding { DebugLog.write("look-ahead off this round: the tap needs its landing checked") }
-            if !needsLanding, lookAheadStands(stood: stood) {
+            else if !small { DebugLog.write("look-ahead skipped: no screen change at the early settle") }
+            if small, !needsLanding, lookAheadStands(stood: stood) {
                 specAfterNearChange = target != nil && !big
                 verdict(small)
                 confirmStill(quiet: busy, final: false)  // before the speculative prompt is built from the steps

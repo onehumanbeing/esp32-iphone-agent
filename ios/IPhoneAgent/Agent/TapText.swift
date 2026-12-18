@@ -91,6 +91,7 @@ extension AgentLoop {
         if settleFirst { _ = await settle() }
         // the look's own lines first: the screen the model chose on, read already (2026-11-19: a second read of the
         // full frame took 2.7 s before a tap). After an earlier tap of the round the screen may have moved: read again.
+        if !settleFirst, lookTree == nil, let lookFrame, let built = framePrep.builtTree(for: lookFrame) { lookTree = built }
         if !settleFirst, let tree = lookTree,
            case .at(let x, let y) = TapText.find(target, in: tree.lines, size: CGSize(width: tree.w, height: tree.h)) {
             DebugLog.write("step: tap \"\(target)\" -> at(x: \(x), y: \(y)) from the look's lines")

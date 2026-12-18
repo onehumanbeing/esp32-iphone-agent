@@ -255,7 +255,7 @@ extension Pointer {
     /// The Home Screen's Search button (the low "Search" / "搜索" label), tapped precisely; false = not on screen.
     func tapSearchButton() async throws -> Bool {
         guard let screen, screen.live, let jpeg = screen.frame, let image = Vision.image(jpeg) else { return false }
-        guard let box = SearchPill.label(await UITreeOCR.lines(image), size: CGSize(width: image.width, height: image.height)) else {
+        guard let box = await SearchPill.inImage(image) else {
             // iPad: no Search pill on its Home Screen, but a swipe down in its middle opens Spotlight. cmd+space did
             // nothing for a whole run on an iPad Air M3 (2026-11-17: both tries, then the model tapped the icon)
             if DeviceKind.isPad {
@@ -282,8 +282,7 @@ extension Pointer {
     /// (where the key changes nothing and a flick could open the App Switcher).
     static func keyMissed(_ before: Data?, _ after: Data?) async -> Bool {
         guard let before, let image = Vision.image(before) else { return false }
-        let lines = await UITreeOCR.lines(image)
-        guard SearchPill.label(lines, size: CGSize(width: image.width, height: image.height)) == nil else { return false }
+        guard await SearchPill.inImage(image) == nil else { return false }
         return await sameApp(before, after)
     }
 
@@ -303,7 +302,7 @@ extension Pointer {
     /// The Home Screen: its Search pill is on the frame.
     static func onHomeScreen(_ jpeg: Data) async -> Bool {
         guard let image = Vision.image(jpeg) else { return false }
-        return SearchPill.label(await UITreeOCR.lines(image), size: CGSize(width: image.width, height: image.height)) != nil
+        return await SearchPill.inImage(image) != nil
     }
 
     /// Most of the text on `before` is still on `after`: the same app (scrolled, perhaps), not the Home Screen.
@@ -343,11 +342,28 @@ enum SearchPill {
         label.insetBy(dx: -0.08, dy: -0.02).contains(p)
     }
 
+    /// Reads only the lower-centre strip where the Home Screen's Search pill sits (skipping the upper 58% of icons
+    /// and widgets) and maps boxes back into full-image coordinates for `label`.
+    static func inImage(_ image: CGImage) async -> CGRect? {
+        let w = image.width, h = image.height
+        guard w > 0, h > 0 else { return nil }
+        let left = Int(Double(w) * 0.15), top = Int(Double(h) * 0.58)
+        let cropW = min(w - left, Int(Double(w) * 0.70)), cropH = min(h - top, Int(Double(h) * 0.38))
+        guard cropW > 0, cropH > 0,
+              let cut = image.cropping(to: CGRect(x: left, y: top, width: cropW, height: cropH)) else {
+            return label(await UITreeOCR.lines(image), size: CGSize(width: w, height: h))
+        }
+        let shifted = await UITreeOCR.lines(cut).map { line -> (text: String, box: [Int]) in
+            guard line.box.count == 4 else { return line }
+            return (line.text, [line.box[0] + left, line.box[1] + top, line.box[2] + left, line.box[3] + top])
+        }
+        return label(shifted, size: CGSize(width: w, height: h))
+    }
+
     /// A tap at `p` hit the pill on `jpeg`.
     @MainActor static func tapped(_ jpeg: Data?, at p: CGPoint) async -> Bool {
         guard let jpeg, let image = Vision.image(jpeg) else { return false }
-        let size = CGSize(width: image.width, height: image.height)
-        return label(await UITreeOCR.lines(image), size: size).map { covers($0, p) } ?? false
+        return await inImage(image).map { covers($0, p) } ?? false
     }
 }
 

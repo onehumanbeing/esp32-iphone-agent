@@ -993,9 +993,9 @@ import UIKit
             if query.allSatisfy(\.isASCII) { _ = try await device.send("type \(query)") } else { _ = try await type(query) }
         }, look: { [weak self] in
             guard let screen = self?.screen, screen.live else { return nil }
-            // least 0.6 s, most 1.2 s: the relooks cover a picture still behind the typing. Spotlight's caret and the
-            // Home Screen's icons never stand still, so each look ran to 3 s, twice per open (2026-11-29 suites)
-            await screen.settled(quiet: 0.4, least: 0.6, most: 1.2)
+            // least 0.35 s, most 0.9 s with BusySpot active (`ignoring`): Spotlight's blinking caret is set aside
+            // instead of running every look to the cap, and relooks cover a picture still behind the typing.
+            await screen.settled(quiet: 0.3, least: 0.35, most: 0.9, ignoring: [.zero])
             return screen.frame
         }, read: { jpeg in
             await ocr.lines(jpeg).lines.map(\.text)  // "App Store" stays one
@@ -1005,17 +1005,34 @@ import UIKit
         let latinName = name.unicodeScalars.allSatisfy(\.isASCII)
         opener.readBand = { jpeg, top, bottom in await ocr.band(jpeg, top: top, bottom: bottom, latin: latinName) }
         opener.glance = { [weak self] in self?.screen?.live == true ? self?.screen?.frame : nil }
-        // the letters, not the Han name through HanTyper: its reads cost 1-3 s (13 s on an iPhone X) and a Han query
-        // gets no Return on the Top Hit, only the slower tap; the opener reads the results after the space anyway
         opener.pinyinKnown = { InputSource.shared.state == .pinyin }
         opener.pinyinSeen = { if InputSource.shared.state == .unknown { InputSource.shared.state = .pinyin } }
         opener.freshAfter = { [weak self] delay in
             guard let self, let screen, screen.live else { return nil }
-            return await screen.fresh(since: now() + delay, timeout: delay + 1.5)
+            return await Self.postReturnFrame(on: screen, before: screen.frame, delay: delay)
         }
         let result = try await opener.open(name)
         log("open \(name): \(result.rawValue)")
         return result
+    }
+
+    /// After Spotlight's first Return: returns as soon as a post-Return frame differs from `before` (the app is already
+    /// opening, so letters were not left composing); otherwise waits `delay` s (plus a short grace) to see whether
+    /// Spotlight stayed unchanged.
+    static func postReturnFrame(on screen: ScreenSource, before: Data?, delay: Double) async -> Data? {
+        let started = now(), target = started + delay, deadline = target + 0.35
+        var checked = started
+        while !Task.isCancelled && now() < deadline {
+            let stamp = screen.capturedAt > 0 ? screen.capturedAt : screen.updated
+            if stamp > checked, let frame = screen.frame {
+                checked = stamp
+                if let before, await !Vision.off({ Vision.similar(before, frame) }) { return frame }
+                if stamp >= target { return frame }
+            }
+            if now() >= target, checked > started { return screen.frame }
+            try? await Task.sleep(nanoseconds: 25_000_000)
+        }
+        return nil
     }
 
     /// Henry 2026-11-13: back to the app the user left for this one (a task from the quick sheet works there):

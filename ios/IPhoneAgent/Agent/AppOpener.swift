@@ -73,6 +73,10 @@ enum OpenRetry {
     var log: (String) -> Void = { DebugLog.write($0) }
     static let tries = 2
     static let relooks = 2
+    static let homePause = 0.15
+    static let spotlightPause = 0.5
+    static let spotlightGlancePause = 0.35
+    static let spotlightGlanceWaits = [0.0, 0.45, 0.65]
     /// The whole open: no new try and no tap on a listed result after this many seconds; the model decides then
     /// (2026-11-17: opens took 20-92 s, one 57 s and not opened; most of it pointer searches for the Search button
     /// and the result row).
@@ -181,25 +185,27 @@ enum OpenRetry {
         for attempt in 0..<Self.tries {
             if attempt > 0, overBudget() { return .notOpened }
             try await home()
-            try await pause(0.4)
+            try await pause(Self.homePause)
             let homeFrame = await look()
-            // the Home Screen's words are read while Spotlight opens and the name is typed, not before it (an OCR
-            // read is 1-3 s, 13 s on an iPhone X; 2026-11-25: an open took 21 s at the median)
-            let reading = homeFrame.map { frame in Task { await read(frame) } }
+            // the Home Screen's words are read while Spotlight opens when `query != name` needs `onHome`; when
+            // `query == name`, read lazily only if Spotlight fails to show the app (no competing OCR during results)
+            var reading = query != name ? homeFrame.map { frame in Task { await read(frame) } } : nil
             defer { reading?.cancel() }
-            func homeLines() async -> [String] { await reading?.value ?? [] }
+            func homeLines() async -> [String] {
+                if reading == nil, let frame = homeFrame { reading = Task { await read(frame) } }
+                return await reading?.value ?? []
+            }
             var viaKey = false
             if button, let searchButton, try await searchButton() {} else { try await key("cmd+space"); viaKey = true }
-            try await pause(0.7)
+            try await pause(viaKey && glance != nil ? Self.spotlightGlancePause : Self.spotlightPause)
             // Nothing came up: the keys below would go to the app in front, cmd+a and backspace clearing its field
             // and the name typed into it (2026-11-27 open review: a name typed into a chat's input box 4 times on
             // build 24). Look first; the same screen as before = no Spotlight, the Search button next time.
-            // (twice, 0.6 s apart: the picture can run up to a second behind the phone)
-            // three looks over ~1.4 s, all the same as before = nothing came up. Not a second cmd+space: it is a
+            // three looks over ~1.45 s, all the same as before = nothing came up. Not a second cmd+space: it is a
             // toggle, and with the picture behind it closed a Spotlight that had come up (2026-11-27)
             func nothingUp() async -> Bool {
                 guard let glance, homeFrame != nil else { return false }
-                for wait in [0.0, 0.6, 0.8] {
+                for wait in Self.spotlightGlanceWaits {
                     if wait > 0, (try? await pause(wait)) == nil { return false }
                     guard let now = await glance(), same(now, homeFrame) else { return false }
                 }
@@ -218,9 +224,11 @@ enum OpenRetry {
             // Pinyin known in this run (iOS takes the board's letters as full pinyin, on the 9-key layout too): space
             // commits the first candidate, so no Return later commits "beiwanglu" and searches that instead of 备忘录.
             // Not on an unknown keyboard: on an English one the space only joins the query
+            var spaceCommitted = false
             if letters, pinyinKnown() {
                 log("open \(name): Pinyin known this run; space commits the letters")
                 try await key("space")
+                spaceCommitted = true
             }
             guard var results = await look() else { return .unchecked }
             // Read first: with the board's keyboard iOS shows no on-screen one, so on a plain wallpaper Spotlight
@@ -295,24 +303,24 @@ enum OpenRetry {
                     guard let now = await look() else { return .unchecked }
                     if !same(now, shown) {
                         if letters { pinyinSeen() }
+                        spaceCommitted = true
                         shown = now
                         continue
                     }
                 }
-                // The app's row is Spotlight's Top Hit and the name went in as plain letters: Return opens it at once,
-                // the tap first finds the pointer (5 s of an 18.6 s open, 2026-11-26). Still on Spotlight after it:
-                // the letters were composing on the pinyin keyboard and that Return put them in (2026-11-20); the
-                // rows are read again and one more Return opens the Top Hit (the tap after it took 7.5 s, 2026-11-26).
-                if entered < 2, topHit, !pasting, query.allSatisfy(\.isASCII) {
+                // The app's row is Spotlight's Top Hit: Return opens it at once, avoiding the pointer search for a
+                // tap (5 s of an 18.6 s open, 2026-11-26). Still on Spotlight after it: ASCII letters may have been
+                // composing on the pinyin keyboard so that Return put them in (2026-11-20); the rows are read again
+                // and one more Return opens the Top Hit (the tap after it took 7.5 s, 2026-11-26).
+                if entered < 2, topHit {
                     if entered > 0, let came = try await cameUp(shown, spotlight: results, home: homeFrame, name, shows, typed) { return came }
                     entered += 1
                     log("open \(name) via Spotlight: typed, its row is the top hit → enter")
                     try await key("enter")
                     // A first Return that only put composing pinyin letters in leaves Spotlight as it was: the second
-                    // one at once. It waited for a settled look and an OCR read first, then cameUp, ~9 s (2026-11-27,
-                    // Calendar on the pinyin keyboard: Top Hit still there 5.5 s after the first Return)
-                    // (a frame captured 0.7 s after it, not the shown one: the picture can run behind the phone)
-                    if entered == 1, let freshAfter {
+                    // one at once. Skipped when the text is already committed (pasted, non-ASCII, or committed with space).
+                    let mayCompose = !pasting && query.allSatisfy(\.isASCII) && !spaceCommitted
+                    if entered == 1, mayCompose, let freshAfter {
                         if let quick = await freshAfter(0.7), same(quick, shown) {
                             entered += 1
                             log("open \(name) via Spotlight: the first Return changed nothing (letters composing) → enter")
