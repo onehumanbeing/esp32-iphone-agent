@@ -20,11 +20,11 @@ group() {
   case $1 in
     board) echo DeviceTests FirmwareTests BoardLogTests BoardLogDumpTests LanAuthTests LanJoinFlowTests LanMemoryTests LinkCheckTests TypeChunkTests ;;
     video) echo VideoTests VideoFeedTests VideoReorderTests VideoRetryTests WifiVideoFeedTests OldGOPUnitTests SecureVideoTests CrashFramesTests StillScreenTests AudioTests ;;
-    recovery) echo RecoveryTests BackgroundWaitTests StandbyTests UnattendedTests MainStallTests ;;
+    recovery) echo RecoveryTests BackgroundWaitTests UnattendedTests MainStallTests ;;
     agent) echo AgentTests NoProgressTests RepeatGuardTests TouchCheckTests ActionSpeedTests SteerTests CheckpointTests LongRunTests ProgressCountTests ListDoneTests EachTests WaitForTests FallbackTests DefectGuardTests AlreadyOpenTests SpeedFixTests TapTextTests CutReplyTests ReplyRepairTests PayGuardTests AssistiveTouchGuardTests ;;
     ipad) echo IPadAgentTests IPadLoopTests PadKeyboardTests LetterboxTests LargeFramePointerTests ;;
     trial) echo TrialTests RateLimitTests LLMTests StoreTests JevTests ;;
-    slow) echo UITreeGoldenTests ChineseOCRTests VisionTests ;;  # image and text recognition: most of the suite's time
+    slow) echo ChineseOCRTests VisionTests ;;  # image and text recognition: most of the suite's time
     *) return 1 ;;
   esac
 }

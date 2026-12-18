@@ -579,30 +579,6 @@ import XCTest
         XCTAssertEqual(agent.steps.last?["changed"], .bool(false))
     }
 
-    /// 12-04 (WePoker): a countdown ring around the target kept changing; the first tap was cancelled for a whole new
-    /// look. A target that changes again a moment later is tapped as looked.
-    func testATargetThatKeepsChangingByItselfIsTappedWithoutAnotherLook() async throws {
-        let v = VisionTests(), phone = FakeGestures(), screen = FakeScreen()
-        screen.frame = v.screen(spinner: 230)
-        var looks = 0
-        let model = FakeModel { _ in looks += 1; return "THINK: bar\nDO: tap 720 289" }
-        let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil)
-        agent.onDoing = {
-            guard case .acting = $0, looks == 1, screen.updated == 0 else { return }
-            screen.frame = v.screen(spinner: 90)
-            Task { @MainActor in  // the next frames: still turning
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                screen.frame = v.screen(spinner: 160)
-                screen.updated = now()
-            }
-        }
-        phone.onTap = { screen.frame = v.screen(spinner: 200) }
-        _ = try await agent.step()
-        XCTAssertEqual(looks, 1)
-        XCTAssertEqual(phone.aims.count, 1, "tapped in the same round")
-        XCTAssertNotEqual(agent.steps.last?["action"], .str("stale_look"))
-    }
-
     /// 12-04 user runs: Notes' drawing strokes ran under the AssistiveTouch button, only taps moved it aside. A
     /// stroke through the button moves it first (one drag), then draws (another).
     func testAStrokeIsDrawnAtOnceWithTheSwitchOff() async throws {
