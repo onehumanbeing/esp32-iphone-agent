@@ -137,6 +137,15 @@ import Foundation
 
     func endStandby() { if isStandby { end(nil) } }
 
+    /// While the agent opens another app through this one (AgentLoop.openByCard), a tap on the card only brings this
+    /// app up. False when there is no running activity to tap.
+    func setOpensApp(_ on: Bool) -> Bool {
+        guard var state = last ?? boardOnly, !state.finished, activity != nil else { return false }
+        state.opensApp = on ? true : nil
+        push(state)
+        return true
+    }
+
     /// Step counter, the model's words, the mood; `status` also changes what the character says and where it looks.
     /// `count`: the task's own done / total (Notebook.count), when the agent gave a total.
     func update(mood: Mood, step: Int, line: String, phase: AgentActivityAttributes.Phase? = nil, status: IslandStatus? = nil,

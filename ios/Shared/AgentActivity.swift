@@ -32,6 +32,8 @@ struct AgentActivityAttributes: ActivityAttributes {
         var picks: [StandbyPick]?  // standby: the intents on the island, at most 3
         var done: Int?      // the task's own count from the agent's progress ("3/12 orders"): a green ring
         var total: Int?
+        /// A tap on the card brings the app up to open another app (AgentLoop.openInFront), not the run's review.
+        var opensApp: Bool?
 
         /// done / total, when the agent gave a count with a total.
         var countShare: Double? {
@@ -76,6 +78,8 @@ struct AgentActivityAttributes: ActivityAttributes {
     var name: String?  // the agent's name, as the user calls it
 
     static func url(run: String) -> URL { URL(string: "iphoneagent://run/\(run)")! }
+    /// The card's link while the agent opens another app through this one: the app only comes to the front.
+    static let openURL = URL(string: "iphoneagent://open")!
     /// The quick task sheet (QuickAskSheet): New Task on the waiting island, Add while a run goes.
     static let quickURL = URL(string: "iphoneagent://quick")!
     static let standbyID = "standby"
