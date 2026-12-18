@@ -22,14 +22,14 @@ AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, p
   <b>An AI agent that uses a real iPhone like a person.</b><br>
   A $7 ESP32-S3 board is its eyes (AirPlay) and hands (USB or Bluetooth HID). No jailbreak, no computer, open source.<br>
   <b>Works on every iPhone from iPhone 8 to the latest (iOS 16.4+) and on Android 6.0+.</b><br>
-  <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent"><b>Try Manina-4B in browser → manina.ai/llm</b></a>
+  <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent-en-intro"><b>Try Manina-4B in browser → manina.ai/llm</b></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers"><img src="https://img.shields.io/github/stars/onehumanbeing/esp32-iphone-agent?style=flat-square&color=111111&logo=github" alt="GitHub stars"></a>
   <a href="https://apps.apple.com/app/manina-ai/id6822927873"><img src="https://img.shields.io/badge/App%20Store-Manina%20AI-111111?style=flat-square&logo=apple&logoColor=white" alt="Download on the App Store"></a>
   <a href="https://play.google.com/store/apps/details?id=ai.manina.agent"><img src="https://img.shields.io/badge/Google%20Play-Manina%20AI-111111?style=flat-square&logo=googleplay&logoColor=white" alt="Get it on Google Play"></a>
-  <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent"><img src="https://img.shields.io/badge/Try%20in%20Browser-manina.ai%2Fllm-111111?style=flat-square" alt="Try Manina-4B in Browser"></a>
+  <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent-en-badge"><img src="https://img.shields.io/badge/Try%20in%20Browser-manina.ai%2Fllm-111111?style=flat-square" alt="Try Manina-4B in Browser"></a>
   <a href="https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20HF-Manina--4B--HD--1.0-111111?style=flat-square" alt="Hugging Face Model: Manina-4B-HD-1.0"></a>
   <a href="https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme_badge&utm_campaign=model-launch"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-Live%20Demo-111111?style=flat-square" alt="Hugging Face Demo Space"></a>
   <a href="https://arxiv.org/abs/2612.00985"><img src="https://img.shields.io/badge/arXiv-2612.00985-111111?style=flat-square" alt="arXiv: 2612.00985"></a>
@@ -45,6 +45,8 @@ AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, p
   <img src="docs/images/demo.gif" alt="The agent doing a Duolingo lesson on a real iPhone" width="300"><br>
   <sub>A real iPhone completing a Duolingo lesson on its own (8× speed, zero human touch). <a href="https://www.youtube.com/watch?v=Ly4im-P4jYg">Full video</a> · <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers">⭐ Star on GitHub</a></sub>
 </p>
+
+**Developers can start without a board.** [Try Manina-4B with a screenshot](https://manina.ai/llm?utm_source=github&utm_medium=readme&utm_content=esp32-iphone-agent-en-entry#playground) or call [Locate](https://manina.ai/docs/api-locate) for tap coordinates and [Act](https://manina.ai/docs/api-act) for the next action.
 
 <a id="not-a-developer-start-here"></a>
 <h3 align="center">Start in three steps</h3>
@@ -62,7 +64,7 @@ AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, p
 
 ## Quickstart: locate an element in 5 lines
 
-Get an API key at [manina.ai/llm](https://manina.ai/llm?utm_source=github&utm_medium=readme&utm_content=esp32-iphone-agent), then send a screenshot and a plain-language target to `POST /v1/locate`:
+Get an API key at [manina.ai/llm](https://manina.ai/llm?utm_source=github&utm_medium=readme&utm_content=esp32-iphone-agent-en-quickstart), then send a screenshot and a plain-language target to `POST /v1/locate`:
 
 ```python
 import base64, requests
@@ -73,6 +75,8 @@ print(r["point"] if r["on_screen"] else "not on screen")  # {'x': 1203, 'y': 330
 ```
 
 `point` is the tap point in the pixels of the screenshot you sent; don't tap when `on_screen` is `false`. $0.0003 per answered call, errors free, $0.10 signup credit. Full reference: [Locate API](https://manina.ai/docs/api-locate).
+
+Official testing plugins · [Appium](https://github.com/Manina-AI/appium-manina-plugin) · [uiautomator2](https://github.com/Manina-AI/uiautomator2-manina) · [WebdriverIO](https://github.com/Manina-AI/wdio-manina-service) · [Robot Framework](https://github.com/Manina-AI/robotframework-maninalibrary)
 
 ## Phone-Use Models & Recent Highlights
 
@@ -260,7 +264,7 @@ WebDriverAgent/XCUITest tools such as [mobile-mcp](https://github.com/mobile-nex
 - **How can an AI agent control a real iPhone without jailbreak or Xcode?** A $7 Seeed Studio XIAO ESP32S3 board receives the iPhone screen over AirPlay Screen Mirroring and acts as a standard USB or Bluetooth HID mouse/keyboard with AssistiveTouch—stock iOS stays unmodified and no computer is needed at runtime.
 - **How do I connect Claude Code, Codex, or Cursor to a real iPhone?** Install the MCP server with `claude mcp add esp32agent -- npx -y esp32agent mcp` (or Codex `codex mcp add esp32agent -- npx -y esp32agent mcp`), pair over Bluetooth (`esp32agent pair`), and feed [`manina.ai/llms.txt`](https://manina.ai/llms.txt) to your agent.
 - **What is the difference between `Manina-4B-HD-1.0` and `Manina-4B-Lite-1.0`?** `Manina-4B-HD-1.0` (`arXiv:2612.00985`) is our open-weight 1,280-token single-pass grounding model (`96.81%` on `ScreenSpot-v2 mobile`, non-commercial research license); `Manina-4B-Lite-1.0` is our hosted commercial Locate & Act API (`84 ms /v1/locate · 113 ms /v1/act` P50 on A100). The app also supports any OpenAI-compatible vision endpoint.
-- **Does it work with Lightning iPhones and Android phones?** Yes—Lightning iPhones (`iOS 16.4+` on TestFlight, `iOS 18+` on App Store) work wirelessly in Bluetooth HID mode or wired with a Camera Adapter; Android `6.0+` works via the [`android/`](android/) app or directly over USB in the [Web Playground](https://manina.ai/llm?ref=github).
+- **Does it work with Lightning iPhones and Android phones?** Yes—Lightning iPhones (`iOS 16.4+` on TestFlight, `iOS 18+` on App Store) work wirelessly in Bluetooth HID mode or wired with a Camera Adapter; Android `6.0+` works via the [`android/`](android/) app or directly over USB in the [Web Playground](https://manina.ai/llm?ref=github&utm_source=github&utm_medium=readme&utm_content=esp32-iphone-agent-en-faq).
 
 </details>
 

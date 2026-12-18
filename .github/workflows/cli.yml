@@ -136,8 +136,10 @@ jobs:
           cat checksums.txt
           echo "cli/npm/package.json binarySha256:"
           awk '{ printf "%s    \"%s\": \"%s\"", NR > 1 ? ",\n" : "", $2, $1 } END { print "" }' checksums.txt
+          api_link='[Try the Manina Locate and Act APIs](https://manina.ai/llm?utm_source=github&utm_medium=release&utm_content=esp32-iphone-agent-en-notes)'
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "esp32agent ${GITHUB_REF_NAME#cli-v}" --notes "esp32agent CLI ${GITHUB_REF_NAME#cli-v}. Install: see cli/README.md."
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "esp32agent ${GITHUB_REF_NAME#cli-v}" \
+              --notes "esp32agent CLI ${GITHUB_REF_NAME#cli-v}. Install: see cli/README.md."$'\n\n'"$api_link"
           gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber esp32agent_* checksums.txt
       - name: versions.json (for manina.ai/cli/versions.json; published by hand, see cli/install/versions.example.json)
         run: |
