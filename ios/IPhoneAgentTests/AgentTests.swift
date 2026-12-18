@@ -903,9 +903,11 @@ import XCTest
     var sent: [String] = []
     var onSend: ((String) -> Void)?
     var reject: Set<String> = []  // commands answered like older firmware: "err unknown command"
+    var fail: ((String) -> Error?)?  // thrown instead of a reply (a timeout, an err part way)
     func send(_ command: String) async throws -> String {
         sent.append(command)
         onSend?(command)
+        if let error = fail?(command) { throw error }
         if reject.contains(command) || reject.contains(String(command.split(separator: " ").first ?? "")) {
             throw DeviceError(message: "err unknown command")
         }

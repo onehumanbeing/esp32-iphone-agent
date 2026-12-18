@@ -139,6 +139,8 @@ extension Gestures {
     var startsOnHome = false
     /// Enter after typing (Wiki #1007 N2/N7), not tied to any app: see SendGuard.
     var sendGuard = SendGuard()
+    /// The board can type any text as itself (status `uni`, BoardUnicode); nil in tests that do not set it.
+    var boardUnicode: (() -> Bool)?
     /// The app the run's start opened by its URL scheme (RunSession): autoOpen only records it.
     var openedAtStart: String?
     /// A script's part is running (ScriptRunner.subGoal): its done needs no planner check, the script goes on.

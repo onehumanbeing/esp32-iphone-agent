@@ -152,6 +152,8 @@ extension BoardTransport {
             // Sized for one chunk. A longer command (older call sites) is capped the same way so the app
             // does not wait out a watchdog reboot. Initial estimate, matched to TypeChunks.maxChars.
             return 5 + 0.1 * Double(min(arg.count, TypeChunks.maxChars))
+        // 10 ms a UTF-16 unit, twice for a unit equal to the one before (a 0 between); the board stops at 4 s
+        case "utype": return 5 + min(0.02 * Double(arg.utf16.count), 4)
         case "ping": return 8  // an idle check: tolerate a hiccup rather than drop a healthy board
         case "snap": return 15  // a whole GOP over BLE
         case "bench": return 5 + (Double(arg) ?? 0) / 10  // KB at >= 80 kbps

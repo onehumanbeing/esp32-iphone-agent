@@ -28,6 +28,7 @@ struct BoardStatus: Codable, Equatable {
     var rst: String?
     var heap: Int?
     var psram: Int?
+    var uni: Int?      // 1: `utype` types any text through the USB HID Unicode report (USB input mode); missing: it cannot
     var abs: Int?      // 1: an absolute mouse (ptrmode abs, either mode, or flash.sh --abs); in every status, so missing means a relative one
     var usb: String?   // ok | asleep | off
     var board: String? // Board model; absent on stock USB firmware.
@@ -65,6 +66,8 @@ struct BoardStatus: Codable, Equatable {
     /// The Pointer picker shows in USB mode only: over Bluetooth the absolute mouse is off until issue #203 (it could leave the screen stuck),
     /// so the firmware keeps BLE mode relative and refuses `ptrmode abs` there (2026-11-30).
     var pointerPickable: Bool { pointerSwitchable && hidm == "usb" }
+    /// `utype` can type any text as itself (BoardUnicode): the default image in USB input mode, firmware with #279.
+    var unicodeTyping: Bool { (uni ?? 0) > 0 }
     /// The link the mouse and keyboard go over now: "usb" or "ble".
     var hidTransport: String { hidm ?? (isWirelessHID ? "ble" : "usb") }
     // A named board must report its input capability: its USB port may only supply power.
@@ -109,7 +112,8 @@ struct BoardStatus: Codable, Equatable {
         m.tchunk = n.tchunk ?? tchunk
         m.up = n.up ?? up; m.rst = n.rst ?? rst; m.heap = n.heap ?? heap; m.psram = n.psram ?? psram
         // abs is not carried over (m.abs stays n.abs): a board flashed back to the relative mouse must not keep it
-        // nor ptr (in every status of a USB+BLE board; none on other boards)
+        // nor ptr (in every status of a USB+BLE board; none on other boards), nor uni (in every status while the board
+        // can; gone in Bluetooth input mode)
         m.usb = n.usb ?? usb; m.net = n.net ?? net; m.ip = n.ip ?? ip; m.sta = n.sta ?? sta; m.ap = n.ap ?? ap
         m.src = n.src ?? src
         m.ui = n.ui ?? ui

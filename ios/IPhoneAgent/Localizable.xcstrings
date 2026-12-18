@@ -18082,6 +18082,26 @@
           }
         }
       }
+    },
+    "Type any language directly" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接输入任何语言"
+          }
+        }
+      }
+    },
+    "Type any language directly: Chinese, Japanese, accents and emoji go into the field as they are, with no keyboard switch, pinyin or clipboard, and app names are typed into Search as they are. Off: they are typed as before." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接输入任何语言：中文、日文、带重音符号的字母和表情符号原样进入输入框，不切换键盘、不用拼音也不用剪贴板；打开 App 时，App 名称也原样输入到搜索中。关闭时照旧输入。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

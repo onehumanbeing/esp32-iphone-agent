@@ -314,6 +314,9 @@ extension BoardSettingsView {
                 Text("Wait until the task or recording ends.").font(.footnote).foregroundStyle(.secondary)
             }
             if let inputError { Text(inputError).font(.footnote).foregroundStyle(.red) }
+            if board.status?.unicodeTyping == true {  // USB input on firmware with `utype` (BoardUnicode)
+                Toggle("Type any language directly", isOn: $boardUnicode)
+            }
         } header: {
             Text("Input")
         } footer: {
@@ -323,6 +326,9 @@ extension BoardSettingsView {
                      : "The board is this \(DeviceKind.name)'s USB mouse and keyboard: plug it into its USB-C port.")
                 if board.status?.pointerPickable == true {
                     Text("Absolute: taps land where they are aimed, with no calibration. Relative: the pointer is calibrated and aimed. Both need AssistiveTouch on.")
+                }
+                if board.status?.unicodeTyping == true {
+                    Text("Type any language directly: Chinese, Japanese, accents and emoji go into the field as they are, with no keyboard switch, pinyin or clipboard, and app names are typed into Search as they are. Off: they are typed as before.")
                 }
             }
         }
@@ -439,6 +445,7 @@ struct BoardSettingsView: View {
     @State private var pointerSwitch: String?  // rel | abs, sent; the board restarts into it
     @State private var bluetoothSteps = false  // switched to Bluetooth here: the steps after it, ticked as they happen
     @State private var stuck = false  // not connected for a while: BoardRepairHint
+    @AppStorage(BoardUnicode.enabledKey) private var boardUnicode = false  // off by default (Henry 2026-12-09, #279)
 
     var body: some View {
         List {
