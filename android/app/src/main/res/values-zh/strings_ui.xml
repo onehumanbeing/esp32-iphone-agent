@@ -8,6 +8,7 @@
     <string name="greet_help">有一步需要你帮忙。</string>
     <string name="greet_done">完成了！去“记录”回放我做了什么。</string>
     <string name="greet_failed">没成功。回放里能看到我卡在了哪里。</string>
+    <string name="greet_failed_no_steps">没成功：第一步之前就停了，原因见下方。</string>
     <string name="greet_no_board">配对我的板子让我来点，或者不用板子试试：我显示每一步，你来点。</string>
     <string name="greet_setup">快好了。点橙色的项目完成设置。</string>
 
@@ -64,6 +65,8 @@
     <string name="pause">暂停</string>
     <string name="no_frame">这一步没有截图</string>
     <string name="no_steps">没有执行任何步骤。</string>
+    <string name="no_steps_yet">还没有步骤，运行时会在这里出现。</string>
+    <string name="no_steps_failed">第一步之前就停了，原因见上方。</string>
     <string name="close">关闭</string>
     <string name="op_tap">点按</string>
     <string name="op_swipe">滑动</string>

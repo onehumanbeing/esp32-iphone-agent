@@ -9,6 +9,7 @@
     <string name="greet_help">I need your help with one step.</string>
     <string name="greet_done">Done! Open Runs to replay what I did.</string>
     <string name="greet_failed">That did not work out. The replay shows where I got stuck.</string>
+    <string name="greet_failed_no_steps">That did not work out: I stopped before the first step. The reason is below.</string>
     <string name="greet_no_board">Pair my board to let me tap, or try without it: I show each step and you tap it.</string>
     <string name="greet_setup">Almost there. Tap an orange item to finish setup.</string>
 
@@ -65,6 +66,8 @@
     <string name="pause">Pause</string>
     <string name="no_frame">No screen image for this step</string>
     <string name="no_steps">No steps were taken.</string>
+    <string name="no_steps_yet">No steps yet. They show here as the run goes.</string>
+    <string name="no_steps_failed">It stopped before the first step. The reason is above.</string>
     <string name="close">Close</string>
     <string name="op_tap">Tap</string>
     <string name="op_swipe">Swipe</string>

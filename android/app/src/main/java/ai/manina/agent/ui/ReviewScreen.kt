@@ -90,11 +90,20 @@ class ReviewActions(
 
 @Composable
 /** [openSave]: New Intent › Save last run: Save as Intent opens at once, for a new intent. */
-fun ReviewScreen(vm: AppViewModel, run: SavedRun, a: ReviewActions, openSave: Boolean = false) {
+fun ReviewScreen(vm: AppViewModel, given: SavedRun, a: ReviewActions, openSave: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val steps = remember(run.id) { mutableStateListOf(*RunReview.load(run).toTypedArray()) }
-    var index by remember(run.id) { mutableIntStateOf(0) }
+    // The run going on shows its steps as they come (read-only); once it ends, its run.json is read again, since the
+    // copy handed in can be the one saved when it began.
+    val live by ai.manina.agent.service.TaskBus.run.collectAsState()
+    val liveSteps = RunReview.liveSteps(given, live)
+    val going = liveSteps != null
+    val run = remember(given.id, given.status, given.steps.size, going) {
+        if (going) given else vm.getApplication<ai.manina.agent.App>().runs.get(given.id) ?: given
+    }
+    val steps = remember(run.id, run.status, run.steps.size, liveSteps?.size) { mutableStateListOf(*(liveSteps ?: RunReview.load(run)).toTypedArray()) }
+    var index by remember(run.id) { mutableIntStateOf(if (going) maxOf(0, steps.lastIndex) else 0) }
+    LaunchedEffect(steps.size) { if (going && index >= steps.size - 2) index = maxOf(0, steps.lastIndex) } // on the newest step: follow it
     var playing by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }
     var blur by remember { mutableStateOf(vm.blurScreens) }
@@ -112,7 +121,7 @@ fun ReviewScreen(vm: AppViewModel, run: SavedRun, a: ReviewActions, openSave: Bo
     var videoTime by remember(run.id) { mutableDoubleStateOf(steps.firstOrNull()?.step?.t ?: video.firstOrNull()?.second ?: 0.0) }
     val videoMode = showVideo && video.isNotEmpty()
     val intent = run.intent?.let { vm.intent(it) }
-    val readOnly = run.imported
+    val readOnly = run.imported || going
     val d = steps.getOrNull(index)
     val summary = AppViewModel.describe(context, run.status, run.message, run.steps.size)
     fun save() = RunReview.save(run, steps)
@@ -169,8 +178,6 @@ fun ReviewScreen(vm: AppViewModel, run: SavedRun, a: ReviewActions, openSave: Bo
                 Text(parts, style = Type.caption2, color = p.muted, maxLines = 1)
             }
         }
-        val live by ai.manina.agent.service.TaskBus.run.collectAsState()
-        val going = live?.id == run.id && live?.status == "running"
         if (going) StillRunning(a.stop)
         RunLinks(vm, run)
         if (outcome(run.status) == Outcome.Failed && !readOnly) Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.s),
@@ -184,7 +191,9 @@ fun ReviewScreen(vm: AppViewModel, run: SavedRun, a: ReviewActions, openSave: Bo
         if (run.status == "done" && run.answer.isNotEmpty()) ResultCard(run.answer)
         if (d == null) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
-                EmptyState(Mood.Idle, stringResource(R.string.no_steps), run.plan.ifBlank { null })
+                val failed = outcome(run.status) == Outcome.Failed && !readOnly // the reason is shown above
+                EmptyState(Mood.Idle, stringResource(if (going) R.string.no_steps_yet else if (failed) R.string.no_steps_failed else R.string.no_steps),
+                    run.plan.ifBlank { null })
             }
         } else {
             if (video.isNotEmpty()) ViewPicker(showVideo) { showVideo = it }
