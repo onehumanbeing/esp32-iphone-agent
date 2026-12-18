@@ -213,7 +213,7 @@ private fun Hero(vm: AppViewModel, run: RunState?, block: Blocker?, editing: Boo
         running && run!!.paused -> R.string.greet_paused
         running -> R.string.greet_working
         run != null && outcome(run.status) == Outcome.Done -> R.string.greet_done
-        run != null && outcome(run.status) == Outcome.Failed -> R.string.greet_failed
+        run != null && outcome(run.status) == Outcome.Failed -> if (run.steps.none { it.n > 0 }) R.string.greet_failed_no_steps else R.string.greet_failed
         vm.demo -> R.string.demo_greet
         vm.boardAddress == null && vm.credentials != null -> R.string.greet_no_board
         block != null -> R.string.greet_setup
@@ -276,7 +276,7 @@ private fun LiveSection(vm: AppViewModel, run: RunState, running: Boolean, instr
             delete = if (running) null else ({ TaskBus.run.value = null; vm.deleteRun(run.id) }),
         )
     }) {
-        Row(Modifier.fillMaxWidth().clickable(enabled = !running) { vm.push(Route.Review(run.id)) }.padding(Space.m),
+        Row(Modifier.fillMaxWidth().clickable { vm.push(Route.Review(run.id)) }.padding(Space.m), // during the run too: its steps so far
             horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             Thumb(frame, Modifier.size(width = 64.dp, height = 138.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.s)) {

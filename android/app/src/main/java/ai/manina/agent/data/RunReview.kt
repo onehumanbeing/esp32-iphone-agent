@@ -24,6 +24,10 @@ object RunReview {
     /** A step the model wasn't sure of, or one it handed back: "Next unsure" jumps to these. */
     fun unsure(s: Step) = (s.confidence != null && s.confidence < AUTO_MIN_OP_PROB) || (s.action.isEmpty() && s.op != "DONE")
 
+    /** [run]'s steps so far when [live] is that run going on, else null: shown as they come, not edited. */
+    fun liveSteps(run: SavedRun, live: ai.manina.agent.run.RunState?): List<DraftStep>? =
+        live?.takeIf { it.id == run.id && it.status == "running" }?.steps?.map { DraftStep(it, uncertain = unsure(it)) }
+
     /** The edited steps if there are edits, else the run's own. */
     fun load(run: SavedRun): List<DraftStep> {
         val f = File(run.dir, FILE)

@@ -125,6 +125,22 @@ class TaskService : Service() {
     private var shareTimeout: Job? = null
     private var health: HealthWatch? = null
 
+    /** Steps in the last run.json written; -1 before the run's first save. */
+    private var savedSteps = -1
+
+    /**
+     * A step or the end, as the loop sees it. run.json follows each new step and the end before the UI hears of it,
+     * so Runs and a reopened run show the steps so far (and a run killed mid-way keeps them); finished() adds the result.
+     */
+    private fun publish(s: RunState) {
+        if (s.steps.size != savedSteps || s.status != "running") {
+            savedSteps = s.steps.size
+            (application as App).runs.save(s, startedAt, noBoard, intentId, previous)
+        }
+        TaskBus.run.value = s
+        ai.manina.agent.entry.AgentWidget.update(this)
+    }
+
     /** Pause holds the run before its next step; the notification and the run card both toggle it. */
     fun setPaused(p: Boolean) {
         TaskBus.paused.value = p
@@ -201,6 +217,7 @@ class TaskService : Service() {
         intentId = intent.getStringExtra(EXTRA_INTENT)
         previous = intent.getStringExtra(EXTRA_PREVIOUS)
         startedAt = System.currentTimeMillis()
+        savedSteps = -1
         channels()
         val n = notification(getString(R.string.notif_running), goal)
         if (Build.VERSION.SDK_INT >= 29) {
@@ -239,7 +256,7 @@ class TaskService : Service() {
             val intent = intentId?.let { id -> app.intents.list().firstOrNull { it.id == id } }
             val cached = AfterRun.cachedPlan(app, AfterRun.owner(intent, goal), steps)
             val lookers = ai.manina.agent.model.lookers(app) // RECORD runs: own model only
-            val loop = RunLoop(ai.manina.agent.model.brainFor(app, ::jevNotice), phone, goal, steps, update = { TaskBus.run.value = it; ai.manina.agent.entry.AgentWidget.update(this) }, trace = { n, s ->
+            val loop = RunLoop(ai.manina.agent.model.brainFor(app, ::jevNotice), phone, goal, steps, update = ::publish, trace = { n, s ->
                 TaskBus.shots[n] = s.jpeg
                 app.runs.frame(runId, n, s.jpeg)
                 tracer.frame(n, s.jpeg)
