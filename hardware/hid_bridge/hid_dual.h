@@ -12,6 +12,7 @@ void hid_dual_begin();  // after hid_mode_load(), before USB.begin()
 bool hid_abs();
 // Keeps the pointer for the next boot (both modes). false when NVS fails.
 bool hid_set_abs(bool on);
+bool hid_unicode_send(uint16_t unit);
 
 class DualMouse {
 public:

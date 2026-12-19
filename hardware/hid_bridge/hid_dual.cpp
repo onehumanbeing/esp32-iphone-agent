@@ -5,6 +5,7 @@
 #include "USBHIDKeyboard.h"
 #include "USBHIDConsumerControl.h"
 #include "abs_mouse.h"
+#include "unicode_hid.h"
 #include "src/hid/ptr_mode.h"
 #include <new>
 #include <nvs.h>
@@ -48,6 +49,8 @@ alignas(USBHIDMouse) static uint8_t relStore[sizeof(USBHIDMouse)];
 alignas(AbsMouse) static uint8_t absStore[sizeof(AbsMouse)];
 alignas(USBHIDKeyboard) static uint8_t kbdStore[sizeof(USBHIDKeyboard)];
 alignas(USBHIDConsumerControl) static uint8_t ccStore[sizeof(USBHIDConsumerControl)];
+alignas(UnicodeHid) static uint8_t uniStore[sizeof(UnicodeHid)];
+static UnicodeHid *usbUnicode;
 static USBHIDMouse *relDev;  // exactly one of the two is built (and so in the descriptor); none in BLE mode
 static AbsMouse *absDev;
 static USBHIDKeyboard *usbKeyboardDev;
@@ -63,6 +66,7 @@ static struct PickDevices {
     else relDev = new (relStore) USBHIDMouse();
     usbKeyboardDev = new (kbdStore) USBHIDKeyboard();  // after the mouse: the standard build's order
     usbConsumerDev = new (ccStore) USBHIDConsumerControl();
+    usbUnicode = new (uniStore) UnicodeHid();  // append: existing IDs/order remain unchanged
   }
 } pickDevices;
 static USBHIDMouse *usbMouse;  // set in USB mode only: the routing below
@@ -77,6 +81,7 @@ void hid_dual_begin() {
   if (absDev) absDev->begin();
   if (usbKeyboardDev) usbKeyboardDev->begin();
   if (usbConsumerDev) usbConsumerDev->begin();
+  if (usbUnicode) usbUnicode->begin();
   ble_hid_use_absolute(hid_abs());  // before ble_begin(): the Bluetooth mouse is the same kind
   if (hid_ble() || bleBoot) return;
   usbMouse = relDev;  // nullptr with the absolute mouse: the calls below go to absDev
@@ -85,6 +90,7 @@ void hid_dual_begin() {
 }
 
 static bool usbInput() { return usbKeyboard != nullptr; }  // USB mode
+bool hid_unicode_send(uint16_t unit) { return usbInput() ? usbUnicode->send(unit) : ble_hid_unicode_send(unit); }
 bool hid_abs() { return absDev != nullptr || bleAbs; }  // either mode: the USB mouse and the Bluetooth one are the same kind
 bool hid_abs_boot() { return hid_abs(); }  // hid_mode_load: before hid_dual_begin
 
