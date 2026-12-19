@@ -117,10 +117,10 @@ import XCTest
 
     func testAPlayTapThatEndsAPullDoesNotRun() {
         let now = Date()
-        XCTAssertTrue(HomeView.pullTapped(pulling: true, ended: .distantPast, now: now))
-        XCTAssertTrue(HomeView.pullTapped(pulling: false, ended: now.addingTimeInterval(-0.3), now: now))
-        XCTAssertFalse(HomeView.pullTapped(pulling: false, ended: now.addingTimeInterval(-2), now: now))
-        XCTAssertFalse(HomeView.pullTapped(pulling: false, ended: .distantPast, now: now))
+        XCTAssertTrue(IntentsView.pullTapped(pulling: true, ended: .distantPast, now: now))
+        XCTAssertTrue(IntentsView.pullTapped(pulling: false, ended: now.addingTimeInterval(-0.3), now: now))
+        XCTAssertFalse(IntentsView.pullTapped(pulling: false, ended: now.addingTimeInterval(-2), now: now))
+        XCTAssertFalse(IntentsView.pullTapped(pulling: false, ended: .distantPast, now: now))
     }
 
     func testAStoppedRunSaysWhoStoppedIt() {
@@ -138,6 +138,54 @@ import XCTest
         XCTAssertEqual(empty?.message, TrialError.keyEmpty.localizedDescription)
         XCTAssertNil(LLMClient.keyError(#"{"status": "busy", "reason": "quota"}"#))
         XCTAssertTrue(TrialError.keyEmpty.ownText)
+        // the key's own spending limit (the plan may still have money): its own text, final, not "no balance left"
+        let capped = LLMClient.freeLineError(status: 402, errorText: #"{"status": "refused", "reason": "key_limit"}"#)
+        XCTAssertEqual(capped?.message, TrialError.keyLimit.localizedDescription)
+        XCTAssertNotEqual(capped?.message, empty?.message)
+        XCTAssertEqual(capped?.kind, "handsy_key")
+        XCTAssertEqual(capped?.reason, "key_limit")
+        XCTAssertTrue(capped?.message.contains("spending limit") == true)
+        XCTAssertTrue(TrialError.keyLimit.ownText)
+        XCTAssertTrue(AgentLoop.finalErrors.contains(capped?.kind ?? ""), "ends the run with its message")
+    }
+
+    /// The line's helpers (intent chat, voice, title, optimize) under a key: a refused key says so, not "busy".
+    func testAKeyRefusalOnTheLinesHelpersKeepsItsOwnText() {
+        func body(_ json: String) -> Data { Data(json.utf8) }
+        XCTAssertEqual(Trial.refusal(code: 402, data: body(#"{"status": "refused", "reason": "key_limit"}"#), token: true)
+            .localizedDescription, TrialError.keyLimit.localizedDescription)
+        XCTAssertEqual(Trial.refusal(code: 402, data: body(#"{"status": "refused", "reason": "key_balance"}"#), token: true)
+            .localizedDescription, TrialError.keyEmpty.localizedDescription)
+        XCTAssertEqual(Trial.refusal(code: 401, data: body(#"{"status": "refused", "reason": "key_invalid"}"#), token: true)
+            .localizedDescription, TrialError.keyRefused.localizedDescription)
+        // everything else as before
+        guard case .unenrolled = Trial.refusal(code: 401, data: Data(), token: true) else { return XCTFail("401 with a token") }
+        guard case .unavailable = Trial.refusal(code: 401, data: Data(), token: false) else { return XCTFail("401 without one") }
+        guard case .waiting(2000) = Trial.refusal(code: 503, data: Data(), token: true) else { return XCTFail("503 waiting") }
+        guard case .busy = Trial.refusal(code: 503, data: body(#"{"status": "busy", "reason": "all_slots_in_use"}"#), token: true)
+        else { return XCTFail("503 busy") }
+        guard case .usedUp = Trial.refusal(code: 503, data: body(#"{"status": "busy", "reason": "quota"}"#), token: true)
+        else { return XCTFail("quota") }
+    }
+
+    /// A key run the gateway closed (a long wait, its time, a restart) is told as a key run's pause, never as a free
+    /// run's time limit or a busy line; Continue goes on under a new run.
+    func testAnEndedKeyRunIsToldAsAKeyRunsPause() {
+        for reason in ["lease_ended", "lease_expired", "lease_idle"] {
+            let e = LLMClient.freeLineError(status: 503, errorText: #"{"status": "busy", "reason": "\#(reason)"}"#, keyed: true)
+            XCTAssertEqual(e?.message, LLMError.keyRunPaused.message, reason)
+            XCTAssertEqual(e?.kind, LLMError.trialRunEnded.kind, reason)
+            XCTAssertEqual(e?.reason, reason)
+            XCTAssertFalse(e?.message.lowercased().contains("free") ?? true, reason)
+        }
+        XCTAssertEqual(LLMClient.freeLineError(status: 503, errorText: #"{"status": "busy", "reason": "lease_time_exhausted"}"#,
+                                               keyed: true)?.message, LLMError.keyRunTimeUp.message)
+        XCTAssertEqual(LLMClient.freeLineError(status: 503, errorText: #"{"status": "busy", "reason": "lease_interrupted"}"#,
+                                               keyed: true)?.message, LLMError.keyRunInterrupted.message)
+        XCTAssertEqual(LLMError.leaseEnded("lease_ended", keyed: true).message, LLMError.keyRunPaused.message, "keep-alive path")
+        // the free line keeps its own words
+        XCTAssertEqual(LLMError.leaseEnded("lease_ended").message, LLMError.trialTimeUp.message)
+        XCTAssertEqual(LLMError.leaseEnded("lease_idle").message, LLMError.trialRunEnded.message)
     }
 
     func testRequestHeadersAreAddedAndAFailureSendsNothing() async throws {
@@ -161,6 +209,23 @@ import XCTest
 
     private func end(_ trace: [JObject]) -> RunEnd { RunEnd(steps: trace, moves: 3, calls: 4, firmware: "0.2.4") }
 
+    /// A lease the server ended says why: a free run at its time limit is not a lost connection.
+    func testALostLeaseCarriesTheServersReason() {
+        var end = RunEnd(reason: .modelFail, stage: .running)
+        end.error = "frame_lag"
+        end.lost("lease_time_exhausted")
+        XCTAssertEqual(end.reason, .leaseLost)
+        XCTAssertEqual(end.json["error"] as? String, "lease_time_exhausted")
+        end.lost(nil)
+        XCTAssertEqual(end.error, "unknown")
+        end.lost("HTTP 503")
+        XCTAssertEqual(end.error, "http_503")
+        end.lost("connection lost: -1005")
+        XCTAssertEqual(end.error, "unknown", "only a word the gateway keeps")
+        end.lost("token_refused")
+        XCTAssertEqual(end.error, "token_refused")
+    }
+
     func testRunEndReasonComesFromTheLastRecord() {
         XCTAssertEqual(end([["action": .str("tap")], ["action": .str("done")]]).reason, .done)
         XCTAssertEqual(end([["action": .str("done")]]).outcome, "done")
@@ -182,14 +247,100 @@ import XCTest
         XCTAssertEqual(end([]).reason, .other)
     }
 
+    /// A blind or board end names the part that went (the daily split one bucket into locked, mirroring, frames ...),
+    /// and no new image after the action (FrameLag) is blind too, not the model's fail.
+    func testABlindEndNamesWhatWasLost() {
+        func error(_ why: String) -> String? { end([["action": .str("fail"), "reason": .str(why)]]).json["error"] as? String }
+        XCTAssertEqual(end([["action": .str("fail"), "reason": .str(FrameLag.reason)]]).reason, .blindMirroring)
+        XCTAssertEqual(error(FrameLag.reason), "frame_lag")
+        XCTAssertEqual(error(Recovery.reason(.locked)), "locked")
+        XCTAssertEqual(error(Recovery.reason(.mirroring, after: 7200)), "mirroring")
+        XCTAssertEqual(error(Recovery.reason(.frames)), "frames")
+        XCTAssertEqual(error(Recovery.reason(.hotspot)), "hotspot")
+        XCTAssertEqual(error(Recovery.reason(.hotspot, lan: true)), "lan_wifi", "the board left the router, not the iPhone")
+        XCTAssertEqual(error(Recovery.reason(.hotspot, after: 7200, lan: true)), "lan_wifi")
+        XCTAssertEqual(error(Recovery.reason(.board)), "board")
+        XCTAssertEqual(error(LinkCheck.reason), "link_check")
+        XCTAssertEqual(error(BlindError().reason), "blind")
+        XCTAssertEqual(error(FrameTurn.reason), "frame_rotated")
+        XCTAssertEqual(end([["action": .str("fail"), "reason": .str(FrameTurn.reason)]]).reason, .blindMirroring)
+        XCTAssertEqual(error(AppModel.rotatedReason), "rotated")
+        XCTAssertNil(error("the alarm app is not installed"), "the model's own fail names nothing")
+        XCTAssertNil(end([["action": .str("done")]]).json["error"])
+    }
+
+    /// Blind and board ends carry the board's network as `step`; the board on this iPhone's Personal Hotspot is its own
+    /// part, never `hotspot`. Other ends and failed starts keep their step.
+    func testABlindEndSaysWhichNetworkTheBoardWasOn() {
+        func ended(_ why: String, _ mode: String) -> [String: Any] {
+            var e = end([["action": .str("fail"), "reason": .str(why)]])
+            e.note(network: mode)
+            return e.json
+        }
+        XCTAssertEqual(ended(Recovery.reason(.hotspot), "ap")["error"] as? String, "hotspot")
+        XCTAssertEqual(ended(Recovery.reason(.hotspot), "ap")["step"] as? String, "ap")
+        XCTAssertEqual(ended(Recovery.reason(.hotspot, lan: true), "lan")["error"] as? String, "lan_wifi")
+        XCTAssertEqual(ended(Recovery.reason(.hotspot, lan: true), "lan")["step"] as? String, "lan")
+        XCTAssertEqual(ended(Recovery.reason(.hotspot, lan: true), "phone_hotspot")["error"] as? String, "phone_hotspot")
+        XCTAssertEqual(ended(Recovery.reason(.mirroring), "phone_hotspot")["error"] as? String, "mirroring")
+        XCTAssertEqual(ended(Recovery.reason(.board), "lan")["step"] as? String, "lan", "board_lost too")
+        XCTAssertNil(ended("the alarm app is not installed", "ap")["step"], "the model's fail: no network")
+        var start = RunEnd(reason: .blindMirroring, stage: .startup)
+        start.step = "screen"
+        start.note(network: "ap")
+        XCTAssertEqual(start.step, "screen", "a failed start keeps its step")
+    }
+
+    /// app_restart says how the last process ended: iOS said it was quitting (a swipe away), ended in the background
+    /// while still running there or after iOS had suspended it, or in front (a crash); plus the least memory left.
+    func testARestartSaysHowTheProcessEnded() {
+        let defaults = UserDefaults(suiteName: "run-beat-\(UUID())")!
+        RunBeat.beat(background: true, defaults)
+        var last = RunBeat.last(defaults)
+        XCTAssertEqual(RunEnd.restart(last).json["error"] as? String, "bg_suspended", "no beat after going to the background")
+        XCTAssertNotNil(RunEnd.restart(last).json["step"] as? String)
+        RunBeat.quitting(defaults)
+        last = RunBeat.last(defaults)
+        XCTAssertEqual(RunEnd.restart(last).json["error"] as? String, "user_quit")
+        XCTAssertEqual(RunEnd.restart(last).json["reason"] as? String, "app_restart")
+        RunBeat.clear(defaults)
+        XCTAssertNil(RunEnd.restart(RunBeat.last(defaults)).json["error"], "no beat: ended within 10 s, not known")
+        let front = RunBeat.Beat(at: 0, background: false, freeMB: 180)
+        XCTAssertEqual(RunBeat.kind(front, quit: false), "fg_exit")
+        XCTAssertEqual(RunBeat.memory(front), "mem_lt250")
+        XCTAssertEqual(RunBeat.memory(.init(at: 0, background: true, freeMB: 1500)), "mem_1000plus")
+    }
+
+    /// Beats that kept coming in the background: the app was running there when it ended (bg_killed), not suspended.
+    /// The memory bucket is the run's least memory left, not the last beat's: a peak 20 s before the end still shows.
+    func testABackgroundEndSaysWhetherTheAppWasStillRunning() {
+        let defaults = UserDefaults(suiteName: "run-beat-\(UUID())")!
+        RunBeat.beat(background: false, defaults, at: 100, freeMB: 900)
+        RunBeat.beat(background: false, defaults, at: 110, freeMB: 180)  // the peak, in front
+        RunBeat.beat(background: true, defaults, at: 115, freeMB: 1200)  // went to the background
+        XCTAssertEqual(RunEnd.restart(RunBeat.last(defaults)).json["error"] as? String, "bg_suspended")
+        RunBeat.beat(background: true, defaults, at: 125, freeMB: 1100)  // a tick: still running in the background
+        let last = RunBeat.last(defaults)
+        XCTAssertEqual(last.beat?.bgSince, 115, "the time it went to the background stays")
+        XCTAssertEqual(RunEnd.restart(last).json["error"] as? String, "bg_killed")
+        XCTAssertEqual(RunEnd.restart(last).json["step"] as? String, "mem_lt250", "the run's peak, not the last beat")
+        RunBeat.beat(background: false, defaults, at: 130, freeMB: 1100)  // back in front
+        XCTAssertNil(RunBeat.last(defaults).beat?.bgSince)
+        XCTAssertEqual(RunEnd.restart(RunBeat.last(defaults)).json["error"] as? String, "fg_exit")
+        RunBeat.clear(defaults)
+        RunBeat.beat(background: true, defaults, at: 200, freeMB: 1500)
+        XCTAssertEqual(RunEnd.restart(RunBeat.last(defaults)).json["step"] as? String, "mem_1000plus", "a new run starts its own low")
+    }
+
     func testRunEndBodyIsSmallAndHasNoContent() throws {
         let body = RunEnd(steps: [["action": .str("fail"), "reason": .str("secret task text")]], moves: 3, calls: 4,
                           firmware: "0.2.4").json
-        XCTAssertEqual(Set(body.keys), ["outcome", "reason", "stage", "steps", "calls", "app_version", "fw", "unchanged_max"])
+        XCTAssertEqual(Set(body.keys), ["outcome", "reason", "stage", "steps", "calls", "app_version", "channel", "fw", "unchanged_max"])
         XCTAssertEqual(body["reason"] as? String, "model_fail")
         XCTAssertEqual(body["stage"] as? String, "running")
         XCTAssertEqual(body["steps"] as? Int, 3)
         XCTAssertEqual(body["calls"] as? Int, 4)
+        XCTAssertEqual(body["channel"] as? String, "dev")  // a test build; App Store "appstore", TestFlight "testflight"
         let text = String(data: try JSONSerialization.data(withJSONObject: body), encoding: .utf8) ?? ""
         XCTAssertFalse(text.contains("secret"))  // the model's reason text never leaves the phone
         XCTAssertNil(RunEnd(reason: .startFailed, stage: .startup).json["fw"])
@@ -607,6 +758,22 @@ import XCTest
         XCTAssertFalse((report.take(at: 201)[StepReport.header] ?? "").contains("far="), "a new run starts at 0")
     }
 
+    /// With pointer trouble the step also says the span the pointer moved by and how many mid-run calibrations
+    /// were undone; without trouble neither is sent.
+    func testStepReportCarriesTheSpanAndUndoneCalibrationsWithTrouble() {
+        let report = StepReport()
+        report.pointerSpan(w: 510, h: 1085)
+        report.replied(at: 100)
+        report.finished(Metrics.Step(frameMs: 500, llmMs: 2000, hidMs: 100))
+        XCTAssertFalse((report.take(at: 104)[StepReport.header] ?? "").contains("spw="), "no trouble: no span")
+        report.farLanding(); report.recalibrated(); report.calibrationUndone()
+        report.replied(at: 110)
+        report.finished(Metrics.Step(frameMs: 500, llmMs: 2000, hidMs: 100))
+        let value = report.take(at: 114)[StepReport.header] ?? ""
+        XCTAssertTrue(value.contains(",far=1,recal=1,back=1,spw=510,sph=1085"), value)
+        XCTAssertLessThanOrEqual(value.count, 160)
+    }
+
     /// #1395: a confirm waiting on the free line is asked again, and 10 minutes before the 90-minute end.
     func testWaitingAskIsRemindedAndWarnsBeforeTheFreeRunEnds() {
         let now = Date()
@@ -618,5 +785,16 @@ import XCTest
         let late = AppModel.reminders(title: "t", body: "b", leaseEnds: now.addingTimeInterval(900), now: now)
         XCTAssertEqual(late.map(\.after), [120, 300, 600])  // nothing past the end
         XCTAssertTrue(AppModel.reminders(title: "t", body: "b", leaseEnds: now.addingTimeInterval(30), now: now).isEmpty)
+    }
+
+    /// A key run closes after 60 minutes with no model call: the 2, 10 and 30 minute reminders stay, the waiting ask
+    /// warns about 58 minutes in, and reminds nothing after the run is closed.
+    func testAWaitingKeyRunWarnsBeforeItIsPaused() {
+        let keyRun = AppModel.reminders(title: "t", body: "b", leaseEnds: nil, keyIdle: Trial.keyIdle, now: Date())
+        XCTAssertEqual(keyRun.map(\.after), [120, 600, 1800, Trial.keyIdle - 120])
+        XCTAssertEqual(Trial.keyIdle - 120, 3480)
+        XCTAssertEqual(keyRun.last?.title, String(localized: "Run pauses in 2 minutes"))
+        XCTAssertTrue(keyRun.last?.body.contains("b") == true, "the ask itself stays in the warning")
+        XCTAssertTrue(keyRun.last?.body.contains("60 minutes") == true, "the warning names the gateway's idle limit")
     }
 }

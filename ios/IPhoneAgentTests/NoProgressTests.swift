@@ -27,6 +27,9 @@ import XCTest
     }
 
     private func run(_ reply: @escaping (Int) -> String) async -> (AgentLoop, FakeGestures, [String]) {
+        let frameLagAfter = FrameLag.after
+        FrameLag.after = .max  // frames never come here on purpose: this tests the guard behind FrameLag
+        defer { FrameLag.after = frameLagAfter }
         let model = SystemRecorder(reply)
         let screen = FakeScreen(), phone = FakeGestures()
         screen.frame = AgentTests.jpeg()  // never changes

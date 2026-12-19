@@ -48,6 +48,36 @@ import XCTest
                        "a reading far off the target may be something else on screen")
     }
 
+    /// A tap that changed the screen a little where the probe could not find the pointer (on the iPhone X, a Calculator
+    /// key: the display changed, the gray pointer on the dark key was not found) is no fail by itself: one more pointer
+    /// round decides. A second small change: taps land. A round that changes nothing then probes and judges as before.
+    func testASmallChangeGetsASecondLookBeforeAFail() {
+        var keys = TouchCheck()
+        XCTAssertEqual(keys.note(step("tap", changed: true), big: false), .probe)
+        XCTAssertFalse(keys.probed(false), "no fail on the first look")
+        XCTAssertTrue(keys.armed)
+        XCTAssertEqual(keys.note(step("tap", changed: true), big: false), .wait, "the next key changed the screen too")
+        XCTAssertFalse(keys.armed)
+
+        var clock = TouchCheck()  // something moving by itself, then taps that change nothing: still found
+        _ = clock.note(step("tap", changed: true), big: false)
+        XCTAssertFalse(clock.probed(false))
+        XCTAssertEqual(clock.note(step("tap", changed: false), big: false), .probe)
+        XCTAssertTrue(clock.probed(false), "a round that changed nothing and no pointer: the fail")
+
+        var none = TouchCheck()  // a tap that changed nothing at all fails on the first look, as before
+        _ = none.note(step("tap", changed: false), big: false)
+        XCTAssertTrue(none.probed(false))
+    }
+
+    func testAChangeAtTheTapsTargetIsNoFail() {
+        var check = TouchCheck()
+        _ = check.note(step("tap", changed: false), big: false)
+        XCTAssertFalse(check.probed(false, atTarget: true))
+        XCTAssertTrue(check.works)
+        XCTAssertFalse(check.armed)
+    }
+
     /// What PointerProof takes as evidence (the absolute mouse has no other): a big change after a pointer round, the
     /// pointer seen on the target, or the probe finding it. Not a small change, a probe that could not tell or a miss.
     func testThePointerWorksOnlyOnASign() {
@@ -66,6 +96,7 @@ import XCTest
             XCTAssertFalse(probed.works, "a small change is no sign")
             _ = probed.probed(seen)
             XCTAssertEqual(probed.works, seen == true)
+            XCTAssertEqual(probed.secondLook, seen == false, "a small change gets one more pointer round before a verdict")
         }
     }
 

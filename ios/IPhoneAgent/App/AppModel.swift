@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import UIKit
+import os
 
 /// Wires the board, the screen feed, the pointer, the agent and the metrics together.
 @MainActor final class AppModel: ObservableObject {
@@ -38,7 +39,15 @@ import UIKit
     let intents = IntentStore()
     let planCache = PlanCache(folder: PlanCache.defaultFolder)  // an intent's first plan, reused while it is unchanged
     private(set) lazy var runs = RunStore(traces: traces)
-    private(set) lazy var threads = ThreadStore()
+    private(set) lazy var threads: ThreadStore = {
+        let store = ThreadStore()
+        // names come from the line's model when it is the model in use and sending to it was agreed
+        store.namer = { [weak self] text, kind in
+            guard let self, !MockMode.on, self.settings.provider == .handsyTrial, !self.settings.pendingConsent.model else { return nil }
+            return try? await Trial.shared.title(text, kind: kind)
+        }
+        return store
+    }()
     let pointer: Pointer
     let agent: AgentLoop
     @Published private(set) var log: [LogLine] = []
@@ -55,16 +64,34 @@ import UIKit
     @Published var otherWiFi: String?  // the phone is on this network, not the board's
     /// The character's mood during and right after a run; nil = resting (idle or sleeping, see `mood`).
     @Published var runMood: Mood?
-    @Published var tab = AppTab.agent
+    // Settings is drawn over the tabs: whatever moves to a tab (a run from Siri or a Shortcut, the Live Activity, a
+    // shared intent) puts it away, as switching away from the old Settings tab did
+    @Published var tab = AppTab.agent { didSet { showSettings = false; showSidebar = false } }
+    @Published var activityPart = ActivityPart.files  // the Activity tab's segment
+    @Published var showSidebar = false {  // the left drawer (the three lines at the top left): chats, runs, model, Settings
+        didSet { if showSidebar { showSettings = false } }  // a shared run file opens it on Runs: not under Settings
+    }
+    @Published var sidebarPart = SidebarPart.chats
+    @Published var showSettings = false  // Settings, over the tabs (from the sidebar)
+    /// Run was tapped and something is asked first: notifications (the first run), or them being off on an iPhone
+    /// without a Dynamic Island, where they are all the user sees of a run.
+    @Published var launchAsk: LaunchAsk?
+    var pendingLaunch: (task: String, intent: SavedTask?, plan: String?, words: String?)?
+    var islandless = false  // this run's iPhone shows no Dynamic Island: progress goes out as a notification
+    private(set) lazy var chat = IntentChat(app: self)
+    @Published var compose: String?  // words handed to the chat's field (an intent's Edit and Run Once)
     /// Setup page to show (onboarding, or a Home status chip deep link); nil = hidden.
     @Published var setupPage: SetupPage?
     /// Store builds: a run was started before the user agreed to the AI service; Agree starts it.
     @Published var aiConsentRun: String?
     /// The review editor on screen (after a run, a recording, or editing an intent).
     @Published var review: ReviewDraft?
+    /// The root view's covers and sheets on screen (RootModals.swift), and when the last one came up.
+    var modalsOnScreen = Set<RootModal>()
+    var modalAppearedAt = Date.distantPast
     /// The review cover is on screen. `review` set while the app was in the background (a run ending in another app)
     /// can stay set with no cover up, and then no run opened (2026-11-20).
-    var reviewShown = false
+    var reviewShown: Bool { modalsOnScreen.contains(.review) }
     /// Paused for the user: why (nil = not paused), and whether they are doing it by hand right now.
     @Published var help: String?
     @Published var recovering: Recovery.Stage?  // the run is paused for a lost link (board, hotspot, mirroring)
@@ -75,6 +102,14 @@ import UIKit
     @Published var takingOver = false
     @Published var paused = false  // Pause on the Dynamic Island: the run holds before its next look
     @Published var startingAgent = false
+    /// A computer CLI holds a session on the board (BoardYield), from its log lines and the status's owner.
+    @Published private(set) var cliSession = false
+    /// The address the board last said holds its Wi-Fi video (VideoOwner); cleared when the board link drops.
+    private(set) var videoOwner: String?
+    /// The idle app keeps off the board while the CLI has it: no pointer wiggle, no `stream on`, no pointer look.
+    var yieldsToCLI: Bool { BoardYield.shouldYield(cliSession: cliSession, appRunning: agent.running || startingAgent) }
+    /// `pace` was not asked at link-up because the CLI had the board: asked when it lets go or a run starts.
+    private var paceOwed = false
     @Published var notice: String?  // a one-off message, e.g. how many intents a file added
     @Published var askDiagnostics = false  // "Send diagnostics?" from a trouble notification
     /// A short line over Home when Start can't go ahead (the free line is busy, …); the Start button shakes.
@@ -117,11 +152,9 @@ import UIKit
     private var backgroundSummary = MinuteSummary()
     private var noticeSink: AnyCancellable?
     var resumeAsked = 0.0  // when Continue was tapped in the app
-    /// Text the agent's `write` wants on the clipboard; written the next time the app is in front (ClipboardHop).
-    var pendingClipboard: String?
-    var clipboardWritten = false
     let live = LiveActivityController()
     let notifier = Notifier()
+    let speaker = RunVoice()
     private(set) lazy var recorder = DemoRecorder(app: self)
     private(set) lazy var firmware = FirmwareUpdater(app: self)
     var mockJob: Task<Void, Never>?
@@ -148,6 +181,7 @@ import UIKit
     private var lastBoardBoot = 0.0
     private var lastTick = now()
     private var lastStreamLog = 0.0
+    private var lastBeat = 0.0  // RunBeat, every 10 s while a run goes
     private var timers: [Task<Void, Never>] = []
     var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     /// The idle pre-warm (stream on + one snap for an IDR); a starting run waits for it before its first frame.
@@ -280,13 +314,15 @@ import UIKit
         }
         board.onStatus = { [weak self] s in
             self?.statusRefreshError = nil
+            self?.noteCLISession(BoardYield.cliSession(owner: s.owner), from: "status owner \(s.owner ?? "-")")
             let started = s.ap == "streaming" && self?.feed.mirroring == false
             self?.feed.mirroring = s.ap == "streaming"
             self?.pointer.absolute = s.absolutePointer
             self?.pointer.swipeHome = s.isWirelessHID
             if let pointer = self?.pointer, pointer.boardInput != s.hidTransport {  // once per change: it is @Published
+                pointer.linkSwitchable = s.hidm != nil
                 pointer.boardInput = s.hidTransport
-                DebugLog.write("pointer: input over \(s.hidTransport), calibrated over \(pointer.calibratedOver ?? "usb")"
+                DebugLog.write("pointer: input over \(s.hidTransport), calibrated over \(pointer.calibratedOver ?? "an unknown link")"
                                + (pointer.calibrated || pointer.absolute ? "" : ": calibrate again"))
             }
             let frozen = s.fz == 1
@@ -296,6 +332,7 @@ import UIKit
                                       : "video: unfrozen (new keyframe)")
             }
             self?.feed.frozen = frozen
+            self?.feed.boardStatus(lost: s.lost, up: s.up, overflows: s.ovf, frozen: frozen)
             self?.feed.askResumeIfFrozen { self?.wifiVideo.resume() }
             if s.ap == "streaming" { Analytics.captureOnce("mirroring_started") }
             if started { DebugLog.write("mirroring started"); self?.prewarmStream() }  // a pre-warm at link-up fails until mirroring runs
@@ -314,11 +351,13 @@ import UIKit
         board.onLinkUp = { [weak self] in
             guard let self else { return }
             Analytics.captureOnce("board_connected")
+            // a status read while linking (onStatus has not run for it): the CLI may hold the board before onStatus says so
+            noteCLISession(BoardYield.cliSession(owner: board.status?.owner), from: "status at link-up")
             mirrorDisplayAsked = false
             feed.resetStream()
             metrics.mtu = board.mtu
             updateWifiVideo()
-            readBoardPace()
+            if yieldsToCLI { paceOwed = true } else { readBoardPace() }
             if !onDeviceCapture && agent.running && !MockMode.on && FrameMode.current == .stream {  // the board forgot `stream on`: the paused run needs the screen back
                 Task { [weak self] in
                     do { try await self?.feed.stream(true); DebugLog.write("recover: BLE back, stream on again") } catch {
@@ -329,15 +368,20 @@ import UIKit
             prewarmStream()
         }
         board.onLinkDown = { [weak self] in
-            self?.pointer.boardPace = nil; self?.pointer.flickInOne = nil; self?.pointer.boardInput = nil
+            self?.pointer.boardPace = nil; self?.pointer.flickInOne = nil; self?.pointer.boardInput = nil; self?.pointer.linkSwitchable = false
             self?.pointer.absolute = false  // the board may come back with other firmware
             self?.pointer.swipeHome = false
             self?.wifiVideo.stop()  // the board stops streaming without BLE
+            self?.videoOwner = nil
             self?.feed.linkLost()
             self?.startupBoardUnavailable(disconnected: true)
             self?.beginLinkRecoveryDisplay()
         }
         board.commands.onTimeout = { [weak self] command in await self?.commandTimedOut(command) }
+        board.commands.onBoardLog = { [weak self] line in
+            self?.noteCLISession(BoardYield.cliSession(log: line), from: line)
+            if let owner = VideoOwner.owner(log: line) { self?.videoOwner = owner }
+        }
         DebugLog.write("frame mode: \(FrameMode.current.rawValue)")
         AppNames.warm()  // the app-name tables, off the main thread before the first run
         board.commands.onTiming = { [weak self] name, ms in self?.metrics.hidMs[name] = ms }
@@ -363,6 +407,24 @@ import UIKit
         agent.onConfirm = { [weak self] reason in await self?.needsHelp(reason, confirm: true) ?? .stop }
         agent.onHelpTimeout = { [weak self] choice in self?.answerHelp(choice) }
         agent.deviceHealth = { [weak self] in self?.healthSnapshot() ?? .ok }
+        // the board's video over BLE: no Wi-Fi session up while the board is there (the phone's own capture needs none)
+        agent.videoOverBluetooth = { [weak self] in
+            guard let self else { return false }
+            return !onDeviceCapture && board.connected && !wifiVideo.active
+        }
+        agent.videoFrozen = { [weak self] in
+            guard let self, !onDeviceCapture else { return false }
+            return feed.frozen || feed.chainBroken || feed.undecodable
+        }
+        // only while this iPhone gets no Wi-Fi video: an active session means the picture is ours
+        agent.videoOwnerElsewhere = { [weak self] in
+            guard let self, !onDeviceCapture, !wifiVideo.active else { return nil }
+            return VideoOwner.elsewhere(videoOwner, mine: Hotspot.interfaces().map(\.ipv4))
+        }
+        agent.onSlowVideo = { [weak self] in
+            DebugLog.write("frame lag: video over Bluetooth; told the user to put the iPhone on the board's Wi-Fi")
+            self?.toast = Toast(text: FrameLag.hint)
+        }
         agent.userInFront = { [weak self] in self?.appIsBackgrounded == false }
         agent.onNotice = { [weak self] text, kind in
             guard let self else { return }
@@ -375,9 +437,6 @@ import UIKit
             try self?.validateRunGeometry()
         }
         agent.memory = MemoryStore.shared
-        agent.onWrite = { [weak self] text in try await self?.putOnClipboard(text) ?? false }
-        pointer.clipboard = agent.onWrite
-        agent.clipboardCount = { UIPasteboard.general.changeCount }
         AgentControl.handle = { [weak self] command in await self?.control(command) }
         live.standbyPicks = { [weak self] in self?.standbyPicks }
         wireStopWatch()
@@ -390,7 +449,7 @@ import UIKit
         timers.append(Task { [weak self] in
             await self?.board.commands.keepAwake {
                 guard let self else { return false }
-                return self.screen.live && !self.returningInput
+                return self.screen.live && !self.returningInput && !self.yieldsToCLI  // the wiggle moves the CLI's pointer
             } nudgeWhenIdle: {
                 guard let self else { return false }
                 return self.agent.policy.keepAwake && self.agent.running && self.board.status?.usb != "asleep" && !self.phoneLocked
@@ -403,12 +462,23 @@ import UIKit
             }
         })
         let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.agent.running == true { RunBeat.quitting() } }  // swiped away mid-run
+        }
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                if self?.agent.running == true { RunBeat.beat(background: true) }
                 self?.backgroundEnteredAt = now()
                 self?.metrics.enteredBackground()
                 DebugLog.write("app: background")
                 self?.feed.enteredBackground()
+            }
+        }
+        center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                let left = Int(os_proc_available_memory() / 1_048_576)
+                DebugLog.write("app: memory warning, \(left) MB left\(self?.agent.running == true ? " (a run goes)" : "")")
+                if self?.agent.running == true { RunBeat.beat(background: UIApplication.shared.applicationState == .background) }
             }
         }
         center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -461,7 +531,7 @@ import UIKit
         metrics.tick()
         lastTick = now()
         publishWidget()
-        #if DEBUG
+        #if DEBUG || HARNESS
         readHarnessInbox()
         #endif
         if board.connected && !MockMode.on { updateWifiVideo() }
@@ -474,6 +544,13 @@ import UIKit
         if let line = feed.diag.tick(at: now(), active: agent.running, hid: board.status?.hidTransport ?? "-",
                                      via: wifiVideo.active ? "wifi" : "ble", frozen: feed.frozen) {
             DebugLog.write(line)
+        }
+        if agent.running, now() - lastBeat >= RunBeat.every {  // how this process ended, if it ends mid-run (RunBeat)
+            lastBeat = now()
+            RunBeat.beat(background: UIApplication.shared.applicationState == .background)
+            if let beat = RunBeat.last().beat {  // the memory a run leaves, readable from the device's debug log
+                DebugLog.write("beat: \(beat.background ? "background" : "front"), \(beat.freeMB) MB left (least \(beat.lowMB ?? beat.freeMB))")
+            }
         }
         if agent.running, now() - lastStreamLog >= 10 {
             lastStreamLog = now()
@@ -515,7 +592,7 @@ import UIKit
     /// before the first frame; 2026-10-17 runs); now that wait overlaps typing the task. Off in Advanced.
     func prewarmStream() {
         guard !onDeviceCapture, Self.prewarmOn, !MockMode.on, FrameMode.current == .stream, board.connected, !agent.running,
-              prewarmJob == nil, UIApplication.shared.applicationState != .background else { return }
+              !yieldsToCLI, prewarmJob == nil, UIApplication.shared.applicationState != .background else { return }
         prewarmJob = Task { [weak self] in
             defer { self?.prewarmJob = nil }
             guard let self else { return }
@@ -539,14 +616,38 @@ import UIKit
     /// How the board paces moves; a calibration made under another pace is redone before the next run.
     private func readBoardPace() {
         guard !MockMode.on else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            let pace: Int
-            do { pace = Int(try await board.commands.send("pace", timeout: 3).trimmingCharacters(in: .whitespaces)) ?? 1 }
-            catch is BoardTimeout { return } catch { pace = 1 }  // "err unknown command": firmware before pacing
-            pointer.boardPace = pace
-            DebugLog.write("pointer: board pace \(pace), calibrated under \(pointer.pace)\(pointer.calibrated ? "" : ": calibrate again")")
-        }
+        Task { [weak self] in await self?.loadBoardPace() }
+    }
+
+    func loadBoardPace() async {
+        paceOwed = false
+        let pace: Int
+        do { pace = Int(try await board.commands.send("pace", timeout: 3).trimmingCharacters(in: .whitespaces)) ?? 1 }
+        catch is BoardTimeout { return } catch { pace = 1 }  // "err unknown command": firmware before pacing
+        pointer.boardPace = pace
+        DebugLog.write("pointer: board pace \(pace), calibrated under \(pointer.pace)\(pointer.calibrated ? "" : ": calibrate again")")
+    }
+
+    /// A run starting while the CLI had the board: the pace the link-up left unasked, before the calibration check.
+    func loadOwedPace() async {
+        if paceOwed && !MockMode.on && board.connected { await loadBoardPace() }
+    }
+
+    /// 2026-12-09: the idle app interfered with a computer CLI on the same board: the wiggle every ~26 s moved its
+    /// pointer, and a BLE reconnect's `stream on`, `release` and `home` made the board drop its session. While the
+    /// board says a CLI session is up, the idle app yields (yieldsToCLI); once it is down, the idle work catches up.
+    private func noteCLISession(_ up: Bool?, from why: String) {
+        guard let up, up != cliSession else { return }
+        cliSession = up
+        DebugLog.write(up ? "board: a computer CLI holds the board (\(why)); the idle app keeps off it"
+                          : "board: the computer CLI let go (\(why)); the app uses the board again")
+        // The CLI moves the same pointer: where the app last put it is a guess now. A run started right after a CLI
+        // session moved from there, and both AssistiveTouch taps that should have gone Home missed (reproduced on
+        // our test iPhone X: "the board took every gesture, the app stayed in front"). The next move homes first.
+        pointer.forgetPosition()
+        guard !up, board.connected else { return }
+        if paceOwed { readBoardPace() }
+        prewarmStream()
     }
 
     /// The run paused for the board (line) or goes on (nil).
@@ -684,6 +785,7 @@ import UIKit
             return
         } catch {
             statusRefreshError = error.localizedDescription
+            toast = Toast(text: error.localizedDescription)  // said, not swallowed (the old Home showed it under the chips)
             say("Home status refresh: \(error.localizedDescription)")
         }
     }

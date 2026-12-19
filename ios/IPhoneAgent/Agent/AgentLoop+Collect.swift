@@ -112,7 +112,7 @@ extension AgentLoop {
     func saveListResult() -> String? {
         guard !notebook.items.isEmpty || !notebook.notes.isEmpty, let folder = liveNotes.folder ?? runFolder else { return nil }
         let path = folder + "/README.md"
-        let text = Collect.result(title: resultName ?? task, items: notebook.items, notes: notebook.notes, chinese: HanTyper.isHan(task))
+        let text = Collect.result(title: notesName ?? task, items: notebook.items, notes: notebook.notes, chinese: HanTyper.isHan(task))
         if let own = autoResult {
             guard own.path == path else { return nil }
             if own.text == text { return path }

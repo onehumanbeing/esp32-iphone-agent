@@ -285,6 +285,8 @@ struct Run: Identifiable, Equatable {
     struct Stamp: Equatable { let size: Int, date: Date }
 
     func reload(limit: Int = 30) {
+        // `older` and `outputs` are kept: a finished run's folder does not change, and reload runs after every recorded
+        // step; clearing them made each chat card read its run from disk again every step.
         var kept: [URL: (stamp: Stamp, run: Run?)] = [:]
         runs = traces.runs().prefix(limit).compactMap { folder in
             let stamp = Self.stamp(folder)
@@ -350,12 +352,37 @@ struct Run: Identifiable, Equatable {
                    steps: steps, modelCalls: calls, tokens: tokens, intentID: intent)
     }
 
+    /// A run by id: one of the loaded ones, else read from its folder. Older runs are read once and kept until the
+    /// next reload: a chat's cards ask on every redraw, and reading each from disk held the main thread ~0.5 s
+    /// every second in a chat with many runs (2026-12-07).
     func run(_ id: String) -> Run? {
-        runs.first { $0.id == id } ?? Self.load(traces.root.appendingPathComponent(id))
+        if let run = runs.first(where: { $0.id == id }) { return run }
+        if let known = older[id] { return known }
+        let run = Self.load(traces.root.appendingPathComponent(id))
+        older[id] = .some(run)
+        return run
     }
+    private var older: [String: Run?] = [:]
+
+    /// What a chat card lists under a run (RunOutputs.items, plus the notes folder when nothing names it), found once:
+    /// it checks each file on disk, and the chat redraws its cards about once a second.
+    func outputs(_ turn: ChatTurn) -> [String] {
+        let key = turn.run + "|" + (turn.folder ?? "")
+        if let known = outputs[key] { return known }
+        var files = run(turn.run).map { RunOutputs.items($0) } ?? []
+        if let folder = turn.folder, !files.contains(folder),
+           FileManager.default.fileExists(atPath: MemoryFiles.root.appendingPathComponent(folder).path) { files.append(folder) }
+        outputs[key] = files
+        return files
+    }
+    private var outputs: [String: [String]] = [:]
+    /// Files changed (written, renamed or deleted in Files): the cards look again.
+    func forgetOutputs() { outputs = [:] }
 
     func delete(_ run: Run) throws {
         try FileManager.default.removeItem(at: run.folder)
+        older[run.id] = nil
+        forgetOutputs()
         runs.removeAll { $0.id == run.id }
     }
 }

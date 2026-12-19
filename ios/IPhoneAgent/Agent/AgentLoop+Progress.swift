@@ -55,6 +55,8 @@ extension AgentLoop {
     /// (NoProgress starts over after the user's help, so it does not fire again at once). True = a fail step is
     /// recorded: ask for help.
     func stuck() async throws -> Bool {
+        if try await frameLag() { return true }  // first: what follows reads the screen, which must be from after the action
+        if try await protectedScreen() { return true }  // a black screen: nothing below can read it
         let round = steps[min(progress.seen, steps.count)...]
         let acts = round.filter { Actions.gestures.contains($0["action"]?.str ?? "") }
         let before = progress.frame ?? round.indices.lazy.compactMap { self.shots[$0] }.first  // first: what the model saw

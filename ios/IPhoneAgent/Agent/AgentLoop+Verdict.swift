@@ -12,17 +12,22 @@ extension AgentLoop {
         trace?.write(kind: "verdict", ["changed": .bool(changed), "pointer": .str("\(Int(pointerAt.x * 1000)) \(Int(pointerAt.y * 1000))")])
     }
 
-    /// A tap that changed nothing is pressed once more, the pointer found and set on the target first (`aim`),
-    /// unless the landing check already saw it there. Otherwise the model asks for the same tap again, a whole
-    /// model call later; with the pointer seen on the target, pressing again rarely helps. Never pressed again: a
+    /// A tap that changed nothing is pressed once more, the pointer found and set on the target first (`aim`).
+    /// Otherwise the model asks for the same tap again, a whole model call later. With the pointer seen on the target
+    /// (or still nothing after the aimed press) the press again slides a hair while down (`slideClick`): on iOS 16 an
+    /// app's alert and action-sheet buttons ignore a still click (1.0.21 gate: Calendar's "Discard Changes", 41 steps;
+    /// our test iPhone X: still click 0 of 6, slide 3 of 3). Return is not pressed instead: it fires the alert's
+    /// preferred button, which need not be the one the model chose. Never pressed again: a
     /// round the user confirmed (or that followed a `confirm`: send, pay, post, delete), where a second press could
     /// repeat what can't be undone, and a target that was moving by itself, where "no change" proves nothing.
     func tapChanged(_ seen: Data?, _ spots: inout [CGPoint], quiet: [CGRect], confirmed: Bool) async throws -> Bool {
+        landingUnseen = false
         if await tapResult(seen, &spots, quiet) { return true }
         let last = steps.count - 1
         guard let phone, !confirmed, let x = steps[last]["x"]?.double, let y = steps[last]["y"]?.double,
-              !Self.onTarget(steps[last]), !quiet.contains(where: { $0.contains(CGPoint(x: x / 1000, y: y / 1000)) })
+              !quiet.contains(where: { $0.contains(CGPoint(x: x / 1000, y: y / 1000)) })
         else { return false }
+        let onTarget = Self.onTarget(steps[last])
         // The Home Screen's Search pill: Spotlight over a plain wallpaper (no on-screen keyboard with the board's) can
         // look like no change, and the second press then landed on Spotlight's suggestions under the pointer and
         // opened another app (a game, this agent).
@@ -39,10 +44,41 @@ extension AgentLoop {
             DebugLog.write("step: no frame since the tap (video not coming); not pressed again")
             return false
         }
-        DebugLog.write("step: the tap changed nothing; pressing once more with the pointer checked")
-        try await phone.tap(x / 1000, y / 1000, aim: true)
+        // The pointer not seen after the tap: the picture may be behind the phone, and "no change" only old frames.
+        // On our test phone, the search bar's tap opened the search page, the frames read after it still showed the
+        // map, and the press again at the same spot hit that page's voice-search button: the field lost its focus and
+        // the text typed next went nowhere. A frame taken now decides: changed, the tap landed; none, the next look
+        // decides; still the same, the frames are current and the press again goes ahead (our iPhone X: Safari's
+        // location alert, the pointer on its button not found, needed the slide press).
+        if landingUnseen {
+            let fetched = await screen?.freshFrame()
+            guard fetched == true else {
+                DebugLog.write("step: the tap read as no change, the pointer not seen and no newer frame; not pressed again")
+                return false
+            }
+            let (later, mask) = (screen?.frame, spots)
+            if await Vision.off({ Vision.changed(seen, later, ignore: mask, quiet: quiet) }) {
+                DebugLog.write("step: the pointer was not seen, and a newer frame shows the tap changed the screen")
+                landingUnseen = false
+                return true
+            }
+            DebugLog.write("step: the pointer was not seen, and a newer frame still shows no change; pressing once more")
+            landingUnseen = false
+        }
+        if !onTarget {
+            DebugLog.write("step: the tap changed nothing; pressing once more with the pointer checked")
+            try await phone.tap(x / 1000, y / 1000, aim: true)
+            lastActed = now()
+            steps[last]["again"] = .bool(true)
+            _ = await settle(ignoring: spots)
+            if await tapResult(seen, &spots, quiet) { return true }
+            guard frameSince(lastActed) else { return false }
+        }
+        DebugLog.write("step: the tap changed nothing with the pointer on the target; pressing once more with a slide")
+        try await phone.slideClick()
         lastActed = now()
         steps[last]["again"] = .bool(true)
+        steps[last]["slide"] = .bool(true)
         _ = await settle(ignoring: spots)
         return await tapResult(seen, &spots, quiet)
     }
@@ -70,6 +106,7 @@ extension AgentLoop {
         // screen's own motion, and each look took 1.8-2.4 s, often "not found" (2026-11-11, a Maps run).
         let landStarted = now()
         guard !StepWaits.moving, let landed = await noteLanding() else {
+            landingUnseen = !StepWaits.moving
             verdictSpent += (now() - started) * 1000
             return small
         }
@@ -121,8 +158,18 @@ extension AgentLoop {
         let now = seen == false && before != nil ? screen?.frame : nil
         let late = now != nil ? await Vision.off { Vision.bigChange(before, now, ignore: spots) } : false
         if late { DebugLog.write("touch check: the screen changed after the first look; the tap landed") }
-        if seen != true && !late { onPointerUnproven?() }
-        guard touchCheck.probed(seen, changedLate: late) else { return false }
+        // the tap's own spot changed (a key lit, a field took a caret): it landed, wherever the probe looked
+        let target = now != nil && !late ? tapTarget() : nil
+        let atTarget = target != nil ? await Vision.off { Vision.changed(before, now, at: target!, unknown: false) } : false
+        if atTarget { DebugLog.write("touch check: the screen changed at the tap's target; the tap landed") }
+        let wasSecond = touchCheck.secondLook
+        let failed = touchCheck.probed(seen, changedLate: late, atTarget: atTarget)
+        if touchCheck.secondLook && !wasSecond {
+            DebugLog.write("touch check: the tap changed the screen a little; one more pointer round decides")
+        } else if seen != true && !late && !atTarget {
+            onPointerUnproven?()
+        }
+        guard failed else { return false }
         record(nil, ["action": .str("fail"), "reason": .str(TouchCheck.reason)])
         return true
     }
@@ -146,7 +193,9 @@ extension AgentLoop {
         let aim = geometry?.screenPoint(fromFrame: target) ?? target
         guard let found = await phone?.landing(aim.x, aim.y) else { return nil }
         let p = geometry?.framePoint(fromScreen: found) ?? found
-        steps[last]["landed"] = .arr([.int(Int((p.x * 1000).rounded())), .int(Int((p.y * 1000).rounded()))])
+        // on the screen: a pointer pinned at its edge read as -12 (the disc half off it), a place no tap can go
+        let units = { (v: CGFloat) in Int((min(max(v, 0), 1) * 1000).rounded()) }
+        steps[last]["landed"] = .arr([.int(units(p.x)), .int(units(p.y))])
         return p
     }
 }

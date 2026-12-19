@@ -4,6 +4,41 @@ import ImageIO
 import UniformTypeIdentifiers
 import VideoToolbox
 
+/// Whether every decoded P-frame still has its references behind it. VideoToolbox decodes a P-frame whose reference
+/// is missing without an error: grey-blue blocks and a garbled clock that stay until the next IDR, which a still
+/// screen gets only every few minutes. 2026-12-09: on the harness on the test phone the agent kept acting on such a
+/// picture. Broken by a loss the decoder can't see (the board dropped an AirPlay packet: status `lost`) or by a decode
+/// failure no GOP replay mended; mended by an IDR, and after a loss on the board only by one stamped after it (the
+/// GOP the board resends from its older IDR has the same hole). Pure; the decoder keeps one on its queue.
+struct RefChain: Equatable {
+    /// Why it is broken; nil while whole.
+    private(set) var why: String?
+    /// Board time after which the loss happened: an IDR stamped later mends it. nil: any IDR does.
+    private(set) var after: UInt32?
+    var whole: Bool { why == nil }
+
+    /// True when this breaks a whole chain. `lastIDR`: board time of the newest IDR decoded; when it is from after
+    /// `after`, the loss may be from before that IDR, which then mended it: not broken (a wrong break would hold
+    /// the picture until the next IDR, minutes on a still screen).
+    @discardableResult
+    mutating func breakOff(_ reason: String, after ms: UInt32? = nil, lastIDR: UInt32? = nil) -> Bool {
+        if let ms, let lastIDR, lastIDR >= ms { return false }
+        guard whole else {  // a later loss needs an IDR after it too
+            if let ms { after = max(after ?? ms, ms) }
+            return false
+        }
+        (why, after) = (reason, ms)
+        return true
+    }
+
+    /// An IDR stamped `ms` is about to be decoded: true when it mends the chain.
+    mutating func idr(at ms: UInt32) -> Bool {
+        guard !whole, after.map({ ms > $0 }) ?? true else { return false }
+        (why, after) = (nil, nil)
+        return true
+    }
+}
+
 /// Annex-B access units -> VideoToolbox -> JPEG (q 0.75). Runs on its own serial queue.
 final class H264Decoder: @unchecked Sendable {  // confined to `queue`
     struct Frame {
@@ -19,6 +54,9 @@ final class H264Decoder: @unchecked Sendable {  // confined to `queue`
     var onError: ((String) -> Void)?
     /// iOS dropped the session and the cached GOP was decoded again (on the main thread; for the `vdiag` line).
     var onSessionLost: (() -> Void)?
+    /// The reference chain broke (why) or was mended by an IDR (nil), with the frames held back meanwhile; on the main
+    /// thread. While broken no frame is emitted: the last good one stays (RefChain).
+    var onChain: ((String?, Int) -> Void)?
     var quality: Double = 0.75
     let queue = DispatchQueue(label: "video.decode")
 
@@ -48,6 +86,29 @@ final class H264Decoder: @unchecked Sendable {  // confined to `queue`
 
     /// Board time of the last IDR, and whether a unit from before it was dropped since (logged once per IDR).
     private var idrMs: UInt32?, droppedOld = false
+    private var chain = RefChain()
+    private var heldBack = 0  // frames not emitted while the chain is broken
+
+    /// Break the reference chain from outside (call on any thread): the board lost a unit after board time `after`.
+    func breakChain(_ why: String, after: UInt32?) {
+        queue.async { [self] in breakOff(why, after: after) }
+    }
+
+    /// On `queue`.
+    private func breakOff(_ why: String, after: UInt32? = nil) {
+        guard chain.breakOff(why, after: after, lastIDR: after == nil ? nil : idrMs) else { return }
+        held = nil  // decoded before we knew: it may already be smeared
+        heldBack = 0
+        DispatchQueue.main.async { [weak self] in self?.onChain?(why, 0) }
+    }
+
+    /// On `queue`, before an IDR is decoded: its frame is the first good one again.
+    private func mend(_ unit: AccessUnit) {
+        guard chain.idr(at: unit.boardMs) else { return }
+        let n = heldBack
+        heldBack = 0
+        DispatchQueue.main.async { [weak self] in self?.onChain?(nil, n) }
+    }
 
     /// A P-frame stamped before the last IDR belongs to the GOP that IDR ended. Board firmware up to 0.2.5 sent the
     /// tail it kept past a full GOP once more after the next IDR (an iPad's rotation after its 4 MB GOP filled,
@@ -69,6 +130,7 @@ final class H264Decoder: @unchecked Sendable {  // confined to `queue`
         }
         if unit.idr { (idrMs, droppedOld) = (unit.boardMs, false) }
         if unit.idr { (gop, gopBytes) = ([], 0) }
+        if unit.idr { mend(unit) }
         if gopBytes + unit.data.count <= Self.gopMax, unit.idr || !gop.isEmpty {
             gop.append(unit)
             gopBytes += unit.data.count
@@ -87,6 +149,7 @@ final class H264Decoder: @unchecked Sendable {  // confined to `queue`
         }
         onError?("decode failed \(status)" + (status == kVTInvalidSessionErr ? " (session lost, e.g. in background)" : ""))
         resetSession()  // rebuilt at the next IDR/config
+        breakOff("decode failed \(status)")  // a fresh session decodes the next P-frames without their references
     }
 
     /// A fresh session at once when the app goes to the background, the cached GOP decoded into it. The session
@@ -116,9 +179,10 @@ final class H264Decoder: @unchecked Sendable {  // confined to `queue`
                 return
             }
             resetSession()
-            guard gop.first?.idr == true else { return }
+            guard gop.first?.idr == true else { return breakOff("new session \(why) with no GOP to decode again") }
             let started = CFAbsoluteTimeGetCurrent(), ok = replay(), n = gop.count
             if ok { replays += 1 }
+            if !ok { breakOff("new session \(why): the GOP did not decode again") }
             let ms = Int((CFAbsoluteTimeGetCurrent() - started) * 1000)
             DispatchQueue.main.async { DebugLog.write("decoder: new session \(why) (try \(attempt)); GOP decoded again (\(n) units, \(ms) ms, \(ok ? "ok" : "failed"))") }
             if !ok, attempt < Self.renewTries { renew(why, attempt: attempt + 1, replaysAtFirstTry: since) }
@@ -134,6 +198,7 @@ final class H264Decoder: @unchecked Sendable {  // confined to `queue`
         for (i, u) in gop.enumerated() {
             let last = i == gop.count - 1
             if !last, !u.idr, Self.unreferenced(u.data) { continue }
+            if u.idr { mend(u) }  // a replay starts at the GOP's IDR (after a loss on the board, it still has the hole)
             if last, let session { VTDecompressionSessionWaitForAsynchronousFrames(session) }
             if decodeOne(u, emit: last, quiet: last ? nil : failed) != noErr || failed.on { return false }
         }
@@ -193,6 +258,7 @@ final class H264Decoder: @unchecked Sendable {  // confined to `queue`
             guard let self else { return }
             guard status == noErr, let image else {
                 self.onError?("decode callback status \(status)")
+                self.breakOff("decode callback status \(status)")  // the next P-frames refer to this one
                 return
             }
             guard emit else { return }
@@ -204,13 +270,14 @@ final class H264Decoder: @unchecked Sendable {  // confined to `queue`
     }
 
     func emitThinned(_ image: CVImageBuffer, ms: Double, unit: AccessUnit) {
+        guard chain.whole else { heldBack += 1; return }  // smear: the last good frame stays
         let wait = lastEmit + Self.emitGap - CFAbsoluteTimeGetCurrent()
         guard wait > 0 else { return emitNow(image, ms: ms, unit: unit) }
         let flushPending = held != nil
         held = (image, ms, unit)
         guard !flushPending else { return }
         queue.asyncAfter(deadline: .now() + wait) { [weak self] in
-            guard let self, let (image, ms, unit) = self.held else { return }
+            guard let self, self.chain.whole, let (image, ms, unit) = self.held else { return }
             self.emitNow(image, ms: ms, unit: unit)
         }
     }

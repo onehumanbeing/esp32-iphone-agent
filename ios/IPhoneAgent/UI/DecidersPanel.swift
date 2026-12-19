@@ -129,7 +129,7 @@ struct DecidersPanel: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
                 .tint(race ? Palette.accent : .secondary)
-                .accessibilityHint("Jev and the model get each step together: faster, uses more tokens.")
+                .accessibilityHint("Manina AI and the model get each step together: faster, uses more tokens.")
             }
         }
     }
@@ -138,7 +138,7 @@ struct DecidersPanel: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             Text(footer)
             if deciders.mode == .jevFirst && race {
-                Text("Ask Both: the model gets each step too, so no time is lost when Jev isn't sure. Uses more tokens.")
+                Text(Self.askBothNote)
             }
         }
     }
@@ -199,15 +199,20 @@ struct DecidersPanel: View {
         return (model, deciders.isOn(.jev) && JevConsent.needed(freeLine: freeLine))
     }
 
-    private var footer: LocalizedStringKey {
-        switch deciders.mode {
-        case .jevFirst: return "Jev takes the plain steps in a fraction of a second and leaves the rest to the Large Language Model. Drag ≡ to change the order."
-        case .modelFirst: return "The Large Language Model decides. Jev steps in only when the model doesn't answer. Drag ≡ to change the order."
-        case .jevOnly: return "Experimental: only Jev decides. When it isn't sure about a step, the run stops and asks you."
-        case .modelOnly: return freeLine ? "Only the Large Language Model decides. On Manina AI Free it stays on."
-            : "Only your Large Language Model decides. Jev sends each step to its server, so it asks you first."
+    private var footer: String { Self.footer(deciders.mode, freeLine: freeLine) }
+
+    /// The Model page's footer for each order. Jev is retired as a name: its row and its server are Manina AI.
+    static func footer(_ mode: Deciders.Mode, freeLine: Bool) -> String {
+        switch mode {
+        case .jevFirst: return String(localized: "Manina AI takes the plain steps in a fraction of a second and leaves the rest to the Large Language Model. Drag ≡ to change the order.")
+        case .modelFirst: return String(localized: "The Large Language Model decides. Manina AI steps in only when the model doesn't answer. Drag ≡ to change the order.")
+        case .jevOnly: return String(localized: "Experimental: only Manina AI decides. When it isn't sure about a step, the run stops and asks you.")
+        case .modelOnly: return freeLine ? String(localized: "Only the Large Language Model decides. On Manina AI Free it stays on.")
+            : String(localized: "Only your Large Language Model decides. Manina AI sends each step to its server, so it asks you first.")
         }
     }
+
+    static let askBothNote = String(localized: "Ask Both: the model gets each step too, so no time is lost when Manina AI isn't sure. Uses more tokens.")
 }
 
 /// Which decider's sheet is up. Presented from the screen around the panel, not from its Form row: a sheet hung off

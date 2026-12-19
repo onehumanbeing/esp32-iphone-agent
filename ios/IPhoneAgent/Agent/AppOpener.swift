@@ -3,7 +3,12 @@ import Foundation
 
 /// What `open APP` found, for the model's next round (AgentLoop.effect).
 enum OpenResult: String {
-    case opened, notFound = "not_found", notOpened = "not_opened"
+    case opened, notFound = "not_found"
+    case notOpened = "not_opened"  // Spotlight came up and listed it, then closed without opening it
+    case spotlightStayed = "spotlight_stayed"  // Spotlight still up after tapping its row and Return
+    case notUp = "not_up"  // Spotlight never came up (cmd+space, the Search button): nothing was typed
+    case stuckInApp = "stuck_in_app"  // Home did not leave the app in front: Spotlight was not tried over it
+    case ownApp = "own_app"  // this agent app came to the front twice
     case already = "already_open"  // this run opened it and has not left it since: nothing was sent (AlreadyOpen)
     case unchecked  // no live screen: the keys went out, nothing was read back
     case store = "app_store"  // its App Store page came up instead: not installed; sent home (AppOpener.storePage)
@@ -14,7 +19,8 @@ enum OpenResult: String {
 /// and failed 6 (2026-11-27, e5a9567b, build 25). It is told to look for the icon or say it is not installed.
 enum OpenRetry {
     static let failures = 2
-    static let failed: Set<String> = [OpenResult.notFound.rawValue, OpenResult.notOpened.rawValue, OpenResult.store.rawValue]
+    static let failed: Set<String> = [OpenResult.notFound, .store, .notOpened, .spotlightStayed, .notUp, .stuckInApp, .ownApp]
+        .reduce(into: []) { $0.insert($1.rawValue) }
 
     static func given(_ app: String, after steps: [JObject]) -> Bool {
         let n = { (s: String) in s.lowercased().filter { !$0.isWhitespace } }
@@ -33,6 +39,8 @@ enum OpenRetry {
 /// Bounded: `tries` rounds of a few keys per name, at most three names, every look has a ceiling; the result goes
 /// to the model, which decides.
 @MainActor struct AppOpener {
+    /// Thrown by `home` when it could not leave the app in front (Pointer.checkedHome).
+    struct StuckInApp: Error {}
     var home: () async throws -> Void
     var key: (String) async throws -> Void
     var type: (String) async throws -> Void
@@ -120,15 +128,21 @@ enum OpenRetry {
         if result == .opened, ownAppInFront() {
             log("open \(name): the agent app came to the front; Home and once more")
             result = try await search(name)
-            if result == .opened, ownAppInFront() { try await home(); return .notOpened }
+            if result == .opened, ownAppInFront() { _ = try await goHome(); return .ownApp }
         }
         // a row that opened the App Store (state): the app is not installed (5 of 30 failed opens, build 25). Home,
         // so no later tap lands on Get
         if result == .store {
             log("open \(name): its App Store page came up; not installed, Home")
-            try await home()
+            _ = try await goHome()
         }
         return result
+    }
+
+    /// `home`, false when it could not leave the app in front.
+    private func goHome() async throws -> Bool {
+        do { try await home() } catch is StuckInApp { return false }
+        return true
     }
 
     static func isAppStore(_ name: String) -> Bool {
@@ -178,9 +192,14 @@ enum OpenRetry {
         var button = false
         let started = clock()
         func overBudget() -> Bool { clock() - started > Self.budget }
+        // what the last try ended on: every failure said "Spotlight stayed up" before, also when it never came up
+        var failure = OpenResult.notUp
         for attempt in 0..<Self.tries {
-            if attempt > 0, overBudget() { return .notOpened }
-            try await home()
+            if attempt > 0, overBudget() { return failure }
+            guard try await goHome() else {
+                log("open \(name): Home did not leave the app in front; not typing cmd+space over it")
+                return .stuckInApp
+            }
             try await pause(0.4)
             let homeFrame = await look()
             // the Home Screen's words are read while Spotlight opens and the name is typed, not before it (an OCR
@@ -208,6 +227,7 @@ enum OpenRetry {
             if viaKey, await nothingUp() {
                 log("open \(name): nothing came up after cmd+space; not typing into the app in front")
                 button = true
+                failure = .notUp
                 continue
             }
             // Spotlight brings back the last query and typing appends to it (2026-11-11: "GoogleMaps" + "Google Maps")
@@ -247,12 +267,12 @@ enum OpenRetry {
                 lines = await read(again)
             }
             if !shows(lines) {
-                if same(results, homeFrame) { button = true; continue }  // Spotlight did not come up
+                if same(results, homeFrame) { button = true; failure = .notUp; continue }  // Spotlight did not come up
                 // The typed name is nowhere new on screen: cmd+space did nothing and the frames differ only where
                 // something moves (the Live Activity). 2026-11-13: read as "no such app", so it went on to 电话 on an
                 // English iPhone and Return opened a note; the Search button next time instead.
                 let before = await homeLines()
-                if Self.count(query, in: lines) <= Self.count(query, in: before) { button = true; continue }
+                if Self.count(query, in: lines) <= Self.count(query, in: before) { button = true; failure = .notUp; continue }
                 return .notFound  // Spotlight stays for the model
             }
             // The results list the app: tap its row. Return only when no row is read, or a tap left Spotlight up:
@@ -369,8 +389,9 @@ enum OpenRetry {
                 if closed { break }
             }
             log("open \(name) via Spotlight: \(closed ? "closed without opening it" : "still on Spotlight")")
+            failure = closed ? .notOpened : .spotlightStayed
         }
-        return .notOpened
+        return failure
     }
 
     /// One more look before another Return or a tap on a result: the look after a Return can be cut short on a

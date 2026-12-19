@@ -55,13 +55,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With Listen to phone audio on, the app turns the sound your iPhone plays while mirroring into text, on this iPhone, so the agent can follow videos and calls. With an M5Stack StopWatch board, it also turns what you say into the board into a task, the same way."
+            "value" : "With Listen to phone audio on, the app turns the sound your iPhone plays while mirroring into text, on this iPhone, so the agent can follow videos and calls. With an M5Stack StopWatch board, it also turns what you say into the board into a task, the same way. Hold to Talk in the chat turns what you say into text the same way."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开“收听手机声音”后，本 App 会在这台 iPhone 上把投屏时手机播放的声音转成文字，让 Agent 能听懂视频和通话内容。使用 M5Stack StopWatch 板子时，也会同样在本机把你对板子说的话转成任务。"
+            "value" : "打开“收听手机声音”后，本 App 会在这台 iPhone 上把投屏时手机播放的声音转成文字，让 Agent 能听懂视频和通话内容。使用 M5Stack StopWatch 板子时，也会同样在本机把你对板子说的话转成任务。在对话里按住说话时，也会同样在本机把你说的话转成文字。"
           }
         }
       }
@@ -78,6 +78,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开“收听 iPad 声音”后，本 App 会在这台 iPad 上把投屏时 iPad 播放的声音转成文字，让 Agent 能听懂视频和通话内容。"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With Hold to Talk in the chat, the app listens to what you say and turns it into text on this device, so you can tell the agent what to do without typing."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在对话里按住说话时，本 App 会收听你说的话并在本机转成文字，这样不用打字就能告诉 Agent 要做什么。"
           }
         }
       }

@@ -1,6 +1,7 @@
 import ActivityKit
 import AppIntents
 import Foundation
+import MachO
 
 /// The Live Activity / Dynamic Island of a run or a demonstration recording: while the agent works the app
 /// is in the background, so this is the only thing the user sees.
@@ -179,5 +180,18 @@ struct StopRecordingIntent: LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         await AgentControl.handle?(.stopRecording)
         return .result()
+    }
+}
+
+/// ActivityKit is weak-linked (project.yml): a Mac running the iPhone app has none, and dyld would refuse to
+/// start the app over it. Live Activities stay off there even where it exists. Nothing touches ActivityKit
+/// unless `available` is true. IA_NO_ACTIVITYKIT=1 stands in for a Mac on the simulator (the missing-ActivityKit test).
+enum ActivityKitSupport {
+    static let available = isAvailable(images: (0..<_dyld_image_count()).map { String(cString: _dyld_get_image_name($0)) },
+                                       onMac: ProcessInfo.processInfo.isiOSAppOnMac
+                                           || ProcessInfo.processInfo.environment["IA_NO_ACTIVITYKIT"] == "1")
+
+    static func isAvailable(images: [String], onMac: Bool) -> Bool {
+        !onMac && images.contains { $0.hasSuffix("/ActivityKit.framework/ActivityKit") }
     }
 }

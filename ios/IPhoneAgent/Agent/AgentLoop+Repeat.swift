@@ -208,7 +208,7 @@ enum ScrollGuard {
 
     static func limit(_ goal: String) -> Int {
         let g = goal.lowercased()
-        return SwipeClamp.feed(goal) || browseWords.contains { g.contains($0) } ? browsing : after
+        return SwipeClamp.feed(goal) || browseWords.contains { g.contains($0) } || HomeSwipeGuard.homeGoal(goal) ? browsing : after
     }
 
     static func repeated(_ acts: [JObject], after steps: [JObject], goal: String = "") -> JObject? {
@@ -229,8 +229,19 @@ enum ScrollGuard {
         + "go back or use find \"WORDS\"."
 }
 
+/// A swipe on the Home Screen, where `open APP` is the way to an app. Held back once per stay on the Home Screen
+/// (the second swipe goes), and never when the goal is about the Home Screen itself (its pages, folders, widgets):
+/// on our test phone a goal to screenshot every Home Screen page was held at each page swipe until the stuck guard
+/// asked for help.
 enum HomeSwipeGuard {
     static let edge = 80.0
+    private static let homeWords = ["home screen", "homescreen", "home page", "app library", "widget", "主屏幕", "主屏",
+                                    "桌面", "资源库", "小组件", "ホーム画面"]
+
+    static func homeGoal(_ goal: String) -> Bool {
+        let g = goal.lowercased()
+        return homeWords.contains { g.contains($0) }
+    }
 
     /// The screen is the Home Screen: the run's start, or a `home` since, with only swipes after it.
     static func onHome(_ steps: [JObject], startsOnHome: Bool) -> Bool {
@@ -244,11 +255,22 @@ enum HomeSwipeGuard {
         return startsOnHome
     }
 
-    static func repeated(_ acts: [JObject], after steps: [JObject], startsOnHome: Bool = false) -> JObject? {
-        guard let swipe = acts.first(where: { Actions.gestures.contains($0["action"]?.str ?? "") }),
+    static func repeated(_ acts: [JObject], after steps: [JObject], startsOnHome: Bool = false, goal: String = "") -> JObject? {
+        guard !homeGoal(goal), let swipe = acts.first(where: { Actions.gestures.contains($0["action"]?.str ?? "") }),
               swipe["action"]?.str == "swipe", let x = swipe["x1"]?.double, let y = swipe["y1"]?.double,
-              x > edge, x < 1000 - edge, y > edge, y < 1000 - edge, onHome(steps, startsOnHome: startsOnHome) else { return nil }
+              x > edge, x < 1000 - edge, y > edge, y < 1000 - edge, onHome(steps, startsOnHome: startsOnHome),
+              !askedSinceHome(steps) else { return nil }
         return swipe
+    }
+
+    /// Held back already on this stay on the Home Screen (since its last `home`): the next swipe goes.
+    private static func askedSinceHome(_ steps: [JObject]) -> Bool {
+        for s in steps.reversed() {
+            let name = s["action"]?.str ?? ""
+            if name == RepeatGuard.action, s["reason"]?.str == reason { return true }
+            if name == "home", s["plan"] == nil { return false }
+        }
+        return false
     }
 
     static let reason = "Not done: this is the Home Screen. Use open APP to start an app (it works from here); "
@@ -274,6 +296,21 @@ enum DoneGuard {
         + "there when the run started (an earlier run counts for nothing here). Do the goal now; give done only if "
         + "this screen itself answers it. When the goal is a question this screen or your answer already settles, "
         + "give the same done again: a second done is taken."
+}
+
+/// `done` on the run's first look, before any move of its own: an app still loading can read as the answer. The screen is let settle and compared with the look the done was made on; changed, the done is
+/// held once and the model looks again. Unchanged, it stands at once (a question the screen answers costs no more).
+enum FirstLookDone {
+    static func due(_ acts: [JObject], after steps: [JObject]) -> Bool {
+        guard acts.contains(where: { $0["action"]?.str == "done" }) else { return false }
+        let moved = steps.contains { Actions.gestures.contains($0["action"]?.str ?? "") && $0["auto"] != .bool(true) }
+        let fresh = steps.contains { ["resumed", "takeover", "restarted"].contains($0["action"]?.str ?? "") }
+        let asked = steps.contains { $0["action"]?.str == RepeatGuard.action && $0["reason"]?.str == reason }
+        return !moved && !fresh && !asked
+    }
+
+    static let reason = "Not done yet: the screen was still changing when you looked (an app still loading). This is "
+        + "the screen now; check it again. If it answers the goal, give the same done again: a second done is taken."
 }
 
 /// "Nothing found" right after typing a search: results come in a moment later (Notes, App Store) and the screen
@@ -319,6 +356,69 @@ enum DeliberationGuard {
     static let reason = "Not done yet: your answer reads like your own thinking (\"wait\", \"let me\", \"I should\"), "
         + "not an answer for the person. Give done again with only the answer: the result itself in a sentence or a "
         + "short list, in the goal's language, with no reasoning. A second done is taken."
+}
+
+/// 2026-12-09: a done that one of the done guards held (DoneGuard, EmptyResultGuard, DeliberationGuard, the record
+/// audit). The hold row only said why, so the re-ask saw neither the done nor its answer: the planner answering it
+/// went on acting and the run tapped on until the person stopped it, the answer lost. Now the hold row keeps the
+/// answer, the prompt shows it while nothing has changed the screen since (`hint`), and the run ends with it when it
+/// makes no progress after the hold: a move that changes nothing, a stop or an ask for help with nothing changed on
+/// the screen since (AgentLoop.endWithHeldDone).
+enum HeldDone {
+    static let field = "held_done"
+    /// On a gesture: the done that came after it in the same reply, cut by Actions.blindSafe. It holds like a held
+    /// done, with that gesture as the move after it (a "tap 好的, done" whose tap changed nothing ends with it).
+    static let cutField = "cut_done"
+    /// Steps after which the screen may be another one: the held answer is no longer what the screen shows.
+    private static let fresh: Set<String> = ["takeover", "resumed", "restarted"]
+
+    /// The answer of the round's done, when it has one.
+    static func answer(_ acts: [JObject]) -> String? {
+        acts.first { $0["action"]?.str == "done" }.map { $0["answer"]?.str ?? "" }
+    }
+
+    /// The last held done's answer, unless a done came after it (the run's own result then).
+    static func latest(_ steps: [JObject]) -> String? {
+        for step in steps.reversed() {
+            let name = step["action"]?.str ?? ""
+            if name == "done" || fresh.contains(name) { return nil }
+            if name == RepeatGuard.action, let answer = step[field]?.str { return answer }
+            if let answer = step[cutField]?.str { return answer }
+        }
+        return nil
+    }
+
+    /// `latest`, while no move since the hold has changed the screen: what the done read is still in front.
+    static func pending(_ steps: [JObject]) -> String? {
+        guard let answer = latest(steps) else { return nil }
+        return movesSince(steps).contains { $0["changed"] == .bool(true) } ? nil : answer
+    }
+
+    /// A move after the hold changed nothing: the screen still shows what the held done read, so it stands.
+    static func stands(_ steps: [JObject]) -> Bool {
+        pending(steps) != nil && movesSince(steps).last?["changed"] == .bool(false)
+    }
+
+    /// The gestures after the last hold of a done.
+    private static func movesSince(_ steps: [JObject]) -> [JObject] {
+        guard let at = steps.lastIndex(where: { $0["action"]?.str == RepeatGuard.action && $0[field] != nil || $0[cutField] != nil })
+        else { return [] }
+        let from = steps[at][cutField] != nil ? at : at + 1  // a cut done's own gesture is the move after it
+        return steps[from...].filter { Actions.gestures.contains($0["action"]?.str ?? "") }
+    }
+
+    /// Next to the reply format while `pending`: whichever model answers sees the done it gave and can give it again.
+    static func hint(_ steps: [JObject]) -> String {
+        // a cut done has no blocked line to point at: its gesture's result is the next look's news
+        guard let answer = pending(steps), steps.last(where: { $0[cutField] != nil || $0[field] != nil })?[field] != nil else { return "" }
+        return "\n\nYour done was held once (the blocked line says why). Its answer was: \"\(answer)\". Do what the "
+            + "blocked line asks; when this screen confirms the answer, give done again with it (a second done is "
+            + "taken). Act on only if the screen shows the answer is wrong or incomplete."
+    }
+
+    static func done(_ answer: String, why: String) -> JObject {
+        ["action": .str("done"), "answer": .str(answer), "reason": .str("the done held once stands: \(why)")]
+    }
 }
 
 /// A send (key enter) right after a Chinese `type` that stopped part way: what is in the field may be pinyin letters,
@@ -455,6 +555,15 @@ extension AgentLoop {
         return shotCache.same(a, b) { !Vision.changed(a, b, ignore: [pointerAt]) }
     }
 
+    /// FirstLookDone: the screen, let settle, differs from the look a reply was made on. Can't tell (no live screen,
+    /// a frame that does not decode): no, the done stands.
+    func changedSinceLook(_ shot: Data?) async -> Bool {
+        guard let shot, Vision.image(shot) != nil, let screen, screen.live else { return false }
+        _ = await screen.settled(quiet: 0.5, least: 1.0, most: 3)
+        guard let now = screen.frame, Vision.image(now) != nil else { return false }
+        return Vision.changed(shot, now, ignore: [pointerAt])
+    }
+
     /// LoadingGuard: the reason to stop when the round would wait again on a screen still loading after the limit.
     func loadingStuck(_ acts: [JObject]) async -> String? {
         guard LoadingGuard.due(acts, after: steps, now: now()), let since = LoadingGuard.waitingSince(steps),
@@ -477,6 +586,7 @@ extension AgentLoop {
             return [Planned(act: ["action": .str("fail"), "reason": .str(stuck)], shot: acts[0].shot)]
         }
         let reason: String
+        var onDone = false  // a done guard holds the round's done (HeldDone)
         if let held = RepeatGuard.repeated(acts.map(\.act), after: steps) {
             let name = held["action"]?.str ?? ""
             DebugLog.write("repeat guard: the same \(name) again right after it changed nothing; asking once more")
@@ -503,7 +613,7 @@ extension AgentLoop {
         } else if ScrollGuard.repeated(acts.map(\.act), after: steps, goal: task) != nil {
             DebugLog.write("scroll guard: \(ScrollGuard.limit(task)) scrolls in a row with nothing read or tapped; asking once more")
             reason = ScrollGuard.reason
-        } else if HomeSwipeGuard.repeated(acts.map(\.act), after: steps, startsOnHome: homeAtStart) != nil {
+        } else if HomeSwipeGuard.repeated(acts.map(\.act), after: steps, startsOnHome: homeAtStart, goal: task) != nil {
             DebugLog.write("home swipe guard: a swipe on the Home Screen; asking once more")
             reason = HomeSwipeGuard.reason
         } else if let held = RetypeGuard.repeated(acts.map(\.act), after: steps) {
@@ -512,29 +622,46 @@ extension AgentLoop {
         } else if TypedGuard.repeated(acts.map(\.act), after: steps) != nil {
             DebugLog.write("typed guard: a send right after a type that stopped part way; asking once more")
             reason = TypedGuard.reason(steps.last { $0["action"]?.str == "type" }?["typed"]?.str ?? "")
+        } else if !acts[0].speculative, FirstLookDone.due(acts.map(\.act), after: steps), await changedSinceLook(acts[0].shot) {
+            DebugLog.write("first look done: done before any move, and the screen changed since that look; asking once more")
+            reason = FirstLookDone.reason
+            onDone = true
         } else if DoneGuard.premature(acts.map(\.act), after: steps, earlierRuns: !chatContext.isEmpty || resultName != nil) {
             DebugLog.write("done guard: done before any move changed the screen; asking once more")
             reason = DoneGuard.reason
+            onDone = true
         } else if EmptyResultGuard.premature(acts.map(\.act), after: steps) {
             DebugLog.write("empty result guard: 'nothing found' right after typing a search; asking once more")
             reason = EmptyResultGuard.reason
+            onDone = true
         } else if DeliberationGuard.rambling(acts.map(\.act), after: steps) {
             DebugLog.write("deliberation guard: a done that thinks aloud; asking for the answer alone")
             reason = DeliberationGuard.reason
+            onDone = true
         } else if let audit = await recordAudit(acts.map(\.act)) {
             reason = audit
+            onDone = true
         } else {
             return acts
         }
+        let heldDone = onDone ? HeldDone.answer(acts.map(\.act)) : nil
         if !StuckGuard.repeatHold(reason), StuckGuard.stuck(steps) {  // the third hold in a short while: another ask won't help
+            if heldDone != nil {  // 2026-12-09: asking for help here would lose the answer; the done goes through
+                DebugLog.write("stuck guard: \(StuckGuard.limit) holds in \(StuckGuard.window) steps; the done goes through")
+                return acts
+            }
             DebugLog.write("stuck guard: \(StuckGuard.limit) holds in \(StuckGuard.window) steps; asking for help")
             return [Planned(act: ["action": .str("fail"), "reason": .str(StuckGuard.reason)], shot: acts[0].shot)]
         }
         var row: JObject = ["action": .str(RepeatGuard.action), "reason": .str(reason)]
         if acts[0].act["jev"] != nil { row["jev"] = .bool(true) }
+        if let heldDone { row[HeldDone.field] = .str(heldDone) }
         record(acts[0].shot, row)
         // the user's model answers this one (on both lines): Jev reads the same plan and would offer the same step
-        checkpoints.asked = "repeat"  // the planner answers the second ask (free line)
+        // A held done is asked again of the actor that gave it, with its answer in the prompt (HeldDone.hint): the
+        // guards' reasons ask for the same done again, and the planner, asked instead, went on acting, 4-28 s later
+        // (2026-12-09). A held gesture still goes to the planner (free line).
+        if heldDone == nil { checkpoints.asked = "repeat" }
         let hold = JevGate.hold
         JevGate.hold = true
         defer { JevGate.hold = hold }

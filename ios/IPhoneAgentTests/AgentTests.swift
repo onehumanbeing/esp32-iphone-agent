@@ -497,15 +497,19 @@ import XCTest
 
     func testATapThatChangedNothingIsPressedOnceMoreWithThePointerChecked() async throws {
         let phone = FakeGestures(), screen = FakeScreen()
+        phone.landed = CGPoint(x: 0.56, y: 0.5)  // seen, off the target
         screen.frame = Self.jpeg()  // the same before and after
         let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: Send\nDO: tap 500 500" },
                               planner: nil, trace: nil)
         _ = try await agent.step()
         XCTAssertEqual(phone.aims, [false, true])
         XCTAssertEqual(phone.taps, [CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.5, y: 0.5)])
+        XCTAssertEqual(phone.calls.filter { $0 == "tap" || $0 == "slide" }, ["tap", "tap", "slide"],
+                       "still nothing after the aimed press: one press with a slide (iOS 16 alert buttons)")
         XCTAssertEqual(agent.steps.last?["again"], .bool(true))
         XCTAssertEqual(agent.steps.last?["changed"], .bool(false))
         XCTAssertNil(Actions.key(agent.steps.last!)["again"])
+        XCTAssertNil(Actions.key(agent.steps.last!)["slide"])
     }
 
     /// 2026-11-23, iPhone X: no frame came after a tap (video stuck); the blind second press hit WeChat's 发送 key.
@@ -520,10 +524,54 @@ import XCTest
         XCTAssertNil(agent.steps.last?["again"])
     }
 
+    /// On our test phone, the search bar's tap opened the search page, but the video showed it late and the pointer
+    /// was not found; the press again hit the page's voice-search button and the field lost its focus. With no newer
+    /// frame to tell: not pressed again, and the model reads the effect as unknown rather than "no change".
+    func testNoSecondPressWhenThePointerWasNotSeenAfterTheTap() async throws {
+        let phone = FakeGestures(), screen = FakeScreen()
+        phone.landed = nil  // the landing check did not find the pointer
+        screen.frame = Self.jpeg()
+        let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: search\nDO: tap 350 572" },
+                              planner: nil, trace: nil)
+        _ = try await agent.step()
+        XCTAssertEqual(phone.taps.count, 1)
+        XCTAssertNil(agent.steps.last?["again"])
+        XCTAssertNil(agent.steps.last?["still"])
+        XCTAssertEqual(agent.steps.last?["noframe"], .bool(true))
+    }
+
+    /// The pointer not seen, but a frame taken after the check shows the page changed (it was only late): it landed.
+    func testThePointerNotSeenAndANewerFrameChangedReadsAsLanded() async throws {
+        let v = VisionTests(), phone = FakeGestures(), screen = FakeScreen()
+        phone.landed = nil
+        screen.frame = v.screen()
+        screen.freshFrames = [v.screen(button: true)]
+        let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: search\nDO: tap 350 572" },
+                              planner: nil, trace: nil)
+        _ = try await agent.step()
+        XCTAssertEqual(phone.taps.count, 1)
+        XCTAssertNil(agent.steps.last?["again"])
+        XCTAssertEqual(agent.steps.last?["changed"], .bool(true))
+    }
+
+    /// Our iPhone X, Safari's location alert: the pointer on its button was not found, and a newer frame still showed
+    /// the alert. The frames are current, so the press again goes ahead (an alert needs it).
+    func testThePointerNotSeenAndANewerFrameUnchangedIsPressedAgain() async throws {
+        let v = VisionTests(), phone = FakeGestures(), screen = FakeScreen()
+        phone.landed = nil
+        screen.frame = v.screen()
+        screen.freshFrames = [v.screen()]
+        let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: Allow\nDO: tap 500 500" },
+                              planner: nil, trace: nil)
+        _ = try await agent.step()
+        XCTAssertEqual(agent.steps.last?["again"], .bool(true))
+    }
+
     func testASecondPressThatWorksReadsAsChanged() async throws {
         let v = VisionTests(), phone = FakeGestures(), screen = FakeScreen()
         screen.frame = v.screen()
         var presses = 0
+        phone.landed = CGPoint(x: 0.56, y: 0.5)
         phone.onTap = { presses += 1; if presses == 2 { screen.frame = v.screen(button: true) } }
         let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: Open\nDO: tap 500 500" },
                               planner: nil, trace: nil)
@@ -532,15 +580,39 @@ import XCTest
         XCTAssertEqual(agent.steps.last?["changed"], .bool(true))
     }
 
-    func testAMissWithThePointerOnTheTargetIsNotPressedAgain() async throws {
+    /// iOS 16 (1.0.21 gate, iPhone X): an alert's button ignores a still click with the pointer right on it; a press
+    /// that slides a hair takes. The pointer is not moved again, so only the slide follows.
+    func testAMissWithThePointerOnTheTargetIsPressedOnceMoreWithASlide() async throws {
         let phone = FakeGestures(), screen = FakeScreen()
         phone.landed = CGPoint(x: 0.505, y: 0.495)
         screen.frame = Self.jpeg()
         let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: label\nDO: tap 500 500" },
                               planner: nil, trace: nil)
         _ = try await agent.step()
-        XCTAssertEqual(phone.aims, [false])  // the target itself does nothing: the model decides what next
+        XCTAssertEqual(phone.aims, [false], "no second aimed tap: the pointer is on the target")
+        XCTAssertEqual(phone.calls.filter { $0 == "tap" || $0 == "slide" }, ["tap", "slide"])
+        XCTAssertEqual(agent.steps.last?["slide"], .bool(true))
         XCTAssertEqual(agent.steps.last?["changed"], .bool(false))
+    }
+
+    func testASlideThatWorksReadsAsChanged() async throws {
+        let v = VisionTests(), phone = FakeGestures(), screen = FakeScreen()
+        phone.landed = CGPoint(x: 0.505, y: 0.495)
+        screen.frame = v.screen()
+        phone.onSlide = { screen.frame = v.screen(button: true) }  // the alert's button took the slide
+        let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "THINK: OK\nDO: tap 500 500" },
+                              planner: nil, trace: nil)
+        _ = try await agent.step()
+        XCTAssertEqual(phone.calls.filter { $0 == "slide" }.count, 1)
+        XCTAssertEqual(agent.steps.last?["changed"], .bool(true))
+    }
+
+    func testTheSlideMovesDownAndBack() {
+        XCTAssertEqual(Pointer.slideMoves(nil).0, "move 0 3")
+        XCTAssertEqual(Pointer.slideMoves(nil).1, "move 0 -3")
+        XCTAssertEqual(Pointer.slideMoves((100, 200)).0, "abs 100 \(200 + Pointer.absoluteStill)")
+        XCTAssertEqual(Pointer.slideMoves((100, 200)).1, "abs 100 200")
+        XCTAssertEqual(Pointer.slideMoves((5, Pointer.absoluteSpan.h)).0, "abs 5 \(Pointer.absoluteSpan.h)", "never past the edge")
     }
 
     func testAConfirmedTapIsNeverPressedTwice() async throws {
@@ -796,7 +868,13 @@ import XCTest
 }
 
 @MainActor final class FakeScreen: ScreenSource {
-    var live = true
+    /// What the next reads of `live` return before it is `isLive` again (a picture that blinks between two checks).
+    var liveReads: [Bool] = []
+    private var isLive = true
+    var live: Bool {
+        get { liveReads.isEmpty ? isLive : liveReads.removeFirst() }
+        set { isLive = newValue }
+    }
     var frame: Data? = Data([0xff, 0xd8])
     var updated = 0.0
     var capturedAt = 0.0
@@ -804,6 +882,18 @@ import XCTest
     var stale = false
     var geometry: ScreenGeometry?  // nil: an iPhone
     var behind = false
+    /// Frames a fresh-frame fetch shows next, in order; none left: no newer frame (nil, as a source that can't tell).
+    var freshFrames: [Data] = []
+    /// Fresh-frame fetches asked (a snap on the real feed); `onFreshFrame` runs on each, before the frames above.
+    var freshAsked = 0
+    var onFreshFrame: (() -> Void)?
+    func freshFrame() async -> Bool? {
+        freshAsked += 1
+        onFreshFrame?()
+        guard !freshFrames.isEmpty else { return nil }
+        frame = freshFrames.removeFirst()
+        return true
+    }
 }
 
 /// iPad: the model's frame coordinates become screen coordinates, a rotation drops a look, and an action whose frame
@@ -903,9 +993,11 @@ import XCTest
     var sent: [String] = []
     var onSend: ((String) -> Void)?
     var reject: Set<String> = []  // commands answered like older firmware: "err unknown command"
+    var refuse: ((String) -> Error?)?  // a board's own refusal, e.g. "err phone usb asleep (unlock the phone)"
     func send(_ command: String) async throws -> String {
         sent.append(command)
         onSend?(command)
+        if let error = refuse?(command) { throw error }
         if reject.contains(command) || reject.contains(String(command.split(separator: " ").first ?? "")) {
             throw DeviceError(message: "err unknown command")
         }
@@ -920,13 +1012,17 @@ import XCTest
     var taps: [CGPoint] = []
     var aims: [Bool] = []
     var onTap: (() -> Void)?  // e.g. the screen shows the pointer where it landed
+    var tapError: (() -> Error?)?  // the board refused the tap
     func tap(_ x: Double, _ y: Double, aim: Bool) async throws {
         calls.append("tap")
+        if let error = tapError?() { throw error }
         aims.append(aim)
         taps.append(CGPoint(x: x, y: y))
         onTap?()
     }
     func clickAgain() async throws { calls.append("click") }
+    var onSlide: (() -> Void)?
+    func slideClick() async throws { calls.append("slide"); onSlide?() }
     func longPress(_ x: Double, _ y: Double) async throws { calls.append("longpress") }
     func pressDrag(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) async throws { calls.append("pressdrag") }
     func switchApp() async throws { calls.append("switch") }
@@ -937,18 +1033,33 @@ import XCTest
     var typeRest: String?  // with typeNote: what the typer says may be pasted (HanTyper.Stop.rest)
     var onType: (() -> Void)?  // e.g. the screen changes once pinyin went out
     var typeUnsure = false  // the fast way typed it and could not read it back (HanTyper.Fast.trusted)
+    var noPinyin = false  // with typeNote: no Pinyin keyboard reached (HanTyper.Stop.noPinyin)
     func typeStop(_ text: String) async throws -> HanTyper.Stop? {
         calls.append("type")
         onType?()
         if typeUnsure { return HanTyper.Stop(note: HanTyper.trustedNote, unsure: true) }
-        return typeNote.map { HanTyper.Stop(note: $0, rest: typeRest) }
+        return typeNote.map { HanTyper.Stop(note: $0, rest: typeRest, noPinyin: noPinyin) }
     }
+    /// What `type` through the Manina keyboard gives (nil: not tried, as on a phone without it).
+    var manina: ManinaTyper.Outcome?
+    func typeThroughManina(_ text: String) async throws -> ManinaTyper.Outcome? {
+        if manina != nil { calls.append("manina") }  // nil: no Manina keyboard, nothing touched
+        return manina
+    }
+    var anyScript = false  // the Manina keyboard is ready (Pointer.typesAnyScript)
+    var typesAnyScript: Bool { anyScript }
     var keys: [String] = []
-    func key(_ combo: String) async throws { calls.append("key"); keys.append(combo) }
+    var onKey: ((String) -> Void)?  // e.g. the screen shows the pasted text after cmd+v
+    func key(_ combo: String) async throws { calls.append("key"); keys.append(combo); onKey?(combo) }
     var homeAgain: [Bool] = []
     func goHome(again: Bool) async throws { calls.append("home"); homeAgain.append(again) }
+    var homeMissed = false  // Pointer.checkedHome stayed in the app
     var openResult = OpenResult.opened
-    func openApp(_ name: String) async throws -> OpenResult { calls.append("open \(name)"); return openResult }
+    var openResults: [OpenResult] = []  // one per open, then openResult
+    func openApp(_ name: String) async throws -> OpenResult {
+        calls.append("open \(name)")
+        return openResults.isEmpty ? openResult : openResults.removeFirst()
+    }
     func goBack() async throws { calls.append("back") }
     func reset() async throws { calls.append("reset") }
     var landed: CGPoint?

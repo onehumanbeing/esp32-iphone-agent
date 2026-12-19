@@ -2,8 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSScreenCaptureUsageDescription</key>
-	<string>Share this iPhone screen so the agent can see and operate it during tasks.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
@@ -95,8 +93,12 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>The app receives the screen from its board over the board's Wi-Fi, and connects to a model server you configure on your local network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>With Hold to Talk in the chat, the app listens to what you say and turns it into text on this device, so you can tell the agent what to do without typing.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>Share this iPhone screen so the agent can see and operate it during tasks.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>With Listen to phone audio on, the app turns the sound your iPhone plays while mirroring into text, on this iPhone, so the agent can follow videos and calls. With an M5Stack StopWatch board, it also turns what you say into the board into a task, the same way.</string>
+	<string>With Listen to phone audio on, the app turns the sound your iPhone plays while mirroring into text, on this iPhone, so the agent can follow videos and calls. With an M5Stack StopWatch board, it also turns what you say into the board into a task, the same way. Hold to Talk in the chat turns what you say into text the same way.</string>
 	<key>NSSpeechRecognitionUsageDescription~ipad</key>
 	<string>With Listen to iPad audio on, the app turns the sound your iPad plays while mirroring into text, on this iPad, so the agent can follow videos and calls.</string>
 	<key>NSSupportsLiveActivities</key>
@@ -105,6 +107,7 @@
 	<array>
 		<string>bluetooth-central</string>
 		<string>$(IA_CAPTURE_BACKGROUND_MODE)</string>
+		<string>$(IA_SPEECH_BACKGROUND_MODE)</string>
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>

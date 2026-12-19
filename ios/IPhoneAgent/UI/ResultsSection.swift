@@ -7,6 +7,7 @@ struct ResultFolder: Identifiable {
     let date: Date
     let run: Run?
     let from: String?  // the intent's name, or the run's task
+    var files = 0  // what is in it, not counting hidden files
 
     /// Newest first, by when the folder last changed.
     @MainActor static func list(_ app: AppModel) -> [ResultFolder] {
@@ -20,8 +21,10 @@ struct ResultFolder: Identifiable {
             // a result: a run wrote it, or it has a README or the run's notes (the user's own folders stay below)
             let marks = ["README.md", LiveNotes.file].map { url.appendingPathComponent($0).path }
             guard run != nil || marks.contains(where: FileManager.default.fileExists) else { return nil }
+            let files = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil,
+                                                                      options: [.skipsHiddenFiles]))?.count ?? 0
             return ResultFolder(url: url, date: lastChange(url, values?.contentModificationDate), run: run,
-                                from: run.map { app.title(of: $0) })
+                                from: run.map { app.title(of: $0) }, files: files)
         }.sorted { $0.date > $1.date }
     }
 
@@ -49,9 +52,31 @@ extension AppModel {
 struct ResultsSection: View {
     @ObservedObject var app: AppModel
     let folders: [ResultFolder]
+    var titled = true  // off as Activity's Results segment, which names it
     var delete: (URL) -> Void = { _ in }
+    @Environment(\.flatRows) private var flat  // Activity: Muse's flat rows
 
     var body: some View {
+        if flat { flatRows } else { grouped }
+    }
+
+    private var flatRows: some View {
+        ForEach(folders) { folder in
+            FlatRow {
+                ResultRow(folder: folder, intent: folder.run.flatMap { app.intents.intent(of: $0) }, latest: latest(folder))
+                    .allowsHitTesting(false)
+            } page: {
+                LocalFilesView(app: app, directory: folder.url)
+            } actions: {
+                Button("Delete", systemImage: "trash", role: .destructive) { delete(folder.url) }
+            }
+            .swipeActions {
+                Button("Delete", systemImage: "trash", role: .destructive) { delete(folder.url) }
+            }
+        }
+    }
+
+    private var grouped: some View {
         HeaderSection {
             ForEach(folders) { folder in
                 NavigationLink { LocalFilesView(app: app, directory: folder.url) } label: {
@@ -59,7 +84,7 @@ struct ResultsSection: View {
                         VStack(alignment: .leading, spacing: Space.xs) {
                             HStack(spacing: Space.xs) {
                                 Text(verbatim: folder.url.lastPathComponent).lineLimit(1)
-                                if let run = folder.run, run.id == app.runs.runs.first?.id {
+                                if latest(folder) {
                                     Text("Latest Run").font(.caption2.weight(.semibold)).foregroundStyle(Color.accentColor)
                                 }
                             }
@@ -77,9 +102,11 @@ struct ResultsSection: View {
                 }
             }
         } header: {
-            Text("Results")
+            if titled { Text("Results") }
         }
     }
+
+    private func latest(_ folder: ResultFolder) -> Bool { folder.run.map { $0.id == app.runs.runs.first?.id } ?? false }
 
     private func subtitle(_ folder: ResultFolder) -> String {
         let date = folder.date.formatted(.dateTime.month().day().hour().minute())  // updated at, to the minute
@@ -88,7 +115,55 @@ struct ResultsSection: View {
     }
 }
 
-/// A result folder's page: a way back to the run that made it.
+/// One result in Activity (the list looked bare): the tile of the intent that made it, its
+/// name, where it came from, and how much is in it and when.
+struct ResultRow: View {
+    let folder: ResultFolder
+    let intent: SavedTask?
+    let latest: Bool
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            Image(systemName: intent?.icon ?? "tray.full")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(intent == nil ? Color.accentColor : .white)
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(intent.map { IntentTint.color($0.color) } ?? Color.accentColor.opacity(0.12)))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: Space.s) {
+                    Text(verbatim: folder.url.lastPathComponent).font(.body.weight(.medium))
+                        .foregroundStyle(Color(uiColor: .label)).lineLimit(1)
+                    if latest {
+                        Text("Latest Run").font(.caption2.weight(.semibold)).foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                            .fixedSize()
+                    }
+                }
+                HStack(spacing: Space.s) {
+                    if let from = folder.from, !from.isEmpty {
+                        piece("play.rectangle", from)
+                    }
+                    piece("doc.on.doc", "\(folder.files)").fixedSize()
+                    piece("clock", folder.date.formatted(.dateTime.month().day().hour().minute())).fixedSize()
+                }
+                .font(.footnote).foregroundStyle(Color(uiColor: .secondaryLabel))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func piece(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol).font(.caption2)
+            Text(verbatim: text).lineLimit(1)
+        }
+    }
+}
+
+/// A result folder's page: a way back to the run that made it. One quiet line under the files.
 struct ResultOriginSection: View {
     @ObservedObject var app: AppModel
     let run: Run
@@ -96,16 +171,20 @@ struct ResultOriginSection: View {
     var body: some View {
         Section {
             Button { app.openReview(run: run.id) } label: {
-                Label {
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text("From This Run")
-                        Text(verbatim: app.title(of: run) + " · " + run.date.formatted(date: .abbreviated, time: .shortened))
-                            .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                } icon: {
+                HStack(spacing: Space.s) {
                     Image(systemName: "play.rectangle")
+                    Text("From the run “\(app.title(of: run))” · \(run.date.formatted(date: .abbreviated, time: .shortened))")
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                    Spacer(minLength: 0)
                 }
+                .font(.footnote).foregroundStyle(.secondary)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .accessibilityIdentifier("result-origin")
         }
     }
 }

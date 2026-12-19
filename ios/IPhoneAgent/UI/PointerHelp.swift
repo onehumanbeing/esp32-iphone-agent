@@ -22,7 +22,7 @@ struct PointerHelp: View {
     private var cause: TouchCheck.Cause { TouchCheck.cause(assistiveTouch: assistiveTouch, status: board.status) }
     /// What the look needs; a change (a new link, mirroring back, a new calibration) looks again.
     private var lookKey: String {
-        "\(board.connected) \(board.status?.ap ?? "") \(board.commands.links) \(calibrator.hasValidCalibration) \(busy)"
+        "\(board.connected) \(board.status?.ap ?? "") \(board.commands.links) \(calibrator.hasValidCalibration) \(busy) \(app.yieldsToCLI)"
     }
 
     var body: some View {
@@ -37,7 +37,8 @@ struct PointerHelp: View {
         .readsAssistiveTouch($assistiveTouch)
         .onValueChange(of: calibrator.pointerMissing) { _, red in if red { sawDot = nil } }  // a new red verdict asks again
         .task(id: lookKey) {
-            guard board.connected, board.status?.ap == "streaming", calibrator.hasValidCalibration, !busy else { return }
+            // a computer CLI has the board: the look's `stream on`, `release` and `home` would end its session
+            guard board.connected, board.status?.ap == "streaming", calibrator.hasValidCalibration, !busy, !app.yieldsToCLI else { return }
             // the stream's first frames after mirroring or a reconnect; "can't tell" (no fresh frame yet: 0.8 s after
             // `stream on` on 2026-11-29) looks again a little later instead of leaving the chip yellow
             for wait in [1.5, 3, 5, 10, 20] {  // the video link may still be switching ble -> wifi

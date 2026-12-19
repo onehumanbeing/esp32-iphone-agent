@@ -11,11 +11,13 @@ struct OnboardingView: View {
     @ObservedObject var calibrator: AutoCalibrator
     @ObservedObject var pointer: Pointer
     let start: SetupPage
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = SetupPage.welcome
     @State private var forward = true
     @State private var accepted = false
     @State private var onWiFi = false  // the user says they joined by hand
     @State private var testing = false
+    @State private var testedTrialRevision: Int?
     @State private var lanChoice = false  // See page: the board joins the home Wi-Fi instead of opening its hotspot
     @State private var lanSSID = ""
     @State private var lanPass = ""
@@ -36,6 +38,32 @@ struct OnboardingView: View {
     }
 
     var body: some View {
+        Group {
+            if page == .welcome {
+                WelcomePage(
+                    accepted: accepted,
+                    boardQuestion: askBoard ? BoardQuestionPanel(answer: boardAnswer, answered: answerBoard) : nil,
+                    primaryTitle: primaryTitle, primaryEnabled: primaryEnabled, primary: primary
+                )
+            } else {
+                setup
+            }
+        }
+        .background(Palette.grouped.ignoresSafeArea())
+        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.9), value: page)
+        .onValueChange(of: page, initial: true) { _, now in Analytics.capture("setup_page", ["page": "\(now)"]) }
+        .onValueChange(of: pageDone) { _, done in
+            guard done, page != .welcome, page != .brain else { return }
+            let from = page
+            Task {
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                // choosing Screen Recording on See completes it too: stay, so its sentence can be read
+                if page == from && ((from != .act && from != .connect) || pageDone) && !(from == .see && app.onDeviceCapture) { advance() }
+            }
+        }
+    }
+
+    private var setup: some View {
         VStack(spacing: 0) {
             topBar
             ScrollView {
@@ -50,18 +78,6 @@ struct OnboardingView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }  // always pinned, whatever the page's height
-        .background(Palette.grouped.ignoresSafeArea())
-        .animation(.spring(response: 0.45, dampingFraction: 0.9), value: page)
-        .onValueChange(of: page, initial: true) { _, now in Analytics.capture("setup_page", ["page": "\(now)"]) }
-        .onValueChange(of: pageDone) { _, done in
-            guard done, page != .welcome, page != .brain else { return }
-            let from = page
-            Task {
-                try? await Task.sleep(nanoseconds: 900_000_000)
-                // choosing Screen Recording on See completes it too: stay, so its sentence can be read
-                if page == from && ((from != .act && from != .connect) || pageDone) && !(from == .see && app.onDeviceCapture) { advance() }
-            }
-        }
     }
 
     // MARK: - chrome
@@ -74,10 +90,10 @@ struct OnboardingView: View {
 
     private var topBar: some View {
         HStack {
-            if page != .welcome && !single {
+            if !single {
                 HStack(spacing: 6) {
                     ForEach(steps) { p in
-                        Capsule().fill(p.rawValue <= page.rawValue ? Color.accentColor : Color(uiColor: .tertiarySystemFill))
+                        Capsule().fill(p.rawValue <= page.rawValue ? Palette.ink : Color(uiColor: .tertiarySystemFill))
                             .frame(width: p == page ? 22 : 8, height: 8)
                     }
                 }
@@ -85,11 +101,9 @@ struct OnboardingView: View {
                 .accessibilityLabel(Text("Step \((steps.firstIndex(of: page) ?? 0) + 1) of \(steps.count)"))
             }
             Spacer()
-            if single || page != .welcome {
-                Button(single ? "Done" : "Later") { later() }.fontWeight(single ? .semibold : .regular)
-            }
+            Button(single ? "Done" : "Later") { later() }.fontWeight(single ? .semibold : .regular)
         }
-        .frame(height: 44)
+        .frame(minHeight: 44)
         .padding(.horizontal, Space.xl)
     }
 
@@ -97,11 +111,11 @@ struct OnboardingView: View {
         BottomBar {
             Button { primary() } label: {
                 HStack(spacing: Space.s) {
-                    if waiting { ProgressView().tint(primaryEnabled ? .white : .secondary) }
+                    if waiting { ProgressView().tint(primaryEnabled ? Palette.background : .secondary) }
                     Text(primaryTitle)
                 }
             }
-            .buttonStyle(BigButton())
+            .buttonStyle(BigButton(tint: Palette.ink, ink: Palette.background))
             .disabled(!primaryEnabled)
         }
     }
@@ -109,7 +123,15 @@ struct OnboardingView: View {
     private func advance() {
         forward = true
         if single || page == .brain { return finish() }
-        if let next = steps.first(where: { $0.rawValue > page.rawValue }) { page = next }
+        if let next = steps.first(where: { $0.rawValue > page.rawValue }) {
+            // The launch status check may still be pending. Only default a blank setup.
+            if next == .brain, !MockMode.on, FirstConsent.freeLineDefault(settings),
+               settings.provider == .others, settings.baseURL.isEmpty, settings.currentModel == nil,
+               settings.apiKey.isEmpty {
+                settings.selectProvider(.handsyTrial)
+            }
+            page = next
+        }
         Haptics.tick()
     }
 
@@ -168,6 +190,11 @@ struct OnboardingView: View {
     /// On the network of the chosen mode (a board still in the other mode switches first).
     private var onHotspot: Bool { lanChoice == app.lanMode && app.onBoardHotspot(manual: onWiFi) }
 
+    // A background availability refresh is not the user's connection test.
+    private var needsTrialTest: Bool {
+        !single && settings.provider == .handsyTrial && testedTrialRevision != settings.configurationRevision
+    }
+
     private var primaryTitle: LocalizedStringKey {
         switch page {
         case .welcome: return accepted ? "Get Started" : "Accept and Get Started"
@@ -192,7 +219,7 @@ struct OnboardingView: View {
             if actReady { return "Calibrate" }
             return MockMode.on || calibrator.boardReady ? "Waiting for mirroring…" : "Waiting for the mouse…"
         case .brain:
-            if app.modelOK == true { return "Start Using \(AppName.current)" }
+            if !needsTrialTest && app.modelOK == true { return "Start Using \(AppName.current)" }
             return testing ? "Testing…" : "Test Connection"
         }
     }
@@ -221,10 +248,12 @@ struct OnboardingView: View {
             }
         case .act where !calibrator.pointerReady && !app.pointer.absolute:
             calibrator.calibrate(why: String(localized: "first setup"))
-        case .brain where app.modelOK != true:
+        case .brain where needsTrialTest || app.modelOK != true:
+            let revision = settings.configurationRevision
             testing = true
             Task {
                 await app.pingLLM()
+                if settings.provider == .handsyTrial { testedTrialRevision = revision }
                 testing = false
                 if app.modelOK == true { Haptics.success() }
             }
@@ -241,14 +270,12 @@ struct OnboardingView: View {
 
     @ViewBuilder private var pageContent: some View {
         switch page {
-        case .welcome:
-            WelcomePage(accepted: accepted, wireless: board.status?.isWirelessHID == true || DeviceCaps.hasLightning,
-                        boardQuestion: askBoard ? BoardQuestionPanel(answer: boardAnswer) { answerBoard($0) } : nil)
+        case .welcome: EmptyView() // The interactive tour owns its own chrome.
         case .connect: ConnectPage(board: board, toBluetooth: $toBluetooth)
         case .see: SeePage(app: app, board: board, onWiFi: $onWiFi, lanChoice: $lanChoice,
                            lanSSID: $lanSSID, lanPass: $lanPass, lanRemember: $lanRemember)
         case .act: ActPage(app: app, board: board, calibrator: calibrator, pointer: pointer)
-        case .brain: BrainPage(app: app, settings: settings)
+        case .brain: BrainPage(app: app, settings: settings, needsTrialTest: needsTrialTest)
         }
     }
 }

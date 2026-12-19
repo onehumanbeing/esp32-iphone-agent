@@ -28,8 +28,14 @@ struct LocalFilesView: View {
 
     private let showsOrigin: Bool  // off when opened from that run's own review
 
-    init(app: AppModel, directory: URL? = nil, showsOrigin: Bool = true) {
+    /// The root, as a segment of the Activity tab: only the result folders, or everything else.
+    enum Part { case all, results, files }
+    private let activity: Bool  // the Activity tab's root: its own header, and Results or Files alone, listed flat
+    private var part: Part { !activity ? .all : app.activityPart == .results ? .results : .files }
+
+    init(app: AppModel, directory: URL? = nil, showsOrigin: Bool = true, activity: Bool = false) {
         self.app = app
+        self.activity = activity
         self.showsOrigin = showsOrigin
         let root = AgentFiles.root
         let asked = directory ?? root
@@ -49,16 +55,24 @@ struct LocalFilesView: View {
 
     var body: some View {
         List {
+            // Activity hides the navigation bar, where the search field sits elsewhere: the same search as a row
+            // (many result folders, no way to find one)
+            if atRoot && activity { SearchRow(text: $query) }
             if atRoot && !query.trimmingCharacters(in: .whitespaces).isEmpty {
                 searchResults
             } else {
                 folderContents
             }
         }
-        .modifier(SearchAtRoot(on: atRoot, text: $query))
+        .modifier(SearchAtRoot(on: atRoot && !activity, text: $query))
+        .onValueChange(of: app.activityPart) { _, _ in if activity { reload() } }
+        .refreshable {
+            if activity { await app.refreshHomeStatus() }
+            reload()
+        }
         .task(id: query) { await search() }
-        .navigationTitle(atRoot ? Text("Files") : Text(verbatim: FilesLayout.displayName(relative)))
-        .navigationBarTitleDisplayMode(atRoot ? .large : .inline)
+        .navigationTitle(atRoot ? Text(part == .all ? "Files" : "Activity") : Text(verbatim: FilesLayout.displayName(relative)))
+        .navigationBarTitleDisplayMode(atRoot && part == .all ? .large : .inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 FilesMenu(newFolder: startNewFolder, newNote: startNewNote, importFile: startImport, export: shareFolder,
@@ -84,18 +98,40 @@ struct LocalFilesView: View {
             Text(verbatim: notice)
         }
         .accessibilityIdentifier(atRoot ? "settings.files" : "files.folder")
+        // after the identifier: one on the list would name the header's buttons too
+        .modifier(ActivityPage(on: activity) {
+            ActivityTop(app: app) {
+                FilesMenu(newFolder: startNewFolder, newNote: startNewNote, importFile: startImport, export: shareFolder)
+            }
+        })
     }
 
     @ViewBuilder private var folderContents: some View {
             if relative == "logs" {
                 LogsSendSection(app: app)
             }
+            if atRoot && !results.isEmpty && part != .files {
+                ResultsSection(app: app, folders: results, titled: part == .all, delete: askDeleteFolder)
+            }
+            if atRoot && part == .results {
+                if results.isEmpty {
+                    if activity { FlatEmpty(text: "Tables, notes and pictures a run brings back are kept here.") }
+                    else {
+                        EmptyState(mood: .idle, title: "No results yet",
+                                   message: "Tables, notes and pictures a run brings back are kept here.")
+                            .listRowBackground(Color.clear)
+                    }
+                }
+            } else {
+                filesAndFolders
+            }
+            // after the files: the way back to the run is a note about them, not the page's first thing
             if let origin {
                 ResultOriginSection(app: app, run: origin)
             }
-            if atRoot && !results.isEmpty {
-                ResultsSection(app: app, folders: results, delete: askDeleteFolder)
-            }
+    }
+
+    @ViewBuilder private var filesAndFolders: some View {
             if PlanFolder.looksLike(directory) {
                 HeaderSection {
                     Button("Edit plan with AI", systemImage: "text.bubble", action: showPlanEditor)
@@ -103,7 +139,9 @@ struct LocalFilesView: View {
                     Text("Change this recording in a chat. Nothing is kept until you accept the review.")
                 }
             }
-            if entries.isEmpty && (results.isEmpty || !atRoot) {
+            if activity && entries.isEmpty {
+                FlatEmpty(text: "Add a folder or a note, or import a file, from the ⋯ menu.")
+            } else if entries.isEmpty && (results.isEmpty || !atRoot) {
                 Section {
                     EmptyState(mood: .sleeping, title: "Nothing in this folder",
                                message: "Add a folder or a note, or import a file, from the ⋯ menu.")
@@ -112,9 +150,9 @@ struct LocalFilesView: View {
                 HeaderSection {
                     ForEach(entries) { entry in row(entry) }
                 } header: {
-                    if atRoot { Text("Files") }
+                    if atRoot && part == .all { Text("Files") }  // a segment of Activity already says so
                 } footer: {
-                    FilesLocationFooter(atRoot: atRoot)
+                    if !activity { FilesLocationFooter(atRoot: atRoot) }
                 }
             }
     }
@@ -252,6 +290,46 @@ struct LocalFilesView: View {
 }
 
 /// Search only on the Files root: inside a folder the list is short.
+/// Activity's root: no navigation bar but the tab's own header, and a flat list on the page's ground.
+private struct ActivityPage<Top: View>: ViewModifier {
+    let on: Bool
+    @ViewBuilder var top: Top
+
+    func body(content: Content) -> some View {
+        if on {
+            content.listStyle(.plain)
+                .flatRows()
+                .scrollContentBackground(.hidden)
+                .background(Palette.background.ignoresSafeArea())
+                .toolbar(.hidden, for: .navigationBar)
+                .safeAreaInset(edge: .top, spacing: 0) { top }
+        } else {
+            content
+        }
+    }
+}
+
+/// The search field as the first row of a flat list.
+private struct SearchRow: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search names and notes", text: $text).submitLabel(.search).autocorrectionDisabled()
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(Text("Clear"))
+            }
+        }
+        .padding(.horizontal, Space.m).frame(height: 40)
+        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .listRowSeparator(.hidden).listRowBackground(Color.clear)
+        .accessibilityIdentifier("files-search")
+    }
+}
+
 private struct SearchAtRoot: ViewModifier {
     let on: Bool
     @Binding var text: String

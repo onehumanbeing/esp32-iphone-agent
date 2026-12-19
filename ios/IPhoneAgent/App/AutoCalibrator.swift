@@ -126,6 +126,11 @@ import UIKit
         problem = nil
         progress = nil
         toast = false
+        // a sideways picture (FrameTurn): a fit made in it would be saved for this orientation and miss every tap
+        if let geometry = app.feed.geometry, FrameTurn.sideways(geometry) {
+            problem = FrameTurn.reason
+            return app.say("calibration: the mirrored picture is sideways (frame \(geometry.frameAspect), screen \(geometry.screenAspect))")
+        }
         if DeviceScreen.foreground { openBoard() }
         app.pointer.adopt(app.feed.geometry)  // iPad: the snapshot below is this orientation's
         previous = app.pointer.snapshot()

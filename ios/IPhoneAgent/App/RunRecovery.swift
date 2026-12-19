@@ -19,7 +19,7 @@ extension AppModel {
     var recoveryLink: Recovery.Link {
         var link = Recovery.Link(connected: board.connected && board.status?.inputState != nil, sta: board.status?.sta,
                                  ap: board.status?.ap, net: board.status?.net,
-                                 frameAt: feed.frozen ? 0 : FrameMode.current == .snap ? now() : feed.updated,  // snap mode: restore snaps a fresh one
+                                 frameAt: feed.frozen || feed.chainBroken ? 0 : FrameMode.current == .snap ? now() : feed.updated,  // snap mode: restore snaps a fresh one
                                  stalled: feed.frozen || feed.undecodable, needsPointer: board.status?.needsWirelessPointer == true,
                                  usb: phoneUSB, locked: phoneLocked)
         if onDeviceCapture {
@@ -175,7 +175,8 @@ extension AppModel {
         if let s { mirrorHint.status(streaming: s.ap == "streaming", frozen: s.fz == 1, at: now()) }
         if staleNow { mirrorHint.stale() }
         let ble = board.status?.bleInput ?? false
-        let trigger = mirrorHint.trigger(ble: ble, never: UserDefaults.standard.bool(forKey: MirrorHint.neverKey), at: now())
+        // Screen Recording: the app does not look through mirroring, so a stale mirror picture is no trouble
+        let trigger = onDeviceCapture ? nil : mirrorHint.trigger(ble: ble, never: UserDefaults.standard.bool(forKey: MirrorHint.neverKey), at: now())
         guard (trigger != nil) != mirrorHintShown else { return }
         mirrorHintShown = trigger != nil
         if let trigger {

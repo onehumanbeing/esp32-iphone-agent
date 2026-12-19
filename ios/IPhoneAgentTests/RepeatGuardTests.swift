@@ -1,4 +1,5 @@
 import XCTest
+import ImageIO
 @testable import IPhoneAgent
 
 /// The same gesture right after it left the screen unchanged: held back once, the model asked again in the round.
@@ -92,6 +93,9 @@ import XCTest
     }
 
     func testAHeldBackActionIsNoMoveForNoProgress() async {
+        let frameLagAfter = FrameLag.after
+        FrameLag.after = .max  // frames never come here on purpose: this tests the guard behind FrameLag
+        defer { FrameLag.after = frameLagAfter }
         let screen = FakeScreen(), phone = FakeGestures()
         screen.frame = AgentTests.jpeg()
         screen.updated = 1  // no frame after any action: an unknown result, which StillRepeat never counts
@@ -211,6 +215,203 @@ import XCTest
         XCTAssertNil(Feed.header(["我们为你推荐了几家附近评分很高的店铺，欢迎下单"]), "a sentence, not a header")
         XCTAssertEqual(Feed.header(["You may also like"]), "You may also like")
     }
+
+    /// "tap X" and "done" in one reply: the done is cut (a done after a gesture never goes blind) but kept on the tap.
+    /// When the tap changes nothing, the run ends with that answer at once instead of asking the model again.
+    func testADoneCutAfterATapEndsTheRunWhenTheTapChangesNothing() async throws {
+        let acts = try Actions.parseActions("THINK: confirm\nDO: tap 500 500\nDO: done Sent the reply")
+        XCTAssertEqual(acts.map { $0["action"]?.str }, ["tap"])
+        XCTAssertEqual(acts[0][HeldDone.cutField]?.str, "Sent the reply")
+        XCTAssertNil(try Actions.parseActions("DO: tap 1 1\nDO: tap 2 2\nDO: done x").last?[HeldDone.cutField], "one gesture only")
+        var cut = tap(500, 500)
+        cut[HeldDone.cutField] = .str("Sent the reply")
+        XCTAssertEqual(HeldDone.pending([cut]), "Sent the reply")
+        XCTAssertFalse(HeldDone.stands([cut]), "the tap's effect not known yet")
+        cut["changed"] = .bool(false)
+        XCTAssertTrue(HeldDone.stands([cut]))
+        XCTAssertEqual(HeldDone.hint([cut]), "", "no blocked line to point at")
+        cut["changed"] = .bool(true)
+        XCTAssertNil(HeldDone.pending([cut]), "the screen moved on: the next look decides")
+        XCTAssertNil(HeldDone.latest([cut, ["action": .str("done"), "answer": .str("other")]]))
+
+        // the whole loop: the screen never changes, so the tap changes nothing and the run ends with the cut done
+        let screen = FakeScreen(), phone = FakeGestures()
+        screen.frame = AgentTests.jpeg()
+        let model = FakeModel { n in n == 1 ? "THINK: confirm\nDO: tap 500 500\nDO: done Sent the reply" : "THINK: again\nDO: done Sent the reply" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil)
+        await agent.run()
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "done")
+        XCTAssertEqual(agent.steps.last?["answer"]?.str, "Sent the reply")
+        XCTAssertEqual(model.prompts.count, 1, "not asked for the same done again")
+    }
+
+    /// 2026-12-09: a held done keeps its answer; the prompt shows it while nothing changed the screen since.
+    func testAHeldDoneKeepsItsAnswerUntilAMoveChangesTheScreen() {
+        let hold: JObject = ["action": .str(RepeatGuard.action), "reason": .str(DeliberationGuard.reason),
+                             HeldDone.field: .str("2 lists")]
+        XCTAssertEqual(HeldDone.answer([tap(1, 1), ["action": .str("done"), "answer": .str("x")]]), "x")
+        XCTAssertNil(HeldDone.answer([tap(1, 1)]))
+        XCTAssertEqual(HeldDone.pending([tap(1, 1, changed: true), hold]), "2 lists")
+        XCTAssertTrue(HeldDone.hint([hold]).contains("\"2 lists\""))
+        XCTAssertEqual(HeldDone.pending([hold, ["action": .str("wait")], tap(1, 1, changed: false)]), "2 lists")
+        XCTAssertNil(HeldDone.pending([hold, tap(1, 1, changed: true)]), "the screen moved on")
+        XCTAssertEqual(HeldDone.latest([hold, tap(1, 1, changed: true)]), "2 lists")
+        XCTAssertEqual(HeldDone.hint([hold, tap(1, 1, changed: true)]), "")
+        XCTAssertNil(HeldDone.latest([hold, ["action": .str("done"), "answer": .str("3 lists")]]), "a later done is the result")
+        XCTAssertNil(HeldDone.latest([hold, ["action": .str("takeover")]]), "the person did something by hand")
+        let gestureHold: JObject = ["action": .str(RepeatGuard.action), "reason": .str(RepeatGuard.reason("tap"))]
+        XCTAssertNil(HeldDone.latest([gestureHold]), "a held gesture holds no done")
+        XCTAssertFalse(HeldDone.stands([hold]), "no move yet")
+        XCTAssertFalse(HeldDone.stands([hold, ["action": .str("wait")]]))
+        XCTAssertTrue(HeldDone.stands([hold, tap(1, 1, changed: false)]), "a move that changed nothing")
+        XCTAssertFalse(HeldDone.stands([tap(1, 1, changed: false), hold]), "the move came before the hold")
+    }
+
+    /// The re-ask after a held done goes to the actor that gave it, with the answer in its prompt, not to the planner.
+    func testAHeldDoneIsAskedAgainOfTheActorWithItsAnswer() async throws {
+        let rambling = "THINK: count\nDO: done 2 lists. But wait — let me check again."
+        let actor = FakeModel { $0 == 1 ? rambling : "THINK: two\nDO: done 2 lists" }
+        let planner = FakeModel { _ in "THINK: look around\nDO: tap 100 100" }
+        let agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: actor, planner: nil, trace: nil)
+        agent.checkpointModel = planner
+        agent.checkpoints.used(at: 0)  // past the first round
+        let acts = try await agent.decide()
+        XCTAssertEqual(planner.prompts.count, 0, "the planner did not answer the done's re-ask")
+        XCTAssertEqual(actor.prompts.count, 2)
+        XCTAssertTrue(actor.prompts[1].contains("Its answer was: \"2 lists. But wait — let me check again.\""))
+        XCTAssertFalse(actor.prompts[1].contains(HeldDone.field), "shown once, in full, not in the history line")
+        XCTAssertEqual(blocked(agent).first?[HeldDone.field]?.str, "2 lists. But wait — let me check again.")
+        XCTAssertEqual(acts.first?.act["answer"]?.str, "2 lists")
+    }
+
+    func testAHeldGestureStillGoesToThePlanner() async throws {
+        let actor = FakeModel { _ in "THINK: again\nDO: tap 500 500" }
+        let planner = FakeModel { _ in "THINK: other\nDO: back" }
+        let agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: actor, planner: nil, trace: nil)
+        agent.checkpointModel = planner
+        agent.checkpoints.used(at: 0)
+        agent.steps = [tap(500, 500, changed: false)]
+        _ = try await agent.decide()
+        XCTAssertEqual(planner.prompts.count, 1)
+        XCTAssertNil(blocked(agent).first?[HeldDone.field])
+    }
+
+    /// A held done, then a move that changes nothing: the run ends with the held answer instead of tapping on.
+    func testTheRunEndsWithTheHeldDoneWhenTheNextMoveChangesNothing() async {
+        let screen = FakeScreen(), phone = FakeGestures()
+        screen.frame = AgentTests.jpeg()  // never changes
+        let model = FakeModel { $0 == 1 ? "THINK: count\nDO: done 2 lists. Hmm, let me look again." : "THINK: look\nDO: tap 300 300" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil)
+        agent.onHelp = { _ in XCTFail("no help: the held answer is the result"); return .stop }
+        await agent.run()
+        let last = agent.steps.last { $0["action"]?.str != "timing" }
+        XCTAssertEqual(last?["action"]?.str, "done")
+        XCTAssertEqual(last?["answer"]?.str, "2 lists. Hmm, let me look again.")
+        XCTAssertEqual(agent.steps.filter { $0["action"]?.str == "tap" }.count, 1)
+    }
+
+    /// Help and Stop end with the held done only while nothing changed the screen since the hold; after a change the
+    /// held answer may be stale, so a stop stays a stop.
+    func testTheHeldDoneEndsTheRunOnlyWhileTheScreenIsUnchanged() {
+        let hold: JObject = ["action": .str(RepeatGuard.action), "reason": .str(DoneGuard.reason), HeldDone.field: .str("ok")]
+        let agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        agent.steps = [hold, tap(1, 1, changed: true), ["action": .str("stopped")]]
+        XCTAssertFalse(agent.endWithHeldDone("stopped"))
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "stopped", "a stop after the run moved on stays a stop")
+        agent.steps = [hold, tap(1, 1, changed: false), ["action": .str("stopped")]]
+        XCTAssertTrue(agent.endWithHeldDone("stopped"))
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "done")
+        XCTAssertEqual(agent.steps.last?["answer"]?.str, "ok")
+    }
+
+    /// The screen changed after the hold, then a fail: the person is asked for help as before.
+    func testAFailAfterTheScreenMovedOnSinceAHeldDoneAsksForHelp() async {
+        let screen = FakeScreen()
+        screen.frame = AgentTests.jpeg()
+        let model = FakeModel { _ in "THINK: no\nDO: fail cannot see it" }
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: model, planner: nil, trace: nil)
+        agent.steps = [["action": .str(RepeatGuard.action), "reason": .str(DoneGuard.reason), HeldDone.field: .str("ok")],
+                       tap(1, 1, changed: true)]
+        var asked: [String] = []
+        agent.onHelp = { asked.append($0); return .stop }
+        await agent.run()
+        XCTAssertEqual(asked.count, 1)
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "stopped")
+        XCTAssertFalse(agent.steps.contains { $0["action"]?.str == "done" })
+    }
+
+    /// A held done, then a fail: the held answer is the result, not an ask for help.
+    func testAFailAfterAHeldDoneEndsWithTheHeldAnswer() async {
+        let model = FakeModel { $0 == 1 ? "THINK: count\nDO: done 2 lists. But wait, let me check." : "THINK: no\nDO: fail cannot see it" }
+        let screen = FakeScreen()
+        screen.frame = AgentTests.jpeg()
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: model, planner: nil, trace: nil)
+        var asked: [String] = []
+        agent.onHelp = { asked.append($0); return .stop }
+        await agent.run()
+        XCTAssertEqual(asked, [])
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "done")
+        XCTAssertEqual(agent.steps.last?["answer"]?.str, "2 lists. But wait, let me check.")
+    }
+
+    // MARK: - a done is terminal
+
+    /// A frame of one grey level (Vision.changed tells two levels apart).
+    private static func frame(_ gray: CGFloat) -> Data {
+        let ctx = CGContext(data: nil, width: 60, height: 130, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(gray: gray, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: 60, height: 130))
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        CGImageDestinationFinalize(dest)
+        return out as Data
+    }
+
+    func testOnlyDone() {
+        XCTAssertTrue(Actions.onlyDone([["action": .str("done")]]))
+        XCTAssertTrue(Actions.onlyDone([["action": .str("note")], ["action": .str("done")]]))
+        XCTAssertFalse(Actions.onlyDone([["action": .str("tap")], ["action": .str("done")]]))
+        XCTAssertFalse(Actions.onlyDone([["action": .str("fail")]]))
+        XCTAssertFalse(Actions.onlyDone([]))
+    }
+
+    /// The early look's done ends the run although the screen moved after it (test phone 2026-12-02..08: dropped, it
+    /// was asked again and came back done). A gesture from a moved screen is still
+    /// dropped and looked at again.
+    func testAnEarlyDoneEndsTheRunThoughTheScreenMoved() async throws {
+        let screen = FakeScreen()
+        screen.frame = Self.frame(0.2)
+        let actor = FakeModel { _ in "THINK: look again\nDO: wait 1" }
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: actor, planner: nil, trace: nil)
+        let seen = Self.frame(0.8)
+        agent.pendingLook = .init(prompt: agent.actorUserPrompt(),
+                                  task: Task { () throws -> (String, Double, Data?) in ("THINK: sent\nDO: done Sent.", 1, seen) })
+        let over = try await agent.step()
+        XCTAssertTrue(over)
+        XCTAssertEqual(actor.prompts.count, 0, "not asked again")
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "done")
+        XCTAssertEqual(agent.steps.last?["answer"]?.str, "Sent.")
+
+        agent.pendingLook = .init(prompt: agent.actorUserPrompt(),
+                                  task: Task { () throws -> (String, Double, Data?) in ("THINK: next\nDO: tap 500 500", 1, seen) })
+        let early = try await agent.takeSpeculative(agent.actorUserPrompt())
+        XCTAssertNil(early, "a tap read off a screen that moved is looked at again")
+    }
+
+    /// A run that ends cancels the look still in flight: it would only spend a model call.
+    func testFinishCancelsTheEarlyLook() async {
+        let agent = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: FakeModel { _ in "DO: wait" }, planner: nil, trace: nil)
+        let look = Task { () throws -> (String, Double, Data?) in
+            try await Task.sleep(nanoseconds: 5_000_000_000)
+            return ("DO: wait", 1, nil)
+        }
+        agent.pendingLook = .init(prompt: "p", task: look)
+        agent.finish()
+        XCTAssertNil(agent.pendingLook)
+        XCTAssertTrue(look.isCancelled)
+    }
 }
 
 /// The run guards: back and forth, swipes on the Home Screen, an early done, a send after a typing
@@ -263,6 +464,25 @@ final class DefectGuardTests: XCTestCase {
         XCTAssertNil(HomeSwipeGuard.repeated([swipe(500, 700, 500, 400)], after: [["action": .str("resumed")]]))
     }
 
+    /// Held once per stay on the Home Screen, never for a goal about the Home Screen (on our test phone a goal to
+    /// screenshot every Home Screen page was held at each page swipe until the stuck guard asked for help).
+    func testAHomeScreenSwipeIsHeldOnceAndNeverForAHomeScreenGoal() {
+        let held: JObject = ["action": .str(RepeatGuard.action), "reason": .str(HomeSwipeGuard.reason)]
+        let snap: JObject = ["action": .str("snap"), "text": .str("page-01.jpg")]
+        XCTAssertNil(HomeSwipeGuard.repeated([swipe(800, 500, 200, 500)], after: [held, snap], startsOnHome: true),
+                     "the second swipe goes")
+        XCTAssertNotNil(HomeSwipeGuard.repeated([swipe(800, 500, 200, 500)], after: [held, g("home")], startsOnHome: true),
+                        "a new stay on the Home Screen is held once again")
+        let sort = "Take a screenshot of every Home Screen page, then go back to the first one"
+        XCTAssertNil(HomeSwipeGuard.repeated([swipe(800, 500, 200, 500)], after: [], startsOnHome: true, goal: sort))
+        XCTAssertNil(HomeSwipeGuard.repeated([swipe(800, 500, 200, 500)], after: [], startsOnHome: true, goal: "把主屏幕每一页都截图"))
+        XCTAssertNotNil(HomeSwipeGuard.repeated([swipe(800, 500, 200, 500)], after: [], startsOnHome: true, goal: "打开时钟"))
+        XCTAssertEqual(ScrollGuard.limit(sort), ScrollGuard.browsing, "paging through its pages is the task")
+        let pages = Array(repeating: swipe(800, 500, 200, 500), count: ScrollGuard.after)
+        XCTAssertNil(ScrollGuard.repeated([swipe(800, 500, 200, 500)], after: pages, goal: sort))
+        XCTAssertNotNil(ScrollGuard.repeated([swipe(800, 500, 200, 500)], after: pages, goal: "find the Clock app"))
+    }
+
     func testDoneBeforeAnyChangeIsHeldOnce() {
         let done: [JObject] = [["action": .str("done"), "answer": .str("ok")]]
         XCTAssertTrue(DoneGuard.premature(done, after: [], earlierRuns: true))
@@ -270,10 +490,53 @@ final class DefectGuardTests: XCTestCase {
         XCTAssertTrue(DoneGuard.premature(done, after: [g("tap", 5, 5, changed: false)], earlierRuns: true))
         XCTAssertFalse(DoneGuard.premature(done, after: [g("tap", 5, 5, changed: true)], earlierRuns: true))
         XCTAssertFalse(DoneGuard.premature(done, after: [["action": .str("resumed")]], earlierRuns: true))
-        let autoOpen: JObject = ["action": .str("open"), "app": .str("微信"), "auto": .bool(true), "changed": .bool(true)]
+        let autoOpen: JObject = ["action": .str("open"), "app": .str("时钟"), "auto": .bool(true), "changed": .bool(true)]
         XCTAssertTrue(DoneGuard.premature(done, after: [autoOpen], earlierRuns: true), "the app's own open is not the run's doing")
         let asked: JObject = ["action": .str(RepeatGuard.action), "reason": .str(DoneGuard.reason)]
         XCTAssertFalse(DoneGuard.premature(done, after: [asked], earlierRuns: true), "the second done stands")
+    }
+
+    func testADoneOnTheFirstLookIsDueOnlyBeforeAnyMove() {
+        let done: [JObject] = [["action": .str("done"), "answer": .str("ok")]]
+        XCTAssertTrue(FirstLookDone.due(done, after: []))
+        let autoOpen: JObject = ["action": .str("open"), "app": .str("时钟"), "auto": .bool(true), "changed": .bool(true)]
+        XCTAssertTrue(FirstLookDone.due(done, after: [autoOpen]), "the app's own open is not a move of the run")
+        XCTAssertFalse(FirstLookDone.due(done, after: [g("tap", 5, 5, changed: false)]))
+        XCTAssertFalse(FirstLookDone.due(done, after: [["action": .str("resumed")]]))
+        XCTAssertFalse(FirstLookDone.due([g("tap", 5, 5)], after: []))
+        let asked: JObject = ["action": .str(RepeatGuard.action), "reason": .str(FirstLookDone.reason)]
+        XCTAssertFalse(FirstLookDone.due(done, after: [asked]), "the second done stands")
+    }
+
+    /// The first look caught an app still loading: the screen changed after it, so the done is held once and the
+    /// answer comes from the screen as it is now.
+    @MainActor func testADoneOnAFirstLookThatWasStillLoadingIsAskedAgain() async {
+        let screen = FakeScreen()
+        screen.frame = ProtectedScreenTests.jpeg(gray: 0.9)  // the app still drawing
+        var asked = 0
+        let model = FakeModel { n in
+            asked = n
+            if n == 1 { screen.frame = ProtectedScreenTests.jpeg(gray: 0.2, band: true); return "THINK: empty\nDO: done no chats" }
+            return "THINK: loaded\nDO: done 3 chats"
+        }
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: model, planner: nil, trace: nil)
+        await agent.run()
+        XCTAssertEqual(asked, 2)
+        XCTAssertEqual(agent.steps.filter { $0["reason"]?.str == FirstLookDone.reason }.count, 1)
+        let last = agent.steps.last { $0["action"]?.str == "done" }
+        XCTAssertEqual(last?["answer"]?.str, "3 chats")
+    }
+
+    /// The screen did not change after the first look: the done stands at once, no second call.
+    @MainActor func testADoneOnASettledFirstLookStandsAtOnce() async {
+        let screen = FakeScreen()
+        screen.frame = ProtectedScreenTests.jpeg(gray: 0.5)
+        var asked = 0
+        let model = FakeModel { n in asked = n; return "THINK: shown\nDO: done it is 9:41" }
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: model, planner: nil, trace: nil)
+        await agent.run()
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(agent.steps.last { $0["action"]?.str == "done" }?["answer"]?.str, "it is 9:41")
     }
 
     /// "Nothing found" right after typing a search is held once (2026-11-27, case 11: Notes results not up yet).
@@ -369,6 +632,17 @@ final class DefectGuardTests: XCTestCase {
         XCTAssertNotNil(g.enter(step: 5), "a note without the rest: unsure, held once")
         g.cleared()
         XCTAssertNil(g.enter(step: 6), "cleared: nothing held")
+    }
+
+    /// A text that went in whole but for full-width marks typed as ASCII is not held: the field holds the message.
+    func testEnterIsNotHeldWhenOnlyFullWidthMarksWentInAsAscii() {
+        var g = SendGuard()
+        g.typed("您好，有的。请留下手机号！", missing: nil, at: 2)
+        XCTAssertNil(g.missing)
+        XCTAssertNil(g.enter(step: 3), "sent at once")
+        XCTAssertTrue(HanTyper.asciiMarksNote("，。！").contains("Enter sends it"))
+        XCTAssertNil(SendGuard.missing(HanTyper.asciiMarksNote("，")).flatMap { $0.isEmpty ? nil : $0 },
+                     "the note names nothing as missing")
     }
 
     /// 2026-11-22: a DM went out garbled through the Send button; a send button is held like Enter.

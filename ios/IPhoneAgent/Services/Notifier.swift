@@ -4,7 +4,7 @@ import UserNotifications
 /// Local notifications for runs: done / failed / needs help / mirroring lost / board disconnected, with
 /// actions (Review, Retry, Stop, Continue, Skip, Take over). Tapping one opens the run's review.
 @MainActor final class Notifier: NSObject, UNUserNotificationCenterDelegate {
-    enum Kind: String { case done, failed, trouble, help, confirm, takeover, mirroring, board, wifi, locked, power }
+    enum Kind: String { case done, failed, trouble, help, confirm, takeover, mirroring, board, wifi, locked, power, progress }
     enum Action: String { case review, retry, stop, resume, skip, takeOver, report }
 
     /// Called with the action (nil = the notification itself was tapped), the run id and the notification's kind.
@@ -39,6 +39,7 @@ import UserNotifications
             UNNotificationCategory(identifier: Kind.wifi.rawValue, actions: [stop, review], intentIdentifiers: []),
             UNNotificationCategory(identifier: Kind.locked.rawValue, actions: [stop, review], intentIdentifiers: []),
             UNNotificationCategory(identifier: Kind.power.rawValue, actions: [stop, review], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Kind.progress.rawValue, actions: [stop], intentIdentifiers: []),
         ])
     }
 
@@ -79,6 +80,24 @@ import UserNotifications
         }
     }
 
+    /// An iPhone without a Dynamic Island shows nothing of a run in another app: one notification stands in for it.
+    /// The first comes as a banner; each step then replaces it quietly in Notification Center (no banner, no sound).
+    func progress(title: String, body: String, run: String, first: Bool) {
+        let content = UNMutableNotificationContent()
+        (content.title, content.body, content.categoryIdentifier) = (title, body, Kind.progress.rawValue)
+        content.userInfo = ["run": run]
+        content.interruptionLevel = first ? .active : .passive
+        center.add(UNNotificationRequest(identifier: Kind.progress.rawValue, content: content, trigger: nil))
+    }
+
+    func clearProgress() {
+        center.removeDeliveredNotifications(withIdentifiers: [Kind.progress.rawValue])
+        center.removePendingNotificationRequests(withIdentifiers: [Kind.progress.rawValue])
+    }
+
+    /// Notifications can be shown (allowed, or not asked yet).
+    func allowed() async -> Bool { await center.notificationSettings().authorizationStatus != .denied }
+
     func clearHelp() {
         center.removeDeliveredNotifications(withIdentifiers: [Kind.help.rawValue, Kind.confirm.rawValue, Kind.takeover.rawValue]
                                             + Self.reminderIDs)
@@ -113,7 +132,9 @@ import UserNotifications
     // was tapped (crash reports 2026-11-25 and 2026-12-02, Notifier.userNotificationCenter(_:didReceive:)).
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        DispatchQueue.main.async { completionHandler([.banner, .list, .sound]) }
+        // the run's progress stands in for a Dynamic Island in other apps: over this app, which shows the run, no banner
+        let progress = notification.request.content.categoryIdentifier == Kind.progress.rawValue
+        DispatchQueue.main.async { completionHandler(progress ? [.list] : [.banner, .list, .sound]) }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

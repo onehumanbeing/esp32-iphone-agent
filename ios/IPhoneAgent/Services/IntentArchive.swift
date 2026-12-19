@@ -178,7 +178,7 @@ extension AppModel {
     func addIntents(_ picked: [IntentArchive.Item]) {
         do {
             let added = try intents.add(picked)
-            tab = .agent
+            tab = .intents
             notice = String(localized: "Imported \(added) intents.")
             say("added intents from a file: \(added)")
         } catch {
@@ -191,7 +191,7 @@ extension AppModel {
     func importIntents(_ url: URL) {
         do {
             let (added, skipped) = try intents.importFile(url)
-            tab = .agent
+            tab = .intents
             notice = added == 0 ? String(localized: "No new intents. \(skipped) already saved.")
                 : skipped == 0 ? String(localized: "Imported \(added) intents.")
                 : String(localized: "Imported \(added) intents. Skipped \(skipped) already saved.")

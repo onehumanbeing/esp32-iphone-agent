@@ -25,6 +25,7 @@ platform :ios do
 
   desc "Release build to TestFlight (internal testers get it once processing finishes)"
   lane :beta do |options|
+    UI.user_error!("dev builds carry the harness and are never uploaded") if options[:dev]
     ipa = package(options)
     upload_to_testflight(ipa: ipa, skip_waiting_for_build_processing: true,
                          skip_submission: true, distribute_external: false)
@@ -39,14 +40,17 @@ platform :ios do
   end
 
   desc "The same store build as beta, kept in build/store without uploading"
+  # dev:true: the same configuration, development-signed with the harness compiled in (HARNESS), in build/dev, for
+  # the real-device gate on a test phone. Never uploaded: upload_to_testflight is not reached from here.
   lane :package do |options|
     asc_key
     bundle_id = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
     UI.important("IA_POSTHOG_KEY is not in #{STORE_ENV}: this build sends no usage stats") if ENV["IA_POSTHOG_KEY"].to_s.empty?
     UI.important("IA_TRIAL_ORIGIN is not in #{STORE_ENV}: this build has no free line") if ENV["IA_TRIAL_ORIGIN"].to_s.empty?
+    dev = options[:dev] == true || options[:dev].to_s == "true"
     latest = latest_testflight_build_number(app_identifier: bundle_id, initial_build_number: 0)
     build = (options[:build] || latest + 1).to_i
-    UI.user_error!("Build #{build} is not above the latest TestFlight build #{latest}") unless build > latest
+    UI.user_error!("Build #{build} is not above the latest TestFlight build #{latest}") unless build > latest || dev
     # Signing uses the Apple ID signed in to Xcode: only it can register the App Group (the API key can't).
     # Export uses cloud signing with the App Store Connect API key (only there: with it in
     # xcargs too, xcodebuild stopped on a second -authenticationKeyPath), so an Xcode Apple ID sign-out does not stop a release
@@ -62,27 +66,34 @@ platform :ios do
       IA_BUNDLE_ID: bundle_id,
       IA_ENTITLEMENTS: capture ? "IPhoneAgent/IPhoneAgentScreenCapture.entitlements" : "IPhoneAgent/IPhoneAgent.entitlements",
       IA_CAPTURE_BACKGROUND_MODE: capture ? "screen-capture" : "bluetooth-central",
+      IA_SPEECH_BACKGROUND_MODE: capture ? "audio" : "bluetooth-central",
       IA_WIDGET_ENTITLEMENTS: "AgentActivity/AgentActivity.entitlements",
+      IA_KEYBOARD_ENTITLEMENTS: "ManinaKeyboard/ManinaKeyboard.entitlements",  # the Manina keyboard reads the App Group
       IA_PRESET_BASE_URL: "", IA_PRESET_MODEL: "", IA_PRESET_KEY: "",
       IA_POSTHOG_KEY: ENV["IA_POSTHOG_KEY"].to_s,
       IA_STORE_BUILD: "YES",
-      IA_TRIAL_ORIGIN: ENV["IA_TRIAL_ORIGIN"].to_s, IA_APP_ATTEST_ENV: "production",  # free line
+      IA_TRIAL_ORIGIN: ENV["IA_TRIAL_ORIGIN"].to_s, IA_APP_ATTEST_ENV: dev ? "development" : "production",  # free line
       CURRENT_PROJECT_VERSION: build,
     }
-    # A store build may carry its own name (IA_STORE_APP_NAME in config.env); TestFlight-only builds keep the default.
+    # The app's name (IA_STORE_APP_NAME in config.env), on store and TestFlight-only builds alike: a TestFlight build
+    # showed the repository's default, "ESP32 Agent", on the Home Screen and in the chat ("Hi, I'm ESP32 Agent").
     store_name = ENV["IA_STORE_APP_NAME"].to_s
-    settings[:IA_APP_NAME] = store_name unless options[:testflight] || store_name.empty?
+    settings[:IA_APP_NAME] = store_name unless store_name.empty?
     # TestFlight-only builds read the TestFlight firmware list (Firmware.swift); store builds keep the default.
     # Henry 2026-11-12: purchase (store sources) only in the App Store build, never in a TestFlight-only one.
     ipa = with_store_sources(!options[:testflight]) do |store|
-      flags = [("TESTFLIGHT" if options[:testflight]), ("HANDSY_STORE" if store)].compact
+      flags = [("TESTFLIGHT" if options[:testflight]), ("HANDSY_STORE" if store), ("HARNESS" if dev)].compact
       settings[:SWIFT_ACTIVE_COMPILATION_CONDITIONS] = "$(inherited) #{flags.join(' ')}" unless flags.empty?
       xcargs = settings.map { |k, v| "#{k}='#{v}'" }.join(" ")
       build_app(project: "IPhoneAgent.xcodeproj", scheme: "IPhoneAgent", configuration: "Release",
-                export_method: "app-store", output_directory: "build/store", clean: true,
+                export_method: dev ? "development" : "app-store", output_directory: dev ? "build/dev" : "build/store", clean: true,
                 xcargs: "#{xcargs} #{auth}", export_xcargs: export_auth)
     end
     check_no_preset(ipa: ipa)
+    if dev
+      UI.success("Development build #{build} with the harness (never upload it): #{ipa}")
+      next ipa
+    end
     # Keep each build's symbols: crash_report events carry raw addresses, symbolicated with these.
     dsyms = File.expand_path("~/Library/Developer/ESP32Agent-dSYMs")
     FileUtils.mkdir_p(dsyms)

@@ -89,7 +89,7 @@ extension AgentLoop {
         // one entry per screen read: line by line, the file filled with bare prices and counts (2026-11-18)
         let kept = notebook.items.suffix(added).joined(separator: " · ")
         if !kept.isEmpty {
-            liveNotes.add(kept, task: task, name: resultName, since: filesSince, files: MemoryFiles.open(since: filesSince), shot: screen?.frame)
+            liveNotes.add(kept, task: task, name: notesName, since: filesSince, files: MemoryFiles.open(since: filesSince), shot: screen?.frame)
         }
         return (lines.count, added, seconds)
     }
@@ -111,7 +111,7 @@ extension AgentLoop {
             let missing = await amountsNotOnPage(text)
             // a note the page does not back gets no picture: this screen is not its proof (2026-11-18: hotels noted
             // off the list showed a car order's page in the result)
-            liveNotes.add(text, task: task, name: resultName, since: filesSince, files: MemoryFiles.open(since: filesSince),
+            liveNotes.add(text, task: task, name: notesName, since: filesSince, files: MemoryFiles.open(since: filesSince),
                           shot: missing.isEmpty ? screen?.frame : nil)
             var said = liveNotes.folder.map { "noted; also in \($0)/\(LiveNotes.file)" } ?? "noted"
             if !missing.isEmpty {
@@ -185,40 +185,16 @@ extension AgentLoop {
         }
     }
 
-    /// Puts the notebook on the clipboard; the actor then pastes it (key cmd+v) where the goal wants it.
+    /// Types the notebook into the field that has focus, the items one after another ("; " between them: a return
+    /// would send in a chat), each piece read back (HanTyper). Never the clipboard.
     private func writeOut() async throws -> String {
         guard !notebook.items.isEmpty else { return "nothing to write: the notebook is empty (read first)" }
-        guard let onWrite else { return "the clipboard is not available here: type the items instead" }
-        guard try await onWrite(notebook.text) else {
-            return "could not put the notebook on the clipboard: type the items instead"
-        }
-        return "the clipboard holds all \(notebook.items.count) items: open the target app, tap the text field, "
-            + "then key cmd+v and check the result"
-    }
-
-    /// `type` with text the board cannot type (Scripts.needsPaste: Japanese, Korean …): on the clipboard instead, the
-    /// way `write` does it. The hop leaves the target app; when this run knows which app that is, it opens it again,
-    /// keys cmd+v and reads the text back (nil: pasted and seen). Otherwise, or when the text is not seen, the actor
-    /// is told to paste it itself, as before (2026-11-17: 5 runs stopped at a Japanese or Korean `type`).
-    /// A Chinese `type` never comes here (no hop mid-run: AgentLoop.pasteCarried).
-    func pasteInstead(_ text: String) async throws -> String? {
-        let not = "nothing typed: the board cannot type this script"
-        guard let onWrite else { return "\(not), and the clipboard is not available here" }
-        guard try await onWrite(text) else { return "\(not), and the text could not be put on the clipboard" }
-        let held = "\(not), so \"\(text)\" is on the clipboard instead: "
-        let paste = "tap the text field, then key cmd+v and check the result"
-        guard let app = currentApp, let phone else { return held + "open the target app again, " + paste }
-        guard try await phone.openApp(app) == .opened else { return held + "\(app) did not open again: open it, " + paste }
-        _ = await settle()
-        try await phone.key("cmd+v")
+        guard let phone else { return "no phone" }
+        let text = notebook.items.joined(separator: "; ")
+        let stop = try await phone.typeStop(text)
         lastActed = now()
-        _ = await settle()
-        if let frame = screen?.frame, let image = Vision.image(frame),
-           Self.shows(text, await UITreeOCR.lines(image, languages: UITreeOCR.languages(for: text)).map(\.text)) {
-            DebugLog.write("type: pasted into \(app) and read back")
-            return nil
-        }
-        return held + "\(app) is open again and cmd+v was pressed, but the text is not seen: " + paste
+        if let stop { return "typed the notebook into the field, not all of it: \(stop.note)" }
+        return "typed all \(notebook.items.count) items into the field and read them back"
     }
 
     /// The app the task is in: the last one `open` opened (or the run opened before its first step), unless Home was

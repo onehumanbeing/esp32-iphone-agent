@@ -156,36 +156,12 @@ enum DeviceInfo {
     }()
 }
 
-/// A run's typing fallbacks for run_ended: counts and fixed reasons only, never the text.
+/// A run's typing trouble for run_ended: counts only, never the text.
 struct TypeStats: Equatable {
-    var pinyinStops = 0  // the pinyin keyboard stopped part way, the rest went to the paste path
-    var pasteOK = 0
-    var pasteFailed: [String: Int] = [:]  // reason → count
+    var spacesRetyped = 0  // a Latin type's spaces were missing and the one retype brought them (SpaceCheck)
+    var spacesEaten = 0  // still missing after it: the user was asked to turn Full Keyboard Access off
 
-    /// One paste fallback; `note` is pasteInstead's result (nil: pasted and read back).
-    mutating func pasted(_ note: String?, pinyin: Bool) {
-        if pinyin { pinyinStops += 1 }
-        guard let note else { pasteOK += 1; return }
-        pasteFailed[Self.reason(note), default: 0] += 1
-    }
-
-    /// pasteInstead's sentence as a fixed kind.
-    static func reason(_ note: String) -> String {
-        if note.contains("clipboard is not available") { return "no_clipboard" }
-        if note.contains("could not be put on the clipboard") { return "clipboard_write" }
-        if note.contains("did not open again") { return "reopen" }
-        if note.contains("open the target app again") { return "no_app" }
-        if note.contains("text is not seen") { return "not_seen" }
-        if note.contains("not pasted") { return "not_pasted" }  // no carried text, the clipboard changed or other text
-        return "other"
-    }
-
-    var props: [String: Any] {
-        var p: [String: Any] = ["pinyin_stops": pinyinStops, "paste_ok": pasteOK,
-                                "paste_failed": pasteFailed.values.reduce(0, +)]
-        for (reason, n) in pasteFailed { p["paste_failed_" + reason] = n }
-        return p
-    }
+    var props: [String: Any] { ["spaces_retyped": spacesRetyped, "spaces_eaten": spacesEaten] }
 }
 
 /// A run's video trouble for run_ended: the board's GOP filling up (fz), the user asked to (re)start mirroring,
