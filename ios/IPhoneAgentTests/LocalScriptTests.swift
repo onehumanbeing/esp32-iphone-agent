@@ -79,37 +79,29 @@ import UIKit
         XCTAssertEqual(zh.first { $0.hasPrefix("type") }, "type shizhong", "its letters first, then the pinyin keyboard")
     }
 
-    func testTypeWithJapaneseTextGoesOnTheClipboard() async throws {
+    /// No clipboard: a script the board cannot type is not typed, and never pasted.
+    func testTypeWithJapaneseTextIsNotTypedNorPasted() async throws {
         let phone = FakeGestures()
         let agent = AgentLoop(phone: phone, screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
-        var written: [String] = []
-        agent.onWrite = { written.append($0); return true }
         let note = try await agent.perform(["action": .str("type"), "text": .str("こんにちは")])
-        XCTAssertEqual(written, ["こんにちは"])
         XCTAssertFalse(phone.calls.contains("type"), "never typed as a transliteration")
+        XCTAssertFalse(phone.keys.contains("cmd+v"))
         XCTAssertEqual(note?.field, "typed")
-        XCTAssertTrue(note?.value.contains("key cmd+v") == true)
-        agent.onWrite = nil
-        let none = try await agent.perform(["action": .str("type"), "text": .str("안녕하세요")])
-        XCTAssertTrue(none?.value.contains("clipboard is not available") == true)
+        XCTAssertTrue(note?.value.contains("cannot type this script") == true)
         let plain = try await agent.perform(["action": .str("type"), "text": .str("hello")])
         XCTAssertNil(plain)
         XCTAssertEqual(phone.calls, ["type"])
     }
 
-    func testAStopWithNothingToPasteNeverTouchesTheClipboard() async throws {
+    func testAStoppedTypeTellsTheModelAsItWas() async throws {
         let phone = FakeGestures()
         let agent = AgentLoop(phone: phone, screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
-        var written: [String] = []
-        agent.onWrite = { written.append($0); return true }
         phone.typeNote = "typing stopped (budget); typed \"上海\", not typed: \"西岸\""
         let result = try await agent.perform(["action": .str("type"), "text": .str("上海西岸")])
-        XCTAssertEqual(written, [])
         XCTAssertEqual(result?.value, SendGuard.listedHint + (phone.typeNote ?? ""), "no rest: the note as it was")
         phone.typeNote = nil
         let typed = try await agent.perform(["action": .str("type"), "text": .str("上海西岸")])
         XCTAssertEqual(typed?.value, AgentLoop.typedWhole, "pinyin worked: nothing changes")
-        XCTAssertEqual(written, [])
         XCTAssertEqual(phone.calls, ["type", "type"])
     }
 

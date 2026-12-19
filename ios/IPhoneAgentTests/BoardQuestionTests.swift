@@ -55,6 +55,8 @@ import XCTest
                        "https://manina.ai/zh/where-to-buy-esp32?from=app")
         XCTAssertEqual(BoardQuestion.url(language: "en").absoluteString, "https://manina.ai/where-to-buy-esp32?from=app")
         XCTAssertEqual(BoardQuestion.url(language: nil).absoluteString, "https://manina.ai/where-to-buy-esp32?from=app")
+        XCTAssertEqual(BoardQuestion.desktopURL(language: "zh-Hans").absoluteString, "https://manina.ai/zh/cli?from=app")
+        XCTAssertEqual(BoardQuestion.desktopURL(language: "en").absoluteString, "https://manina.ai/cli?from=app")
     }
 
     /// The pointer setup page names the first missing thing, in the order the user fixes them.

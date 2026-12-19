@@ -35,6 +35,10 @@ import Foundation
     private var boardOnly: State? { activity == nil ? boardLast : nil }
 
     init() {
+        guard ActivityKitSupport.available else {
+            DebugLog.write("Live Activity: off (no ActivityKit, or a Mac)")
+            return
+        }
         // A run that ended with its process (killed, crashed) left its activity behind: it would go stale and
         // offer "tap to continue" for a run that is gone. Finished ones (kept for the review) stay.
         Task { [weak self] in
@@ -64,6 +68,7 @@ import Foundation
                           line: line, phase: phase, since: since)
         apply(status, to: &state)
         toBoard(state)
+        guard ActivityKitSupport.available else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return DebugLog.write("Live Activity: disabled in Settings") }
         do {
             activity = try Activity.request(attributes: AgentActivityAttributes(task: task, runID: runID, name: Settings.storedAgentName),
@@ -123,7 +128,7 @@ import Foundation
             Task { await activity.update(.init(state: state, staleDate: nil, relevanceScore: Self.standbyRelevance)) }
             return
         }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard ActivityKitSupport.available, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         do {
             activity = try Activity.request(attributes: AgentActivityAttributes(task: "", runID: AgentActivityAttributes.standbyID,
                                                                                 name: Settings.storedAgentName),
@@ -218,6 +223,7 @@ import Foundation
 
     /// A deleted run must also disappear from the Lock Screen, including its retained finished activity.
     func dismiss(runID: String) {
+        guard ActivityKitSupport.available else { return }
         var matches = Activity<AgentActivityAttributes>.activities.filter { $0.attributes.runID == runID }
         if let activity, activity.attributes.runID == runID {
             matches.append(activity)

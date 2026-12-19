@@ -237,7 +237,22 @@ extension AppModel {
         if let stage = recovering, stage.ask, stage.part != .board {
             return DeviceError(message: stage.line)
         }
-        return DeviceError(message: String(localized: "\(AppName.current) is still on screen"))
+        return DeviceError(message: String(localized: "\(AppName.current) is still on screen. Swipe up to the Home Screen, then start the run again."))
+    }
+
+    /// Seconds a starting run waits for the person to leave the app again after they came back to it.
+    static let returnWait = 10.0
+
+    /// The app is in front again while a run starts (the person opened it to look, or tapped the Live Activity): the
+    /// start used to fail at once as `on_screen`. Now it says to swipe up and waits `returnWait` s for that, then goes
+    /// on; still in front after it: on_screen as before.
+    func waitForReturnHome() async throws {
+        guard !appIsBackgrounded else { return }
+        DebugLog.write("startup: the app is in front again; waiting up to \(Int(Self.returnWait)) s for the Home Screen")
+        homeHint = String(localized: "Swipe up to go to the Home Screen, and I'll start.")
+        defer { homeHint = nil }
+        guard try await waitForBackground(Self.returnWait) else { throw onScreenError() }
+        DebugLog.write("startup: back on the Home Screen; going on")
     }
 
     /// Try a short stream wait, then explicitly snap; a static Home Screen must not stall startup.
@@ -248,7 +263,7 @@ extension AppModel {
             while true {
                 try Task.checkCancellation()
                 try screen.checkAvailability()
-                guard appIsBackgrounded else { throw onScreenError() }
+                try await waitForReturnHome()
                 if screen.live, boundary.accepts(capturedAt: screen.capturedAt, backgroundEnteredAt: backgroundEnteredAt) {
                     await screen.settled(most: 1.5)
                     try screen.checkAvailability()
@@ -303,7 +318,7 @@ extension AppModel {
             }
             guard now() < startupDeadline else { throw DeviceError(message: frozenFeed() ? Recovery.frozenReason : Recovery.reason(.frames)) }
             try Task.checkCancellation()
-            guard appIsBackgrounded else { throw onScreenError() }
+            try await waitForReturnHome()
             if board.connected, Recovery.noVideo(ap: board.status?.ap, gop: board.status?.gop, fps: board.status?.fps,
                                                  hasFrame: feed.frame != nil) {
                 let since = noVideoSince ?? now()
@@ -435,16 +450,23 @@ extension AppModel {
     /// iPad: the calibration was made in another orientation or mirrored shape than the screen has now, so every
     /// tap would land elsewhere. Never on iPhone (no geometry).
     func validateRunGeometry() throws {
-        guard screen.geometry != nil, calibrator.rotated else { return }
-        throw BlindError(reason: String(localized: "The iPad was rotated since the pointer was calibrated. Stop, calibrate it in this orientation, and try again."))
+        guard let geometry = screen.geometry else { return }
+        if FrameTurn.sideways(geometry) { throw BlindError(reason: FrameTurn.reason) }
+        guard calibrator.rotated else { return }
+        throw BlindError(reason: Self.rotatedReason)
+    }
+
+    nonisolated static var rotatedReason: String {
+        String(localized: "The iPad was rotated since the pointer was calibrated. Stop, calibrate it in this orientation, and try again.")
     }
 
     /// Request a genuinely new image of a static Home Screen without tapping anything.
+    /// In front again: no nudge (it would move the pointer over this app); the frame wait asks for the Home Screen.
     private func nudgeStartupPointer() async throws {
-        guard appIsBackgrounded else { throw onScreenError() }
+        guard appIsBackgrounded else { return }
         try await pointer.point(0.5, 0.5, aim: false)
         try Task.checkCancellation()
-        guard appIsBackgrounded else { throw onScreenError() }
+        guard appIsBackgrounded else { return }
         try await pointer.point(0.55, 0.5, aim: false)
     }
 
@@ -453,12 +475,6 @@ extension AppModel {
     /// if the user opened it, wait until they leave. The model never sees or taps this app's own screens.
     func holdWhileInFront() async throws {
         guard !appIsBackgrounded, agent.running, !MockMode.on else { return }
-        if let text = pendingClipboard {  // the agent came here for `write`: only a foreground app may set it
-            Self.writeLocalClipboard(text)
-            clipboardWritten = UIPasteboard.general.hasStrings
-            pendingClipboard = nil
-            DebugLog.write("clipboard: wrote \(text.count) chars for the agent")
-        }
         let stuckTap = live.takeStuckTap()  // the user tapped a stale Live Activity: "tap to continue"
         let ours = stuckTap || now() - agent.lastActed < 3 || now() - resumeAsked < 5
         DebugLog.write("run: ESP32 Agent is in front (\(stuckTap ? "tapped a stale Live Activity" : ours ? "after an agent action" : "opened by the user")); holding")

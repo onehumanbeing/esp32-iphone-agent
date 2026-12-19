@@ -98,6 +98,15 @@ struct LLMError: LocalizedError {
         String(localized: "The AI service refused this screen, most likely because its content filter blocks words on it (news headlines and trending lists often trigger it). The run was paused. Leave this page, then tap Continue, or use another AI service.")
     }
 
+    /// The user's own AI service refused the key (401/403): a wrong key, or a key of another provider (a key from
+    /// one service with another service picked). Asking again can't help, so the run stops and says where to look
+    /// instead of counting it as an unusable reply three times (checked on our test phone with a refused key).
+    static func keyRefused(status: Int) -> LLMError? {
+        guard status == 401 || status == 403 else { return nil }
+        return LLMError(message: String(localized: "The key is invalid or the provider is wrong — check Settings › Model."),
+                        status: status, kind: "key_invalid")
+    }
+
     /// Any other server error from the user's own AI service: shown as it is, with what it usually means.
     static func serverFailed(_ host: String, _ status: Int, _ text: String) -> String {
         String(localized: "The AI service \(host) failed (HTTP \(status)), usually a passing problem on its side. Tap Continue in a moment. If it fails again on the same screen, the service may be refusing what is on it. Its reply: \(text)")
@@ -123,8 +132,30 @@ struct LLMError: LocalizedError {
         LLMError(message: String(localized: "The free line's server restarted, so this run was paused. Tap Continue to pick up where it left off."),
                  status: 503, kind: trialRunEnded.kind)
     }
-    /// What a lease the server ended is told as, by its reason (nil: none given).
-    static func leaseEnded(_ reason: String?) -> LLMError {
+    /// A Manina AI key run the gateway closed after a long wait with no model call (lease_ended / lease_expired /
+    /// lease_idle): not a free run and not a busy service. Continue goes on under a new run.
+    static var keyRunPaused: LLMError {
+        LLMError(message: String(localized: "This run waited a long time without a step, so Manina AI closed it and it was paused. Tap Continue to pick up where it left off."),
+                 status: 503, kind: trialRunEnded.kind)
+    }
+    /// A key run at the end of its longest time (lease_time_exhausted).
+    static var keyRunTimeUp: LLMError {
+        LLMError(message: String(localized: "This run reached its time limit, so it was paused. Tap Continue to pick up where it left off."),
+                 status: 503, kind: trialRunEnded.kind)
+    }
+    /// A key run stopped by the gateway itself (a restart, an admin stop).
+    static var keyRunInterrupted: LLMError {
+        LLMError(message: String(localized: "Manina AI's server restarted, so this run was paused. Tap Continue to pick up where it left off."),
+                 status: 503, kind: trialRunEnded.kind)
+    }
+    static let keyRunIdleReasons: Set<String> = ["lease_ended", "lease_expired", "lease_idle"]
+    /// What a lease the server ended is told as, by its reason (nil: none given). `keyed`: a Manina AI key run.
+    static func leaseEnded(_ reason: String?, keyed: Bool = false) -> LLMError {
+        if keyed {
+            if reason == "lease_interrupted" { return keyRunInterrupted }
+            if reason == "lease_time_exhausted" { return keyRunTimeUp }
+            return keyRunIdleReasons.contains(reason ?? "") ? keyRunPaused : trialRunEnded
+        }
         if reason == "lease_interrupted" { return trialInterrupted }
         return timeUpReasons.contains(reason ?? "") ? trialTimeUp : trialRunEnded
     }
@@ -299,10 +330,11 @@ struct LLMError: LocalizedError {
         }
         guard (200..<300).contains(status), var result else {
             DebugLog.write(String(format: "llm ✗ HTTP %d after %.1f s: %@", status, now() - started, String(errorText.prefix(200))))
-            if Trial.isTrial(baseURL.absoluteString), let refused = Self.freeLineError(status: status, errorText: errorText) {
+            if Trial.isTrial(baseURL.absoluteString), let refused = Self.freeLineError(status: status, errorText: errorText,
+                                                                                                      keyed: Trial.shared.keyed) {
                 // a refused Manina AI key says nothing about the install's own token
                 if status == 401, Self.keyError(errorText) == nil { Trial.shared.tokenRefused() }  // token refused: the next run enrolls again
-                else if refused.kind == LLMError.trialRunEnded.kind { Trial.shared.runEnded() }
+                else if refused.kind == LLMError.trialRunEnded.kind { Trial.shared.runEnded(refused.reason) }
                 throw refused
             }
             if speaksResponses, let limit = Self.chatGPTLimitError(errorText) { throw limit }
@@ -311,6 +343,7 @@ struct LLMError: LocalizedError {
             if LLMError.contentFiltered(errorText) {
                 throw LLMError(message: LLMError.contentRefused, status: status, kind: "content_filter")
             }
+            if let refused = LLMError.keyRefused(status: status) { throw refused }
             if status >= 500 {
                 throw LLMError(message: LLMError.serverFailed(baseURL.host ?? "", status, String(errorText.prefix(300))), status: status)
             }
@@ -380,14 +413,8 @@ struct LLMError: LocalizedError {
     }
 
     /// A Manina AI key the gateway refuses: unknown, revoked or expired (key_invalid), or nothing left on its plan
-    /// or its own limit (key_balance, key_limit). Final: asking again can't help.
-    nonisolated static func keyError(_ errorText: String) -> TrialError? {
-        switch trialReason(errorText) {
-        case "key_invalid": return .keyRefused
-        case "key_balance", "key_limit": return .keyEmpty
-        default: return nil
-        }
-    }
+    /// (key_balance) or its own spending limit reached (key_limit), each with its own text. Final: asking again can't help.
+    nonisolated static func keyError(_ errorText: String) -> TrialError? { TrialError.key(trialReason(errorText)) }
 
     nonisolated static func trialReason(_ errorText: String) -> String? {
         let body = try? JSONSerialization.jsonObject(with: Data(errorText.utf8)) as? [String: Any]
@@ -396,7 +423,8 @@ struct LLMError: LocalizedError {
 
     /// Free line, an HTTP refusal: used up (all or today's) keeps its own text; the run ended by the server, a
     /// refused token and any 5xx read as busy. Nil: the request's own fault (400) or a per-minute limit (429).
-    nonisolated static func freeLineError(status: Int, errorText: String) -> LLMError? {
+    /// `keyed`: a Manina AI key run, whose ended lease is told as a key run's (leaseEnded).
+    nonisolated static func freeLineError(status: Int, errorText: String, keyed: Bool = false) -> LLMError? {
         let reason = trialReason(errorText)
         if let key = keyError(errorText) {
             return LLMError(message: key.localizedDescription, status: status, kind: "handsy_key", reason: reason)
@@ -408,7 +436,7 @@ struct LLMError: LocalizedError {
         default: break
         }
         if trialRunEnded(errorText) || status == 401 {
-            var ended = LLMError.leaseEnded(reason)
+            var ended = LLMError.leaseEnded(reason, keyed: keyed)
             ended.reason = reason ?? "http_\(status)"
             return ended
         }
@@ -539,10 +567,17 @@ struct LLMError: LocalizedError {
         // (not the record reader's) also send them to the gateway with the next step
         let timings = NetTimings(label: model, reports: Trial.isTrial(baseURL.absoluteString)
                                  && request.value(forHTTPHeaderField: "X-Handsy-Role") == nil)
-        let (status, result, errorText, retry) = try await Task.detached(priority: .userInitiated) {
+        let reading = Task.detached(priority: .userInitiated) {
             try await Self.read(session: session, request: request, started: started, responses: responses,
                                 timings: timings, receiving: report)
-        }.value
+        }
+        // A detached task is not cancelled with its caller: without this, Stop waited for a model that never
+        // answered until the request timed out ("Stopping…" for minutes on the test phone, 2026-12-07).
+        let (status, result, errorText, retry) = try await withTaskCancellationHandler {
+            try await reading.value
+        } onCancel: {
+            reading.cancel()
+        }
         retryAfter = retry
         return (status, result, errorText)
     }

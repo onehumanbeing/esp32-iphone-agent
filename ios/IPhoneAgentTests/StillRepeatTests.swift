@@ -25,6 +25,175 @@ import XCTest
         return UIImage(cgImage: ctx.makeImage()!).jpegData(compressionQuality: 0.9)!
     }
 
+    // MARK: frames that lag (FrameLag)
+
+    private func unseen(_ x: Double = 500) -> JObject {
+        ["action": .str("tap"), "x": .num(x), "y": .num(500), "changed": .bool(false), "noframe": .bool(true)]
+    }
+
+    func testTwoStepsInARowWithNoFrameAreAStreak() {
+        XCTAssertEqual(FrameLag.streak([unseen()]), 1)
+        XCTAssertFalse(FrameLag.due([unseen()]))
+        XCTAssertTrue(FrameLag.due([unseen(), unseen(300)]), "any gestures, not only the same one")
+        XCTAssertEqual(FrameLag.streak([unseen(), tap(1, 1), unseen()]), 1, "a frame came after the middle one")
+        XCTAssertEqual(FrameLag.streak([unseen(), ["action": .str("tap"), "changed": .bool(true)], unseen()]), 1)
+        XCTAssertEqual(FrameLag.streak([unseen(), ["action": .str("reconnected")], unseen()]), 1, "a new screen may be there")
+        XCTAssertEqual(FrameLag.streak([unseen(), ["action": .str("tap")], ["action": .str("note"), "text": .str("x")], unseen()]), 2,
+                       "a round's earlier gesture without a verdict and a note don't end it")
+        XCTAssertEqual(FrameLag.streak([unseen(), ["action": .str("swipe"), "stale": .bool(true)]]), 2, "iPad: stale counts too")
+    }
+
+    func testNoWaitWhenAFrameCameAfterTheAction() async throws {
+        let screen = FakeScreen()
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: nil, planner: nil, trace: nil)
+        agent.lastActed = 100
+        screen.capturedAt = 101
+        agent.steps = [unseen(), unseen()]
+        let started = now()
+        let failed = try await agent.frameLag()
+        XCTAssertFalse(failed)
+        XCTAssertLessThan(now() - started, 0.05, "frames arriving: no added delay")
+        XCTAssertEqual(agent.steps.count, 2)
+    }
+
+    func testTheLookWaitsForAFrameFromAfterTheAction() async throws {
+        let screen = FakeScreen()
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: nil, planner: nil, trace: nil)
+        agent.lastActed = now()
+        screen.capturedAt = agent.lastActed - 5
+        agent.steps = [unseen(), unseen()]
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            screen.capturedAt = now()
+        }
+        let failed = try await agent.frameLag()
+        XCTAssertFalse(failed)
+        XCTAssertTrue(agent.frameSince(agent.lastActed))
+        XCTAssertEqual(agent.steps.count, 2, "no fail step")
+    }
+
+    func testNoFrameWithinTheBoundAsksTheUserAndSaysWiFiOverBluetooth() async throws {
+        let wait = FrameLag.wait
+        FrameLag.wait = 0.3
+        defer { FrameLag.wait = wait }
+        let screen = FakeScreen()
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: nil, planner: nil, trace: nil)
+        agent.lastActed = now()
+        screen.capturedAt = agent.lastActed - 5
+        agent.steps = [unseen(), unseen()]
+        agent.videoOverBluetooth = { true }
+        var hints = 0
+        agent.onSlowVideo = { hints += 1 }
+        let failed = try await agent.frameLag()
+        XCTAssertTrue(failed)
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "fail")
+        XCTAssertEqual(agent.steps.last?["message"]?.str, FrameLag.hint)
+        XCTAssertEqual(hints, 1)
+        _ = try await agent.frameLag()
+        XCTAssertEqual(hints, 1, "the fail row ends the streak; the hint is once per run anyway")
+    }
+
+    func testAScreenThatIsNotLiveIsLeftToTheRecovery() async throws {
+        let screen = FakeScreen()
+        screen.live = false
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: nil, planner: nil, trace: nil)
+        agent.lastActed = now()
+        screen.capturedAt = agent.lastActed - 5
+        agent.steps = [unseen(), unseen()]
+        let failed = try await agent.frameLag()
+        XCTAssertFalse(failed, "the look's waitForScreen waits and asks")
+    }
+
+    /// A lagging agent with the bound and the snap point shortened, its last action 5 s after the shown frame.
+    private func lagging(_ screen: FakeScreen, snapAfter: Double = 0.1, wait: Double = 0.6) -> AgentLoop {
+        let (oldSnap, oldWait) = (FrameLag.snapAfter, FrameLag.wait)
+        (FrameLag.snapAfter, FrameLag.wait) = (snapAfter, wait)
+        addTeardownBlock { @MainActor in (FrameLag.snapAfter, FrameLag.wait) = (oldSnap, oldWait) }
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: nil, planner: nil, trace: nil)
+        agent.lastActed = now()
+        screen.capturedAt = agent.lastActed - 5
+        agent.steps = [unseen(), unseen()]
+        return agent
+    }
+
+    func testASnapIsAskedOnceAndItsFrameEndsTheWait() async throws {
+        let screen = FakeScreen()
+        let agent = lagging(screen)
+        screen.onFreshFrame = { screen.capturedAt = now() }  // the board's resent video holds the newer picture
+        let failed = try await agent.frameLag()
+        XCTAssertFalse(failed)
+        XCTAssertEqual(screen.freshAsked, 1)
+        XCTAssertEqual(agent.steps.count, 2, "no fail step")
+    }
+
+    func testASnapThatBringsNothingStillAsksAtTheBoundOnce() async throws {
+        let screen = FakeScreen()
+        let agent = lagging(screen)
+        let failed = try await agent.frameLag()
+        XCTAssertTrue(failed)
+        XCTAssertEqual(screen.freshAsked, 1, "one snap per wait, not one per poll")
+        XCTAssertEqual(agent.steps.last?["reason"]?.str, FrameLag.reason)
+    }
+
+    func testAFrozenPictureGetsASnapThenTheRestartMirroringAskAtOnce() async throws {
+        let screen = FakeScreen()
+        screen.live = false  // a broken chain or a frozen buffer: the feed is not live
+        let agent = lagging(screen, snapAfter: 30, wait: 30)
+        agent.videoFrozen = { true }
+        let started = now()
+        let failed = try await agent.frameLag()
+        XCTAssertTrue(failed, "asked, not left to the recovery's 5 minutes")
+        XCTAssertLessThan(now() - started, 1, "without waiting for the bound")
+        XCTAssertEqual(screen.freshAsked, 1, "the snap may still bring the keyframe")
+        XCTAssertEqual(agent.steps.last?["reason"]?.str, FrameLag.frozenReason)
+        XCTAssertEqual(agent.steps.last?["message"]?.str, Recovery.frozenReason)
+        let end = RunEnd(steps: agent.steps, moves: 2, calls: 2, firmware: nil)
+        XCTAssertEqual(end.reason, .blindMirroring)
+        XCTAssertEqual(end.error, FrameLag.frozenCause)
+    }
+
+    func testAFrozenPictureThatASnapMendsGoesOn() async throws {
+        let screen = FakeScreen()
+        let agent = lagging(screen, snapAfter: 30, wait: 30)
+        var frozen = true
+        agent.videoFrozen = { frozen }
+        screen.onFreshFrame = { frozen = false; screen.capturedAt = now() }
+        let failed = try await agent.frameLag()
+        XCTAssertFalse(failed)
+        XCTAssertEqual(agent.steps.count, 2)
+    }
+
+    func testAnotherDeviceHoldingTheVideoIsNamed() async throws {
+        let screen = FakeScreen()
+        let agent = lagging(screen)
+        agent.videoOverBluetooth = { true }
+        agent.videoOwnerElsewhere = { "192.0.2.8" }
+        let failed = try await agent.frameLag()
+        XCTAssertTrue(failed)
+        XCTAssertEqual(agent.steps.last?["reason"]?.str, FrameLag.elsewhereReason)
+        XCTAssertEqual(agent.steps.last?["message"]?.str, FrameLag.elsewhere("192.0.2.8"))
+        XCTAssertTrue(FrameLag.elsewhere("192.0.2.8").contains("192.0.2.8"))
+        XCTAssertEqual(RunEnd(steps: agent.steps, moves: 2, calls: 2, firmware: nil).error, FrameLag.elsewhereCause)
+    }
+
+    func testTheAskOrderFrozenThenOwnerThenBluetooth() {
+        XCTAssertEqual(FrameLag.ask(frozen: true, owner: "192.0.2.8", bluetooth: true).reason, FrameLag.frozenReason)
+        XCTAssertEqual(FrameLag.ask(frozen: false, owner: "192.0.2.8", bluetooth: true).reason, FrameLag.elsewhereReason)
+        XCTAssertEqual(FrameLag.ask(frozen: false, owner: nil, bluetooth: true).message, FrameLag.hint)
+        XCTAssertEqual(FrameLag.ask(frozen: false, owner: nil, bluetooth: false).reason, FrameLag.reason)
+        XCTAssertEqual(RunEnd.lostPart(FrameLag.reason), "frame_lag", "the plain wait keeps its word")
+    }
+
+    func testTheBoardsOwnerLineIsReadAndOurOwnAddressIsNotElsewhere() {
+        XCTAssertEqual(VideoOwner.owner(log: "wv: 192.0.2.8 owns the board on this network"), "192.0.2.8")
+        XCTAssertNil(VideoOwner.owner(log: "wv: active"))
+        XCTAssertNil(VideoOwner.owner(log: "wv: auth from 192.0.2.8 refused"))
+        XCTAssertNil(VideoOwner.owner(log: "wv:  owns the board on this network"))
+        XCTAssertEqual(VideoOwner.elsewhere("192.0.2.8", mine: ["127.0.0.1", "192.0.2.5"]), "192.0.2.8")
+        XCTAssertNil(VideoOwner.elsewhere("192.0.2.5", mine: ["127.0.0.1", "192.0.2.5"]), "this iPhone holds it")
+        XCTAssertNil(VideoOwner.elsewhere(nil, mine: []))
+    }
+
     // MARK: what counts
 
     func testNoFrameAfterTheActionIsUnknownAndNotCounted() {
@@ -122,6 +291,7 @@ import XCTest
         let screen = FakeScreen(), phone = FakeGestures()
         screen.frame = AgentTests.jpeg()  // never changes
         phone.pointerVisible = true  // the touch probe finds the pointer
+        phone.landed = CGPoint(x: 0.5, y: 0.5)  // and the landing check, on the target
         let model = FakeModel { _ in "THINK: try\nDO: tap 500 500" }
         let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil)
         var asked: [String] = []

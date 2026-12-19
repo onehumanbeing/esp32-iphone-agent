@@ -15,7 +15,7 @@ struct RecordSheet: View {
 
     private var blocker: (String, SetupPage?)? {
         if recorder.busy { return (String(localized: "Finish the current recording first."), nil) }
-        if recorder.canRetry { return (String(localized: "Retry or discard the unfinished recording on the Agent tab."), nil) }
+        if recorder.canRetry { return (String(localized: "Retry or discard the unfinished recording on the Chat tab."), nil) }
         if agent.running || app.startingAgent { return (String(localized: "Wait for the current task to finish."), nil) }
         if !board.connected { return (String(localized: "Connect the board"), .connect) }
         if !app.onDeviceCapture && board.status?.ap != "streaming" { return (String(localized: "Start Screen Mirroring"), .see) }
@@ -27,51 +27,54 @@ struct RecordSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                HeaderSection {
+            VStack(alignment: .leading, spacing: Space.l) {
+                // one row, two ways in (stacked for the largest text sizes)
+                let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.m))
+                layout {
                     Button(action: record) {
-                        IntentSourceRow(title: "Record me doing it", symbol: "record",
-                                        detail: "Do the task yourself after a 5-second countdown.")
+                        IntentSourceTile(title: "Record me doing it", symbol: "record",
+                                         detail: "Do the task yourself after a 5-second countdown.")
                     }
                     .disabled(blocker != nil)
-                    if let blocker, let page = blocker.1 {
-                        Button { selectedSetup(page); dismiss() } label: {
-                            HStack {
-                                Text(verbatim: blocker.0)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                            }
-                            .font(.subheadline)
-                        }
-                        .foregroundStyle(.primary)
-                    }
-                } footer: {
-                    if let blocker, blocker.1 == nil {
-                        Text(verbatim: blocker.0)
-                    } else if let error = recorder.error, !recorder.canRetry {
-                        Text(verbatim: error)
-                    } else {
-                        Text("Steps are worked out from screen changes, not touches. Check the uncertain ones before saving.")
-                    }
-                }
-                HeaderSection {
                     Button(action: saveRun) {
-                        IntentSourceRow(title: "Save last run as intent", symbol: "bookmark",
-                                        detail: "Turn your latest run into a reusable task.")
+                        IntentSourceTile(title: "Save last run as intent", symbol: "bookmark",
+                                         detail: lastRun == nil ? "Run a task first, then save it here."
+                                                                : "Turn your latest run into a reusable task.")
                     }
                     .disabled(lastRun == nil || agent.running || app.startingAgent || recorder.busy)
-                } footer: {
-                    if lastRun == nil { Text("Run a task first, then save it here.") }
                 }
+                .buttonStyle(.plain)
+                note
+                Spacer(minLength: 0)
             }
-            .scrollContentMargins(.top, Space.s)
+            .padding(.horizontal, Space.l).padding(.top, Space.s)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Palette.grouped)
             .navigationTitle("New Intent")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .onAppear { runs.reload() }
         }
-        .tint(.primary)  // monochrome sheet: no accent color
-        .presentationDetents(textSize.isAccessibilitySize ? [.large] : [.height(420), .large])
+        .presentationDetents(textSize.isAccessibilitySize ? [.large] : [.height(330), .large])
+    }
+
+    /// One line under the two: what is missing (a tap goes there), or how a recording becomes steps.
+    @ViewBuilder private var note: some View {
+        if let blocker, let page = blocker.1 {
+            Button { selectedSetup(page); dismiss() } label: {
+                Label { Text(verbatim: blocker.0) } icon: { Image(systemName: "exclamationmark.circle") }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.warning)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: blocker.0))
+        } else {
+            Group {
+                if let blocker { Text(verbatim: blocker.0) }
+                else if let error = recorder.error, !recorder.canRetry { Text(verbatim: error) }
+                else { Text("Steps are worked out from screen changes, not touches. Check the uncertain ones before saving.") }
+            }
+            .font(.footnote).foregroundStyle(.secondary)
+        }
     }
 
     private func record() {

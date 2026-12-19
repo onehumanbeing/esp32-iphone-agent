@@ -284,3 +284,15 @@ extension HeaderSection where Header == Text, Footer == EmptyView {
         self.init(content: content, header: { Text(title) })
     }
 }
+
+/// The small tag over the choice we would pick (Screen Recording on iOS 27: no Wi-Fi, no Screen Mirroring).
+struct RecommendedTag: View {
+    var body: some View {
+        Label("Recommended", systemImage: "star.fill")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(Color.accentColor.opacity(0.14), in: Capsule())
+            .accessibilityIdentifier("capture-recommended")
+    }
+}

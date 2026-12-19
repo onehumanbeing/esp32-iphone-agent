@@ -118,6 +118,39 @@ final class PlanCacheTests: XCTestCase {
         XCTAssertFalse(planner2.prompts.contains { $0.contains("Plan:\n(none yet") }, "no first-round plan asked for")
     }
 
+    func testAChatsStepsAreASketchThePlannerChecksFirst() async throws {
+        let sketch = "1. Orders tab\n2. read the list"
+        let fixed = "1. Orders tab is open already\n2. open each order for its date"
+        let planner = FakeModel { _ in "THINK: the list shows no dates\nPLAN:\n\(fixed)\nDO: done ok" }
+        let actor = FakeModel { _ in "THINK: done\nDO: done ok" }
+        let loop = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: actor, planner: planner, trace: nil)
+        loop.checkpointModel = planner
+        (loop.cachedPlan, loop.planSketch) = (sketch, true)
+        try loop.start("list my orders")
+        await loop.waitUntilStopped()
+        XCTAssertFalse(loop.usedCachedPlan, "a sketch is not a kept plan")
+        XCTAssertTrue(planner.prompts.first?.contains("before anyone saw the phone's screen") == true, "the planner takes the first round")
+        XCTAssertTrue(planner.prompts.first?.contains(sketch) == true)
+        XCTAssertEqual(loop.plan, fixed)
+        XCTAssertTrue(actor.prompts.isEmpty)
+        XCTAssertFalse(loop.planSketch, "used once")
+    }
+
+    func testAnActorGivingUpIsLookedAtByThePlannerOnce() async throws {
+        var asked = 0
+        let planner = FakeModel { _ in
+            asked += 1
+            return asked == 1 ? "THINK: ok\nDO: wait 0.1" : "THINK: the details page has the date\nPLAN:\n1. open the order\nDO: done 12 yuan"
+        }
+        let actor = FakeModel { _ in "THINK: the list shows no date\nDO: fail no date on the list" }
+        let loop = AgentLoop(phone: FakeGestures(), screen: FakeScreen(), actor: actor, planner: planner, trace: nil)
+        loop.checkpointModel = planner
+        try loop.start("what did my last order cost")
+        await loop.waitUntilStopped()
+        XCTAssertTrue(planner.prompts.contains { $0.contains("wanted to stop here without reaching the goal") })
+        XCTAssertEqual(loop.steps.last?["action"]?.str, "done", "the planner found a way on; the run did not stop at the actor's fail")
+    }
+
     // MARK: PlanJudge: after any run, a fast model says whether the plan is kept
 
     private let plan = "1. Open the shop app\n2. Orders tab\n3. note each order"

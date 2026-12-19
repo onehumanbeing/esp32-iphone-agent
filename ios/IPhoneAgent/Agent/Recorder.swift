@@ -146,7 +146,7 @@ extension AgentLoop {
         }
         notebook.note(line)
         recorder.recorded += 1
-        liveNotes.add(line, task: task, name: resultName, since: filesSince, files: MemoryFiles.open(since: filesSince), shot: full)
+        liveNotes.add(line, task: task, name: notesName, since: filesSince, files: MemoryFiles.open(since: filesSince), shot: full)
         trace?.write(kind: "record", ["text": .str(line), "seconds": .num((seconds * 100).rounded() / 100)])
         DebugLog.write(String(format: "record: \"%@\" (%.1f s)", String(line.prefix(60)), seconds))
         return .kept

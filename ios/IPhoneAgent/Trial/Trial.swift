@@ -216,6 +216,7 @@ import UIKit
             keyRun = run
             router.pin(region)
             Self.leftover = Leftover(keyRun: run, region: region?.rawValue)
+            RunBeat.clear()
             return
         }
         var token = try await enrolledToken(in: region), enrolledAgain = false, releasedLeftover = false
@@ -270,6 +271,7 @@ import UIKit
         lease = (taken.lease_id, taken.lease_token, run)
         router.pin(region)  // the lease lives in this region: the run's calls stay there to its end
         Self.leftover = Leftover(lease: taken.lease_id, leaseToken: taken.lease_token, region: region?.rawValue)
+        RunBeat.clear()
         claimedAt = Date()
         leaseLost = false
         lostReason = nil
@@ -281,11 +283,17 @@ import UIKit
     /// The hints over Home that the line's wait may replace: its own, and the start's "Preparing the run…".
     private static var ownHints: [String] { [TrialError.waiting(0).localizedDescription, String(localized: "Preparing the run…")] }
     private var claimedAt = Date()
-    /// The free line's longest run: the gateway ends a lease after 3600 s (Henry 2026-11-30; key runs have no lease) (lease_time_exhausted). Continue goes on
-    /// under a new one.
+    /// The free line's longest run: the gateway ends a lease after 3600 s (lease_time_exhausted).
+    /// Continue goes on under a new one. A key run has a lease too, but the gateway opens it on the run's first model
+    /// call (X-Run-ID) and the app never holds its id: no keep-alive yet, so only model calls keep it open (keyIdle).
     nonisolated static let runLimit: TimeInterval = 60 * 60
     /// When this run's free-line lease runs out (nil: no lease, a key run).
     var leaseEnds: Date? { lease == nil ? nil : claimedAt.addingTimeInterval(Self.runLimit) }
+    /// The gateway's idle end for a key run's lease (paid_idle_seconds): with no model call this long, the run is closed
+    /// and Continue goes on under a new run. Mirrors the server; the app sets no limit of its own.
+    nonisolated static let keyIdle: TimeInterval = 60 * 60
+    /// keyIdle while a key run is under way, else nil (RunSession.reminders warns before it).
+    var keyRunIdle: TimeInterval? { keyRun == nil ? nil : Self.keyIdle }
     private var holding = false, heldEnd: RunEnd?, holds = 0  // hold(): the ended run's line, kept for one more call
     private var leaseLost = false  // the server ended our lease (idle, time, admin): the run did not end itself
     private var lostReason: String?  // its reason, from the keep-alive
@@ -338,7 +346,12 @@ import UIKit
     }
 
     /// A model call was refused because the server ended this run's lease: the run has to stop.
-    func runEnded() { if lease != nil, !holding { leaseLost = true } }  // held: the run already ended its own way
+    /// `reason`: the server's (lease_time_exhausted, lease_interrupted, ...), sent as run_end `error` (RunEnd.lost).
+    func runEnded(_ reason: String? = nil) {
+        guard lease != nil, !holding else { return }  // held: the run already ended its own way
+        leaseLost = true
+        if lostReason == nil { lostReason = reason }
+    }
 
     /// The server no longer knows this install's token (401): forget it, so the next request enrolls again
     /// (App Attest) instead of being refused with it every time. A run under way ends: its lease came with that token.
@@ -348,7 +361,7 @@ import UIKit
         DebugLog.write("trial: device token refused (\(region?.rawValue ?? "-")); enrolling again")
         Keychain.set("", for: Self.tokenAccount(region))
         jevTicketCache = nil
-        runEnded()
+        runEnded("token_refused")
     }
 
     /// Settings › Diagnostics: can the line be reached? Asks its status only, never takes a run.
@@ -376,7 +389,7 @@ import UIKit
         Self.leftover = nil
         guard let token else { return }  // refused (401): nothing to release it with, it idles out on the server
         var runEnd = ended ?? RunEnd(reason: .other, stage: .running)
-        if leaseLost, runEnd.reason != .done { runEnd.reason = .leaseLost }
+        if leaseLost, runEnd.reason != .done { runEnd.lost(lostReason) }
         let held = Date().timeIntervalSince(claimedAt), id = String(lease.id.prefix(8))
         var background = UIBackgroundTaskIdentifier.invalid
         background = UIApplication.shared.beginBackgroundTask(withName: "trial-release") {
@@ -436,7 +449,7 @@ import UIKit
     /// for the next try; anything else is final (the gateway's idle timeout ends it all the same).
     func releaseLeftover(send: ((Leftover) async -> Error?)? = nil) async {
         guard lease == nil, keyRun == nil, let left = Self.leftover else { return }
-        let runEnd = RunEnd(reason: .appRestart, stage: .running)
+        let runEnd = RunEnd.restart(RunBeat.last())
         // in the region it was taken in (none on record: from before regions, the plain origin)
         let region = left.region.flatMap(GatewayRegion.init), origin = GatewayRouter.shared.origin(for: region)
         if let run = left.keyRun {
@@ -632,7 +645,8 @@ import UIKit
 
     /// `origin`: a call that belongs to one region (its lease, its enrollment); else the region in use now.
     private func call<T: Decodable>(_ method: String, _ path: String, token: String? = nil, origin: String? = nil,
-                                    leaseToken: String? = nil, body: [String: Any]? = nil, gzip: Data? = nil) async throws -> T {
+                                    leaseToken: String? = nil, body: [String: Any]? = nil, gzip: Data? = nil,
+                                    wav: Data? = nil, timeout: TimeInterval? = nil) async throws -> T {
         guard let url = URL(string: (origin ?? Self.liveOrigin) + path) else { throw TrialError.unavailable }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -650,19 +664,37 @@ import UIKit
             request.setValue("application/gzip", forHTTPHeaderField: "Content-Type")
             request.httpBody = gzip
         }
+        if let wav {
+            request.setValue("audio/wav", forHTTPHeaderField: "Content-Type")
+            request.httpBody = wav
+        }
+        if let timeout { request.timeoutInterval = timeout }
         lastRefusal = nil  // a refusal of an earlier call (e.g. a 404 of an optional endpoint) is not this one's
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            if code == 401 { throw token == nil ? TrialError.unavailable : TrialError.unenrolled }  // a token it doesn't know
-            // Client contract: 503 "busy" is final; "waiting", an unknown status or none means ask again later.
-            let hint = try? JSONDecoder().decode(Hint.self, from: data)
-            if code == 503, hint?.status != "busy" { throw TrialError.waiting(hint?.retry_after_ms ?? 2000) }
-            lastRefusal = "HTTP \(code) \(hint?.reason ?? "-")"  // the exact cause, for the log; users see TrialError
-            throw TrialError.refused(status: code, reason: hint?.reason)
+            let error = Self.refusal(code: code, data: data, token: token != nil)
+            switch error {
+            case .unavailable, .unenrolled, .waiting: break
+            default:  // the exact cause, for the log; users see TrialError
+                let reason = (try? JSONDecoder().decode(Hint.self, from: data))?.reason
+                lastRefusal = "HTTP \(code) \(reason ?? "-")"
+            }
+            throw error
         }
         if T.self == Empty.self, let empty = Empty() as? T { return empty }
         return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// What a refused call (`code` not 2xx) throws. A Manina AI key refused (chat, voice, title, optimize) keeps its own
+    /// text, not "busy" or "not enrolled"; a 401 is a token the server doesn't know (`token`: one was sent); 503
+    /// "busy" is final, while "waiting", an unknown status or none means ask again later.
+    nonisolated static func refusal(code: Int, data: Data, token: Bool) -> TrialError {
+        let hint = try? JSONDecoder().decode(Hint.self, from: data)
+        if let refused = TrialError.key(hint?.reason) { return refused }
+        if code == 401 { return token ? .unenrolled : .unavailable }
+        if code == 503, hint?.status != "busy" { return .waiting(hint?.retry_after_ms ?? 2000) }
+        return .refused(status: code, reason: hint?.reason)
     }
 }
 
@@ -699,6 +731,56 @@ extension Trial {
             }
         }
         throw TrialError.unavailable
+    }
+}
+
+/// The chat that plans an intent before a run (IntentChat): text only, no lease.
+///   POST /trial/chat  {"system", "messages": [{"role": "user" | "assistant", "content"}]} -> {"text"}
+/// The Manina AI key when one is on (it pays), else the install's own token (enrolled first if it never was).
+extension Trial {
+    func chat(system: String, messages: [[String: String]], image: Data? = nil) async throws -> String {
+        guard Self.available else { throw TrialError.unavailable }
+        struct Reply: Decodable { let text: String }
+        let auth = keyed ? key : try await enrolledToken()
+        // a picture rides on the newest user message (a JPEG, ChatImages); the line answers it with a model that sees
+        var turns: [[String: Any]] = messages
+        if let image, let last = messages.last, last["role"] == "user" {
+            turns[turns.count - 1]["content"] = [
+                ["type": "text", "text": last["content"] ?? ""],
+                ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + image.base64EncodedString()]],
+            ] as [[String: Any]]
+        }
+        do {
+            let reply: Reply = try await call("POST", "/trial/chat", token: auth, body: ["system": system, "messages": turns])
+            return reply.text
+        } catch let error as URLError {
+            DebugLog.write("trial: chat did not reach the line: \(error.code.rawValue)")
+            throw TrialError.offline
+        }
+    }
+}
+
+/// What was said, and a few words naming a chat, a run or an intent: the line's two small helpers, no lease.
+///   POST /trial/voice  (one WAV clip, 16 kHz mono) -> {"text"}: Chinese and English kept as spoken
+///   POST /trial/title  {"text", "kind": "chat" | "run" | "intent"} -> {"title"}
+/// Callers as `chat`. Any failure is the caller's cue to fall back (the iPhone's own recognizer, the first
+/// words as the title): nobody is stopped by these.
+extension Trial {
+    func hear(wav: Data) async throws -> String {
+        guard Self.available else { throw TrialError.unavailable }
+        struct Reply: Decodable { let text: String }
+        let auth = keyed ? key : try await enrolledToken()
+        let reply: Reply = try await call("POST", "/trial/voice", token: auth, wav: wav, timeout: 20)
+        return reply.text
+    }
+
+    func title(_ text: String, kind: String) async throws -> String {
+        guard Self.available else { throw TrialError.unavailable }
+        struct Reply: Decodable { let title: String }
+        let auth = keyed ? key : try await enrolledToken()
+        let reply: Reply = try await call("POST", "/trial/title", token: auth, body: ["text": String(text.prefix(4000)), "kind": kind],
+                                          timeout: 12)
+        return reply.title
     }
 }
 
@@ -756,17 +838,69 @@ struct RunEnd: Equatable {
             // a guard gave up on moves that kept being held back (StuckGuard, PingPongGuard): stuck, not the model
             else if why.hasPrefix(AgentLoop.stallReason) || why == TouchCheck.reason || why.hasPrefix("stuck:") { reason = .stall }
             else if why == AgentLoop.stepLimitReason { reason = .stepLimit }
+            else if why == AgentLoop.openStuckReason { reason = .stall }  // the iPhone stayed in an app: error open_stuck
+            else if why == AgentLoop.noPinyinReason { reason = .stall }  // no Pinyin keyboard reached: error no_pinyin
             else if [.board, .cable, .pointer].contains(where: { Recovery.matches(why, $0) }) { reason = .boardLost }
-            else if why == BlindError().reason || why == LinkCheck.reason
-                        || ([.locked, .hotspot, .mirroring, .frames] as [Recovery.Part]).contains(where: { Recovery.matches(why, $0) }) {
-                reason = .blindMirroring
-            } else { reason = .modelFail }  // the model itself said fail
+            // no frame after the action (FrameLag) is blind too: it read as the model's fail (1.0.18)
+            else if Self.lostPart(why) != nil { reason = .blindMirroring }
+            else { reason = .modelFail }  // the model itself said fail
         case "error": reason = .modelError
         default: reason = .other
         }
         self.init(reason: reason, stage: .running, outcome: "\(Outcome(last: last, running: false))", steps: moves,
                   calls: calls, firmware: firmware)
         unchangedMax = Self.longestUnchanged(trace)
+        if [.blindMirroring, .boardLost].contains(reason) {
+            error = Self.lostPart(why)
+            if error == "blind", let cause = trace.last?["cause"]?.str { error = cause }  // which bare path (BlindError.cause)
+            if trace.last?["cause"]?.str == UsbAsleep.cause { error = UsbAsleep.cause }  // "locked" by its words, but the USB slept
+        }
+        if error == nil, last == "fail" { error = trace.last?["cause"]?.str }  // e.g. spaces_eaten (SpaceCheck)
+    }
+
+    /// The server ended the lease under the run: `lease_lost`, with the server's reason as `error` (a word the
+    /// gateway keeps), so a free run that reached its time limit (`lease_time_exhausted`: the user was told and can
+    /// Continue) is told apart from a lease lost to an outage or a refused token. The run's own error goes.
+    mutating func lost(_ why: String?) {
+        reason = .leaseLost
+        let word = (why ?? "").lowercased().replacingOccurrences(of: " ", with: "_")
+        error = word.range(of: #"^[a-z][a-z0-9_]{0,23}$"#, options: .regularExpression) != nil ? word : "unknown"
+    }
+
+    /// The run of a process that ended mid-run, given back at the next launch: how it ended (RunBeat) as `error`, the
+    /// memory left at its last beat as `step`.
+    static func restart(_ last: (beat: RunBeat.Beat?, quit: Bool)) -> RunEnd {
+        var end = RunEnd(reason: .appRestart, stage: .running)
+        end.error = RunBeat.kind(last.beat, quit: last.quit)
+        end.step = RunBeat.memory(last.beat)
+        return end
+    }
+
+    /// The board's network on a blind or board end, sent as `step`: `ap` (its own hotspot), `lan` (the home Wi-Fi) or
+    /// `phone_hotspot` (this iPhone's Personal Hotspot). One `hotspot` word had covered all three: the iPhone leaving
+    /// the board's Wi-Fi and the board leaving the router are different fixes.
+    mutating func note(network mode: String?) {
+        guard let mode, stage == .running, [.blindMirroring, .boardLost].contains(reason) else { return }
+        if step == nil { step = mode }
+        if mode == "phone_hotspot", error == "hotspot" || error == "lan_wifi" { error = "phone_hotspot" }
+    }
+
+    /// The part a blind or board end lost, as run_end `error`: which one went (the reason alone said only "blind").
+    /// `hotspot`: the iPhone left the board's own Wi-Fi; `lan_wifi`: the board (on the home Wi-Fi) left the router.
+    static func lostPart(_ why: String) -> String? {
+        if why.hasPrefix(FrameLag.reasonStart) { return "frame_lag" }
+        if why == FrameLag.frozenReason { return FrameLag.frozenCause }
+        if why == FrameLag.elsewhereReason { return FrameLag.elsewhereCause }
+        if why == ProtectedScreen.reason { return ProtectedScreen.cause }
+        if why == BlackStall.reason { return BlackStall.cause }
+        if why == LinkCheck.reason { return "link_check" }
+        if why == AgentLoop.turningReason || why == AppModel.rotatedReason { return "rotated" }
+        if why == FrameTurn.reason { return "frame_rotated" }
+        if Recovery.matches(why, .hotspot, lan: true) { return "lan_wifi" }
+        let parts: [(Recovery.Part, String)] = [(.locked, "locked"), (.hotspot, "hotspot"), (.mirroring, "mirroring"),
+                                                (.frames, "frames"), (.board, "board"), (.cable, "cable"), (.pointer, "pointer")]
+        if let part = parts.first(where: { Recovery.matches(why, $0.0) }) { return part.1 }
+        return why == BlindError().reason ? "blind" : nil
     }
 
     /// Gestures in a row the screen showed no change after; other records (holds, notes) don't break the run.
@@ -784,10 +918,25 @@ struct RunEnd: Equatable {
         return "\(info?["CFBundleShortVersionString"] as? String ?? "0") (\(info?["CFBundleVersion"] as? String ?? "0"))"
     }
 
+    /// Where this install came from, so the line can tell App Store runs from TestFlight ones by day.
+    static var channel: String {
+        #if DEBUG
+        return "dev"
+        #else
+        // a build from Xcode also has a sandbox receipt; only it carries its provisioning profile
+        if Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil { return "dev" }
+        switch Bundle.main.appStoreReceiptURL?.lastPathComponent {
+        case "receipt": return "appstore"
+        case "sandboxReceipt": return "testflight"
+        default: return "dev"
+        }
+        #endif
+    }
+
     var json: [String: Any] {
         var body: [String: Any] = ["outcome": outcome, "reason": reason.rawValue, "stage": stage.rawValue,
                                    "steps": min(max(steps, 0), 10_000), "calls": min(max(calls, 0), 10_000),
-                                   "app_version": Self.appVersion]
+                                   "app_version": Self.appVersion, "channel": Self.channel]
         if let firmware { body["fw"] = firmware }
         if let step { body["step"] = step }
         if let error { body["error"] = error }
@@ -805,6 +954,7 @@ enum TrialError: LocalizedError {
     case busy, usedUp, usedUpToday, cooldown, unavailable, unsupported, runsOnly
     case offline  // the request did not reach the line (no network, or the connection dropped on the way)
     case keyRefused, keyEmpty  // a Manina AI key the server doesn't accept / whose plan has nothing left
+    case keyLimit  // the key's own spending limit is reached (the plan may still have balance)
     case unenrolled  // 401: the server doesn't know this install's token; enroll again
     case waiting(Int)  // milliseconds until asking again
 
@@ -819,10 +969,20 @@ enum TrialError: LocalizedError {
         }
     }
 
+    /// The gateway's refusal of a Manina AI key, by its reason: key_invalid (401), key_balance / key_limit (402).
+    nonisolated static func key(_ reason: String?) -> TrialError? {
+        switch reason {
+        case "key_invalid": return .keyRefused
+        case "key_balance": return .keyEmpty
+        case "key_limit": return .keyLimit
+        default: return nil
+        }
+    }
+
     /// Not the line's side (used up, a few seconds between runs, this phone or build): shown as is, never as busy.
     var ownText: Bool {
         switch self {
-        case .usedUp, .usedUpToday, .cooldown, .unsupported, .runsOnly, .keyRefused, .keyEmpty, .offline: return true
+        case .usedUp, .usedUpToday, .cooldown, .unsupported, .runsOnly, .keyRefused, .keyEmpty, .keyLimit, .offline: return true
         default: return false
         }
     }
@@ -838,6 +998,7 @@ enum TrialError: LocalizedError {
         case .unsupported: return String(localized: "Manina AI Free needs the App Store version on a real iPhone.")
         case .keyRefused: return String(localized: "This Manina AI key isn't accepted. Check it in Settings › Model, or remove it to use the free runs.")
         case .keyEmpty: return String(localized: "This Manina AI key has no balance left. Remove it to use the free runs, or add your own model.")
+        case .keyLimit: return String(localized: "This Manina AI key reached its spending limit. Raise the key's limit on manina.ai, or turn the key off to use the free runs.")
         case .runsOnly: return String(localized: "Manina AI Free only runs tasks. Use your own model for tests and intent analysis.")
         case .offline: return String(localized: "Couldn't reach Manina AI Free. Check the internet connection and try again.")
         }

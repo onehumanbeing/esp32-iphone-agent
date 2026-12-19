@@ -3,6 +3,33 @@ import XCTest
 
 /// Chats: earlier turns as prompt text, "continue", and the summary a stopped run leaves.
 @MainActor final class ChatTests: XCTestCase {
+    /// The words are heard in the iPhone's first language, and the planner is told that language.
+    func testTheUsersLanguageIsTheIPhonesFirstOne() {
+        XCTAssertEqual(Dictation.locale("en-US"), "en-US")
+        XCTAssertEqual(Dictation.locale("zh-Hans-CN"), "zh-CN")
+        XCTAssertEqual(Dictation.locale("zh-Hant-TW"), "zh-Hant-TW")
+        XCTAssertEqual(Dictation.locale(nil), "en-US")
+        // an English iPhone with Chinese second in the list is English
+        XCTAssertEqual(Dictation.recognizer(languages: ["en-US", "zh-Hans-CN"])?.locale.identifier.prefix(2), "en")
+        XCTAssertTrue(IntentChat.system(name: "Manina", phone: "en-US").contains("iPhone's language (en-US)"))
+    }
+
+    /// The planner is told the language of the newest words, so Chinese saved intents do not turn an English chat Chinese.
+    func testThePlannerIsToldTheLanguageOfTheNewestWords() {
+        XCTAssertEqual(IntentChat.language("Check the weather in Tokyo and save it to a new note"), "English")
+        XCTAssertEqual(IntentChat.language("打开计算器算一下七乘以八"), "Chinese")
+        XCTAssertNil(IntentChat.language("ok"))
+        XCTAssertTrue(IntentChat.system(name: "Manina", writes: "English").contains("newest message is in English"))
+    }
+
+    /// A saved intent is not reused for words with a number it does not have.
+    func testASavedIntentWithOtherNumbersIsAnotherTask() {
+        let saved = SavedTask(name: "计算器算 12×3", prompt: "打开计算器，输入 12 乘以 3，读出结果")
+        XCTAssertTrue(IntentChat.differs("打开计算器算一下 7 乘以 8", from: saved))
+        XCTAssertFalse(IntentChat.differs("再算一次 12 乘 3", from: saved))
+        XCTAssertFalse(IntentChat.differs("run the calculator one", from: saved))
+    }
+
     func testEarlierTurnsBecomePromptText() {
         let turns = [ChatTurn(ask: "Read my Bilibili favorites", run: "r1", outcome: "done", answer: "3 titles",
                               items: ["A", "B", "C"])]
@@ -42,6 +69,35 @@ import XCTest
         XCTAssertEqual(ThreadStore(folder: folder).current.turns.map(\.ask), ["a"])
         store.newChat()
         XCTAssertTrue(store.current.turns.isEmpty)
+    }
+
+    @MainActor func testALongAskGetsANameAndAShortOneKeepsItsWords() async {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = ThreadStore(folder: folder)
+        var asked: [String] = []
+        store.namer = { _, kind in asked.append(kind); return kind == "chat" ? "Lunch prices" : "Compare lunch" }
+        let long = "open the food app and compare the price of three lunches near me"
+        store.append(ChatTurn(ask: long, run: "r1", outcome: "done", answer: "ok"))
+        store.append(ChatTurn(ask: "again", run: "r2", outcome: "done", answer: "ok"))
+        for _ in 0..<20 where store.current.turns.first?.title == nil || store.current.title == nil { await Task.yield() }
+        XCTAssertEqual(asked.sorted(), ["chat", "run"])  // "again" is a title already
+        XCTAssertEqual(store.current.turns.map(\.title), ["Compare lunch", nil])
+        XCTAssertEqual(ThreadStore.title(ThreadStore(folder: folder).current), "Lunch prices")
+        // no name (no line, offline): the first words, as before
+        let plain = ThreadStore(folder: folder.appendingPathComponent("b"))
+        plain.namer = { _, _ in nil }
+        plain.append(ChatTurn(ask: long, run: "r", outcome: "done", answer: "ok"))
+        await Task.yield()
+        XCTAssertEqual(ThreadStore.title(plain.current), long)
+    }
+
+    func testWhatARunSaysBack() {
+        var turn = ChatTurn(ask: "find it", run: "r", outcome: "done", answer: "Done: find it")
+        XCTAssertNil(turn.said)  // only repeats the task
+        XCTAssertEqual(RunReply.text(turn), "")
+        turn.answer = "It is 12 yuan"
+        turn.items = ["a", "b"]
+        XCTAssertEqual(RunReply.text(turn), "It is 12 yuan\n1. a\n2. b")
     }
 
     func testTheChatGoesIntoBothPrompts() async {

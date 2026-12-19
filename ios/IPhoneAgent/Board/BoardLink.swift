@@ -13,12 +13,16 @@ import Foundation
     @Published private(set) var state: CBManagerState = .unknown
     @Published private(set) var found: [Found] = []
     @Published private(set) var scanning = false
+    private(set) var scanStarted = 0.0  // now() when the last scan began (BoardPick.sole waits for others to show)
     @Published private(set) var connected = false  // subscribed and ready for commands
     @Published private(set) var connecting = false
     @Published private(set) var linking = false    // connected over the air, pairing / subscribing
     @Published private(set) var pairedID: UUID?
     @Published private(set) var name = ""
-    @Published private(set) var status: BoardStatus?
+    @Published private(set) var status: BoardStatus? { didSet { if let status { lastStatus = status } } }
+    /// The last status the board sent, kept when `status` is dropped with a wireless board's link: a run that ends
+    /// because the board went away still says which firmware and input link it was on (run_end `fw`, `transport`).
+    private(set) var lastStatus: BoardStatus?
     @Published private(set) var net: NetConfig?
     @Published private(set) var lastError = ""
     @Published private(set) var pairingLost = false  // iOS and the board disagree about their bond: see forgetBoard
@@ -113,6 +117,7 @@ import Foundation
         found = []
         lastError = ""
         scanning = true
+        scanStarted = now()
         central.scanForPeripherals(withServices: [BoardUUID.service], options: nil)
         log("BLE scanning for board service")
         scanDeadline?.cancel()
@@ -137,7 +142,7 @@ import Foundation
 
     /// Connect to a board and remember it; reading `net` then triggers the iOS pairing prompt.
     func pair(_ id: UUID) {
-        if id != pairedID { status = nil; wirelessBoardID = nil }
+        if id != pairedID { status = nil; lastStatus = nil; wirelessBoardID = nil }
         if mock { return mockPair(id) }
         stopScan()
         pairedID = id
@@ -167,6 +172,7 @@ import Foundation
         if let previous { central?.cancelPeripheralConnection(previous) }
         pairedID = nil
         status = nil
+        lastStatus = nil
         wirelessBoardID = nil
         signalStrength = nil
         UserDefaults.standard.removeObject(forKey: Self.pairedKey)
@@ -181,7 +187,7 @@ import Foundation
 
     private func discovered(_ p: CBPeripheral, name: String, rssi: Int) {
         candidates[p.identifier] = p
-        if rssi < 0 { signalStrength = rssi }
+        if rssi < 0, p.identifier == pairedID { signalStrength = rssi }  // another board's signal is not ours
         let item = Found(id: p.identifier, name: name, rssi: rssi)
         if let i = found.firstIndex(where: { $0.id == item.id }) { found[i] = item } else { found.append(item) }
         log("BLE found \(name), RSSI \(rssi)")
@@ -602,5 +608,27 @@ enum BoardName {
     nonisolated static func seen(_ name: String) {
         guard let family = family(name), family != UserDefaults.standard.string(forKey: key) else { return }
         UserDefaults.standard.set(family, forKey: key)
+    }
+}
+
+/// Which board to pair when several are nearby. Boards show up one by one as the scan hears them, and one already
+/// connected to this iPhone (as its keyboard, from an earlier pairing) is listed the moment the scan starts: pairing
+/// "the only one found" at once paired whichever came first, not necessarily the one the user meant.
+enum BoardPick {
+    /// Seconds a scan listens before a lone board counts as the only one nearby.
+    static let settle = 4.0
+
+    /// Nearest first (strongest signal); a board whose signal is not known yet (0) last.
+    static func ordered(_ found: [BoardLink.Found]) -> [BoardLink.Found] {
+        found.enumerated().sorted { a, b in
+            let (x, y) = (a.element.rssi < 0 ? a.element.rssi : Int.min, b.element.rssi < 0 ? b.element.rssi : Int.min)
+            return x != y ? x > y : a.offset < b.offset
+        }.map(\.element)
+    }
+
+    /// The board to pair without asking: the only one found once the scan has listened `settle` seconds. nil while
+    /// others may still show up, and when there are several (the user picks one by name).
+    static func sole(_ found: [BoardLink.Found], scanAge: Double) -> BoardLink.Found? {
+        found.count == 1 && scanAge >= settle ? found.first : nil
     }
 }

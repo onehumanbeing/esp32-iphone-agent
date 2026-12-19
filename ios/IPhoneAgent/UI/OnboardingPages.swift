@@ -1,48 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// 0 · Welcome: the character wakes up and says hello. The risks were accepted on the first-launch sheet
-/// (Agree and Continue); after Not Now there, the button here is the acceptance (Accept and Get Started).
-struct WelcomePage: View {
-    var accepted: Bool
-    let wireless: Bool
-    var boardQuestion: BoardQuestionPanel?  // first launch only
-    @State private var awake = false
-
-    var body: some View {
-        VStack(spacing: Space.xl) {
-            PageHeader(mood: awake ? .idle : .sleeping, title: "Hi, I'm \(AppName.current)",
-                       message: wireless
-                           ? "Tell me a task and I'll do it on this iPhone: I see the screen through Screen Mirroring and control the pointer."
-                           : "Tell me a task and I'll do it on this iPhone: I see the screen through Screen Mirroring and tap with a USB mouse.")
-            if let boardQuestion { boardQuestion }
-            Panel {
-                if accepted {
-                    DisclosureGroup {
-                        Text(Disclaimer.text).font(.footnote).foregroundStyle(.secondary).padding(.top, Space.s)
-                    } label: {
-                        Label("Understand the risks", systemImage: "exclamationmark.shield").font(.body.weight(.semibold))
-                    }
-                } else {
-                    Label("Understand the risks", systemImage: "exclamationmark.shield").font(.body.weight(.semibold))
-                    Text(Disclaimer.text).font(.footnote).foregroundStyle(.secondary).padding(.top, Space.s)
-                }
-            }
-        }
-        .task {
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            awake = true
-        }
-    }
-}
-
 enum Disclaimer {
     static var text: LocalizedStringKey {
         "\(AppName.current) is experimental software that controls this iPhone on its own. It can tap the wrong thing, send messages, change settings, buy things or delete data. Watch it while it runs and stop it if anything looks wrong. Screenshots of your screen are sent to the model endpoint you choose. You use it at your own risk; the authors accept no liability for any loss or damage."
     }
 }
 
-/// 1 · Connect the board: Bluetooth permission, scan, pair (automatically when only one board is found).
+/// 1 · Connect the board: Bluetooth permission, scan, pair (automatically only when one board is found once the scan has
+/// listened a few seconds; several: the user picks one by name, nearest first).
 struct ConnectPage: View {
     @ObservedObject var board: BoardLink
     @Binding var toBluetooth: Bool  // switched to Bluetooth on this page: BluetoothSteps instead of the offer
@@ -53,7 +19,7 @@ struct ConnectPage: View {
     var body: some View {
         VStack(spacing: Space.xl) {
             PageHeader(mood: board.connected ? .success : board.scanning ? .listening : .sleeping,
-                       title: wireless ? "Connect the board" : "Plug Me In",
+                       title: "Connect the board",
                        message: board.status?.isWirelessHID == true
                            ? "Keep the Bluetooth board powered on and near this iPhone."
                            : wireless
@@ -84,12 +50,20 @@ struct ConnectPage: View {
         .onAppear { board.scan(); autoPair() }
         .onValueChange(of: board.state) { _, s in if s == .poweredOn { board.scan() } }
         .onValueChange(of: board.found) { autoPair() }
+        // a lone board is paired once the scan has listened long enough for others to show (BoardPick.sole)
+        .task(id: board.found.map(\.id)) {
+            let wait = BoardPick.settle - (now() - board.scanStarted)
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
+            autoPair()
+        }
         .task(id: board.connected) { stuck = false; stuck = await BoardRepairHint.wait(connected: board.connected) }
     }
 
-    /// Only one board nearby: pair it without asking.
+    /// Only one board nearby, after the scan listened `BoardPick.settle` s: pair it without asking. Never one of several.
     private func autoPair() {
-        if board.found.count == 1, board.pairedID == nil, let f = board.found.first { board.pair(f.id) }
+        guard board.pairedID == nil, !board.connected, !board.connecting, !board.linking,
+              let f = BoardPick.sole(board.found, scanAge: now() - board.scanStarted) else { return }
+        board.pair(f.id)
     }
 
     /// Not connected → Found → Pairing → Connected. A paired board reconnects by itself when it is plugged in.
@@ -103,11 +77,16 @@ struct ConnectPage: View {
         } else if board.pairedID == nil, board.found.count == 1, let f = board.found.first {
             CheckRow(title: "Found \(f.name)", done: false, active: true, waiting: true)
         } else if !board.found.isEmpty {
-            ForEach(board.found) { f in
+            if board.found.count > 1 {
+                Text("Several boards are nearby. Pick yours by the name on its label; the nearest is first.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(BoardPick.ordered(board.found)) { f in
                 Button { board.pair(f.id) } label: {
                     HStack {
                         Text("Pair \(f.name)").lineLimit(1)
                         Spacer()
+                        SignalBars(rssi: f.rssi)
                         Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                     }
                     .padding(.vertical, Space.s)
@@ -299,13 +278,15 @@ struct SeePage: View {
     var body: some View {
         VStack(spacing: Space.xl) {
             PageHeader(mood: streaming || app.onDeviceCapture ? .success : (app.join.busy || app.lanJoin.busy || joined) ? .listening : failure != nil ? .failure : .idle,
-                       title: "Let Me See the Screen",
+                       title: "Set up screen sharing",
                        message: app.onDeviceCapture
                            ? "This iPhone records its own screen, so no Wi-Fi or Screen Mirroring is needed."
                            : lanChoice
                            ? "Screen Mirroring goes to the board over your Wi-Fi network."
                            : "Screen Mirroring goes to the board over its own Wi-Fi.")
             if CaptureBackend.onDeviceAvailable {
+                VStack(alignment: .trailing, spacing: Space.xs) {  // the tag sits over the right segment, Screen Recording
+                RecommendedTag()
                 Picker("Screen Source", selection: Binding(get: { app.captureBackend }, set: { app.setCaptureBackend($0) })) {
                     Text("Screen Mirroring").tag(CaptureBackend.airPlay)
                     Text("Screen Recording").tag(CaptureBackend.onDevice)
@@ -313,6 +294,7 @@ struct SeePage: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .accessibilityIdentifier("setup-capture-backend")
+                }
             }
             if app.onDeviceCapture {
                 Label("This iPhone records its own screen while a task, a demonstration or a calibration runs: iOS asks each time and shows that it is recording. The board only moves the pointer; no Wi-Fi or Screen Mirroring is needed.",
@@ -467,7 +449,7 @@ struct ActPage: View {
     var body: some View {
         VStack(spacing: Space.xl) {
             PageHeader(mood: calibrated ? .success : calibrator.busy ? .acting : .idle,
-                       title: "Let Me Use the Pointer",
+                       title: "Set up the pointer",
                        message: wireless
                            ? "The board works as a Bluetooth mouse. iOS shows its pointer only when AssistiveTouch is on."
                            : "The board works as a USB mouse. iOS shows its pointer only when AssistiveTouch is on.")
@@ -563,10 +545,16 @@ struct BrainPage: View {
     @ObservedObject var app: AppModel
     @ObservedObject var settings: Settings
 
+    let needsTrialTest: Bool
+    @State private var showOptions = false
+
+    private var trialSetup: Bool { !settings.onboarded && settings.provider == .handsyTrial }
+    private var result: Bool? { needsTrialTest ? nil : app.modelOK }
+
     var body: some View {
         VStack(spacing: Space.xl) {
-            PageHeader(mood: app.modelOK == true ? .success : app.modelOK == false ? .failure : .thinking,
-                       title: "Give Me a Brain", message: message)
+            PageHeader(mood: result == true ? .success : result == false ? .failure : .thinking,
+                       title: trialSetup ? "Test the connection" : "Choose a model", message: message)
             if MockMode.on {
                 Panel {
                     Label("Demo data simulates the model.", systemImage: "theatermasks")
@@ -576,17 +564,29 @@ struct BrainPage: View {
                         SendConsentCard(settings: settings, model: pending.model, jev: pending.jev)
                     }
                 }
+            } else if trialSetup {
+                let pending = settings.pendingConsent
+                if !showOptions && (pending.model || pending.jev) {
+                    Panel { SendConsentCard(settings: settings, model: pending.model, jev: pending.jev) }
+                }
+                DisclosureGroup("Model options", isExpanded: $showOptions) {
+                    options
+                }
             } else {
-                ModelFieldsPanel(settings: settings)
-                ToolsEntry()
+                options
             }
             if app.modelTestStarted != nil || app.modelTestSeconds != nil { ModelTestTimingView(app: app) }
         }
     }
 
-    /// The connection result lives in the header (and as a mark on the model row), not in a card of its own.
+    @ViewBuilder private var options: some View {
+        ModelFieldsPanel(settings: settings)
+        ToolsEntry()
+    }
+
     private var message: LocalizedStringKey {
-        switch app.modelOK {
+        switch result {
+        case nil where trialSetup: return "Manina AI is selected. Testing checks availability without starting a task."
         case true?: return "Connected. Try this first: \(IntentStore.note.prompt)"
         case false?: return "\(app.modelError ?? String(localized: "Could not reach the model. Check the URL and key."))"
         case nil: return "Any OpenAI-compatible vision model works. The key stays in this iPhone's Keychain."

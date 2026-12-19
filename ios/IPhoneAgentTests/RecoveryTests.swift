@@ -159,6 +159,43 @@ import XCTest
         XCTAssertFalse(model.prompts[1].contains("connection was lost"))
     }
 
+    /// The picture drops between waitForScreen and the look (a BLE blink right after a check or a restore): the run
+    /// goes back into the Recovery wait and on from the same step. It ended at once with the bare BlindError before.
+    func testABlinkRightAfterTheWaitGoesBackIntoRecoveryInsteadOfEndingTheRun() async {
+        let screen = FakeScreen()
+        let model = FakeModel { _ in "THINK: there\nDO: done ok" }
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: model, planner: nil, trace: nil)
+        var state = Recovery.Link(connected: true, sta: 1, ap: "streaming", frameAt: now())
+        agent.link = { state }
+        var stages: [Recovery.Stage?] = []
+        agent.onRecover = { stage in
+            stages.append(stage)
+            guard stage != nil else { return }
+            state = Recovery.Link(connected: true, sta: 1, ap: "streaming", frameAt: now())
+            screen.live = true
+        }
+        var restored = 0
+        agent.restore = { restored += 1 }
+        // live for the ask's own check and waitForScreen's, gone at the guard before the look and the next two checks
+        // (the loop's and the wait's), then live again once Recovery has shown its stage
+        screen.liveReads = [true, true, false, false, false]
+        await agent.run()
+        XCTAssertEqual(agent.steps.map { $0["action"]?.str }, ["reconnected", "done"])
+        XCTAssertEqual(restored, 1)
+        XCTAssertNotNil(stages.first ?? nil, "Recovery showed a stage")
+    }
+
+    /// A bare BlindError names its code path in run_end, so the daily can tell them apart.
+    func testABareBlindEndSaysWhichPath() async {
+        let model = FakeModel { _ in "THINK: x\nDO: done ok" }
+        let agent = AgentLoop(phone: FakeGestures(), screen: nil, actor: model, planner: nil, trace: nil)
+        await agent.run()
+        XCTAssertEqual(agent.steps.last?["cause"], .str(BlindError.noScreen))
+        let end = RunEnd(steps: agent.steps, moves: 0, calls: 0, firmware: nil)
+        XCTAssertEqual(end.reason, .blindMirroring)
+        XCTAssertEqual(end.json["error"] as? String, "blind_no_screen")
+    }
+
     func testAStaleFrameIsFetchedAgainBeforeTheModelSeesIt() async {
         let screen = FakeScreen()
         screen.stale = true  // the stream broke after the last action; the shown frame is minutes old
@@ -175,6 +212,7 @@ import XCTest
     func testTapsAfterTheFirstInARoundFindThePointerBeforePressing() async {
         let screen = FakeScreen()
         screen.frame = AgentTests.jpeg()
+        screen.freshFrames = [AgentTests.jpeg()]  // a newer frame, still unchanged: the frames are current
         var round = 0
         let model = FakeModel { _ in
             round += 1
@@ -439,21 +477,13 @@ import XCTest
         XCTAssertTrue(JSONSerialization.isValidJSONObject(BoardStatus.analytics(s)))
     }
 
-    func testTypeStatsCountPasteFallbacksByKind() {
+    func testTypeStatsCountOnlySpaces() {
         var t = TypeStats()
-        t.pasted(nil, pinyin: true)
-        t.pasted("x, so \"y\" is on the clipboard instead: Notes is open again and cmd+v was pressed, but the text is not seen: tap", pinyin: false)
-        t.pasted("nothing typed, and the clipboard is not available here", pinyin: false)
-        t.pasted("x, so \"y\" is on the clipboard instead: Notes did not open again: open it", pinyin: true)
-        let p = t.props
-        XCTAssertEqual(p["pinyin_stops"] as? Int, 2)
-        XCTAssertEqual(p["paste_ok"] as? Int, 1)
-        XCTAssertEqual(p["paste_failed"] as? Int, 3)
-        XCTAssertEqual(p["paste_failed_not_seen"] as? Int, 1)
-        XCTAssertEqual(p["paste_failed_no_clipboard"] as? Int, 1)
-        XCTAssertEqual(p["paste_failed_reopen"] as? Int, 1)
-        XCTAssertEqual(TypeStats.reason("something new"), "other")
-        XCTAssertTrue(JSONSerialization.isValidJSONObject(p))
+        t.spacesRetyped = 1
+        t.spacesEaten = 2
+        XCTAssertEqual(t.props["spaces_retyped"] as? Int, 1)
+        XCTAssertEqual(t.props["spaces_eaten"] as? Int, 2)
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(t.props))
     }
 
     func testVideoHealthCountsSinceTheRunStarted() {
@@ -469,5 +499,248 @@ import XCTest
         XCTAssertEqual(p["decode_errors_bg"] as? Int, 1)
         XCTAssertEqual(p["video_frozen"] as? Int, 1)
         XCTAssertEqual(p["mirror_reconnect_asked"] as? Int, 1)
+    }
+}
+
+/// A screen the app in front hides from Screen Mirroring comes back pure black: the user is asked with what it is,
+/// once, instead of the model waiting on a "stalled" video.
+@MainActor final class ProtectedScreenTests: XCTestCase {
+    override func setUp() { super.setUp(); ProtectedScreen.wait = 0.3; WaitFor.plainMost = 0.6 }
+    override func tearDown() { ProtectedScreen.wait = 8; WaitFor.plainMost = WaitFor.most; super.tearDown() }
+
+    /// A 60 x 130 frame of one gray; `dot`: a small gray disc (the pointer); `band`: a white row of text from 40-48%.
+    static func jpeg(gray: CGFloat, dot: Bool = false, band: Bool = false) -> Data {
+        let ctx = CGContext(data: nil, width: 60, height: 130, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(gray: gray, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: 60, height: 130))
+        if dot { ctx.setFillColor(CGColor(gray: 0.15, alpha: 1)); ctx.fillEllipse(in: CGRect(x: 28, y: 60, width: 4, height: 4)) }
+        if band { ctx.setFillColor(CGColor(gray: 1, alpha: 1)); ctx.fill(CGRect(x: 4, y: 68, width: 52, height: 10)) }
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        CGImageDestinationFinalize(dest)
+        return out as Data
+    }
+
+    func testOnlyAnAllBlackScreenCounts() {
+        XCTAssertTrue(Vision.black(Self.jpeg(gray: 0)))
+        XCTAssertTrue(Vision.black(Self.jpeg(gray: 0, dot: true)), "the pointer's disc may stay on it")
+        XCTAssertFalse(Vision.black(Self.jpeg(gray: 0, band: true)), "a dark page with something on it")
+        XCTAssertFalse(Vision.black(Self.jpeg(gray: 0.5)))
+        XCTAssertFalse(Vision.black(nil))
+        XCTAssertFalse(Vision.black(Data([0xff, 0xd8])), "no picture: can't tell")
+    }
+
+    func testABlackScreenAsksTheUserOnceWithWhatItIs() async {
+        let screen = FakeScreen(), phone = FakeGestures()
+        screen.frame = Self.jpeg(gray: 0)
+        let model = FakeModel { _ in "THINK: try\nDO: tap 500 500" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil, maxStalls: 4)
+        var asked: [String] = []
+        agent.onHelp = { reason in asked.append(reason); return asked.count == 1 ? .resume : .stop }
+        await agent.run()
+        let fails = agent.steps.filter { $0["action"]?.str == "fail" }
+        XCTAssertEqual(fails.first?["reason"]?.str, ProtectedScreen.reason)
+        XCTAssertEqual(fails.first?["message"]?.str, ProtectedScreen.message)
+        XCTAssertEqual(fails.filter { $0["reason"]?.str == ProtectedScreen.reason }.count, 1, "asked once while it stays black")
+        XCTAssertEqual(phone.taps.count > 1, true, "Continue lets the model go on")
+        let after = model.prompts.dropFirst().last ?? ""
+        XCTAssertTrue(after.contains(ProtectedScreen.note), "the model is told why it is black")
+        XCTAssertFalse(after.contains(AgentLoop.staleNote), "and not to wait for the video")
+        let trace = Array(agent.steps.prefix { $0["reason"]?.str != ProtectedScreen.reason }) + [fails[0]]
+        let end = RunEnd(steps: trace, moves: 1, calls: 1, firmware: nil)
+        XCTAssertEqual(end.reason, .blindMirroring)
+        XCTAssertEqual(end.error, ProtectedScreen.cause)
+    }
+
+    func testAScreenThatTurnsFromBlackIsNotAsked() async {
+        let screen = FakeScreen()
+        screen.frame = Self.jpeg(gray: 0)
+        var taps = 0
+        let phone = FakeGestures()
+        phone.onTap = { taps += 1 }
+        let model = FakeModel { n in n >= 3 ? "THINK: there\nDO: done ok" : "THINK: open\nDO: tap 500 500" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil)
+        agent.onHelp = { _ in .stop }
+        Task { try? await Task.sleep(nanoseconds: 100_000_000); screen.frame = Self.jpeg(gray: 0.5) }  // an app opening
+        await agent.run()
+        XCTAssertFalse(agent.steps.contains { $0["reason"]?.str == ProtectedScreen.reason })
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "done")
+    }
+
+    // MARK: a black screen whose frames stopped (BlackStall)
+
+    func testBlackStallIsDueOnlyWhileWaitingForAFrameAfterTheWait() {
+        XCTAssertFalse(BlackStall.due(part: .frames, blackSince: nil, at: 100))
+        XCTAssertFalse(BlackStall.due(part: .frames, blackSince: 100, at: 100.2))
+        XCTAssertTrue(BlackStall.due(part: .frames, blackSince: 100, at: 100.4))
+        XCTAssertFalse(BlackStall.due(part: .mirroring, blackSince: 100, at: 200), "mirroring down is its own part")
+        XCTAssertFalse(BlackStall.due(part: .locked, blackSince: 100, at: 200), "a locked iPhone is asked to unlock")
+        XCTAssertFalse(BlackStall.due(part: nil, blackSince: 100, at: 200))
+    }
+
+    /// The board streams, but no frame newer than the wait ever comes (`.frames`).
+    private func waitingForAFrame(_ screen: FakeScreen) -> AgentLoop {
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: nil, planner: nil, trace: nil)
+        agent.link = { Recovery.Link(connected: true, sta: 1, ap: "streaming", frameAt: 0) }
+        return agent
+    }
+
+    func testABlackScreenWithNoNewFrameEndsNamedAfterTheShortWait() async {
+        let screen = FakeScreen()
+        screen.frame = Self.jpeg(gray: 0)
+        let agent = waitingForAFrame(screen)
+        let started = now()
+        do {
+            _ = try await agent.waitForScreen(poll: 0.02, awaitFrame: true, deadline: now() + 5)
+            XCTFail("a black stall ends the wait")
+        } catch let e as BlindError {
+            XCTAssertEqual(e.cause, BlackStall.cause)
+            XCTAssertEqual(e.reason, BlackStall.reason)
+            XCTAssertLessThan(now() - started, 2, "not the whole limit")
+            let end = RunEnd(steps: [["action": .str("fail"), "reason": .str(e.reason), "cause": .str(BlackStall.cause)]],
+                             moves: 1, calls: 1, firmware: nil)
+            XCTAssertEqual(end.reason, .blindMirroring)
+            XCTAssertEqual(end.error, BlackStall.cause)
+        } catch { XCTFail("\(error)") }
+    }
+
+    func testAPictureThatIsNotBlackKeepsTheFramesWaitAndItsWord() async {
+        let screen = FakeScreen()
+        screen.frame = Self.jpeg(gray: 0.5)
+        let agent = waitingForAFrame(screen)
+        do {
+            _ = try await agent.waitForScreen(poll: 0.02, awaitFrame: true, deadline: now() + 0.8)
+            XCTFail("no frame came: the limit ends it")
+        } catch let e as BlindError {
+            XCTAssertNil(e.cause)
+            XCTAssertTrue(Recovery.matches(e.reason, .frames))
+        } catch { XCTFail("\(error)") }
+    }
+}
+
+/// A forced restore (a stale frame, or snap-per-step) that the board answers "video frozen" waits in Recovery for a
+/// frame: the frozen ask, then the limit. Before, the error came back as a hiccup that did not count (the link was
+/// down), and the next look forced the same restore at once: a loop of hundreds of hiccups with no ask.
+@MainActor final class FrozenRestoreTests: XCTestCase {
+    static let frozen = DeviceError(message: "err video frozen (restart screen mirroring)")
+
+    func testTheBoardsFrozenAnswerIsKnownByItsWords() {
+        XCTAssertTrue(Recovery.videoFrozen(Self.frozen))
+        XCTAssertFalse(Recovery.videoFrozen(DeviceError(message: "err unknown command")))
+    }
+
+    /// The app's link: in snap mode a frame counts as now, unless the feed is frozen (then none, and stalled).
+    func frozenAgent(_ screen: FakeScreen, frozenFor seconds: Double) -> (AgentLoop, () -> Int) {
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: nil, planner: nil, trace: nil)
+        var frozenUntil: Double?, restores = 0
+        agent.link = {
+            let frozen = frozenUntil.map { now() < $0 } ?? false
+            return Recovery.Link(connected: true, sta: 1, ap: "streaming", frameAt: frozen ? 0 : now(), stalled: frozen)
+        }
+        agent.restore = {
+            restores += 1
+            if frozenUntil == nil { frozenUntil = now() + seconds }
+            if now() < frozenUntil! { throw Self.frozen }
+            screen.stale = false
+        }
+        return (agent, { restores })
+    }
+
+    func testAFrozenAnswerWaitsWithTheFrozenAskAndEndsAtTheLimitNamingFrames() async {
+        let screen = FakeScreen()
+        screen.stale = true
+        let (agent, restores) = frozenAgent(screen, frozenFor: 60)
+        var stages: [Recovery.Stage] = []
+        agent.onRecover = { if let s = $0 { stages.append(s) } }
+        do {
+            _ = try await agent.waitForScreen(poll: 0.02, forceRestore: true, deadline: now() + 0.5)
+            XCTFail("no frame came: the limit ends it")
+        } catch let e as BlindError {
+            XCTAssertTrue(Recovery.matches(e.reason, .frames))
+        } catch { XCTFail("the frozen answer must not come back as an error to retry: \(error)") }
+        XCTAssertEqual(stages.first?.part, .frames)
+        XCTAssertEqual(stages.first?.ask, true, "a stalled feed asks at once (restart Screen Mirroring)")
+        XCTAssertEqual(restores(), 1, "no restore again while the feed stays frozen")
+    }
+
+    func testAFeedThatUnfreezesGoesOn() async throws {
+        let screen = FakeScreen()
+        screen.stale = true
+        let (agent, restores) = frozenAgent(screen, frozenFor: 0.2)
+        let lost = try await agent.waitForScreen(poll: 0.02, forceRestore: true, deadline: now() + 5)
+        XCTAssertNotNil(lost)
+        XCTAssertEqual(restores(), 2)
+        XCTAssertFalse(screen.stale)
+    }
+
+    func testARunOverAFrozenFeedEndsBlindWithoutHiccups() async {
+        let screen = FakeScreen()
+        screen.stale = true
+        let model = FakeModel { _ in "THINK: there\nDO: done ok" }
+        let (agent, _) = frozenAgent(screen, frozenFor: 60)
+        agent.actor = model
+        agent.recoveryLimit = 0.4
+        await agent.run()
+        XCTAssertEqual(agent.steps.filter { $0["action"] == .str("hiccup") }.count, 0)
+        XCTAssertEqual(agent.steps.last?["action"], .str("fail"))
+        XCTAssertTrue(Recovery.matches(agent.steps.last?["reason"]?.str ?? "", .frames))
+        XCTAssertTrue(model.prompts.isEmpty, "the model never saw the stale frame")
+    }
+}
+
+/// The board refuses gestures while the iPhone's USB is asleep: the run waits for it (unlock the iPhone) instead of
+/// counting AI errors.
+@MainActor final class UsbAsleepTests: XCTestCase {
+    override func setUp() { super.setUp(); WaitFor.plainMost = 0.6 }
+    override func tearDown() { WaitFor.plainMost = WaitFor.most; super.tearDown() }
+
+    static let refusal = DeviceError(message: "err phone usb asleep (unlock the phone)")
+
+    func testTheRefusalIsKnownByItsWords() {
+        XCTAssertTrue(UsbAsleep.matches(Self.refusal))
+        XCTAssertFalse(UsbAsleep.matches(DeviceError(message: "err unknown command")))
+        XCTAssertFalse(UsbAsleep.matches(LLMError(message: "usb asleep")), "only the board says it")
+    }
+
+    func testARunWaitsForTheUSBInsteadOfCountingAIErrors() async {
+        var asleep = true
+        let phone = FakeGestures(), screen = FakeScreen()
+        phone.tapError = { asleep ? Self.refusal : nil }
+        (phone.device as! FakeDevice).refuse = { $0 == UsbAsleep.probe && asleep ? Self.refusal : nil }
+        let model = FakeModel { n in n >= 3 ? "THINK: there\nDO: done ok" : "THINK: open\nDO: tap 500 500" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil)
+        agent.recoveryLimit = 10
+        var stages: [Recovery.Part?] = []
+        agent.onRecover = { stage in
+            stages.append(stage?.part)
+            if stage != nil { asleep = false }  // the user unlocks the iPhone
+        }
+        var helps: [String] = []
+        agent.onHelp = { helps.append($0); return .stop }
+        await agent.run()
+        XCTAssertTrue(helps.isEmpty, "no 'AI service' ask: \(helps)")
+        XCTAssertFalse(agent.steps.contains { ($0["reason"]?.str ?? "").hasSuffix(AgentLoop.errorsReason) })
+        XCTAssertEqual(agent.steps.first { $0["action"]?.str == "hiccup" }?["kind"]?.str, UsbAsleep.cause)
+        XCTAssertEqual(stages.first, .locked, "the user is asked to unlock the iPhone")
+        XCTAssertTrue(agent.steps.contains { $0["action"]?.str == "reconnected" })
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "done")
+    }
+
+    func testAUSBThatStaysAsleepEndsTheRunAsSuch() async {
+        let phone = FakeGestures(), screen = FakeScreen()
+        phone.tapError = { Self.refusal }
+        (phone.device as! FakeDevice).refuse = { $0 == UsbAsleep.probe ? Self.refusal : nil }
+        let model = FakeModel { _ in "THINK: open\nDO: tap 500 500" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: nil, trace: nil)
+        agent.recoveryLimit = 0.5
+        agent.onHelp = { _ in .stop }
+        await agent.run()
+        let last = agent.steps.last
+        XCTAssertTrue(Recovery.matches(last?["reason"]?.str ?? "", .locked), last?["reason"]?.str ?? "")
+        let end = RunEnd(steps: agent.steps, moves: 1, calls: 1, firmware: nil)
+        XCTAssertEqual(end.reason, .blindMirroring)
+        XCTAssertEqual(end.error, UsbAsleep.cause, "not user_stop:locked: the USB slept")
     }
 }

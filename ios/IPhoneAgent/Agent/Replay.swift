@@ -90,8 +90,9 @@ struct Replay {
         return ["action": .str("ai"), "goal": .str("Type what the task says now in place of \"\(slot)\"")]
     }
 
-    /// Steps the script runs itself besides moves: an AI sub-goal, notebook actions, a step for the user.
-    static let scriptKinds: Set<String> = ["ai", "read", "progress", "write", "manual"]
+    /// Steps the script runs itself besides moves: an AI sub-goal, notebook actions, a step for the user, the typing
+    /// test's verdict (without it there the test went to the model after its typing).
+    static let scriptKinds: Set<String> = ["ai", "read", "progress", "write", "manual", "expecttext"]
 
     /// A script (any of those steps, or an `until`) runs to its end and repairs a missed move with the model;
     /// a plain recording hands the rest of the task to the model at the first miss, as before.

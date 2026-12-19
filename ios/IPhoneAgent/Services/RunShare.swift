@@ -140,7 +140,7 @@ extension AppModel {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let ids = try RunShare.importZip(url, into: traces.root)
         runs.reload()
-        tab = .runs
+        (sidebarPart, showSidebar) = (.runs, true)
         say("imported \(ids.count) run(s)")
         return ids.count
     }

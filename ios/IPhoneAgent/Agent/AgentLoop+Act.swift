@@ -53,8 +53,14 @@ extension AgentLoop {
             + " (the search is still on screen): open it by the name this \(DeviceKind.name) shows, in its language."
             + " A row under Suggestions is a web search and opens the browser, never the app: with no app row"
             + " for it, the app is not installed"
-        case .notOpened?: out += "; \(app) did not open (Spotlight stayed up after tapping its row and Return):"
+        case .spotlightStayed?: out += "; \(app) did not open (Spotlight stayed up after tapping its row and Return):"
             + " if Spotlight still lists it, tap its icon there"
+        case .notOpened?: out += "; \(app) did not open: Spotlight listed it, then closed without opening it"
+        case .notUp?: out += "; \(app) was not opened: Spotlight did not come up (cmd+space and the Search button"
+            + " brought nothing up), so nothing was typed. On the Home Screen, tap its icon"
+        case .stuckInApp?: out += "; \(app) was not opened: Home did not leave the app in front (two flicks and the"
+            + " AssistiveTouch menu's Home), so Spotlight was not tried over it"
+        case .ownApp?: out += "; \(app) did not open: this agent app came to the front instead (sent Home)"
         // the steps' word, not the screen's: a tap on the status bar's back link, a link to another app or a swipe
         // home leaves the app unseen, and "this screen is one of its pages" kept the model over Safari, WeChat and the
         // Home Screen (2026-12-05: 3 of 4 user runs), so the model, who sees the screen, decides
@@ -67,6 +73,9 @@ extension AgentLoop {
             + " for its icon on the Home Screen or in the App Library (swipe left past the last page); if it is not there,"
             + " tell the user it is not installed. A WeChat mini-program or group is not an app: open WeChat and search it there"
         default: break
+        }
+        if s["home"]?.str == Self.homeMissedWord {
+            out += "; Home did NOT reach the Home Screen: the app is still in front after two flicks and the AssistiveTouch menu's Home"
         }
         if let typed = s["typed"]?.str { out += "; typing stopped: \(typed)" }
         if let cleared = s["cleared"]?.str { out += "; clear: \(cleared)" }
@@ -113,6 +122,12 @@ extension AgentLoop {
     }
     static let targetRecheckAfter = 0.15
 
+    /// Text the board would type as pinyin, accents or not at all: worth the Manina keyboard. Plain ASCII is faster
+    /// as keys.
+    nonisolated static func typesThroughKeyboard(_ text: String) -> Bool {
+        text.unicodeScalars.contains { !$0.isASCII }
+    }
+
     static let typedWhole = "typed and read back: the field holds all of it (a long text shows only its end there, the start scrolled out of view); go on (do not clear it or type it again)"
     /// The fast way typed it but could not read it back (HanTyper.Fast.trusted): 2026-11-30 its pinyin stayed as letters
     /// in Notes and typedWhole told the model not to touch it.
@@ -128,6 +143,18 @@ extension AgentLoop {
         guard !part.isEmpty, HanTyper.core(whole).contains(part) else { return nil }
         return "not typed: the field already holds \"\(text)\" (the last type put all of \"\(whole.suffix(40))\" in and read "
             + "it back; a long text shows only its end in the field). Go on to the next step of the goal, e.g. send"
+    }
+
+    /// Nothing typed: no text field had focus (ManinaTyper.noField).
+    nonisolated static func noFieldNote(_ text: String) -> String {
+        "nothing typed: no text field has focus (no keyboard on screen, and none came up). Tap the text field first,"
+            + " then type \"\(text)\" again"
+    }
+
+    /// After the typing stopped part way: what to do with the rest. Nothing went in at all (the field had no focus):
+    /// "in shorter pieces" would only repeat the miss; the note already says to tap the field first.
+    static func restHint(_ rest: String, of text: String) -> String {
+        HanTyper.core(rest) == HanTyper.core(text) ? "" : "; type the rest yourself, in shorter pieces"
     }
 
     /// What `open` found, or what `type` could not type: a field for the step (nil for every other action).
@@ -168,42 +195,51 @@ extension AgentLoop {
                 DebugLog.write("type: \"\(text)\" is part of the text the last type put in the field whole; not typed again")
                 return ("result", note)
             }
-            if Scripts.needsPaste(text) {  // the board can't type it
-                let note = try await pasteInstead(text)
-                typeStats.pasted(note, pinyin: false)
-                sendGuard.typed(text, missing: note == nil ? nil : text, at: steps.count + 1)
-                return note.map { ("typed", $0) } ?? ("result", "pasted (the board cannot type this script)")
+            // the Manina keyboard, when the user has it on: non-ASCII text (Chinese, other scripts, full-width marks)
+            // goes in whole through it, and the keyboard in use before is put back; anything else, the old way below
+            if Self.typesThroughKeyboard(text), let outcome = try await phone.typeThroughManina(text) {
+                switch outcome {
+                case .typed(false), .skipped(_, false): try await askKeyboardBack()
+                default: break
+                }
+                if case .typed = outcome {
+                    sendGuard.typed(text, missing: nil, at: steps.count + 1)
+                    return ("result", Self.typedWhole)
+                }
+                // no field in focus: nothing pressed, and no keys typed into the app blind (single letters can be its
+                // shortcuts); the model taps the field first
+                if case .skipped(ManinaTyper.noField, _) = outcome {
+                    sendGuard.typed(text, missing: text, at: steps.count + 1)
+                    return ("typed", Self.noFieldNote(text))
+                }
             }
-            // the text carried on the clipboard since the start (ClipboardCarry): pasted first, pinyin only when the
-            // paste is not read back
-            if carriedWhyNot(text) == nil, try await pasteCarriedFirst(text) {
-                return ("result", "typed: pasted from the clipboard, which held this text; read back: the field holds all of it")
+            // no clipboard, never a paste into another app: what the board cannot type is not typed
+            if Scripts.needsPaste(text) {
+                sendGuard.typed(text, missing: text, at: steps.count + 1)
+                return ("typed", "nothing typed: the board cannot type this script (only Latin letters and Chinese through"
+                        + " Pinyin); not typed: \"\(text)\"")
             }
-            let stop = try await phone.typeStop(text)
+            let spacesBefore = beforeSpaces(text)
+            var stop = try await phone.typeStop(text)
+            // no Pinyin reached (a third-party keyboard, or none on the phone): the model switches with the globe key once, then the user
+            if let noPinyin = stop, noPinyin.noPinyin { stop = try await askForPinyin(text, noPinyin) }
             // typed but not read back: never "the field holds all of it" (typedAlready, RetypeGuard skip it), the model looks
             if stop?.unsure == true {
                 sendGuard.typed(text, missing: nil, at: steps.count + 1)
                 return ("result", Self.typedUnsure)
             }
-            // no Pinyin input source on the phone: only the user can add or pick it (InputSource), told once a run
-            if stop?.noPinyin == true, !InputSource.shared.noticed {
-                InputSource.shared.noticed = true
-                onNotice?(String(localized: "Chinese can't be typed: the iPhone's keyboard isn't Pinyin. Add Chinese (Simplified) Pinyin – QWERTY in Settings > General > Keyboard > Keyboards and switch to it."), .trouble)
-            }
-            // the pinyin keyboard did not offer a word (2026-11-20: 西 not read among xi's candidates, 上海 typed and
-            // 西岸艺术中心 not): the text carried on the clipboard since the start is pasted when it is this text
-            // (ClipboardCarry); never a hop back to this app. Otherwise the model types the rest itself.
+            // the pinyin keyboard stopped part way: what is in the field is what HanTyper read back, the rest is for the model
             if let stop, let rest = stop.rest, !rest.isEmpty {
                 DebugLog.write("type: the pinyin keyboard stopped part way (\(rest.count) chars left)")
-                // tried once more after a paste-first not seen: the read may have missed it, the field holds pinyin now
-                if let pasted = try await pasteCarried(text, stop: stop) {
-                    typeStats.pasted(pasted.field == "result" ? nil : "text is not seen", pinyin: true)
-                    return pasted
-                }
-                typeStats.pasted("not pasted", pinyin: true)
                 sendGuard.typed(text, missing: rest, at: steps.count + 1)
-                return ("typed", SendGuard.listedHint + stop.note + "; type the rest yourself, in shorter pieces")
+                return ("typed", SendGuard.listedHint + stop.note + Self.restHint(rest, of: text))
             }
+            // all in, only full-width marks as ASCII: not part-way, so Enter is not held for it
+            if let stop, stop.asciiMarks {
+                sendGuard.typed(text, missing: nil, at: steps.count + 1)
+                return ("result", stop.note)
+            }
+            if stop == nil, let spacesBefore, let pasted = try await spacesChecked(text, before: spacesBefore) { return pasted }
             sendGuard.typed(text, missing: stop.flatMap { SendGuard.missing($0.note) }, at: steps.count + 1)
             // read back whole: the model is told so, or it cleared and retyped a right field for minutes (2026-11-23)
             return stop.map { ("typed", SendGuard.listedHint + $0.note) }
@@ -230,6 +266,7 @@ extension AgentLoop {
             // on screen in every app, so "the app's words are still there" always held, and the two flicks that
             // followed collapsed the panel mid-call, 2026-11-14)
             if a["keyOnly"]?.bool == true { try await phone.homeKey() } else { try await phone.goHome(again: homeAgain) }
+            if phone.homeMissed { return ("home", Self.homeMissedWord) }
         case "open":
             let app = a["app"]?.str ?? ""
             if AlreadyOpen.holds(app, steps), !appLeftFront(), !(await onHomeNow()) { return ("opened", OpenResult.already.rawValue) }
@@ -237,7 +274,8 @@ extension AgentLoop {
             if HomeSwipeGuard.onHome(steps, startsOnHome: homeAtStart), try await tapHomeIcon(app) {
                 return ("opened", OpenResult.opened.rawValue)
             }
-            return ("opened", try await phone.openApp(app).rawValue)
+            let result = try await phone.openApp(app)
+            return ("opened", try await openOrAsk(app, result).rawValue)
         case "back": return try await backChecked()
         case "wait": return try await waitFor(a).map { ("result", $0) }
         case let other: throw Actions.ParseError(message: "unknown action \(other ?? "nil")")
@@ -255,12 +293,14 @@ extension AgentLoop {
     /// back often did nothing and the model spent a step each time tapping the arrow itself.
     func backChecked() async throws -> (String, String)? {
         guard let phone else { return nil }
-        let before = screen?.frame
+        let (before, wasAt) = (screen?.frame, pointerAt)
         try await phone.goBack()
         lastActed = now()
         _ = await settle()
         let (after, pointer) = (screen?.frame, pointerAt)
-        guard let before, !(await Vision.off { Vision.changed(before, after, ignore: [pointer]) }) else { return nil }
+        // judged by the top bar: a change only lower down (timers, a carousel) is a back that did nothing
+        let swipe = pointerPath(["action": .str("back")], geometry: screen?.geometry)
+        guard let before, !(await Vision.off { Vision.backTaken(before, after, ignore: [wasAt, pointer] + swipe) }) else { return nil }
         // the AssistiveTouch button parked there: tapping it opens its menu, not the page's back (2026-11-18)
         let arrow = (x: Double(Self.backArrow.x) / 1000, y: Double(Self.backArrow.y) / 1000)
         if (AssistiveTouchSpots.all + assistiveHits.map { (x: Double($0.x) / 1000, y: Double($0.y) / 1000) })

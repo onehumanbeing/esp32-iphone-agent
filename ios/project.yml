@@ -33,6 +33,8 @@ targets:
     dependencies:
       - target: AgentActivity
         embed: true
+      - target: ManinaKeyboard  # experimental (exp/manina-keyboard)
+        embed: true
       - package: MarkdownUI
     info:
       path: IPhoneAgent/Info.plist
@@ -55,14 +57,15 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown]
         NSBluetoothAlwaysUsageDescription: The app talks to its USB board over Bluetooth to see the screen and move the pointer.
         NSLocalNetworkUsageDescription: The app receives the screen from its board over the board's Wi-Fi, and connects to a model server you configure on your local network.
-        NSSpeechRecognitionUsageDescription: With Listen to phone audio on, the app turns the sound your iPhone plays while mirroring into text, on this iPhone, so the agent can follow videos and calls. With an M5Stack StopWatch board, it also turns what you say into the board into a task, the same way.
+        NSMicrophoneUsageDescription: With Hold to Talk in the chat, the app listens to what you say and turns it into text on this device, so you can tell the agent what to do without typing.
+        NSSpeechRecognitionUsageDescription: With Listen to phone audio on, the app turns the sound your iPhone plays while mirroring into text, on this iPhone, so the agent can follow videos and calls. With an M5Stack StopWatch board, it also turns what you say into the board into a task, the same way. Hold to Talk in the chat turns what you say into text the same way.
         NSSpeechRecognitionUsageDescription~ipad: With Listen to iPad audio on, the app turns the sound your iPad plays while mirroring into text, on this iPad, so the agent can follow videos and calls.
         NSBonjourServices: [_esp32agent._tcp, _handsy-harness._tcp]
         NSScreenCaptureUsageDescription: Share this iPhone screen so the agent can see and operate it during tasks.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # The second entry is screen-capture only when Config sets IA_CAPTURE_BACKGROUND_MODE (Screen Recording, iOS 27+).
-        UIBackgroundModes: [bluetooth-central, $(IA_CAPTURE_BACKGROUND_MODE)]
+        UIBackgroundModes: [bluetooth-central, $(IA_CAPTURE_BACKGROUND_MODE), $(IA_SPEECH_BACKGROUND_MODE)]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         CFBundleDocumentTypes:  # shared run archives (Settings › Privacy › Export) open as imported runs
@@ -101,6 +104,9 @@ targets:
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
         # Hotspot entitlement needs an Apple ID in Xcode; opt in via Local.xcconfig.
         CODE_SIGN_ENTITLEMENTS: $(IA_ENTITLEMENTS)
+        # ActivityKit is missing on a Mac running the iPhone app: weak, so the app still launches there
+        # (ActivityKitSupport.available keeps Live Activities off).
+        OTHER_LDFLAGS: [$(inherited), -weak_framework, ActivityKit]
   AgentActivity:
     type: app-extension
     platform: iOS
@@ -121,9 +127,37 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(IA_BUNDLE_ID).activity
         CODE_SIGN_ENTITLEMENTS: $(IA_WIDGET_ENTITLEMENTS)
         PRODUCT_NAME: AgentActivity
+        OTHER_LDFLAGS: [$(inherited), -weak_framework, ActivityKit]
         GENERATE_INFOPLIST_FILE: NO
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        SKIP_INSTALL: YES
+  ManinaKeyboard:  # experimental keyboard extension (exp/manina-keyboard): the agent's text goes in through it
+    type: app-extension
+    platform: iOS
+    sources: [ManinaKeyboard, IPhoneAgent/KeyboardShared]
+    info:
+      path: ManinaKeyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Manina
+        CFBundleDevelopmentRegion: en
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        IAAppGroup: group.$(IA_BUNDLE_ID)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: zh-Hans
+            RequestsOpenAccess: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(IA_BUNDLE_ID).keyboard
+        CODE_SIGN_ENTITLEMENTS: $(IA_KEYBOARD_ENTITLEMENTS)
+        PRODUCT_NAME: ManinaKeyboard
+        GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
   IPhoneAgentTests:
     type: bundle.unit-test

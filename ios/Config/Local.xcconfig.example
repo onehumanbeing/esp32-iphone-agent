@@ -9,6 +9,10 @@ IA_BUNDLE_ID = com.example.esp32agent
 IA_ENTITLEMENTS = IPhoneAgent/IPhoneAgent.entitlements
 IA_WIDGET_ENTITLEMENTS = AgentActivity/AgentActivity.entitlements
 
+// Optional Manina keyboard. Both targets need the same App Group (group.<IA_BUNDLE_ID>).
+// Keep IA_ENTITLEMENTS above enabled and uncomment the next line to sign the extension.
+// IA_KEYBOARD_ENTITLEMENTS = ManinaKeyboard/ManinaKeyboard.entitlements
+
 // Optional model preset for your own builds (never commit a key).
 IA_PRESET_BASE_URL =
 IA_PRESET_MODEL =
@@ -16,4 +20,5 @@ IA_PRESET_KEY =
 
 // Screen Recording on iOS 27+ (needs Xcode 27; see Shared.xcconfig and docs/screen-recording-device-test.md).
 // IA_CAPTURE_BACKGROUND_MODE = screen-capture
+// IA_SPEECH_BACKGROUND_MODE = audio
 // IA_ENTITLEMENTS = IPhoneAgent/IPhoneAgentScreenCapture.entitlements

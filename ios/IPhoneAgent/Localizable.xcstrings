@@ -1,6 +1,126 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Manina Keyboard" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manina 键盘"
+          }
+        }
+      }
+    },
+    "Not English? Try this" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不是英文？试试这个"
+          }
+        }
+      }
+    },
+    "The Manina keyboard lets the agent put Chinese and other languages into a field in one go, instead of typing pinyin key by key." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有了 Manina 键盘，助手能把中文和其他语言一次写进输入框，不用再一个个按拼音。"
+          }
+        }
+      }
+    },
+    "It's optional. Without it the agent types the way it does now. Your own keyboard stays as it is: the agent switches to Manina only while it types, then switches back." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它是可选的。不开启，助手照现在的方式打字。你自己的键盘不会被改动：助手只在打字时切到 Manina，打完就切回来。"
+          }
+        }
+      }
+    },
+    "In Settings › General › Keyboard › Keyboards, tap Add New Keyboard and pick Manina AI." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「设置 › 通用 › 键盘 › 键盘」里点「添加新键盘…」，选 Manina AI。"
+          }
+        }
+      }
+    },
+    "Tap Manina there and turn on Allow Full Access. The agent's text needs it: the keyboard doesn't keep or send what you type." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再点 Manina，打开「允许完全访问」。助手写字需要它；键盘不会保存或发送你打的字。"
+          }
+        }
+      }
+    },
+    "In any text field, hold 🌐 and pick Manina once, so this page can see it's on." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在任意输入框里按住 🌐，选一次 Manina，这里就能看到它已开启。"
+          }
+        }
+      }
+    },
+    "The screen shows only black in Screen Mirroring: the app in front hides this screen from mirroring, so the agent can't see it. Do this part yourself, then tap Continue, or tap Stop." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕镜像里只有黑屏：前台 App 不让这个画面被镜像，Agent 看不到它。请自己完成这一步，然后点“继续”，或点“停止”。"
+          }
+        }
+      }
+    },
+    "Turn it on" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启方法"
+          }
+        }
+      }
+    },
+    "Manina is on. The agent uses it for text that isn't plain English letters." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manina 键盘已开启。助手会用它输入英文字母以外的文字。"
+          }
+        }
+      }
+    },
+    "You can turn it off any time in Settings › General › Keyboard." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随时可以在 设置 › 通用 › 键盘 里关闭。"
+          }
+        }
+      }
+    },
+    "%@ · %lld of %lld runs OK" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %3$lld 次里成功 %2$lld 次"
+          }
+        }
+      }
+    },
     "%@, an update is available" : {
       "localizations" : {
         "zh-Hans" : {
@@ -41,6 +161,16 @@
         }
       }
     },
+    "%lld runs" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 次运行"
+          }
+        }
+      }
+    },
     "A network without a password: anyone nearby can join it. The board lets only this device mirror to it and encrypts the screen it sends here, but its own hotspot is safer." : {
       "localizations" : {
         "zh-Hans" : {
@@ -67,6 +197,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "工具地址必须是 https。"
+          }
+        }
+      }
+    },
+    "About %lld min" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "约 %lld 分钟"
+          }
+        }
+      }
+    },
+    "Activity" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "动态"
+          }
+        }
+      }
+    },
+    "Activity › Files also lists the app's own data (runs, chats, intent screens) and test tools. Deleting those can break runs and intents." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“动态 › 文件”里还会列出 App 自己的数据（运行记录、对话、意图画面）和测试工具。删除它们可能导致运行和意图出错。"
+          }
+        }
+      }
+    },
+    "Add a picture" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加图片"
+          }
+        }
+      }
+    },
+    "Adds a copy to the Intents tab. This file stays where it is." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会在“意图”标签页添加一份副本，这个文件保留在原处。"
           }
         }
       }
@@ -171,12 +351,32 @@
         }
       }
     },
+    "All intents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部意图"
+          }
+        }
+      }
+    },
     "All Runs (%lld)" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "全部运行（%lld）"
+          }
+        }
+      }
+    },
+    "Allow Microphone and Speech Recognition for this app in Settings to talk to me." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先在“设置”里允许本 App 使用麦克风和语音识别，才能对我说话。"
           }
         }
       }
@@ -231,6 +431,16 @@
         }
       }
     },
+    "Another device on this Wi-Fi (%@) holds the board's screen video, so no new picture reaches this iPhone. Close Manina AI or the CLI on that device, then tap Continue." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同一 Wi-Fi 上的另一台设备（%@）占用了板子的屏幕画面，这台 iPhone 收不到新画面。请在那台设备上关闭 Manina AI 或 CLI，然后点「继续」。"
+          }
+        }
+      }
+    },
     "Any OpenAI-compatible vision model" : {
       "localizations" : {
         "zh-Hans" : {
@@ -251,12 +461,12 @@
         }
       }
     },
-    "Ask Both: the model gets each step too, so no time is lost when Jev isn't sure. Uses more tokens." : {
+    "Ask Both: the model gets each step too, so no time is lost when Manina AI isn't sure. Uses more tokens." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同时问：模型也会收到每一步，Jev 拿不准时不耽误时间，但更费 token。"
+            "value" : "同时问：模型也会收到每一步，Manina AI 拿不准时不耽误时间，但更费 token。"
           }
         }
       }
@@ -411,12 +621,42 @@
         }
       }
     },
+    "Chats" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对话"
+          }
+        }
+      }
+    },
     "Check Up" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "体检"
+          }
+        }
+      }
+    },
+    "Chinese can't be typed: the keyboard in use is not the iPhone's own Pinyin keyboard (a third-party keyboard, or Pinyin is not added). Switch to Chinese (Simplified) Pinyin with the globe key below the keyboard, then tap Continue." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法输入中文：当前键盘不是 iPhone 自带的拼音键盘（第三方键盘，或没有添加拼音）。请用键盘下方的地球键切换到“简体中文 拼音”，再点“继续”。"
+          }
+        }
+      }
+    },
+    "The agent typed with the Manina keyboard but could not switch back to your keyboard. Tap and hold the globe key below the keyboard, pick the keyboard you use, then tap Continue." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent 用 Manina 键盘输入后，没能切回你原来的键盘。请长按键盘下方的地球键，选回你常用的键盘，再点“继续”。"
           }
         }
       }
@@ -447,6 +687,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已连接。先试试这个：%@"
+          }
+        }
+      }
+    },
+    "Connection dropped" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接断开了"
           }
         }
       }
@@ -537,6 +787,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "演示数据已打开"
+          }
+        }
+      }
+    },
+    "Describe a task in the chat and bookmark its card, or tap + to record one." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在对话里说出要做的事并收藏它的卡片，或点 + 录制一个。"
+          }
+        }
+      }
+    },
+    "Describe in Chat" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在对话里描述"
           }
         }
       }
@@ -747,6 +1017,126 @@
         }
       }
     },
+    "Good afternoon" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下午好"
+          }
+        }
+      }
+    },
+    "Good evening" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "晚上好"
+          }
+        }
+      }
+    },
+    "Good morning" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "早上好"
+          }
+        }
+      }
+    },
+    "I didn't catch that. Try again, or type it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没听清。再说一次，或直接输入。"
+          }
+        }
+      }
+    },
+    "Import Run…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入运行记录…"
+          }
+        }
+      }
+    },
+    "Listening again…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在核对你说的话…"
+          }
+        }
+      }
+    },
+    "Listening… ↑ sends, ■ puts the words in the field" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在听… ↑ 发送，■ 把文字放进输入框"
+          }
+        }
+      }
+    },
+    "Remove the picture" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除图片"
+          }
+        }
+      }
+    },
+    "Run options" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行记录选项"
+          }
+        }
+      }
+    },
+    "The iPhone drops every space the board types. Tap Take Over, turn off Settings > Accessibility > Keyboards > Full Keyboard Access, then tap Continue." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 吞掉了板子输入的每个空格。请点“接管”，在“设置 > 辅助功能 > 键盘 > 全键盘控制”中关闭它，然后点“继续”。"
+          }
+        }
+      }
+    },
+    "The iPhone stays in the app in front: Home and Spotlight did not respond. Go to the Home Screen and tap Continue." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone 一直停在前台的 App 里：主屏幕和搜索都没有反应。请回到主屏幕，再点“继续”。"
+          }
+        }
+      }
+    },
+    "free line: up to 60 min" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费线路：最长 60 分钟"
+          }
+        }
+      }
+    },
     "Free run ends in 10 minutes" : {
       "localizations" : {
         "zh-Hans" : {
@@ -773,6 +1163,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "免费试用，名额有限：每台手机可用几次，每次最长 60 分钟。忙碌时过一分钟再试，或添加你自己的模型。"
+          }
+        }
+      }
+    },
+    "From the run “%@” · %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自运行「%1$@」· %2$@"
           }
         }
       }
@@ -823,12 +1223,42 @@
         }
       }
     },
+    "I couldn't make out words (%@). Try again, or type it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没识别出文字（%@）。再试一次，或者打字。"
+          }
+        }
+      }
+    },
     "I Don't" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "看不到"
+          }
+        }
+      }
+    },
+    "I leave this app while I work" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行时我会离开本 App"
+          }
+        }
+      }
+    },
+    "I need your help" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要你帮忙"
           }
         }
       }
@@ -869,18 +1299,18 @@
         }
       }
     },
-    "I see and tap this iPhone through a small ESP32 board." : {
+    "Manina needs the board to move the pointer and tap." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I see and tap this iPhone through a small ESP32 board."
+            "value" : "Manina needs the board to move the pointer and tap."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "我通过一块小小的 ESP32 板子看这台 iPhone 的屏幕并点按。"
+            "value" : "Manina 需要通过开发板移动指针并点按。"
           }
         }
       }
@@ -961,6 +1391,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还在等你：%@ 免费任务最长 60 分钟，之后点「继续」可以接着做。"
+          }
+        }
+      }
+    },
+    "Just run it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接运行"
+          }
+        }
+      }
+    },
+    "Just run it, decide for me" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接运行，你来决定"
+          }
+        }
+      }
+    },
+    "Last used · %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次使用 · %@"
           }
         }
       }
@@ -1145,12 +1605,12 @@
         }
       }
     },
-    "Jev and the model get each step together: faster, uses more tokens." : {
+    "Manina AI and the model get each step together: faster, uses more tokens." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jev 和模型同时收到每一步：更快，但更费 token。"
+            "value" : "Manina AI 和模型同时收到每一步：更快，但更费 token。"
           }
         }
       }
@@ -1205,12 +1665,32 @@
         }
       }
     },
+    "Menu" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "菜单"
+          }
+        }
+      }
+    },
     "Model Settings" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "模型设置"
+          }
+        }
+      }
+    },
+    "Most used · %lld runs" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最常用 · %lld 次"
           }
         }
       }
@@ -1295,12 +1775,32 @@
         }
       }
     },
+    "No intents yet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有意图"
+          }
+        }
+      }
+    },
     "No key yet: press and hold to set one" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有 key：长按设置"
+          }
+        }
+      }
+    },
+    "No results yet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有结果"
           }
         }
       }
@@ -1341,6 +1841,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置 › 蓝牙 里未连接"
+          }
+        }
+      }
+    },
+    "Not finished" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有完成"
           }
         }
       }
@@ -1411,6 +1921,16 @@
         }
       }
     },
+    "Notifications are off" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知没有打开"
+          }
+        }
+      }
+    },
     "On a computer, open %@, plug the board into it and install the Bluetooth firmware. Then come back here." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1447,6 +1967,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请打开 %@，允许把截图和任务发送给这个模型，然后再问一次。"
+          }
+        }
+      }
+    },
+    "Open Result" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开结果"
+          }
+        }
+      }
+    },
+    "Open %@ first: before a call it shows how to set up Live Speech and Live Captions." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先打开 %@：打电话前，它会告诉你怎样设置“实时语音”和“实时字幕”。"
           }
         }
       }
@@ -1581,6 +2121,16 @@
         }
       }
     },
+    "Press and hold this for Stop. I'll tell you here when I'm done or need you." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "长按这条通知可以停止。做完或需要你时，我会在这里告诉你。"
+          }
+        }
+      }
+    },
     "Problems found: %lld" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1621,12 +2171,52 @@
         }
       }
     },
+    "read only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只读"
+          }
+        }
+      }
+    },
+    "Recent and most used" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近和最常用"
+          }
+        }
+      }
+    },
+    "Record or Use a Run" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录制或从运行记录创建"
+          }
+        }
+      }
+    },
     "Recording needs a Manina AI key or your own model. Add one in Settings › Model." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "录制需要 Manina AI key 或你自己的模型，请在 设置 › 模型 里添加。"
+          }
+        }
+      }
+    },
+    "Remove from Intents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从意图中移除"
           }
         }
       }
@@ -1671,6 +2261,16 @@
         }
       }
     },
+    "Replay" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回放"
+          }
+        }
+      }
+    },
     "Restore on-screen keyboard after runs" : {
       "localizations" : {
         "zh-Hans" : {
@@ -1687,6 +2287,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "结果"
+          }
+        }
+      }
+    },
+    "Retry or discard the unfinished recording on the Chat tab." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先在“对话”标签页重试或放弃未完成的录制。"
+          }
+        }
+      }
+    },
+    "Run Anyway" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍然运行"
+          }
+        }
+      }
+    },
+    "Run it as it is" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按原话直接运行"
           }
         }
       }
@@ -1717,6 +2347,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "运行你上次运行的意图。"
+          }
+        }
+      }
+    },
+    "Save intent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收藏为意图"
           }
         }
       }
@@ -2015,12 +2655,52 @@
         }
       }
     },
+    "Show Earlier Messages" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示更早的消息"
+          }
+        }
+      }
+    },
     "Show Me How" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "教我怎么做"
+          }
+        }
+      }
+    },
+    "Show all %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示全部 %lld 条"
+          }
+        }
+      }
+    },
+    "Shown on the Chat tab, in greetings and in the Live Activity." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示在“对话”标签页、问候语和实时活动中。"
+          }
+        }
+      }
+    },
+    "Shows what is ready" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示准备情况"
           }
         }
       }
@@ -2035,12 +2715,62 @@
         }
       }
     },
+    "Spoken Updates" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音播报"
+          }
+        }
+      }
+    },
     "Start Screen Mirroring again" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新开启屏幕镜像"
+          }
+        }
+      }
+    },
+    "Starting…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在开始…"
+          }
+        }
+      }
+    },
+    "Step" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "步骤"
+          }
+        }
+      }
+    },
+    "Step %lld · %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 步 · %@"
+          }
+        }
+      }
+    },
+    "Stop listening" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止收听"
           }
         }
       }
@@ -2095,6 +2825,26 @@
         }
       }
     },
+    "Tables, notes and pictures a run brings back are kept here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行带回来的表格、笔记和图片都放在这里。"
+          }
+        }
+      }
+    },
+    "Talk" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "说话"
+          }
+        }
+      }
+    },
     "Tap Stop Mirroring" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2121,6 +2871,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "开发板会让指针转圈，看看它有没有到这台 iPhone 上。"
+          }
+        }
+      }
+    },
+    "The endpoint lists no models." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个接口没有列出任何模型。"
           }
         }
       }
@@ -2375,6 +3135,16 @@
         }
       }
     },
+    "The microphone couldn't start. Type it instead." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风没能启动，请改用打字。"
+          }
+        }
+      }
+    },
     "The model checks a screenshot when a run ends. If it restores the keyboard, it checks a second screenshot. Gentle Home swipe: the swipe up to the Home Screen at a run's start goes at half the board's top speed. Intents learn from runs: when an intent's saved steps miss and the AI finishes the task, that run's steps replace them; Wrong on the finished run undoes it." : {
       "localizations" : {
         "zh-Hans" : {
@@ -2471,6 +3241,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "屏幕画面卡住了。请在控制中心停止屏幕镜像，再重新选择 %@。"
+          }
+        }
+      }
+    },
+    "The screen video comes over Bluetooth and lags. Put the iPhone on the board's Wi-Fi (or the network the board joined) for a faster screen." : {},
+    "The screen went black and no new picture came: the app in front may hide its screen from Screen Mirroring, or the screen turned off. Leave that screen or wake the iPhone, then start the task again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "屏幕变黑后一直没有新画面：前台 App 可能不让屏幕镜像显示这个画面，或者屏幕熄灭了。请离开这个画面或唤醒 iPhone，然后重新开始任务。"
           }
         }
       }
@@ -2885,6 +3666,36 @@
         }
       }
     },
+    "This iPhone has no Dynamic Island, so while I work in another app a notification is the only place you see my progress, my questions and Stop. Turn on notifications for this app first." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 iPhone 没有灵动岛。我在别的 App 里工作时，你只能在通知里看到进度、我的提问和停止按钮。请先为本 App 打开通知。"
+          }
+        }
+      }
+    },
+    "Try saying" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "试试这样说"
+          }
+        }
+      }
+    },
+    "Undo: Use the Previous Steps" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤销：用回之前的步骤"
+          }
+        }
+      }
+    },
     "Use the absolute pointer?" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3091,6 +3902,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这次运行对吗？"
+          }
+        }
+      }
+    },
+    "What you ask me is kept here, so you can pick it up again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你跟我说过的话都留在这里，随时可以接着聊。"
+          }
+        }
+      }
+    },
+    "While a task works in other apps, the iPhone says aloud when it needs you and how it ended." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务在其他 App 里进行时，需要你或结束时 iPhone 会直接说出来。"
+          }
+        }
+      }
+    },
+    "Working · step %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行中 · 第 %lld 步"
+          }
+        }
+      }
+    },
+    "Working: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行中：%@"
+          }
+        }
+      }
+    },
+    "Writing it down…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在转成文字…"
+          }
+        }
+      }
+    },
+    "Writing the plan" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在写计划"
           }
         }
       }
@@ -4430,16 +5301,6 @@
         }
       }
     },
-    "Almost there. Tap an orange item to finish setup." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "快好了。点橙色的项目完成设置。"
-          }
-        }
-      }
-    },
     "Already running: %@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -5686,16 +6547,6 @@
         }
       }
     },
-    "Examples" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "示例"
-          }
-        }
-      }
-    },
     "Export all logs" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6397,6 +7248,16 @@
         }
       }
     },
+    "Keep my voice clips" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留我的语音"
+          }
+        }
+      }
+    },
     "Keep run data for sharing" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6863,16 +7724,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这个文件里没有运行数据。"
-          }
-        }
-      }
-    },
-    "No runs yet" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还没有运行记录"
           }
         }
       }
@@ -7934,6 +8785,16 @@
         }
       }
     },
+    "Several boards are nearby. Pick yours by the name on its label; the nearest is first." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "附近有好几块板子。请按板子标签上的名字选你的那块，最近的排在最前。"
+          }
+        }
+      }
+    },
     "Several boards nearby. Choose yours:" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8505,6 +9366,36 @@
         }
       }
     },
+    "Test the connection" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试模型连接"
+          }
+        }
+      }
+    },
+    "Model options" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型选项"
+          }
+        }
+      }
+    },
+    "Manina AI is selected. Testing checks availability without starting a task." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选择 Manina AI。测试只检查线路是否可用，不会启动任务。"
+          }
+        }
+      }
+    },
     "Test Connection" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8844,6 +9735,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "了解风险"
+          }
+        }
+      }
+    },
+    "Privacy and risks" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐私与风险"
           }
         }
       }
@@ -9494,6 +10395,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 仍在屏幕上"
+          }
+        }
+      }
+    },
+    "%@ is still on screen. Swipe up to the Home Screen, then start the run again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 仍在屏幕上。请向上轻扫回到主屏幕，再重新开始。"
           }
         }
       }
@@ -10373,6 +11284,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请先允许把截图和任务发送到 %@（设置 › 模型）。"
+          }
+        }
+      }
+    },
+    "What you say to me is also saved as a sound file in Activity › Files › voice, for making videos. Nothing is sent anywhere." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你对我说的话会另存为声音文件，在 动态 › 文件 › voice 里，方便做视频。不会发送到任何地方。"
           }
         }
       }
@@ -12903,12 +13824,12 @@
         }
       }
     },
-    "Experimental: only Jev decides. When it isn't sure about a step, the run stops and asks you." : {
+    "Experimental: only Manina AI decides. When it isn't sure about a step, the run stops and asks you." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "实验功能：只由 Jev 决定。遇到没把握的步骤，运行会停下来问你。"
+            "value" : "实验功能：只由 Manina AI 决定。遇到没把握的步骤，运行会停下来问你。"
           }
         }
       }
@@ -13013,22 +13934,22 @@
         }
       }
     },
-    "Jev takes the plain steps in a fraction of a second and leaves the rest to the Large Language Model. Drag ≡ to change the order." : {
+    "Manina AI takes the plain steps in a fraction of a second and leaves the rest to the Large Language Model. Drag ≡ to change the order." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jev 不到一秒就能接手简单的步骤，其余交给大模型。拖动 ≡ 调整顺序。"
+            "value" : "Manina AI 不到一秒就能接手简单的步骤，其余交给大模型。拖动 ≡ 调整顺序。"
           }
         }
       }
     },
-    "The Large Language Model decides. Jev steps in only when the model doesn't answer. Drag ≡ to change the order." : {
+    "The Large Language Model decides. Manina AI steps in only when the model doesn't answer. Drag ≡ to change the order." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "由大模型决定。只有大模型没有回答时，Jev 才接手。拖动 ≡ 调整顺序。"
+            "value" : "由大模型决定。只有大模型没有回答时，Manina AI 才接手。拖动 ≡ 调整顺序。"
           }
         }
       }
@@ -13073,12 +13994,12 @@
         }
       }
     },
-    "Steps go to Jev on Manina AI's server, free of charge." : {
+    "Steps go to Manina AI's server, free of charge." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每一步发给 Manina AI 服务器上的 Jev，免费。"
+            "value" : "每一步发给 Manina AI 的服务器，免费。"
           }
         }
       }
@@ -13333,12 +14254,12 @@
         }
       }
     },
-    "Only your Large Language Model decides. Jev sends each step to its server, so it asks you first." : {
+    "Only your Large Language Model decides. Manina AI sends each step to its server, so it asks you first." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只由你的大模型决定。Jev 会把每一步发给它的服务器，所以会先征求你的同意。"
+            "value" : "只由你的大模型决定。Manina AI 会把每一步发给它的服务器，所以会先征求你的同意。"
           }
         }
       }
@@ -14093,12 +15014,12 @@
         }
       }
     },
-    "Jev takes a step only when it is at least this sure; otherwise the Large Language Model decides. Lower is faster, higher is more careful. Manina AI's server may ask for more on some kinds of steps." : {
+    "Manina AI takes a step only when it is at least this sure; otherwise the Large Language Model decides. Lower is faster, higher is more careful. Manina AI's server may ask for more on some kinds of steps." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jev 只在把握不低于这个值时才自己走这一步，否则交给大语言模型。调低更快，调高更稳。Manina AI 服务器对某些类型的步骤可能要求更高。"
+            "value" : "Manina AI 只在把握不低于这个值时才自己走这一步，否则交给大语言模型。调低更快，调高更稳。Manina AI 服务器对某些类型的步骤可能要求更高。"
           }
         }
       }
@@ -16203,6 +17124,26 @@
         }
       }
     },
+    "The key is invalid or the provider is wrong — check Settings › Model." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "key 无效或服务商选错了，请到 设置 › 模型 检查。"
+          }
+        }
+      }
+    },
+    "The iPad's mirrored picture is sideways, so taps would miss. Turn off Rotation Lock in Control Center, turn the iPad once, then start again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPad 镜像过来的画面是横着的，点击会点歪。请在控制中心关闭屏幕旋转锁定，把 iPad 转一下，再重新开始。"
+          }
+        }
+      }
+    },
     "The sign-in code expired. Start again." : {
       "localizations" : {
         "zh-Hans" : {
@@ -18079,6 +19020,280 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AI 自己写的消息先问我"
+          }
+        }
+      }
+    },
+    "Android" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安卓"
+          }
+        }
+      }
+    },
+    "No hardware needed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hardware needed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不需要硬件。"
+          }
+        }
+      }
+    },
+    "Try Manina on your desktop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Manina on your desktop"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在电脑上试用 Manina"
+          }
+        }
+      }
+    },
+    "Play the Manina CLI video" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play the Manina CLI video"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放 Manina CLI 视频"
+          }
+        }
+      }
+    },
+    "Meet Manina" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "认识 Manina"
+          }
+        }
+      }
+    },
+    "You start the task. Manina uses an ESP32 board to tap on your behalf." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由你启动任务，Manina 通过 ESP32 开发板代你点按。"
+          }
+        }
+      }
+    },
+    "Your ESP32 board" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ESP32 开发板"
+          }
+        }
+      }
+    },
+    "The board pairs over Bluetooth and works as a USB or Bluetooth mouse." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开发板通过蓝牙配对，可以作为 USB 或蓝牙鼠标使用。"
+          }
+        }
+      }
+    },
+    "What the AI sees" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 能看到什么"
+          }
+        }
+      }
+    },
+    "With your permission, your AI provider receives your task and a screenshot at each step." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经你允许，Manina 会将任务内容和每一步的屏幕截图发送给你选择的 AI 服务。"
+          }
+        }
+      }
+    },
+    "Set up Manina" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置 Manina"
+          }
+        }
+      }
+    },
+    "Connect your board, then set up screen sharing, the pointer and your AI model." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接开发板，然后设置屏幕共享、指针和 AI 模型。"
+          }
+        }
+      }
+    },
+    "Skip intro" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过介绍"
+          }
+        }
+      }
+    },
+    "Milk" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "牛奶"
+          }
+        }
+      }
+    },
+    "Coffee" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "咖啡"
+          }
+        }
+      }
+    },
+    "Set up the pointer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置指针"
+          }
+        }
+      }
+    },
+    "Set up screen sharing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置屏幕共享"
+          }
+        }
+      }
+    },
+    "This Manina AI key reached its spending limit. Raise the key's limit on manina.ai, or turn the key off to use the free runs." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个 Manina AI 密钥已达到它的消费上限。请在 manina.ai 上调高这个密钥的上限，或关闭密钥改用免费次数。"
+          }
+        }
+      }
+    },
+    "This run waited a long time without a step, so Manina AI closed it and it was paused. Tap Continue to pick up where it left off." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这次运行等了很久都没有下一步，Manina AI 已将它关闭，任务已暂停。点「继续」从停下的地方接着做。"
+          }
+        }
+      }
+    },
+    "This run reached its time limit, so it was paused. Tap Continue to pick up where it left off." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这次运行到了时长上限，已暂停。点「继续」从停下的地方接着做。"
+          }
+        }
+      }
+    },
+    "Manina AI's server restarted, so this run was paused. Tap Continue to pick up where it left off." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manina AI 的服务器重启了，这次运行已暂停。点「继续」从停下的地方接着做。"
+          }
+        }
+      }
+    },
+    "Run pauses in 2 minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务 2 分钟后暂停"
+          }
+        }
+      }
+    },
+    "It's waiting for you: %@ A run with no answer for 60 minutes is paused; Continue goes on after that." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还在等你：%@ 任务 60 分钟没有回应就会暂停，之后点「继续」可以接着做。"
+          }
+        }
+      }
+    },
+    "Run paused" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务已暂停"
+          }
+        }
+      }
+    },
+    "Your Manina AI key reached its spending limit, so your model takes every step of this run." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Manina AI key 已达到消费上限，本次运行的每一步都由你的模型完成。"
           }
         }
       }

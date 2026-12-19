@@ -7,9 +7,11 @@ IA_BUNDLE_ID = com.example.esp32agent
 
 // Once Xcode is signed in, set IA_ENTITLEMENTS = IPhoneAgent/IPhoneAgent.entitlements in Local.xcconfig
 // to enable one-tap joining of the board's hotspot, and IA_WIDGET_ENTITLEMENTS =
-// AgentActivity/AgentActivity.entitlements so the widgets share the App Group.
+// AgentActivity/AgentActivity.entitlements so the widgets share the App Group. The Manina keyboard reads the App Group
+// too: IA_KEYBOARD_ENTITLEMENTS = ManinaKeyboard/ManinaKeyboard.entitlements.
 IA_ENTITLEMENTS =
 IA_WIDGET_ENTITLEMENTS =
+IA_KEYBOARD_ENTITLEMENTS =
 
 // Screen Recording (iOS 27+, CaptureBackend): the phone captures its own screen. Needs Xcode 27 (an older SDK has no
 // ScreenCaptureKit for iOS and compiles it out) and the `screen-capture` background mode, without which iOS stops the
@@ -19,6 +21,9 @@ IA_WIDGET_ENTITLEMENTS =
 //   IA_ENTITLEMENTS = IPhoneAgent/IPhoneAgentScreenCapture.entitlements   (adds com.apple.developer.screen-recording)
 // Off, the second UIBackgroundModes entry repeats bluetooth-central, which changes nothing.
 IA_CAPTURE_BACKGROUND_MODE = bluetooth-central
+// Spoken Updates (RunVoice) speak while the app is behind another one, which needs the `audio` background mode.
+// Only with Screen Recording, so it is set with it: IA_SPEECH_BACKGROUND_MODE = audio. Off, it repeats too.
+IA_SPEECH_BACKGROUND_MODE = bluetooth-central
 
 // Optional LLM preset for your own builds, set in Local.xcconfig (write "//" as "/$()/").
 // Never in a store build: fastlane's beta lane clears these and checks the built app.
@@ -43,7 +48,7 @@ IA_APP_ATTEST_ENV = development
 IA_APP_NAME = ESP32 Agent
 
 // The app and its widget extension share these; fastlane sets the build number for each upload.
-MARKETING_VERSION = 1.0.16
+MARKETING_VERSION = 1.0.25
 CURRENT_PROJECT_VERSION = 1
 
 #include? "Local.xcconfig"

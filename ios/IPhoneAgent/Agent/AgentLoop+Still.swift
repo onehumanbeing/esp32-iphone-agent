@@ -87,7 +87,192 @@ enum StallCount {
     }
 }
 
+/// Steps in a row whose action got no frame after it (`noframe`; iPad: `stale`), the model reading "no new screen
+/// image yet" each time. 2026-12-09: video that lags (often when it goes over Bluetooth instead of Wi-Fi) let it act on
+/// old pictures for step after step; LinkCheck passes as soon as any frame arrives. From `after` on, the next look
+/// first waits for a frame captured after the last action (AgentLoop.frameLag); when none comes within `wait`, the
+/// user is asked. Frames that arrive cost no wait. Pure: the loop feeds the steps.
+enum FrameLag {
+    nonisolated(unsafe) static var after = 2  // tests of other guards that fake "no frame ever" turn it off
+    /// Generous: a long BLE catch-up takes seconds, not this long; past it the video is not coming by itself.
+    nonisolated(unsafe) static var wait = 30.0  // tests shorten it
+
+    /// Gesture steps with a verdict at the end of `steps` that got no frame after them. Steps without a verdict (the
+    /// earlier gestures of a round) are skipped; a frame after one (changed, or a confirmed still) or a row after which
+    /// the screen may be new (StillRepeat.breaks) ends the count.
+    static func streak(_ steps: [JObject]) -> Int {
+        var n = 0
+        for s in steps.reversed() {
+            let name = s["action"]?.str ?? ""
+            if StillRepeat.breaks.contains(name) { break }
+            guard s["plan"] == nil, Actions.gestures.contains(name) else { continue }
+            let unseen = s["noframe"] == .bool(true) || s["stale"] == .bool(true)
+            if !unseen && s["changed"] == nil { continue }
+            guard unseen else { break }
+            n += 1
+        }
+        return n
+    }
+
+    static func due(_ steps: [JObject]) -> Bool { streak(steps) >= after }
+
+    /// Seconds into the wait before one snap is asked of the board (it sends its buffered video again from the last
+    /// keyframe): a stream that went quiet often has the newer picture waiting there.
+    nonisolated(unsafe) static var snapAfter = 5.0  // tests shorten it
+
+    /// The fail step's reason (the run's end when the user stops).
+    static let reasonStart = "no new screen image arrived for"
+    static var reason: String { "\(reasonStart) \(Int(wait)) s after the last action" }
+
+    /// The video can't show anything newer until the next keyframe (the decoder's reference chain broke, or the board's
+    /// buffer froze): waiting doesn't help, restarting Screen Mirroring sends a keyframe at once. run_end error `frozen`.
+    static let frozenReason = "the screen picture froze after the last action"
+    static let frozenCause = "frozen"
+    /// Another device on the network holds the board's video link (the board serves one at a time), so this iPhone
+    /// gets no picture over Wi-Fi. run_end error `video_elsewhere`.
+    static let elsewhereReason = "another device holds the board's video link"
+    static let elsewhereCause = "video_elsewhere"
+
+    /// Which ask fits: a frozen picture first (restart mirroring fixes it), then a device holding the video link.
+    static func ask(frozen: Bool, owner: String?, bluetooth: Bool) -> (reason: String, message: String) {
+        if frozen { return (frozenReason, Recovery.frozenReason) }
+        if let owner { return (elsewhereReason, elsewhere(owner)) }
+        return (reason, message(bluetooth: bluetooth))
+    }
+
+    static func elsewhere(_ owner: String) -> String {
+        String(localized: "Another device on this Wi-Fi (\(owner)) holds the board's screen video, so no new picture reaches this iPhone. Close Manina AI or the CLI on that device, then tap Continue.")
+    }
+
+    /// What the user reads: with video over Bluetooth, the way to a faster screen.
+    static func message(bluetooth: Bool) -> String {
+        bluetooth ? hint : String(localized: "The board answered, but no new screen image arrived. Keep Screen Mirroring connected and try again.")
+    }
+
+    static var hint: String {
+        String(localized: "The screen video comes over Bluetooth and lags. Put the iPhone on the board's Wi-Fi (or the network the board joined) for a faster screen.")
+    }
+}
+
+/// The screen came back all black and stayed so: the app in front hides that screen from Screen Mirroring (a
+/// protected view, a DRM video), which iOS mirrors as pure black, so the agent can't see it. Before, the model got
+/// those black frames with the "no new screen image, prefer wait" note, so it waited and tried again until it gave
+/// up as if the video had stalled. Now, after a short wait for a picture, the user is asked with what it really is;
+/// Continue lets the model go on with a note saying so (no second ask until a screen that is not black was seen).
+/// AgentLoop.protectedScreen runs it.
+enum ProtectedScreen {
+    /// A black screen this long is not an app still opening.
+    nonisolated(unsafe) static var wait = 8.0  // tests shorten it
+    static let reason = "the screen stayed black: the app in front hides it from Screen Mirroring"
+    static let cause = "protected"
+
+    /// What the user reads (help panel, notification).
+    static var message: String {
+        String(localized: "The screen shows only black in Screen Mirroring: the app in front hides this screen from mirroring, so the agent can't see it. Do this part yourself, then tap Continue, or tap Stop.")
+    }
+
+    /// The model's note when the user chose to go on over a black screen anyway.
+    static let note = "\n\nNote: the screen is all black because the app in front hides it from Screen Mirroring (not "
+        + "because the video stalled): waiting will not bring it back. Leave this screen (back, or another route) or finish without it."
+}
+
+/// The screen went all black and then no new frame came at all, so the recovery waited for one (`.frames`). A black
+/// picture that stops is a screen hidden from Screen Mirroring, or a display that went dark: neither comes back while
+/// the run waits, so after `ProtectedScreen.wait` the run ends naming it, not after the 5-minute recovery limit.
+/// run_end: blind_mirroring with error `black_stall`. AgentLoop.waitForScreen runs it; pure.
+enum BlackStall {
+    static let cause = "black_stall"
+    static var reason: String {
+        String(localized: "The screen went black and no new picture came: the app in front may hide its screen from Screen Mirroring, or the screen turned off. Leave that screen or wake the iPhone, then start the task again.")
+    }
+
+    /// Black since `since` while waiting for a frame (`part` .frames): time to stop.
+    static func due(part: Recovery.Part?, blackSince since: Double?, at t: Double) -> Bool {
+        guard part == .frames, let since else { return false }
+        return t - since >= ProtectedScreen.wait
+    }
+}
+
 extension AgentLoop {
+    /// ProtectedScreen: after a round, a black screen gets `ProtectedScreen.wait` to show something; still black, a
+    /// fail step is recorded (true: ask the user). Asked once until a screen that is not black is seen again.
+    func protectedScreen() async throws -> Bool {
+        guard let screen, screen.live else { return false }
+        let frame = screen.frame
+        guard await Vision.off({ Vision.black(frame) }) else { protectedAsked = false; return false }
+        guard !protectedAsked else { return false }
+        try await gate?()
+        cancelSpeculative("the screen is black")
+        DebugLog.write("protected screen: the screen is black; waiting up to \(Int(ProtectedScreen.wait)) s for a picture")
+        let started = now()
+        while now() - started < ProtectedScreen.wait {
+            try Task.checkCancellation()
+            guard screen.live else { return false }  // a lost link is the recovery's
+            try await Task.sleep(nanoseconds: 250_000_000)
+            let latest = screen.frame
+            if await !Vision.off({ Vision.black(latest) }) {
+                DebugLog.write(String(format: "protected screen: a picture came after %.1f s", now() - started))
+                return false
+            }
+        }
+        DebugLog.write("protected screen: still black after \(Int(ProtectedScreen.wait)) s; asking the user")
+        protectedAsked = true
+        record(nil, ["action": .str("fail"), "reason": .str(ProtectedScreen.reason), "cause": .str(ProtectedScreen.cause),
+                     "message": .str(ProtectedScreen.message)])
+        return true
+    }
+
+    /// FrameLag: before the next look, wait for a frame from after the last action. True when none came in
+    /// `FrameLag.wait` and a fail step was recorded (the caller asks the user). After `FrameLag.snapAfter` one snap is
+    /// asked of the board. A frozen picture (no keyframe to decode from) gets that snap at once and, still frozen,
+    /// asks to restart Screen Mirroring; another device holding the board's video is named. Any other screen that is
+    /// not live is the recovery's (the look's waitForScreen), so the wait ends there.
+    func frameLag() async throws -> Bool {
+        let n = FrameLag.streak(steps)
+        guard n >= FrameLag.after, !frameSince(lastActed), let screen else { return false }
+        try await gate?()
+        cancelSpeculative("no frame after the last \(n) actions")
+        let bluetooth = videoOverBluetooth()
+        if bluetooth, !slowVideoHinted { slowVideoHinted = true; onSlowVideo?() }
+        DebugLog.write("frame lag: \(n) steps in a row got no frame after the action; waiting up to \(Int(FrameLag.wait)) s for one before the next look"
+                       + (bluetooth ? " (video over Bluetooth)" : ""))
+        let started = now()
+        var snapped = false
+        func ask(_ why: String) {
+            let (reason, message) = FrameLag.ask(frozen: videoFrozen(), owner: videoOwnerElsewhere(), bluetooth: bluetooth)
+            DebugLog.write("frame lag: \(why); asking the user (\(reason))")
+            record(nil, ["action": .str("fail"), "reason": .str(reason), "message": .str(message)])
+        }
+        while !frameSince(lastActed) {
+            try Task.checkCancellation()
+            let frozen = videoFrozen()
+            if frozen, snapped {
+                ask("the picture stays frozen until the next keyframe")
+                return true
+            }
+            guard frozen || screen.live else {
+                DebugLog.write("frame lag: the screen is not live; recovery takes over")
+                return false
+            }
+            // a frozen picture can't wait for the stream: the snap resends from the board's keyframe, if it still has one
+            if !snapped, frozen || now() - started >= FrameLag.snapAfter {
+                snapped = true
+                DebugLog.write(frozen ? "frame lag: the picture is frozen; asking the board for a snap"
+                                      : "frame lag: no frame in \(Int(FrameLag.snapAfter)) s; asking the board for a snap")
+                let fresh = await screen.freshFrame()
+                DebugLog.write("frame lag: snap \(fresh == true ? "came" : fresh == false ? "failed" : "unknown")")
+                continue
+            }
+            if now() - started >= FrameLag.wait {
+                ask("no frame in \(Int(FrameLag.wait)) s")
+                return true
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        DebugLog.write(String(format: "frame lag: a frame from after the action came %.1f s later", now() - started))
+        return false
+    }
+
     /// A frame captured at or after `t` is shown. Unknown times (0, or no screen: the fakes) count as arrived.
     func frameSince(_ t: Double) -> Bool {
         guard let screen else { return true }
@@ -109,11 +294,14 @@ extension AgentLoop {
             return
         }
         guard steps[last]["still"] == nil, steps[last]["noframe"] == nil else { return }
-        if frameSince(lastActed) {
+        // a tap whose pointer was not seen after it (tapChanged): the frames may be behind the phone, not still
+        let behind = landingUnseen && steps[last]["action"]?.str == "tap"
+        if frameSince(lastActed), !behind {
             steps[last]["still"] = .bool(true)
         } else if final {
             steps[last]["noframe"] = .bool(true)
-            DebugLog.write("verdict: no frame since the action; its effect is unknown, not \"no change\"")
+            DebugLog.write("verdict: \(behind ? "the pointer not seen after the tap" : "no frame since the action");"
+                           + " its effect is unknown, not \"no change\"")
         }
     }
 

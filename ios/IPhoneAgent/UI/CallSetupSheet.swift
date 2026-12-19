@@ -19,6 +19,10 @@ import SwiftUI
         let intent: SavedTask?
     }
     @Published var pending: Pending?
+    /// What the sheet shows: `pending`, once the app is in front. A call started while the app was not (Siri,
+    /// Shortcuts, a widget, Control Center) had the sheet presented from the background: on our test iPhone X UIKit
+    /// threw inside that presentation and the app crashed. It waits for the app now (RootView `showCallGuide`).
+    @Published private(set) var shown: Pending?
     /// "It's Set Up, Call Now": the run it starts goes through once; the next call shows the guide again.
     var passOnce = false
 
@@ -33,6 +37,18 @@ import SwiftUI
         guard !Self.seen else { return false }
         pending = Pending(task: task, intent: intent)
         return true
+    }
+
+    /// The waiting guide goes up: only with the app active (the caller also waits for other modals to settle).
+    func show(active: Bool) {
+        guard active, shown == nil, let pending else { return }
+        shown = pending
+    }
+
+    /// The sheet went away (its buttons or a swipe): nothing waits any more.
+    func closed() {
+        shown = nil
+        pending = nil
     }
 }
 
