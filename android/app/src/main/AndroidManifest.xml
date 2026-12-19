@@ -112,6 +112,7 @@
         <service
             android:name=".entry.NewTaskTile"
             android:enabled="@bool/tiles"
+            tools:targetApi="24"
             android:exported="true"
             android:icon="@drawable/ic_notification"
             android:label="@string/entry_new_task"
@@ -123,6 +124,7 @@
         <service
             android:name=".entry.RunLastTile"
             android:enabled="@bool/tiles"
+            tools:targetApi="24"
             android:exported="true"
             android:icon="@drawable/ic_agent_glyph"
             android:label="@string/entry_run_last"
@@ -134,6 +136,7 @@
         <service
             android:name=".entry.StopTile"
             android:enabled="@bool/tiles"
+            tools:targetApi="24"
             android:exported="true"
             android:icon="@drawable/ic_tile_stop"
             android:label="@string/entry_stop"

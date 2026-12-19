@@ -8,7 +8,6 @@ import ai.manina.agent.api.Credentials
 import ai.manina.agent.api.Env
 import ai.manina.agent.api.LoginServer
 import ai.manina.agent.api.Report
-import ai.manina.agent.board.BoardLink
 import ai.manina.agent.board.BoardPicker
 import ai.manina.agent.board.HidCommands
 import ai.manina.agent.board.MouseCalibration
@@ -236,6 +235,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshPointerMode() {
         pointerMode = PointerModes.detect(app, boardName)
+        mouseCal = app.mouseCalibration()
         hidPresent = PointerModes.present(app, boardName)
     }
 
@@ -253,11 +253,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         notice = null
         viewModelScope.launch {
             try {
-                if (app.board.state.value != BoardLink.State.Ready) app.board.connect(device)
+                app.board.connect(device)
+                val profile = app.mouseProfile()
+                fun checkMode() {
+                    if (app.mouseProfile() != profile || PointerModes.active(app, boardName) != "mouse")
+                        throw IllegalStateException(app.getString(R.string.calibration_failed))
+                }
                 for (u in MouseCalibration.UNITS) {
                     val before = calClicks.size
                     app.board.ok(HidCommands.HOME_CORNER)
                     app.board.ok(HidCommands.move(u, u))
+                    checkMode()
                     app.board.ok(HidCommands.CLICK)
                     withTimeoutOrNull(3_000) { while (calClicks.size == before) delay(50) }
                         ?: throw IllegalStateException(app.getString(R.string.calibration_failed))
@@ -265,7 +271,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val c = MouseCalibration.from(calClicks[0], calClicks[1])
                 android.util.Log.i("Manina", "calibration: ${MouseCalibration.encode(c)}")
                 if (!c.plausible()) throw IllegalStateException(app.getString(R.string.calibration_failed))
-                app.saveMouseCalibration(c)
+                checkMode()
+                app.saveMouseCalibration(c, profile)
                 mouseCal = c
                 if (route == Route.Calibrate) pop()
             } catch (e: Exception) {
@@ -413,7 +420,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             "topup" -> context.getString(R.string.err_topup)
             "limit" -> context.getString(R.string.err_limit)
             "soon" -> context.getString(R.string.err_soon)
-            "input" -> context.getString(R.string.err_input)
+            "input" -> context.getString(when (e.code) {
+                "goal_too_long" -> R.string.err_goal_length
+                "goal_invalid" -> R.string.err_goal_invalid
+                "plan_invalid" -> R.string.err_plan_invalid
+                else -> R.string.err_input
+            })
             "content" -> context.getString(R.string.err_content)
             "rate_day" -> context.getString(if (e.code == ai.manina.agent.model.LlmClient.OPENROUTER) R.string.err_rate_day_openrouter else R.string.err_rate_day)
             "rate_minute" -> context.getString(if (e.code == ai.manina.agent.model.LlmClient.OPENROUTER) R.string.err_rate_minute_openrouter else R.string.err_rate_minute)

@@ -48,6 +48,10 @@
     <string name="err_topup">这个账号目前没有可用于任务的额度。</string>
     <string name="err_limit">请求太多了（可能已用完今天的额度）。请稍后再试。</string>
     <string name="err_soon">这个账号还没开通运行任务。</string>
+    <string name="err_goal_length">请将任务和追加指令合计缩短至 1,000 个字符以内。部分符号计作两个字符。</string>
+    <string name="err_goal_invalid">请输入有效的任务文字。</string>
+    <string name="err_plan_invalid">无法发送这个计划。请缩短任务或减少步骤。</string>
+    <string name="input_missing">请检查板子是否已作为输入设备连接。</string>
     <string name="err_input">Manina 拒绝了这次请求。请更新 App；如果一直出现，请点「报告问题」。</string>
     <string name="err_content">Manina 的内容过滤拒绝了这个画面或任务。请换个任务，或者这一步自己来。</string>
     <string name="err_unavailable">Manina 暂时不可用（%1$s），没有额外扣费。请过几分钟再试。</string>

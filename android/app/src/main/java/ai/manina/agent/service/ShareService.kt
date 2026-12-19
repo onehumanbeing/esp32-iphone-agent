@@ -108,8 +108,9 @@ class ShareService : Service() {
         val key = ScreenProto.newKey()
         val pointer = PointerModes.detect(app, app.store.get("board_name"))
         val srv = ShareServer(key, source(cap), status = {
-            val b = cap.latestBitmap()
-            JSONObject().put("w", b?.width ?: 0).put("h", b?.height ?: 0).put("rot", cap.rotation).put("pointer", pointer).toString()
+            val frame = cap.rotatedBitmap()
+            val b = frame?.first
+            JSONObject().put("w", b?.width ?: 0).put("h", b?.height ?: 0).put("rot", frame?.second ?: 0).put("pointer", pointer).toString()
         }, onClient = { on ->
             if (!on) clientLeft = true
             ShareBus.state.value = ShareBus.state.value.copy(watching = on)
@@ -124,10 +125,10 @@ class ShareService : Service() {
     private fun source(cap: ScreenCapture) = object : FrameSource {
         override val count get() = cap.frameCount
         override fun jpeg(): Pair<ByteArray, Int>? {
-            val b = cap.latestBitmap() ?: return null
+            val (b, rotation) = cap.rotatedBitmap() ?: return null
             val out = ByteArrayOutputStream()
             b.compress(Bitmap.CompressFormat.JPEG, 80, out)
-            return out.toByteArray() to cap.rotation
+            return out.toByteArray() to rotation
         }
     }
 

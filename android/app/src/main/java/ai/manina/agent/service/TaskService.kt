@@ -36,6 +36,9 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import ai.manina.agent.board.BoardError
+import ai.manina.agent.board.HidCommands
+import ai.manina.agent.board.Pairing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,7 +123,7 @@ class TaskService : Service() {
     /** Why the run was cancelled from outside the loop: board, capture (else the person's Stop). */
     @Volatile private var cause = ""
     private var loop: RunLoop? = null
-    private var capture: ScreenCapture? = null
+    @Volatile private var capture: ScreenCapture? = null
     /** Unattended: how long a stopped share may wait for the person before the run ends blind. */
     private var shareTimeout: Job? = null
     private var health: HealthWatch? = null
@@ -163,16 +166,15 @@ class TaskService : Service() {
         override suspend fun recover(e: Exception): Boolean {
             if (noBoard || e !is ai.manina.agent.board.BoardError) return false
             val app = application as App
-            val device = app.store.get("board")?.let { BoardPicker.device(this@TaskService, it) } ?: return false
-            Log.i(TAG, "board lost mid-run (${e.message}); reconnecting")
+            val screen = capture ?: return false
             notifyRunning(getString(R.string.recover_title))
-            // No cap: the person sees why it waits and can Stop; a board back in range resumes the run.
-            while (true) {
-                try { app.board.connect(device); break } catch (x: ai.manina.agent.board.BoardError) { kotlinx.coroutines.delay(3000) }
+            val back = recovery.reconnect {
+                activeBoard = null
+                activeBoard = connectBoard(app, app.board, screen, recovering = true)
+                screen.refresh()
             }
-            Log.i(TAG, "board back; the run goes on")
-            notifyRunning(getString(R.string.notif_running))
-            return true
+            if (back) notifyRunning(getString(R.string.notif_running))
+            return back
         }
 
         override suspend fun help(reason: String, takingOver: Boolean): String {
@@ -235,8 +237,11 @@ class TaskService : Service() {
         val projection = (getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).getMediaProjection(code, data)
         val capture = projection?.let { ScreenCapture(this, it) }
         val board = app.board
+        recovery = ai.manina.agent.run.Recovery()
         var phone: Phone? = null
-        val ocr = capture?.let { c -> runCatching { ai.manina.agent.ocr.MlKitOcr { c.freshFrame(0) } }.onFailure { Log.w(TAG, "no OCR", it) }.getOrNull() }
+        val ocr = capture?.let { c ->
+            runCatching { ai.manina.agent.ocr.MlKitOcr { c.original(it) } }.getOrNull()
+        }
         var final: RunState? = null
         var video: kotlinx.coroutines.Job? = null
         TaskBus.shots.clear()
@@ -281,7 +286,7 @@ class TaskService : Service() {
             final = if (e is CancellationException) s.copy(status = "stopped", message = "stopped")
             else s.copy(status = "error", message = e.message ?: e.toString())
         } finally {
-            withContext(NonCancellable) { phone?.reset() } // let go of every key and button
+            withContext(NonCancellable) { withTimeoutOrNull(1500) { phone?.reset() } } // let go of every key and button
             final = final?.let { if (cause.isNotEmpty() && it.status == "stopped") it.copy(status = cause) else it }
             app.trial.end(final?.status, final?.steps?.size ?: 0) // Manina AI Free: the run's lease back, with why it ended
             val ended = loop
@@ -300,6 +305,7 @@ class TaskService : Service() {
             this@TaskService.capture = null
             capture?.stop()
             runCatching { ocr?.close() }
+            activeBoard = null
             if (!noBoard) board.close()
             job = null
             @Suppress("DEPRECATION") stopForeground(true)
@@ -376,21 +382,58 @@ class TaskService : Service() {
         "${folder.name}/README.md"
     }.getOrNull()
 
+    private var recovery = ai.manina.agent.run.Recovery()
+    @Volatile private var activeBoard: BleBoard? = null
+
     private suspend fun boardPhone(app: App, board: BoardLink, capture: ScreenCapture): Phone {
         Boards.sim?.let { return BoardPhone(this, it, capture) } // instrumentation tests only (board/Board.kt)
+        val initial = connectBoard(app, board, capture, recovering = false)
+        activeBoard = initial
+        return BoardPhone(this, initial, capture) {
+            activeBoard ?: throw BoardError(getString(R.string.board_disconnected))
+        }
+    }
+
+    private suspend fun connectBoard(app: App, board: BoardLink, capture: ScreenCapture, recovering: Boolean): BleBoard {
         val address = app.store.get("board") ?: throw IllegalStateException(getString(R.string.err_no_board))
         val device = BoardPicker.device(this, address) ?: throw IllegalStateException(getString(R.string.err_no_board))
+        board.close()
         board.connect(device)
-        // The board dropping mid-task pauses it at the next board command and reconnects (control.recover).
-        val pointer: PointerMode = when (PointerModes.detect(this, app.store.get("board_name"))) {
+        board.ok(HidCommands.PING)
+        val session = board.session
+        val name = app.store.get("board_name")
+        val hid = Pairing.waitHid(board, ms = 3_000)
+        val mode = withTimeoutOrNull(2_000) {
+            var source = PointerModes.active(this@TaskService, name)
+            while (source == null && board.connected) {
+                kotlinx.coroutines.delay(100)
+                source = PointerModes.active(this@TaskService, name)
+            }
+            source
+        }
+        if (mode == null || (hid != null && hid != "ok")) throw BoardError(getString(R.string.input_missing))
+        if (recovering) {
+            val result = board.send(HidCommands.RESET)
+            if (result.startsWith("err unknown")) board.ok(HidCommands.RELEASE)
+            else if (!ai.manina.agent.board.CommandReply.accepted(result)) throw BoardError("Reset failed.")
+        }
+        val profile = app.mouseProfile()
+        val pointer: PointerMode = when (mode) {
             "mouse" -> MousePointer(
-                board, app.mouseCalibration() ?: throw IllegalStateException(getString(R.string.need_calibration)),
-                frame = { capture.freshFrame() }, arrowScale = resources.displayMetrics.densityDpi / 480f,
+                board, app.mouseCalibration(profile) ?: throw IllegalStateException(getString(R.string.need_calibration)),
+                frame = { capture.freshFrame(requireNew = true, seen = it) },
+                frameNumber = { capture.frameCount }, arrowScale = resources.displayMetrics.densityDpi / 480f,
             )
             else -> AbsPointer(board)
         }
-        Log.i(TAG, "pointer mode: ${pointer.name}")
-        return BoardPhone(this, BleBoard(this, board, pointer), capture)
+        return BleBoard(this, board, pointer) {
+            val current = Pairing.hid(board.status.value)
+            if (!board.connected || board.session != session || !board.currentDevice(address) || app.store.get("board") != address ||
+                (current != null && current != "ok") || (hid == "ok" && current != "ok") ||
+                (board.status.value != null && !board.freshStatus()) ||
+                PointerModes.active(this, name) != mode || (mode == "mouse" && profile != app.mouseProfile())
+            ) throw BoardError(getString(R.string.input_missing))
+        }
     }
 
     private fun guidePhone(capture: ScreenCapture) = GuidePhone(this, capture, show = { ins ->

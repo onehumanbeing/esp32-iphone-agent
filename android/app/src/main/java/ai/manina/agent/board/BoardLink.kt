@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -23,11 +24,38 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-class BoardError(message: String) : Exception(message)
+class BoardError(message: String, val uncertain: Boolean = false) : Exception(message)
+
+internal object CommandReply {
+    fun parse(text: String): Pair<Int, String>? {
+        val id = text.substringBefore(' ').toIntOrNull() ?: return null
+        return id to text.substringAfter(' ', "")
+    }
+
+    fun accepted(reply: String) = reply.substringBefore(' ') == "ok"
+
+    suspend fun await(write: CompletableDeferred<Int>, reply: CompletableDeferred<String>): String {
+        if (write.await() != BluetoothGatt.GATT_SUCCESS) throw BoardError("Command write failed.")
+        return reply.await().also { if (it.isBlank()) throw BoardError("Missing command reply.") }
+    }
+
+    fun deliver(text: String, pending: Map<Int, CompletableDeferred<String>>) {
+        parse(text)?.let { (id, response) -> pending[id]?.complete(response) }
+    }
+}
+
+/** Recheck after waiting for the writer, including between pointer commands. */
+internal class BeforeWrite(val check: (String) -> Unit) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<BeforeWrite>
+}
 
 @SuppressLint("MissingPermission") // callers check BLUETOOTH_CONNECT first (Permissions.kt)
 class BoardLink(private val context: Context) {
@@ -54,14 +82,21 @@ class BoardLink(private val context: Context) {
     /** The last status JSON (one per second while connected). */
     val status: StateFlow<String?> = _status
 
-    private var gatt: BluetoothGatt? = null
-    private var cmd: BluetoothGattCharacteristic? = null
+    @Volatile private var gatt: BluetoothGatt? = null
+    @Volatile private var cmd: BluetoothGattCharacteristic? = null
     private val ids = AtomicInteger(1)
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<String>>()
     private val sendLock = Mutex()
+    private val connectLock = Mutex()
+    private var descriptor: Pair<BluetoothGattDescriptor, CompletableDeferred<Int>>? = null
     private var gattOp: CompletableDeferred<Int>? = null
     private var ready: CompletableDeferred<Unit>? = null
 
+    @Volatile private var statusAt = 0L
+    @Volatile var session = 0L
+        private set
+    fun freshStatus() = status.value != null && android.os.SystemClock.elapsedRealtime() - statusAt < 5_000
+    fun currentDevice(address: String) = gatt?.device?.address == address
     val connected get() = _state.value == State.Ready
 
     /** The MTU Android negotiated (0 until it says). */
@@ -78,7 +113,7 @@ class BoardLink(private val context: Context) {
         enableNotify(g, ch)
     }
 
-    private var netRead: CompletableDeferred<ByteArray>? = null
+    @Volatile private var netRead: CompletableDeferred<ByteArray>? = null
 
     /** The board's network config JSON, `net` (encrypted read; docs/ble-protocol.md "net"): its Wi-Fi, address and
      *  per-boot token, for a firmware update over Wi-Fi (Firmware.push). */
@@ -95,29 +130,45 @@ class BoardLink(private val context: Context) {
     }
 
     /** Connects (or reconnects) to the board and waits until commands can go. */
-    suspend fun connect(device: BluetoothDevice) {
-        if (connected && gatt?.device?.address == device.address) return
-        close()
-        _state.value = State.Connecting
-        val r = CompletableDeferred<Unit>().also { ready = it }
-        gatt = if (Build.VERSION.SDK_INT >= 23) {
-            device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
-        } else device.connectGatt(context, false, callback)
+    suspend fun connect(device: BluetoothDevice) = connectLock.withLock {
+        currentCoroutineContext().ensureActive()
+        if (connected && gatt?.device?.address == device.address) return@withLock
+        val r = CompletableDeferred<Unit>()
         try {
-            withTimeout(20_000) { r.await() }
+            synchronized(this) {
+                close()
+                _state.value = State.Connecting
+                ready = r
+                gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+                    ?: throw BoardError(context.getString(R.string.board_unreachable))
+            }
+            if (withTimeoutOrNull(20_000) { r.await() } == null) throw BoardError(context.getString(R.string.board_unreachable))
         } catch (e: Exception) {
-            close()
-            throw BoardError(context.getString(R.string.board_unreachable))
+            synchronized(this) { if (ready === r) close() }
+            throw e
         }
     }
 
-    fun close() {
-        gatt?.close()
+    @Synchronized fun close() {
+        session++
+        val old = gatt
         gatt = null
         cmd = null
+        mtu = 0
+        main.removeCallbacksAndMessages(null)
         _state.value = State.Off
-        pending.values.forEach { it.completeExceptionally(BoardError(context.getString(R.string.board_disconnected))) }
+        _status.value = null
+        val error = BoardError(context.getString(R.string.board_disconnected))
+        ready?.completeExceptionally(error)
+        ready = null
+        descriptor?.second?.completeExceptionally(error)
+        descriptor = null
+        gattOp?.completeExceptionally(error)
+        gattOp = null
+        netRead?.completeExceptionally(error)
+        pending.values.forEach { it.completeExceptionally(error) }
         pending.clear()
+        old?.close()
     }
 
     /** Sends one command and returns the board's reply text after the id ("ok", "ok 12", "err ..."). */
@@ -126,60 +177,85 @@ class BoardLink(private val context: Context) {
         val c = cmd ?: throw BoardError(context.getString(R.string.board_not_connected))
         val id = ids.getAndIncrement()
         val reply = CompletableDeferred<String>()
-        pending[id] = reply
+        val op = CompletableDeferred<Int>()
+        val ctx = currentCoroutineContext()
+        var started = false
         try {
             val bytes = "$id $command".toByteArray(Charsets.UTF_8)
-            val op = CompletableDeferred<Int>().also { gattOp = it }
-            val started = if (Build.VERSION.SDK_INT >= 33) {
-                g.writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == 0
-            } else {
-                @Suppress("DEPRECATION")
-                run { c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT; c.value = bytes; g.writeCharacteristic(c) }
+            ctx[BeforeWrite]?.check?.invoke(command)
+            synchronized(this) {
+                ctx.ensureActive()
+                if (g !== gatt || !connected) throw BoardError(context.getString(R.string.board_disconnected))
+                pending[id] = reply
+                gattOp = op
+                started = if (Build.VERSION.SDK_INT >= 33) {
+                    g.writeCharacteristic(c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    run { c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT; c.value = bytes; g.writeCharacteristic(c) }
+                }
             }
-            if (!started) throw BoardError("couldn't send to the board")
-            withTimeout(REPLY_TIMEOUT_MS) { op.await() }
-            withTimeout(REPLY_TIMEOUT_MS) { reply.await() }.also { Log.d(TAG, "board: $command -> $it") }
-        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            throw BoardError(context.getString(R.string.board_no_answer, command.substringBefore(' ')))
+            if (!started) throw BoardError("Could not send the command.")
+            withTimeoutOrNull(REPLY_TIMEOUT_MS) {
+                CommandReply.await(op, reply)
+            } ?: throw BoardError(context.getString(R.string.board_no_answer, command.substringBefore(' ')))
+        } catch (e: Exception) {
+            // A completed write leaves the queue available for release on Stop. Late replies are ID-bound.
+            if (started && !op.isCompleted) synchronized(this) { if (gatt === g) close() }
+            if (e is CancellationException || !started) throw e
+            throw BoardError("Command delivery is uncertain.", uncertain = true)
         } finally {
+            synchronized(this) { if (gattOp === op) gattOp = null }
             pending.remove(id)
         }
     }
 
-    /** Sends and fails on an `err` reply. */
     suspend fun ok(command: String): String {
-        val r = send(command)
-        if (r.startsWith("err")) throw BoardError("board: $r")
-        return r
+        val response = send(command)
+        if (!CommandReply.accepted(response)) throw BoardError("board: $response", uncertain = true)
+        return response
     }
 
-    /** Sends each option until one answers ok; false if all refused. */
-    suspend fun firstOk(options: List<String>): Boolean = options.any { !send(it).startsWith("err") }
+    suspend fun firstOk(options: List<String>): Boolean {
+        for (option in options) {
+            val response = send(option)
+            if (CommandReply.accepted(response)) return true
+            if (!response.startsWith("err unknown")) throw BoardError("Board command failed.", uncertain = true)
+        }
+        return false
+    }
 
     private suspend fun enableNotify(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
-        g.setCharacteristicNotification(ch, true)
-        val d = ch.getDescriptor(CCCD) ?: return
-        val op = CompletableDeferred<Int>().also { gattOp = it }
+        if (!g.setCharacteristicNotification(ch, true)) throw BoardError("Notifications unavailable.")
+        val d = ch.getDescriptor(CCCD) ?: throw BoardError("Notification descriptor missing.")
+        val op = CompletableDeferred<Int>()
+        synchronized(this) {
+            if (g !== gatt) throw BoardError("Connection changed.")
+            descriptor = d to op
+        }
         val v = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-        val started = if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, v) == 0 else {
+        val started = if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, v) == BluetoothStatusCodes.SUCCESS else {
             @Suppress("DEPRECATION")
             run { d.value = v; g.writeDescriptor(d) }
         }
         // Android 6 sometimes never reports this write (its HID host shares the link). The board keeps a bonded
         // phone's subscriptions, so go on: a command that gets no reply still fails on its own timeout.
-        if (!started || kotlinx.coroutines.withTimeoutOrNull(5_000) { op.await() } == null)
+        val status = if (started) withTimeoutOrNull(5_000) { op.await() } else null
+        if (status != null && status != BluetoothGatt.GATT_SUCCESS) throw BoardError("Subscription failed.")
+        if (status == null)
             Log.w(TAG, "board link: no confirmation for notify on ${ch.uuid.toString().substring(32)} (started $started)")
     }
 
     private fun onLine(uuid: UUID, value: ByteArray) {
         when (uuid) {
             VIDEO -> videoBytes.addAndGet(value.size.toLong())
-            STATUS -> _status.value = value.toString(Charsets.UTF_8)
+            STATUS -> {
+                statusAt = android.os.SystemClock.elapsedRealtime()
+                _status.value = value.toString(Charsets.UTF_8)
+            }
             REPLY -> {
                 val text = value.toString(Charsets.UTF_8)
-                val sp = text.indexOf(' ')
-                val id = (if (sp < 0) text else text.substring(0, sp)).toIntOrNull()
-                if (id != null) pending[id]?.complete(if (sp < 0) "" else text.substring(sp + 1))
+                CommandReply.deliver(text, pending)
                 // Unprompted lines (`btn ...`) carry no id: ignored here.
             }
         }
@@ -194,7 +270,7 @@ class BoardLink(private val context: Context) {
         main.postDelayed({ discover(g, why) }, delayMs)
     }
 
-    private fun discover(g: BluetoothGatt, why: String) {
+    @Synchronized private fun discover(g: BluetoothGatt, why: String) {
         if (discovered || gatt !== g) return
         discovered = true
         Log.i(TAG, "board link: discovering services ($why)")
@@ -202,8 +278,10 @@ class BoardLink(private val context: Context) {
     }
 
     private val callback = object : BluetoothGattCallback() {
-        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int): Unit = synchronized(this@BoardLink) {
+            if (g !== gatt) return
             Log.i(TAG, "board link: state $newState status $status")
+            if (status != BluetoothGatt.GATT_SUCCESS) { close(); return }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 discovered = false
                 // Android 6 answers requestMtu at once with the HID link's cached MTU, then again when the real
@@ -216,16 +294,18 @@ class BoardLink(private val context: Context) {
             }
         }
 
-        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int): Unit = synchronized(this@BoardLink) {
+            if (g !== gatt) return
             if (status == BluetoothGatt.GATT_SUCCESS) this@BoardLink.mtu = mtu
             discoverSoon(g, "mtu $mtu status $status", 400)
         }
 
-        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int): Unit = synchronized(this@BoardLink) {
+            if (g !== gatt) return
             Log.i(TAG, "board link: services status $status")
             val s = g.getService(SERVICE)
             Log.i(TAG, "board link: services ${g.services.map { it.uuid.toString().take(8) }}")
-            if (s == null) {
+            if (s == null || s.getCharacteristic(CMD) == null || s.getCharacteristic(REPLY) == null || status != BluetoothGatt.GATT_SUCCESS) {
                 ready?.completeExceptionally(BoardError("this device isn't an ESP32 Agent board"))
                 return
             }
@@ -234,40 +314,48 @@ class BoardLink(private val context: Context) {
                 try {
                     s.getCharacteristic(REPLY)?.let { enableNotify(g, it) }
                     s.getCharacteristic(STATUS)?.let { enableNotify(g, it) }
-                    _state.value = State.Ready
-                    Log.i(TAG, "board link: ready")
-                    ready?.complete(Unit)
+                    synchronized(this@BoardLink) {
+                        if (g !== gatt) return@launch
+                        _state.value = State.Ready
+                        ready?.complete(Unit)
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "board link: notify setup failed", e)
-                    ready?.completeExceptionally(e)
+                    synchronized(this@BoardLink) { if (g === gatt) ready?.completeExceptionally(e) }
                 }
             }
         }
 
-        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
-            gattOp?.complete(status)
+        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int): Unit = synchronized(this@BoardLink) {
+            if (g !== gatt) return
+            if (c === cmd) gattOp?.complete(status)
         }
 
-        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int): Unit = synchronized(this@BoardLink) {
+            if (g !== gatt) return
             if (c.uuid == NET) netRead?.let { if (status == BluetoothGatt.GATT_SUCCESS) it.complete(value) else it.completeExceptionally(BoardError("network config read failed ($status)")) }
         }
 
         @Deprecated("Android 12 and older")
-        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int): Unit = synchronized(this@BoardLink) {
+            if (g !== gatt) return
             @Suppress("DEPRECATION")
             onCharacteristicRead(g, c, c.value ?: ByteArray(0), status)
         }
 
-        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
-            gattOp?.complete(status)
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int): Unit = synchronized(this@BoardLink) {
+            if (g !== gatt) return
+            descriptor?.takeIf { it.first === d }?.second?.complete(status)
         }
 
-        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray): Unit = synchronized(this@BoardLink) {
+            if (g !== gatt) return
             onLine(c.uuid, value)
         }
 
         @Deprecated("Android 12 and older")
-        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic): Unit = synchronized(this@BoardLink) {
+            if (g !== gatt) return
             @Suppress("DEPRECATION")
             onLine(c.uuid, c.value ?: return)
         }

@@ -65,7 +65,7 @@ object Moves {
 
 /**
  * The same gesture right after it left the screen unchanged isn't sent at once: the model is asked again with a line
- * saying so, then once more plainly ([insist]); its third same answer is sent (NoProgress still counts it).
+ * saying so, then once more plainly ([insist]). TapGuard checks the actual point after OCR.
  */
 object RepeatGuard {
     const val PREFIX = "Not done: the same "

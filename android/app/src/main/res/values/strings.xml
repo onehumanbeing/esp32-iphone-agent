@@ -48,6 +48,9 @@
     <string name="err_topup">This account has no credit left for tasks right now.</string>
     <string name="err_limit">Too many requests for now (the daily limit may be used up). Try again later.</string>
     <string name="err_soon">Run a task isn\'t open on this account yet.</string>
+    <string name="err_goal_length">Shorten the task and added instructions to 1,000 characters combined. Some symbols count twice.</string>
+    <string name="err_goal_invalid">Enter a task using valid text.</string>
+    <string name="err_plan_invalid">This plan cannot be sent. Try a shorter task with fewer steps.</string>
     <string name="err_input">Manina refused the request. Update the app; if it keeps happening, tap Report.</string>
     <string name="err_content">Manina\'s content filter refused this screen or task. Change the task, or do this part yourself.</string>
     <string name="err_unavailable">Manina is unavailable right now (%1$s). Nothing more was charged. Try again in a few minutes.</string>
@@ -679,6 +682,7 @@
     <string name="fw_done_rejoin">Updated. The phone is still on the board\'s Wi-Fi (%1$s), which has no internet: switch back to your usual Wi-Fi.</string>
     <string name="board_unreachable">Couldn\'t reach the board over Bluetooth. Is it powered on and near the phone?</string>
     <string name="board_not_connected">The board isn\'t connected.</string>
+    <string name="input_missing">Check that the board is connected as an input device.</string>
     <string name="board_disconnected">The board disconnected.</string>
     <string name="board_no_answer">The board didn\'t answer (%1$s).</string>
     <string name="why_home">Go to the Home Screen</string>
