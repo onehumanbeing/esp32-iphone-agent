@@ -41,6 +41,8 @@ AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, p
   <img src="https://img.shields.io/badge/Android-6.0%2B-111111?style=flat-square&logo=android" alt="Android 6.0+">
 </p>
 
+**[Skydive for phones](https://github.com/Manina-AI/manina/blob/main/README.md#skydive)** — Run `manina skydive` on your computer without an ESP32. Type or say “Open Settings” and watch your connected iPhone or Android phone. This independent Manina CLI experiment requires a ChatGPT account with Skydive access.
+
 <p align="center">
   <img src="docs/images/demo.gif" alt="The agent doing a Duolingo lesson on a real iPhone" width="300"><br>
   <sub>A real iPhone completing a Duolingo lesson on its own (8× speed, zero human touch). <a href="https://www.youtube.com/watch?v=Ly4im-P4jYg">Full video</a> · <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers">⭐ Star on GitHub</a></sub>

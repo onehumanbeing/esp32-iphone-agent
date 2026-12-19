@@ -41,6 +41,8 @@ AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制�
   <img src="https://img.shields.io/badge/Android-6.0%2B-111111?style=flat-square&logo=android" alt="Android 6.0+">
 </p>
 
+**[Skydive for phones](https://github.com/Manina-AI/manina/blob/main/README.zh-CN.md#skydive)** — 无需 ESP32。在电脑上运行 `manina skydive`，输入或说出「打开设置」，让已连接的 iPhone 或安卓手机打开设置。这是 Manina 独立开发的 CLI 实验功能，需要有 Skydive 访问权限的 ChatGPT 账号。
+
 <p align="center">
   <img src="docs/images/demo.gif" alt="Agent 在真机 iPhone 上做多邻国课程" width="300"><br>
   <sub>一台真 iPhone 自己做完一节多邻国课程（8 倍速，全程无人触碰）。<a href="https://www.youtube.com/watch?v=Ly4im-P4jYg">完整视频</a> · <a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers">⭐ 点颗 Star 支持</a></sub>
