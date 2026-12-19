@@ -41,6 +41,7 @@ jobs:
           filters: |
             ios:
               - .github/workflows/ci.yml
+              - README*.md
               - ios/**
               - prompts/**                  # bundled into the app
               - server/hidagent/agent.py    # AgentTests checks prompts are verbatim from it
