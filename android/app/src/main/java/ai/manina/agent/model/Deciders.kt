@@ -156,6 +156,7 @@ class JevBrain(
     /** The model's call in a race outlives a Jev win (a blocking read can't be cut): it ends on its own here. */
     private val detached = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    override val nativePlan get() = inner.nativePlan
     override suspend fun plan(goal: String, image: String, runId: String, ask: Ask) = inner.plan(goal, image, runId, ask)
 
     override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String): ActResult {

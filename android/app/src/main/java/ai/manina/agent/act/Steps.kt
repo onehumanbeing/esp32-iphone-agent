@@ -41,7 +41,7 @@ val KNOWN_APPS: List<List<String>> = listOf(
     listOf("com.google.android.gm", "Gmail"),
 )
 
-private val OPEN_PREFIX = Regex("""(?i)^(打开|启动|open)\s*""")
+private val OPEN_PREFIX = Regex("""(?i)^(?:打开\s*|启动\s*|open\s+)""")
 private val QUOTES = Regex("""[「」"“”'‘’\s]""")
 
 fun cleanAppName(name: String): String = QUOTES.replace(OPEN_PREFIX.replace(name.trim(), ""), "").lowercase()
@@ -70,19 +70,30 @@ private fun knownPackages(name: String): Pair<List<String>, List<String>> {
 }
 
 /**
- * Picks the installed launcher app for a name, closest first: a known name for it, the app's own label (or package),
- * a known alias, then a label that starts with the name or nearly equals it. Never a different app that only shares
- * a word with it ("Music Maker" is not "Music"). [installed] is package to label, from the launcher-intent query.
+ * Preserve literal names first. A leading English article is optional only for a unique exact match.
  */
 fun matchInstalled(name: String, installed: Map<String, String>): String? {
-    val wanted = cleanAppName(name)
+    val raw = name.trim().trim('「', '」', '"', '“', '”')
+    if (raw.isBlank()) return null
+    fun exact(text: String): List<String> {
+        val packages = installed.keys.filter { it.equals(text, ignoreCase = true) }
+        if (packages.isNotEmpty()) return packages
+        val labels = installed.filterValues { it.trim().equals(text, ignoreCase = true) }.keys
+        if (labels.isNotEmpty()) return labels.toList()
+        val key = cleanAppName(text)
+        return (installed.filterValues { cleanAppName(it) == key }.keys +
+            knownPackages(text).first.filter { it in installed }).toList()
+    }
+    val direct = exact(raw)
+    if (direct.isNotEmpty()) return direct.singleOrNull()
+    val subject = OPEN_PREFIX.replaceFirst(raw, "")
+    val stripped = Regex("""(?i)^(?:the|an|a)\s+""").replaceFirst(subject, "")
+    if (stripped != subject) return exact(stripped).singleOrNull()
+    val wanted = cleanAppName(raw)
     if (wanted.isEmpty()) return null
-    val (exact, partial) = knownPackages(name)
-    val labels = installed.mapValues { cleanAppName(it.value) }
-    return exact.firstOrNull { it in installed }
-        ?: labels.entries.firstOrNull { it.value == wanted || it.key.lowercase() == wanted }?.key
-        ?: partial.firstOrNull { it in installed }
-        ?: labels.entries.filter { close(wanted, it.value) }.minByOrNull { (it.value.length - wanted.length).let(Math::abs) }?.key
+    val partial = knownPackages(raw).second.filter { it in installed }
+    if (partial.isNotEmpty()) return partial.singleOrNull()
+    return installed.filterValues { close(wanted, cleanAppName(it)) }.keys.singleOrNull()
 }
 
 /** [label] starts with [wanted] as a word ("Clock" for "Clock & Alarm"), or one holds the other and is most of it. */
@@ -112,7 +123,7 @@ fun appInText(text: String, installed: Map<String, String>): String {
 /** Kana, CJK ideographs, Hangul: labels written without spaces between words (Character.UnicodeScript needs API 24). */
 private fun isCjk(c: Char) = c in '\u3040'..'\u30ff' || c in '\u3400'..'\u9fff' || c in '\uac00'..'\ud7af' || c in '\uf900'..'\ufaff'
 
-private val OPEN_STEP = Regex("""(?i)^(?:\d+\.\s*)?(?:打开|启动|open|launch)\s*[「"“]?(.+?)[」"”]?(?:\s*app)?$""")
+private val OPEN_STEP = Regex("""(?i)^(?:\d+\.\s*)?(?:打开|启动|open|launch)\s*[「"“]?(.+?)[」"”]?(?:\s+app)?$""")
 private val QUOTED_TEXT = Regex("""(?i)(?:输入|键入|写上|type|enter)\s*[「"“'](.+?)[」"”']""")
 private val LEADING_TEXT = Regex("""(?i)^(?:输入|键入|写上|type|enter)[:：]?\s*(\S.*)$""")
 private val STEP_NUMBER = Regex("""^\d+\.\s*""")

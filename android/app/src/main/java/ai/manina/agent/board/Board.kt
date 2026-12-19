@@ -39,7 +39,9 @@ object Boards {
 private const val PASTE_WAIT_MS = 500L
 
 /** The paired ESP32 board: its pointer ([pointer], pen or mouse) and keyboard over the BLE command link. */
-class BleBoard(private val context: Context, private val link: BoardLink, private val pointer: PointerMode) : Board {
+class BleBoard(private val context: Context, private val link: BoardLink, private val pointer: PointerMode, val checkInput: () -> Unit) : Board {
+    val mouseScale get() = (pointer as? MousePointer)?.arrowScale
+
     override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) = pointer.tap(x, y, w, h, rotation)
 
     override suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int) =
@@ -58,9 +60,9 @@ class BleBoard(private val context: Context, private val link: BoardLink, privat
                 var rest = chunk
                 while (rest.isNotEmpty()) { // firmware 0.2.6+ stops early on its budget: send the rest
                     val r = link.send(HidCommands.type(rest))
-                    if (!r.startsWith("err")) break
-                    val n = HidCommands.typedCount(r) ?: throw IllegalStateException("board: $r")
-                    if (n == 0) throw IllegalStateException("board: $r")
+                    if (CommandReply.accepted(r)) break
+                    val n = HidCommands.typedCount(r)?.takeIf { r.startsWith("err typed ") && it in 1..rest.length }
+                        ?: throw BoardError("Text delivery is uncertain.", uncertain = true)
                     rest = rest.substring(n)
                 }
             }
@@ -70,7 +72,7 @@ class BleBoard(private val context: Context, private val link: BoardLink, privat
         paste(text)
     }
 
-    override suspend fun selectAll() { runCatching { link.ok(HidCommands.SELECT_ALL) } }
+    override suspend fun selectAll() { link.ok(HidCommands.SELECT_ALL) }
 
     override suspend fun paste(text: String) {
         withContext(Dispatchers.Main) {

@@ -15,14 +15,14 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 class MlKitOcr(
-    /** The newest full-size frame (ScreenCapture.freshFrame), or null to read the Shot's own JPEG. */
-    private val frame: suspend () -> Bitmap? = { null },
+    /** The corresponding full-size frame, or null to read the Shot's own JPEG. */
+    private val frame: suspend (Shot) -> Bitmap? = { null },
 ) : Ocr, Closeable {
     private val recognizer = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
 
     override suspend fun read(s: Shot): List<TextLine> {
         // the full frame only when it is still the same screen shape (not rotated since the Shot)
-        val bitmap = frame()?.takeIf { kotlin.math.abs(it.width.toDouble() / it.height - s.width.toDouble() / s.height) < 0.02 }
+        val bitmap = frame(s)?.takeIf { kotlin.math.abs(it.width.toDouble() / it.height - s.width.toDouble() / s.height) < 0.02 }
             ?: BitmapFactory.decodeByteArray(s.jpeg, 0, s.jpeg.size)
             ?: return emptyList()
         val sx = s.width.toDouble() / bitmap.width
