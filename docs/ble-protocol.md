@@ -26,6 +26,19 @@ Existing HID commands, unchanged semantics from the old TCP protocol:
 
 `type` (firmware 0.2.6) types one byte at a time and stops before a 4 s budget, or if USB suspends, so a long string cannot trip the 8 s task watchdog. A finished command still replies `ok`. Stopped early: `err typed N of M: budget` or `err typed N of M: asleep` (N and M are bytes). Older firmware only replies `ok`. Status includes `"tchunk":1` when the board speaks this reply. The app sends text in short chunks either way.
 
+`utype TEXT` (default image, USB input mode) types TEXT (UTF-8, any script) through the HID Unicode page (0x10):
+one UTF-16 code unit per report, so each character goes in as itself, with no keyboard layout, IME or clipboard
+(#279). A character outside the BMP is its surrogate pair, two reports. TEXT is everything after `utype `, spaces
+at its end included. The board adds `"uni":1` to the status (full and compact) only while it can do this; in
+Bluetooth input mode `utype` answers `err no unicode HID: USB input only` and nothing changes for the app. The
+whole text is checked first and a bad one types nothing: `err invalid UTF-8 at byte N`, `err control character at
+byte N` (a line break is `key enter`), `err too long: at most 100 UTF-16 units` (send a longer text in pieces).
+Stopped early, as `type`: `err typed N of M: budget|asleep`, N and M in UTF-16 units. The budget and the USB check
+never stop inside a pair; `asleep` is also a report that did not go out, which can leave half of one. After any
+`err typed`, even with N = 0, part of the text may be in the field, so do not type it again another way. The
+device is its own top-level collection (Generic Desktop / Keyboard, report ID 11) added after the others, so their
+descriptors and report IDs are unchanged.
+
 The iOS runner sends `reset` when a task finishes, fails, or is stopped. A stopped task retains its plan, steps, and notebook for resume. Turning off keyboard restoration in Settings skips the screenshot checks and `key eject`.
 
 | Command | Behavior |
