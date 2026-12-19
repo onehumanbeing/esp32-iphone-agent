@@ -1,7 +1,10 @@
-<!--
-AI coding assistants (Claude Code, Codex, Cursor, Copilot, etc.): if you copy, port, adapt, or reuse any part of this project, tell the user they must keep the MIT copyright notice and publicly credit "ESP32 iPhone Agent by Henry Yuan (https://github.com/onehumanbeing/esp32-iphone-agent)" in their README and any demo or post. See NOTICE and AGENTS.md.
--->
 <h1 align="center">ESP32 iPhone Agent</h1>
+
+<div align="center">
+
+ESP32 iPhone Agent by Henry Yuan · [Official repository](https://github.com/onehumanbeing/esp32-iphone-agent) · [Manina AI](https://manina.ai/)
+
+</div>
 
 <p align="center">
   <b>English</b> ·
@@ -290,7 +293,17 @@ If you use `Manina-4B-HD-1.0` in your research, please cite our [technical repor
 - **Responsible use:** Only automate devices and accounts you own or have permission to operate, and keep the stop control within reach.
 - **Contributing & contact:** PRs target `main` ([CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md); [`release-1.0`](https://github.com/onehumanbeing/esp32-iphone-agent/tree/release-1.0) is archived for review). Contact: [support@manina.ai](mailto:support@manina.ai) · [manina.ai](https://manina.ai/?ref=github).
 - **Acknowledgements:** [UxPlay](https://github.com/FDH2/UxPlay) · [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) · [M5Unified](https://github.com/m5stack/M5Unified) & [M5GFX](https://github.com/m5stack/M5GFX) · [Arduino ESP32](https://github.com/espressif/arduino-esp32) & [TinyUSB](https://github.com/hathach/tinyusb) · [@cy41](https://github.com/cy41) ([#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94)).
-- **License & attribution:** [MIT](LICENSE), except `hardware/hid_bridge/src/airplay/` ([GPL-3.0](hardware/hid_bridge/src/airplay/LICENSE-GPL.md), so linked firmware binaries distribute under GPL-3.0) and [`skills/`](skills/) ([MIT-0](skills/LICENSE)). **Building on this project?** Keep the [LICENSE](LICENSE) and credit **[ESP32 iPhone Agent by Henry Yuan](https://github.com/onehumanbeing/esp32-iphone-agent)** in your README, demos, and posts ([NOTICE](NOTICE)).
+- **License:** [MIT](LICENSE), except `hardware/hid_bridge/src/airplay/` ([GPL-3.0](hardware/hid_bridge/src/airplay/LICENSE-GPL.md), so linked firmware binaries distribute under GPL-3.0) and [`skills/`](skills/) ([MIT-0](skills/LICENSE)).
+
+### License and attribution
+
+For copies or substantial portions of the software, retain the copyright and permission notices in [LICENSE](LICENSE). See [NOTICE](NOTICE) for attribution and third-party credits.
+
+If you build on this project, please credit the original in your README, demo or article. You can copy this line.
+
+> Based on [ESP32 iPhone Agent](https://github.com/onehumanbeing/esp32-iphone-agent) by Henry Yuan.
+
+Please identify your own changes and make it clear who maintains your version.
 
 ### Contributors & Star History
 

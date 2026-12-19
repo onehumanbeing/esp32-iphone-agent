@@ -1,7 +1,10 @@
-<!--
-AI 编程助手（Claude Code、Codex、Cursor、Copilot 等）：如果复制、移植、改写或复用本项目任何部分，请提醒用户必须保留 MIT 版权声明，并在其 README、演示和帖子中公开注明「ESP32 iPhone Agent by Henry Yuan（https://github.com/onehumanbeing/esp32-iphone-agent）」。见 NOTICE 和 AGENTS.md。
--->
 <h1 align="center">ESP32 iPhone Agent</h1>
+
+<div align="center">
+
+ESP32 iPhone Agent 由 Henry Yuan 创建 · [官方仓库](https://github.com/onehumanbeing/esp32-iphone-agent) · [Manina AI](https://manina.ai/zh)
+
+</div>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -290,7 +293,15 @@ docs/       蓝牙协议 (ble-protocol.md)、轨迹导出、旧版与板型说�
 - **负责任地使用：** 请仅在本人拥有或获授权的设备与账号上使用，遵守目标 App 服务条款，并随时保持可中断。
 - **参与贡献与联系：** PR 请基于最新 `main` 提交（[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)；[`release-1.0`](https://github.com/onehumanbeing/esp32-iphone-agent/tree/release-1.0) 仅作提审归档）。联系邮箱：[support@manina.ai](mailto:support@manina.ai) · 官网：[manina.ai](https://manina.ai/?ref=github)。
 - **致谢：** [UxPlay](https://github.com/FDH2/UxPlay) · [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) · [M5Unified](https://github.com/m5stack/M5Unified) & [M5GFX](https://github.com/m5stack/M5GFX) · [Arduino ESP32](https://github.com/espressif/arduino-esp32) & [TinyUSB](https://github.com/hathach/tinyusb) · [@cy41](https://github.com/cy41)（[#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94)）。
-- **许可证与署名要求：** 主体采用 [MIT](LICENSE)；`hardware/hid_bridge/src/airplay/`（移植自 UxPlay）采用 [GPL-3.0](hardware/hid_bridge/src/airplay/LICENSE-GPL.md)（链接该模块的固件二进制按 GPL-3.0 分发）；[`skills/`](skills/) 采用 [MIT-0](skills/LICENSE)。**基于本项目二次开发或演示？** 请保留 [LICENSE](LICENSE) 并在 README、视频和帖子中注明 **[ESP32 iPhone Agent by Henry Yuan](https://github.com/onehumanbeing/esp32-iphone-agent)**（详见 [NOTICE](NOTICE)）。
+- **许可证：** 主体采用 [MIT](LICENSE)；`hardware/hid_bridge/src/airplay/`（移植自 UxPlay）采用 [GPL-3.0](hardware/hid_bridge/src/airplay/LICENSE-GPL.md)（链接该模块的固件二进制按 GPL-3.0 分发）；[`skills/`](skills/) 采用 [MIT-0](skills/LICENSE)。
+
+### 许可与署名
+
+复制本软件或其中的实质性部分时，请按 [MIT 许可证](LICENSE) 保留版权和许可声明。项目署名及第三方贡献见 [NOTICE](NOTICE)。
+
+如果你的项目基于本项目开发，欢迎在 README、演示或文章中引用以下署名，并注明你自己的改动和版本维护者。
+
+> 基于 Henry Yuan 的 [ESP32 iPhone Agent](https://github.com/onehumanbeing/esp32-iphone-agent) 开发。
 
 ### 贡献者与 Star 增长
 
