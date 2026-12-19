@@ -375,14 +375,16 @@ class RunLoop(
         history += row
     }
 
-    private val taps = TapGuard()
+    private val taps = TapGuard(TapGuard.budget(goal))
+    private var textFrame: Shot? = null
+    private var textBoxes = emptyList<ai.manina.agent.ocr.TextLine>()
 
     internal suspend fun tap(s: Shot, x: Double, y: Double, words: String): Action {
         val point = tapAction(x, y, s.width.toDouble(), s.height.toDouble())
         currentCoroutineContext().ensureActive()
         if (unobserved?.let { Moves.same(it, point) } == true) throw RepeatedTap()
-        val counters = if (s === cur && COUNTED.containsMatchIn(goal + " " + words))
-            seenLines.map { it.trim().toIntOrNull() } else emptyList()
+        val counters = if (s === textFrame && COUNTED.containsMatchIn(goal))
+            TapGuard.nearby(textBoxes, x, y, s.width, s.height) else emptyList()
         if (taps.blocks(point, s, counters)) {
             delay(500)
             val now = phone.shot()
@@ -542,7 +544,10 @@ class RunLoop(
     /** The screen's text when the run reads text (OCR), else none: for RateLimit and Feed. */
     private suspend fun screenText(s: Shot): List<String> {
         val r = ocrRunner ?: return emptyList()
-        return try { r.lines(s).map { it.text } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        textFrame = null
+        textBoxes = try { r.lines(s) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        textFrame = s
+        return textBoxes.map { it.text }
     }
 
     /** The app on screen says it limits how often this can be done: the person decides; unattended, it stops (iOS RateLimit). */

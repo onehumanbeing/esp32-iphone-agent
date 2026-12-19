@@ -93,7 +93,7 @@ class BoardPhone(
                     if (s != null) {
                         if (command == HidCommands.CLICK || command == HidCommands.PRESS) {
                             if (selfInFront()) throw StaleFrame()
-                            capture.checkTarget(s, point)
+                            capture.checkTarget(s, point, (board as? BleBoard)?.mouseScale)
                         } else capture.checkCurrent(s)
                     }
                     if (command == HidCommands.PRESS || command.startsWith("type ")) pressed = true
@@ -152,7 +152,7 @@ class BoardPhone(
     override suspend fun open(app: String): Boolean {
         checked()
         val pkg = matchInstalled(app, apps) ?: return false
-        if (!Miui.backgroundStartAllowed(context)) return false // dropped silently: the run goes Home and finds the icon
+        if (!inFront() && !Miui.backgroundStartAllowed(context)) return false
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         // CLEAR_TASK: the app opens on its first page, as plans assume, not where it was left (Settings came back
         // scrolled down, "我的设备" wasn't there and the run handed back; Redmi Note 11, Android 12).

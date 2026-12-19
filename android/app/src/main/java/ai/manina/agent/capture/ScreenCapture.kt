@@ -98,8 +98,8 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
         }, handler)
     }
 
-    private fun invalidate() {
-        generation++
+    private fun invalidate(newEpoch: Boolean = true) {
+        if (newEpoch) generation++
         geometry = null
         latest?.close()
         latest = null
@@ -108,12 +108,12 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
     }
 
     /** Called under lock. The projection is used for exactly one virtual display per consent. */
-    private fun configure(force: Boolean = false) {
+    private fun configure(force: Boolean = false, redraw: Boolean = false) {
         if (closed || stopped) return
         val g = Geometry.read(context)
         if (!force && g == geometry && g.matches(content)) return
         virtual?.surface = null
-        invalidate()
+        invalidate(newEpoch = !redraw || g != geometry || !g.matches(content))
         if (!g.matches(content)) return
         geometry = g
         val r = ImageReader.newInstance(g.width, g.height, PixelFormat.RGBA_8888, 3)
@@ -183,7 +183,7 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
         if (stopped || latest == null || generation != s.generation || geometry != Geometry.read(context)) throw StaleFrame()
     }
 
-    fun checkTarget(s: Shot, at: Pair<Int, Int>?) {
+    fun checkTarget(s: Shot, at: Pair<Int, Int>?, mouseScale: Float?) {
         checkCurrent(s)
         if (frames == s.sequence) return
         val current = snapshot() ?: throw StaleFrame()
@@ -192,7 +192,7 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
         val now = Shot("", s.width, s.height, b.width, b.height, current.rotation,
             Shot.thumbnail(b), byteArrayOf(), current.epoch, current.number)
         if (!Shot.similar(s.gray, now.gray) ||
-            (at != null && s.targetChanged(now, at.first, at.second))) throw StaleFrame()
+            (at != null && s.targetChanged(now, at.first, at.second, mouseScale))) throw StaleFrame()
         checkCurrent(s)
     }
 
@@ -221,16 +221,37 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
                     delay(250)
                     blur += 250
                 }
-                else -> { checkCurrent(shot); return shot }
+                else -> {
+                    // A resize can race JPEG encoding. Only retry observation, never a gesture.
+                    try {
+                        checkCurrent(shot)
+                        return shot
+                    } catch (e: StaleFrame) {
+                        if (missing >= 2_000) throw e
+                        delay(50)
+                        missing += 50
+                    }
+                }
             }
         }
     }
 
     /** Mouse corrections require an actual frame after movement. */
-    suspend fun freshFrame(waitMs: Long = 400, requireNew: Boolean = false): Bitmap? {
-        val seen = frames
+    suspend fun freshFrame(waitMs: Long = 400, requireNew: Boolean = false, seen: Long = frames): Bitmap? {
         var waited = 0L
         while (frames == seen && waited < waitMs && !stopped) { delay(20); waited += 20 }
+        if (requireNew && frames == seen && !stopped) {
+            // A static display may not repaint when the same surface is reattached.
+            synchronized(lock) {
+                if (frames == seen && reader != null) configure(force = true, redraw = true)
+            }
+            waited = 0
+            while (waited < waitMs && !stopped) {
+                if (frames != seen) latestBitmap()?.let { return it }
+                delay(20)
+                waited += 20
+            }
+        }
         return if (requireNew && frames == seen) null else latestBitmap()
     }
 

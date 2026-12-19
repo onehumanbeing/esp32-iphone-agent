@@ -79,9 +79,10 @@ class MousePointer(
     private val board: BoardLink,
     private val cal: MouseCalibration,
     /** A fresh full-size frame (ScreenCapture.freshFrame). */
-    private val frame: (suspend () -> android.graphics.Bitmap?)? = null,
+    private val frame: suspend (Long) -> android.graphics.Bitmap?,
+    private val frameNumber: () -> Long,
     /** The arrow's scale on this screen: densityDpi / 480. */
-    private val arrowScale: Float = 1f,
+    internal val arrowScale: Float = 1f,
 ) : PointerMode {
     override val name = "mouse"
 
@@ -91,10 +92,26 @@ class MousePointer(
     }
 
     override suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int) {
-        goTo(x1, y1)
+        val before = goTo(x1, y1)
+        val dx = x2 - x1
+        val dy = y2 - y1
         try {
             board.ok(HidCommands.PRESS)
-            board.ok(HidCommands.move(((x2 - x1) / cal.pxPerUnitX).roundToInt(), ((y2 - y1) / cal.pxPerUnitY).roundToInt()))
+            val seen = frameNumber()
+            // Leave room for acceleration. Finish in the same direction using the measured travel.
+            val ux = (dx * 0.85 / cal.pxPerUnitX).roundToInt()
+            val uy = (dy * 0.85 / cal.pxPerUnitY).roundToInt()
+            board.ok(HidCommands.move(ux, uy))
+            kotlinx.coroutines.delay(80)
+            if (frameNumber() != seen) frame(seen)?.let { image ->
+                val tips = CursorFinder.candidates(image, arrowScale)
+                val tip = CursorFinder.moved(before, tips, x2, y2, arrowScale) ?: return@let
+                val moreX = remaining(dx, tip.x - x1, ux)
+                val moreY = remaining(dy, tip.y - y1, uy)
+                if ((moreX != 0 && Math.abs(tip.y - y1) <= 20 * arrowScale) ||
+                    (moreY != 0 && Math.abs(tip.x - x1) <= 20 * arrowScale)
+                ) board.ok(HidCommands.move(moreX, moreY))
+            }
             board.ok(HidCommands.RELEASE)
         } catch (e: Exception) {
             releaseAfterFailure(board)
@@ -106,10 +123,19 @@ class MousePointer(
      * Corner, then the calibrated move, then up to [FIXES] slow corrections towards the target, measured on the
      * screen (CursorFinder). The corner frame is the "before": anything arrow-like already there isn't the pointer.
      */
-    private suspend fun goTo(x: Double, y: Double) {
-        board.ok(HidCommands.HOME_CORNER)
+    private suspend fun goTo(x: Double, y: Double): List<CursorFinder.Tip> {
+        var seen = 0L
+        suspend fun move(command: String) {
+            seen = frameNumber()
+            board.ok(command)
+        }
+        move(HidCommands.HOME_CORNER)
         fun missed(): Nothing = throw IllegalStateException("Cannot verify the pointer. Check mouse calibration.")
-        val grab = frame ?: missed()
+        suspend fun grab(): android.graphics.Bitmap? {
+            // A pointer update can arrive before the command reply. Allow the last report to settle.
+            kotlinx.coroutines.delay(80)
+            return frame(seen)
+        }
         val before = CursorFinder.candidates(grab() ?: missed(), arrowScale)
         // In moves no longer than the calibration's: one long move fell short (Redmi Note 11: ~1,000 units down
         // stopped near y 1040 whatever the target), so bottom-row taps started from the wrong half of the screen.
@@ -118,7 +144,7 @@ class MousePointer(
         while (restX > 0 || restY > 0) {
             val mx = minOf(restX, MouseCalibration.UNITS.last())
             val my = minOf(restY, MouseCalibration.UNITS.last())
-            board.ok(HidCommands.move(mx, my))
+            move(HidCommands.move(mx, my))
             restX -= mx; restY -= my
         }
         var guessX = cal.offsetX + cal.unitsX(x) * cal.pxPerUnitX
@@ -137,7 +163,7 @@ class MousePointer(
                 // The arrow on dark content (a calculator's digits) isn't found: a small move and one more look, not a
                 // click where it stands (it typed into the display and scrambled the sum, Android 13).
                 nudged = true
-                board.ok(HidCommands.move(NUDGE, NUDGE, FIX_PACE))
+                move(HidCommands.move(NUDGE, NUDGE, FIX_PACE))
                 guessX += NUDGE * cal.pxPerUnitX; guessY += NUDGE * cal.pxPerUnitY
                 val g = grab() ?: missed()
                 tip = CursorFinder.moved(before, CursorFinder.candidates(g, arrowScale), guessX, guessY, arrowScale)
@@ -150,11 +176,11 @@ class MousePointer(
             val ex = x - tip.x
             val ey = y - tip.y
             Log.i("Manina", "mouse: aim ${x.roundToInt()},${y.roundToInt()} arrow ${tip.x},${tip.y}")
-            if (Math.abs(ex) <= CLOSE_PX * arrowScale && Math.abs(ey) <= CLOSE_PX * arrowScale) return
+            if (Math.abs(ex) <= CLOSE_PX * arrowScale && Math.abs(ey) <= CLOSE_PX * arrowScale) return before
             val ux = (ex / gainX).roundToInt()
             val uy = (ey / gainY).roundToInt()
             if (ux == 0 && uy == 0) missed()
-            board.ok(HidCommands.move(ux, uy, FIX_PACE))
+            move(HidCommands.move(ux, uy, FIX_PACE))
             last = tip; lastUx = ux; lastUy = uy
             guessX = x
             guessY = y
@@ -163,6 +189,11 @@ class MousePointer(
     }
 
     companion object {
+        internal fun remaining(distance: Double, travel: Double, units: Int): Int {
+            if (distance == 0.0 || travel / distance !in 0.60..0.99) return 0
+            return (units * (distance - travel) / travel).roundToInt()
+        }
+
         const val FIXES = 4
         const val CLOSE_PX = 8.0
         const val FIX_PACE = 2

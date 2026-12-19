@@ -33,7 +33,7 @@ class Shot(
         frameW == other.frameW && frameH == other.frameH
 
     /** Ignore distant movement when comparing the control under a proposed tap. */
-    fun targetChanged(other: Shot, x: Int, y: Int): Boolean {
+    fun targetChanged(other: Shot, x: Int, y: Int, mouseScale: Float? = null): Boolean {
         if (!sameDisplay(other)) return true
         if (gray.size != THUMB_W * THUMB_H || gray.size != other.gray.size) return changed(gray, other.gray)
         val cx = x * (THUMB_W - 1) / 1000
@@ -41,6 +41,12 @@ class Shot(
         var moved = 0
         for (j in maxOf(0, cy - 5)..minOf(THUMB_H - 1, cy + 5)) {
             for (i in maxOf(0, cx - 5)..minOf(THUMB_W - 1, cx + 5)) {
+                // Only the verified mouse approach can obscure the target with its arrow.
+                if (mouseScale != null) {
+                    val dx = ((i + 0.5) / THUMB_W - x / 1000.0) * frameW
+                    val dy = ((j + 0.5) / THUMB_H - y / 1000.0) * frameH
+                    if (dx in -12 * mouseScale..48 * mouseScale && dy in -12 * mouseScale..64 * mouseScale) continue
+                }
                 val k = j * THUMB_W + i
                 if (abs((gray[k].toInt() and 255) - (other.gray[k].toInt() and 255)) > 32) moved++
             }

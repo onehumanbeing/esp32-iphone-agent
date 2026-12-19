@@ -421,7 +421,8 @@ class TaskService : Service() {
         val pointer: PointerMode = when (mode) {
             "mouse" -> MousePointer(
                 board, app.mouseCalibration(profile) ?: throw IllegalStateException(getString(R.string.need_calibration)),
-                frame = { capture.freshFrame(requireNew = true) }, arrowScale = resources.displayMetrics.densityDpi / 480f,
+                frame = { capture.freshFrame(requireNew = true, seen = it) },
+                frameNumber = { capture.frameCount }, arrowScale = resources.displayMetrics.densityDpi / 480f,
             )
             else -> AbsPointer(board)
         }

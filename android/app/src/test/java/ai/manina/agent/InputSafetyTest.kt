@@ -10,6 +10,7 @@ import ai.manina.agent.api.PlanInput
 import ai.manina.agent.board.BoardError
 import ai.manina.agent.board.CommandReply
 import ai.manina.agent.board.Coords
+import ai.manina.agent.board.MousePointer
 import ai.manina.agent.board.PointerModes
 import ai.manina.agent.capture.Geometry
 import ai.manina.agent.capture.Shot
@@ -304,5 +305,47 @@ class InputSafetyTest {
         assertEquals("error", state.status)
         assertEquals(3, planner.histories.size)
         assertEquals(0, panel.taps)
+    }
+
+    @Test fun changingTileCannotRepeatWithoutBound() = runTest {
+        val panel = object : Panel() {
+            override suspend fun shot() = frame(if (taps % 2 == 0) 20 else 180)
+        }
+        val planner = Planner { if (it < 12) tap else done }
+        assertEquals("needs", RunLoop(planner, panel, "Select a tile").run().status)
+        assertEquals(4, panel.taps)
+    }
+
+    @Test fun onlyNearbyDigitsCanExtendACountedSequence() {
+        val digits = listOf(TextLine("3", 4, 4, 24, 24), TextLine("5", 190, 490, 210, 510))
+        assertEquals(listOf(5), TapGuard.nearby(digits, 250.0, 500.0, 500, 1000))
+        val guard = TapGuard(TapGuard.budget("Select the tile 6 times"))
+        val point = Action("tap", 500, 500)
+        for (n in 0..6) {
+            val image = frame().also { it.gray.fill((40 + n * 30).toByte(), 1000, 3000) }
+            assertEquals(n == 6, guard.blocks(point, image, listOf(n)))
+            if (n < 6) guard.sent(point, image, listOf(n))
+        }
+        assertEquals(2, TapGuard.budget("Select twice"))
+        assertEquals(5, TapGuard.budget("选择五边形 5 次"))
+    }
+
+    @Test fun verifiedArrowDoesNotHideAChangedControl() {
+        val plain = frame()
+        val arrow = frame()
+        for (j in 98..101) for (i in 45..47) arrow.gray[j * Shot.THUMB_W + i] = 100
+        assertTrue(plain.targetChanged(arrow, 500, 500))
+        assertFalse(plain.targetChanged(arrow, 500, 500, 1f))
+        assertTrue(plain.targetChanged(frame(100), 500, 500, 1f))
+        assertTrue(plain.targetChanged(frame(epoch = 3), 500, 500, 1f))
+    }
+
+    @Test fun swipeFinishesForwardOnlyOnMeasuredTravel() {
+        assertEquals(50, MousePointer.remaining(500.0, 400.0, 200))
+        assertEquals(-50, MousePointer.remaining(-500.0, -400.0, -200))
+        for (distance in listOf(0.0, 120.0, 550.0, -400.0)) {
+            assertEquals(0, MousePointer.remaining(500.0, distance, 200))
+        }
+        assertEquals(0, MousePointer.remaining(0.0, 0.0, 0))
     }
 }
