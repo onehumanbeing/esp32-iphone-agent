@@ -52,8 +52,13 @@ class App : Application() {
     }
 
     /** Mouse path: the in-app calibration (MouseCalibration); null until calibrated. */
-    fun mouseCalibration() = MouseCalibration.decode(store.get("mouse_cal"))
-    fun saveMouseCalibration(c: MouseCalibration) = store.put("mouse_cal", MouseCalibration.encode(c))
+    fun mouseProfile(): String {
+        val g = ai.manina.agent.capture.Geometry.read(this)
+        return listOf("mouse", store.get("board"), g.width, g.height, g.rotation, g.density).joinToString("_")
+    }
+    fun mouseCalibration(profile: String = mouseProfile()) =
+        MouseCalibration.decode(store.get(profile))?.takeIf { it.plausible() }
+    fun saveMouseCalibration(c: MouseCalibration, profile: String) = store.put(profile, MouseCalibration.encode(c))
 
     private companion object {
         const val DEMO = "demo_mode_v1"

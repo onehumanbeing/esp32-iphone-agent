@@ -17,6 +17,12 @@ interface PointerMode {
     suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int)
 }
 
+private suspend fun releaseAfterFailure(board: BoardLink) {
+    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+        kotlinx.coroutines.withTimeoutOrNull(1000) { runCatching { board.ok(HidCommands.RELEASE) } }
+    }
+}
+
 /** The pen: absolute X/Y in 0..32767. */
 class AbsPointer(private val board: BoardLink) : PointerMode {
     override val name = "abs"
@@ -32,7 +38,7 @@ class AbsPointer(private val board: BoardLink) : PointerMode {
         try {
             HidCommands.swipe(ax1, ay1, ax2, ay2).forEach { board.ok(it) }
         } catch (e: Exception) {
-            board.send(HidCommands.RELEASE) // never leave the pen down
+            releaseAfterFailure(board) // never leave the pen down
             throw e
         }
     }
@@ -72,7 +78,7 @@ data class MouseCalibration(val pxPerUnitX: Double, val pxPerUnitY: Double, val 
 class MousePointer(
     private val board: BoardLink,
     private val cal: MouseCalibration,
-    /** A fresh full-size frame (ScreenCapture.freshFrame); null: open loop only. */
+    /** A fresh full-size frame (ScreenCapture.freshFrame). */
     private val frame: (suspend () -> android.graphics.Bitmap?)? = null,
     /** The arrow's scale on this screen: densityDpi / 480. */
     private val arrowScale: Float = 1f,
@@ -91,7 +97,7 @@ class MousePointer(
             board.ok(HidCommands.move(((x2 - x1) / cal.pxPerUnitX).roundToInt(), ((y2 - y1) / cal.pxPerUnitY).roundToInt()))
             board.ok(HidCommands.RELEASE)
         } catch (e: Exception) {
-            board.send(HidCommands.RELEASE)
+            releaseAfterFailure(board)
             throw e
         }
     }
@@ -102,8 +108,9 @@ class MousePointer(
      */
     private suspend fun goTo(x: Double, y: Double) {
         board.ok(HidCommands.HOME_CORNER)
-        val grab = frame
-        val before = grab?.invoke()?.let { CursorFinder.candidates(it, arrowScale) }
+        fun missed(): Nothing = throw IllegalStateException("Cannot verify the pointer. Check mouse calibration.")
+        val grab = frame ?: missed()
+        val before = CursorFinder.candidates(grab() ?: missed(), arrowScale)
         // In moves no longer than the calibration's: one long move fell short (Redmi Note 11: ~1,000 units down
         // stopped near y 1040 whatever the target), so bottom-row taps started from the wrong half of the screen.
         var restX = cal.unitsX(x)
@@ -114,7 +121,6 @@ class MousePointer(
             board.ok(HidCommands.move(mx, my))
             restX -= mx; restY -= my
         }
-        if (grab == null || before == null) return
         var guessX = cal.offsetX + cal.unitsX(x) * cal.pxPerUnitX
         var guessY = cal.offsetY + cal.unitsY(y) * cal.pxPerUnitY
         // Slow moves get less acceleration than the calibration's: learn their pixels per unit from each fix.
@@ -125,7 +131,7 @@ class MousePointer(
         var lastUy = 0
         var nudged = false
         repeat(FIXES) {
-            val f = grab() ?: return
+            val f = grab() ?: missed()
             var tip = CursorFinder.moved(before, CursorFinder.candidates(f, arrowScale), guessX, guessY, arrowScale)
             if (tip == null && !nudged) {
                 // The arrow on dark content (a calculator's digits) isn't found: a small move and one more look, not a
@@ -133,10 +139,10 @@ class MousePointer(
                 nudged = true
                 board.ok(HidCommands.move(NUDGE, NUDGE, FIX_PACE))
                 guessX += NUDGE * cal.pxPerUnitX; guessY += NUDGE * cal.pxPerUnitY
-                val g = grab() ?: return
+                val g = grab() ?: missed()
                 tip = CursorFinder.moved(before, CursorFinder.candidates(g, arrowScale), guessX, guessY, arrowScale)
             }
-            if (tip == null) { Log.i("Manina", "mouse: arrow not found, tapping open loop"); return }
+            if (tip == null) missed()
             last?.let { p ->
                 if (Math.abs(lastUx) >= 4) gainX = ((tip.x - p.x) / lastUx.toDouble()).coerceIn(0.2 * cal.pxPerUnitX, 3 * cal.pxPerUnitX)
                 if (Math.abs(lastUy) >= 4) gainY = ((tip.y - p.y) / lastUy.toDouble()).coerceIn(0.2 * cal.pxPerUnitY, 3 * cal.pxPerUnitY)
@@ -147,12 +153,13 @@ class MousePointer(
             if (Math.abs(ex) <= CLOSE_PX * arrowScale && Math.abs(ey) <= CLOSE_PX * arrowScale) return
             val ux = (ex / gainX).roundToInt()
             val uy = (ey / gainY).roundToInt()
-            if (ux == 0 && uy == 0) return
+            if (ux == 0 && uy == 0) missed()
             board.ok(HidCommands.move(ux, uy, FIX_PACE))
             last = tip; lastUx = ux; lastUy = uy
             guessX = x
             guessY = y
         }
+        missed()
     }
 
     companion object {
@@ -166,19 +173,24 @@ class MousePointer(
 
 object PointerModes {
     /** Android has the board connected as an input device (its pointer and keyboard) right now. */
-    fun present(context: Context, boardName: String?): Boolean {
-        val im = context.getSystemService(Context.INPUT_SERVICE) as InputManager
-        return im.inputDeviceIds.toList().mapNotNull { im.getInputDevice(it) }.any { matchesBoard(it.name, boardName) }
-    }
+    fun present(context: Context, boardName: String?) = active(context, boardName) != null
 
     /**
      * Which path works on this phone: the board's input device with a touchscreen or stylus source is the pen as a
      * direct device (abs); only a mouse source means the mouse path. Unknown (not connected yet): abs.
      */
-    fun detect(context: Context, boardName: String?): String {
+    fun detect(context: Context, boardName: String?): String = active(context, boardName) ?: "abs"
+
+    fun active(context: Context, boardName: String?): String? {
         val im = context.getSystemService(Context.INPUT_SERVICE) as InputManager
         val sources = im.inputDeviceIds.toList().mapNotNull { im.getInputDevice(it) }
             .filter { matchesBoard(it.name, boardName) }.map { it.sources }
+        return activeSource(sources)
+    }
+
+    fun activeSource(sources: List<Int>): String? {
+        if (sources.none { it.has(InputDevice.SOURCE_TOUCHSCREEN) || it.has(InputDevice.SOURCE_STYLUS) ||
+                it.has(InputDevice.SOURCE_MOUSE) }) return null
         return choose(sources)
     }
 
@@ -191,7 +203,7 @@ object PointerModes {
     /** The HID device's name starts with the board's Bluetooth name ("Manina06 21DD", "ESP32 Agent 1A2B"). */
     fun matchesBoard(deviceName: String?, boardName: String?): Boolean {
         if (deviceName.isNullOrBlank() || boardName.isNullOrBlank()) return false
-        if (deviceName.startsWith(boardName) || boardName.startsWith(deviceName)) return true
+        if (deviceName == boardName || deviceName.startsWith("$boardName ") || boardName.startsWith("$deviceName ")) return true
         // Renamed in Bluetooth settings, or the name went back to the default after re-pairing: the default name keeps
         // the board's tag ("ESP32 Agent 21DD" for "Manina06 21DD"). Before, the board was then taken for a touch screen.
         val a = TAG.find(deviceName)?.groupValues?.get(1)?.uppercase()

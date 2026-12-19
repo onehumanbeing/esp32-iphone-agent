@@ -56,8 +56,10 @@ class ApiClient(private val auth: Auth) : Brain {
     suspend fun account(): JSONObject = JSONObject(call("GET", "/api/account", null))
 
     /** Numbered steps for plan/replan, the text to type, or the app to open. */
+    override val nativePlan = true
     override suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String {
-        val body = JSONObject().put("image", image).put("goal", goal).put("kind", ask.kind).put("run_id", runId)
+        val checked = PlanInput.validate(goal, image, runId, ask)
+        val body = JSONObject().put("image", image).put("goal", checked).put("kind", ask.kind).put("run_id", runId)
         if (ask.platform.isNotEmpty()) body.put("platform", ask.platform)
         if (ask.kind != "plan") body.put("plan", ask.plan).put("history", nullable(ask.history))
         if (ask.kind == "type" || ask.kind == "open") body.put("step", nullable(ask.step))

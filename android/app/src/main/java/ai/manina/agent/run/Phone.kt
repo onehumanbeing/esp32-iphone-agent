@@ -6,6 +6,13 @@ package ai.manina.agent.run
 import ai.manina.agent.act.appInText
 import ai.manina.agent.act.matchInstalled
 import ai.manina.agent.board.Board
+import ai.manina.agent.board.BeforeWrite
+import ai.manina.agent.board.BleBoard
+import ai.manina.agent.board.BoardError
+import ai.manina.agent.board.HidCommands
+import ai.manina.agent.capture.StaleFrame
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import ai.manina.agent.board.Coords
 import ai.manina.agent.capture.ScreenCapture
 import ai.manina.agent.capture.Shot
@@ -34,6 +41,7 @@ interface Phone {
     val checksLaunch: Boolean get() = false
     /** Whether Manina's own screen is in front: nothing the model picked on it is meant for it. */
     fun selfInFront(): Boolean = false
+    fun appKey(app: String) = app.lowercase()
     fun isInstalled(app: String): Boolean
     /** The installed app [text] names (a goal), or "". */
     fun appIn(text: String): String = ""
@@ -54,26 +62,67 @@ fun launcherApps(context: Context): Map<String, String> {
 
 class BoardPhone(
     private val context: Context,
-    private val board: Board,
+    initial: Board,
     private val capture: ScreenCapture,
+    private val current: () -> Board = { initial },
 ) : Phone {
     private val apps: Map<String, String> by lazy { launcherApps(context) }
+    override fun appKey(app: String) = matchInstalled(app, apps) ?: app.lowercase()
 
-    override suspend fun shot() = capture.shot()
+    private fun checked(): Board = current().also { (it as? BleBoard)?.checkInput?.invoke() }
+
+    override suspend fun shot(): Shot {
+        checked()
+        return capture.shot().also { checked() }
+    }
+
+    private suspend fun send(s: Shot? = null, point: Pair<Int, Int>? = null, action: suspend (Board) -> Unit) {
+        currentCoroutineContext().ensureActive()
+        val board = checked()
+        if (s != null) {
+            val now = capture.shot()
+            if (!s.sameDisplay(now) || !Shot.similar(s.gray, now.gray) ||
+                (point != null && s.targetChanged(now, point.first, point.second)) || selfInFront()
+            ) throw StaleFrame()
+        }
+        var pressed = false
+        try {
+            withContext(BeforeWrite { command ->
+                if (command != HidCommands.RELEASE) {
+                    checked()
+                    if (s != null) {
+                        if (command == HidCommands.CLICK || command == HidCommands.PRESS) {
+                            if (selfInFront()) throw StaleFrame()
+                            capture.checkTarget(s, point)
+                        } else capture.checkCurrent(s)
+                    }
+                    if (command == HidCommands.PRESS || command.startsWith("type ")) pressed = true
+                }
+            }) { action(board) }
+        } catch (e: Exception) {
+            if (pressed && (e is BoardError || e is StaleFrame))
+                throw BoardError("Input was interrupted.", uncertain = true)
+            throw e
+        }
+    }
 
     override suspend fun tap(s: Shot, x: Double, y: Double, what: String) {
         val (dx, dy) = s.toDevice(x, y)
-        board.tap(dx, dy, s.frameW, s.frameH, s.rotation)
+        if (x !in 0.0..s.width.toDouble() || y !in 0.0..s.height.toDouble()) throw StaleFrame()
+        val at = ai.manina.agent.act.tapAction(x, y, s.width.toDouble(), s.height.toDouble())
+        send(s, at.x!! to at.y!!) {
+            it.tap(dx.coerceAtMost(s.frameW - 1.0), dy.coerceAtMost(s.frameH - 1.0), s.frameW, s.frameH, s.rotation)
+        }
     }
 
     override suspend fun swipe(s: Shot, direction: String) {
         val p = Coords.swipePath(direction) ?: throw IllegalArgumentException("unknown direction $direction")
         val w = (s.frameW - 1).toDouble()
         val h = (s.frameH - 1).toDouble()
-        board.swipe(p[0] * w, p[1] * h, p[2] * w, p[3] * h, s.frameW, s.frameH, s.rotation)
+        send(s, (p[0] * 1000).toInt() to (p[1] * 1000).toInt()) { it.swipe(p[0] * w, p[1] * h, p[2] * w, p[3] * h, s.frameW, s.frameH, s.rotation) }
     }
 
-    override suspend fun back() = board.back()
+    override suspend fun back() = send { it.back() }
 
     override suspend fun home() {
         // Manina itself in front (a run's start): start the launcher, no key. Its own text field may have the
@@ -83,12 +132,14 @@ class BoardPhone(
         // Alt+Escape, then the launcher too wherever this app may start activities: some vendor skins don't map
         // Alt+Escape to Home, and the key going through says nothing about that. A second Home on the Home Screen is
         // harmless. Where background starts are off (MIUI) the key is all there is.
-        if (board.home() && !Miui.backgroundStartAllowed(context)) return
+        var sent = false
+        send { sent = it.home() }
+        if (sent && !Miui.backgroundStartAllowed(context)) return
         startActivity(launcher)
     }
 
-    override suspend fun type(text: String) = board.type(text)
-    override suspend fun retype(text: String, paste: Boolean) {
+    override suspend fun type(text: String) = send { it.type(text) }
+    override suspend fun retype(text: String, paste: Boolean) = send { board ->
         board.selectAll()
         if (paste) board.paste(text) else board.type(text)
     }
@@ -99,6 +150,7 @@ class BoardPhone(
     override fun appIn(text: String) = appInText(text, apps)
 
     override suspend fun open(app: String): Boolean {
+        checked()
         val pkg = matchInstalled(app, apps) ?: return false
         if (!Miui.backgroundStartAllowed(context)) return false // dropped silently: the run goes Home and finds the icon
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
@@ -123,7 +175,7 @@ class BoardPhone(
         return withContext(Dispatchers.Main) { line.start(context) }
     }
 
-    override suspend fun reset() = board.reset()
+    override suspend fun reset() { runCatching { current().reset() } }
 }
 
 /**

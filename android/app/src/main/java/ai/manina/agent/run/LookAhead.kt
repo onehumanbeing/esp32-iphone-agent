@@ -22,12 +22,13 @@ object LookAhead {
         while (clock() - started < RunLoop.SETTLE_MS) {
             delay(EVERY_MS)
             val now = phone.shot()
-            if (!Shot.changed(before.gray, now.gray)) return now
+            if (before.sameDisplay(now) && (now.sequence == 0L || now.sequence != before.sequence) &&
+                !Shot.changed(before.gray, now.gray)) return now
             before = now
         }
         return before
     }
 
     /** A fresh frame when the screen is no longer the one the model saw ([seen]); null when it is. */
-    suspend fun fresh(phone: Phone, seen: Shot): Shot? = phone.shot().takeIf { Shot.changed(seen.gray, it.gray) }
+    suspend fun fresh(phone: Phone, seen: Shot): Shot? = phone.shot().takeIf { !seen.sameDisplay(it) || Shot.changed(seen.gray, it.gray) }
 }

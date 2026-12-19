@@ -12,7 +12,6 @@ package ai.manina.agent.run
 
 import ai.manina.agent.act.Action
 import ai.manina.agent.act.historyLine
-import ai.manina.agent.act.tapAction
 import ai.manina.agent.api.ApiError
 import ai.manina.agent.capture.SecureScreen
 import ai.manina.agent.capture.Shot
@@ -62,11 +61,18 @@ internal class ScriptRun(private val loop: RunLoop, private val steps: List<Repl
         }
     }
 
+    private suspend fun screen(): Shot = try {
+        loop.phone.shot()
+    } catch (e: ai.manina.agent.board.BoardError) {
+        loop.recover(e)
+        loop.phone.shot()
+    }
+
     /** Moves only: done while each screen matches; the first miss (or a move that changed nothing) hands over. */
     private suspend fun plain() {
         for (r in steps) {
             if (loop.control.gate()) delay(RunLoop.LEAVE_MS)
-            val why = move(r, loop.phone.shot()) ?: continue
+            val why = move(r, screen()) ?: continue
             loop.history += "replay: \"${Replay.words(r.action)}\" $why; the model goes on from here"
             return
         }
@@ -84,7 +90,7 @@ internal class ScriptRun(private val loop: RunLoop, private val steps: List<Repl
             "progress" -> row("PROGRESS", o.optString("text"), "progress")
         }
         if (r.name in KINDS) return true
-        val why = move(r, loop.phone.shot()) ?: return true
+        val why = move(r, screen()) ?: return true
         if (why == REFUSED || (r.name == "tap" && why.startsWith("miss") && o.optString("label").length < 2)) {
             // only its spot is known, and on another screen that spot is something else: skipped, not repaired by it
             row("SKIPPED", if (why == REFUSED) "skipped recorded step $i: you said no" else "skipped recorded tap: screen differs, nothing names it", "skipped")
@@ -112,11 +118,20 @@ internal class ScriptRun(private val loop: RunLoop, private val steps: List<Repl
         val a = try {
             perform(r, s, words, at) ?: return if (r.name == "open") "miss (app not opened)" else REFUSED
         } catch (e: Exception) {
-            if (e is CancellationException || e is ApiError || e is SecureScreen) throw e
+            if (e is ai.manina.agent.board.BoardError) {
+                loop.recover(e)
+                return "connection changed"
+            }
+            if (e is CancellationException || e is ApiError || e is SecureScreen || e is RepeatedTap) throw e
             return "failed (${e.message})"
         }
         delay(RunLoop.SETTLE_MS)
-        val after = loop.phone.shot()
+        val after = try {
+            loop.phone.shot()
+        } catch (e: ai.manina.agent.board.BoardError) {
+            loop.recover(ai.manina.agent.board.BoardError("Check the recorded action.", uncertain = true))
+            throw e
+        }
         val changed = r.name == "wait" || Shot.changed(s.gray, after.gray)
         loop.history += historyLine(a, changed)
         loop.prev = a.action
@@ -134,14 +149,16 @@ internal class ScriptRun(private val loop: RunLoop, private val steps: List<Repl
             "tap" -> {
                 if (!loop.allowed(words)) return null
                 val (x, y) = at ?: (o.optDouble("x").coerceIn(0.0, 1000.0) * s.width / 1000.0 to o.optDouble("y").coerceIn(0.0, 1000.0) * s.height / 1000.0)
-                phone.tap(s, x, y, words)
-                tapAction(x, y, s.width.toDouble(), s.height.toDouble())
+                loop.tap(s, x, y, words)
             }
             "swipe" -> Replay.direction(o).let { phone.swipe(s, it); Action("swipe", direction = it) }
             "type" -> o.optString("text").let { phone.type(it); Action("type", text = it) }
             "home" -> { phone.home(); Action("home") }
             "back" -> { phone.back(); Action("back") }
-            "open" -> o.optString("app").let { if (!phone.open(it)) return null; loop.lastOpen = it; delay(RunLoop.OPEN_MS); Action("open", app = it) }
+            "open" -> o.optString("app").let {
+                if (!loop.replayOpen(it, s)) return null
+                Action("open", app = it)
+            }
             else -> { delay(1000); Action("wait") }
         }
     }
@@ -171,7 +188,7 @@ internal class ScriptRun(private val loop: RunLoop, private val steps: List<Repl
 
     /** "Is it over?": one yes/no look at the screen (iOS holds). */
     private suspend fun holds(cond: String): Boolean {
-        val s = loop.phone.shot()
+        val s = screen()
         val kept = loop.notebook()
         val q = "Is this true on the current screen: $cond?" + (if (kept.isEmpty()) "" else "\n\nRead so far:\n" + kept.joinToString("\n")) +
             "\nReply YES or NO, then one short reason."
@@ -198,7 +215,7 @@ internal class ScriptRun(private val loop: RunLoop, private val steps: List<Repl
     /** iOS `read WHAT`: this screen's rows into the notebook. */
     private suspend fun read(what: String) {
         val runner = loop.ocrRunner
-        val line = if (runner == null) "read \"$what\": not read, this run can't read the screen's text" else runner.readScreen(what, loop.phone.shot()).line
+        val line = if (runner == null) "read \"$what\": not read, this run can't read the screen's text" else runner.readScreen(what, screen()).line
         row("READ", line, "read")
     }
 

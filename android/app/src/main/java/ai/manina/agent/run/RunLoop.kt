@@ -21,8 +21,12 @@ import ai.manina.agent.act.tapAction
 import ai.manina.agent.act.textFromStep
 import ai.manina.agent.api.ApiError
 import ai.manina.agent.api.Ask
+import ai.manina.agent.api.PlanInput
 import ai.manina.agent.capture.SecureScreen
 import ai.manina.agent.capture.Shot
+import ai.manina.agent.capture.StaleFrame
+import ai.manina.agent.board.BoardError
+import kotlinx.coroutines.ensureActive
 import ai.manina.agent.ocr.Ocr
 import ai.manina.agent.ocr.OcrStep
 import ai.manina.agent.ocr.TapText
@@ -77,6 +81,7 @@ class RunLoop(
     private val ocrForRecord: Ocr? = ocr,
 ) {
     companion object {
+        private val COUNTED = Regex("""(?i)\b(?:repeat|twice|times|each)\b|重复|次""")
         const val DEFAULT_MAX_STEPS = 100
         const val SETTLE_MS = 700L
         /** Extra wait after launching an app: a cold start on an older phone takes well over SETTLE_MS. */
@@ -136,7 +141,7 @@ class RunLoop(
     private var prevChanged = false
     private val yesAt = mutableListOf<Pair<ai.manina.agent.act.PayGuard.Kind, Int>>()
     private val noLabels = mutableSetOf<String>()
-    internal val ocrRunner = ocr?.let { OcrRunner(phone, it, gate = { if (control.gate()) delay(LEAVE_MS) }) }
+    internal val ocrRunner = ocr?.let { OcrRunner(phone, it, dispatch = { frame, x, y, words -> tap(frame, x, y, words) }, gate = { if (control.gate()) delay(LEAVE_MS) }) }
     private var emptyLists = 0
     /** The step's action when OCR ran it with no Action of its own (wait, each, collect). */
     private var ocrKind = ""
@@ -163,7 +168,11 @@ class RunLoop(
         try {
             // The task starts from Manina itself: go Home first, or the planner plans for Manina's own screen
             // (Mi Note 2026-11-30: "在设置里搜索蓝牙" planned "tap Start"). Guide mode leaves it to the person.
-            if (phone is BoardPhone) { runCatching { phone.home() }; delay(SETTLE_MS * 2) }
+            if (brain.nativePlan) PlanInput.goal(goal)
+            if (phone is BoardPhone) {
+                try { phone.home() } catch (e: BoardError) { recover(e) }
+                delay(SETTLE_MS * 2)
+            }
             var n = ScriptRun(this, recorded, until, maxLoops).run(1)
             var budget = maxSteps
             while (n != null) {
@@ -184,6 +193,8 @@ class RunLoop(
             throw e
         } catch (e: SecureScreen) {
             end("secure", if (e.blurred) "the phone blurs this screen for screen sharing" else "this screen is protected: Manina doesn't capture it")
+        } catch (e: RepeatedTap) {
+            end("needs", NoProgress.REASON)
         } catch (e: ApiError) {
             end("error", e.message.orEmpty(), e)
         } catch (e: Exception) {
@@ -196,7 +207,13 @@ class RunLoop(
 
     /** One step; null when the board dropped and came back (the step is asked again on a fresh frame). */
     internal suspend fun tryStep(n: Int): Boolean? = try {
-        step(n)
+        step(n).also { staleFrames = 0 }
+    } catch (e: StaleFrame) {
+        stale()
+        null
+    } catch (e: RepeatedTap) {
+        blocked(RepeatGuard.reason("tap"))
+        handBack(NoProgress.REASON)
     } catch (e: SecureScreen) {
         // A black frame (a password field, a protected app) or a blurred one (the phone's own screen-sharing
         // protection): the model can't see it. The person does this step (or turns that protection off) and goes on;
@@ -205,14 +222,41 @@ class RunLoop(
         history += "The screen was hidden from screen sharing; the user handled it and said to continue."
         action = null; last = null
         null
-    } catch (e: Exception) {
-        if (e is CancellationException || e is ApiError) throw e
-        emit(state.copy(help = RECOVER))
-        val back = control.recover(e)
-        emit(state.copy(help = ""))
-        if (!back) throw e
-        action = null; last = null
+    } catch (e: BoardError) {
+        recover(e)
         null
+    }
+
+    private var unobserved: Action? = null
+    private var staleFrames = 0
+
+    private fun stale() {
+        settled = null
+        cur = null
+        if (action?.action in setOf("open", "type")) throw BoardError("Check the last action.", uncertain = true)
+        if (++staleFrames > 2) throw StaleFrame()
+    }
+
+    internal suspend fun recover(e: BoardError) {
+        val ctx = currentCoroutineContext()
+        ctx.ensureActive()
+        settled = null
+        cur = null
+        val pending = action
+        pending?.let { history += historyLine(it, null) }
+        if (pending != null && pending.action in Moves.HELD) {
+            unobserved = pending
+            moves += pending
+            moveChanged = false
+        }
+        action = null
+        last = null
+        emit(state.copy(help = RECOVER))
+        val back = try { control.recover(e) } finally { emit(state.copy(help = "")) }
+        ctx.ensureActive()
+        if (!back || e.uncertain) throw e
+        if (pending != null && pending.action in setOf("open", "type"))
+            throw BoardError("Check the last action before continuing.", uncertain = true)
     }
 
     /** The frame the next look takes when Look ahead found the screen still (LookAhead.settle), else a new one. */
@@ -220,7 +264,13 @@ class RunLoop(
 
     /** Between steps: SETTLE_MS, or with Look ahead until the screen is nearly still. */
     internal suspend fun settle() {
-        if (lookAhead) settled = LookAhead.settle(phone) else delay(SETTLE_MS)
+        try {
+            if (lookAhead) settled = LookAhead.settle(phone) else delay(SETTLE_MS)
+        } catch (e: BoardError) {
+            recover(e)
+        } catch (e: StaleFrame) {
+            stale()
+        }
     }
 
     /** The part of a script the model does now (ScriptRun), and whether it said done. */
@@ -261,13 +311,19 @@ class RunLoop(
 
     /** Queued words become steer rows, and the plan is redone with them on a fresh frame (null: there were none). */
     private suspend fun takeSteering(): Shot? {
-        val words = control.steering().map { it.trim().take(500) }.filter { it.isNotEmpty() }
+        val words = control.steering().map { if (brain.nativePlan) it.trim() else it.trim().take(500) }.filter { it.isNotEmpty() }
         if (words.isEmpty()) return null
         delay(LEAVE_MS) // they were typed in Manina, which is on its way out
-        val s = phone.shot()
         for (w in words) addStep(Step(0, STEER, w, action = STEER)) // n 0: no frame of its own
+        val wordsForPlan = planGoal(false)
+        val s = phone.shot()
         if (auto || plan.isNotEmpty()) {
-            val next = runCatching { brain.plan(goalText(), s.base64, state.id, if (plan.isEmpty()) Ask("plan") else Ask("replan", plan, historyText(history))) }.getOrDefault("")
+            val next = try {
+                brain.plan(wordsForPlan, s.base64, state.id, if (plan.isEmpty()) Ask("plan") else Ask("replan", plan, historyText(history)))
+            } catch (e: ApiError) {
+                if (brain.nativePlan && e.kind == "input") throw e
+                ""
+            }
             if (next.isNotEmpty()) { plan = next; same = 0; emit(state.copy(plan = plan)) }
         }
         return s
@@ -289,20 +345,63 @@ class RunLoop(
 
     fun setPaused(p: Boolean) = emit(state.copy(paused = p))
 
+    private fun planGoal(includeContext: Boolean = true): String {
+        val words = goalText()
+        return when {
+            !includeContext -> if (brain.nativePlan) PlanInput.goal(words) else words
+            brain.nativePlan -> PlanInput.goal(words, memory, context)
+            else -> listOf(words, memory, context).filter { it.isNotEmpty() }.joinToString("\n\n")
+        }
+    }
+
     private suspend fun planner(s: Shot, ask: Ask): String {
         if (!auto) return ""
         return try {
-            clock.model { brain.plan(listOf(goalText(), memory, context).filter { it.isNotEmpty() }.joinToString("\n\n"), s.base64, state.id, ask) }
+            clock.model { brain.plan(planGoal(), s.base64, state.id, ask) }
         } catch (e: ApiError) {
             android.util.Log.w("Manina", "planner ${ask.kind}: ${e.status} ${e.kind} ${e.code} ${e.detail.take(200)}") // else an empty plan says nothing
             // Out for today, or no balance for the planner: carry on with what we have, ask no more this run.
             if (e.kind == "limit" || e.kind == "topup" || e.kind == "rate_day") auto = false
+            if (brain.nativePlan && e.kind == "input") throw e
             if (e.kind == "signin" || e.kind == "content" || e.kind == ai.manina.agent.trial.TrialWire.KIND) throw e // free line: final
             ""
         }
     }
 
-    private fun record(a: Action) { action = a; retried = false }
+    private fun blocked(reason: String) {
+        val note = org.json.JSONObject.quote(reason.replace(" -> ", " → "))
+        val row = "{\"action\": \"blocked\", \"reason\": $note}"
+        if (history.lastOrNull()?.startsWith("{\"action\": \"blocked\"") == true) history.removeAt(history.lastIndex)
+        history += row
+    }
+
+    private val taps = TapGuard()
+
+    internal suspend fun tap(s: Shot, x: Double, y: Double, words: String): Action {
+        val point = tapAction(x, y, s.width.toDouble(), s.height.toDouble())
+        currentCoroutineContext().ensureActive()
+        if (unobserved?.let { Moves.same(it, point) } == true) throw RepeatedTap()
+        val counters = if (s === cur && COUNTED.containsMatchIn(goal + " " + words))
+            seenLines.map { it.trim().toIntOrNull() } else emptyList()
+        if (taps.blocks(point, s, counters)) {
+            delay(500)
+            val now = phone.shot()
+            if (!s.sameDisplay(now) || !taps.blocks(point, now)) throw StaleFrame()
+            throw RepeatedTap()
+        }
+        phone.tap(s, x, y, words)
+        unobserved = null
+        taps.sent(point, s, counters)
+        return point
+    }
+
+    private fun record(a: Action) {
+        action = a
+        if (a.action != "wait") {
+            unobserved = null
+            retried = false
+        }
+    }
 
     /** The last step with a frame learns whether the screen changed after it. */
     private fun markChanged(changed: Boolean) {
@@ -314,23 +413,32 @@ class RunLoop(
         emit(state.copy(steps = state.steps + if (st.n > 0 && st.timing == null) st.copy(t = clock.t, timing = clock.timing()) else st, plan = plan))
 
     /** One /act call, timed as the step's model part. */
-    private suspend fun askModel(s: Shot) = clock.model { brain.act(goalText(), s.base64, actPlan(), historyText(history), state.id) }
+    private suspend fun askModel(s: Shot) = clock.model {
+        currentCoroutineContext().ensureActive()
+        brain.act(goalText(), s.base64, actPlan(), historyText(history), state.id)
+    }
 
     private suspend fun step(n: Int): Boolean {
         clock = StepClock()
         val still = settled.also { settled = null }
         val s = takeSteering() ?: still ?: clock.frame { phone.shot() }
+        if (brain.nativePlan) PlanInput.goal(goalText())
         cur = s
         trace(n, s)
         takeRecords()
         val a = action
         val lines = clock.check { screenText(s) }
-        moveChanged = true
         if (last != null && a != null) {
-            val changed = Shot.changed(last!!.gray, s.gray)
+            val changed = !last!!.sameDisplay(s) || Shot.changed(last!!.gray, s.gray)
             same = if (changed) 0 else same + 1
             history += historyLine(a, changed)
             if (a.action == "swipe") Feed.reached(lines, seenLines)?.let { history[history.lastIndex] += "; " + Feed.result(it) }
+            if (unverifiedOpen != null && a.action == "tap" && !Shot.similar(last!!.gray, s.gray)) {
+                delay(250)
+                val confirmation = phone.shot()
+                if (s.sameDisplay(confirmation) && Shot.similar(s.gray, confirmation.gray) && !phone.selfInFront())
+                    unverifiedOpen = null
+            }
             markChanged(changed)
             prev = a.action; action = null
             prevStep = lastStep; prevChanged = changed
@@ -362,7 +470,7 @@ class RunLoop(
         if (why == PingPong.STUCK) return handBack(why)
         for (round in 0 until 2) { // held back: the model is asked again on this screen, a repeat once more plainly
             if (why == null) break
-            history += why
+            blocked(why)
             res = askModel(s)
             if (res.op in KEPT) return keep(n, res)
             d = decide(res, AUTO_MIN_OP_PROB)
@@ -378,13 +486,13 @@ class RunLoop(
                 // "=" isn't a word), else the step only waited and the next done was taken.
                 res = res.copy(op = "TAP", stepText = next); d = Decision("handback", reason = "wait")
             } else {
-                history += "Not done yet: the plan still has \"$next\". Do that step now."
+                blocked("Not done yet: the plan still has \"$next\". Do that step now.")
                 res = askModel(s)
                 d = decide(res, AUTO_MIN_OP_PROB)
             }
         }
         var st = Step(n, res.op, res.text, confidence = res.confidence)
-        if (auto && shouldReplan(d, same)) {
+        if (auto && shouldReplan(d, same) && !retried) {
             val next = planner(s, Ask("replan", plan, historyText(history)))
             if (next.isNotEmpty()) {
                 plan = next; same = 0
@@ -478,16 +586,24 @@ class RunLoop(
     }
 
     /** One step only a person can do: plan again once from this screen, else the run ends as "needs". */
-    private suspend fun handBack(reason: String): Boolean {
+    private suspend fun handBack(reason: String, allowReplan: Boolean = true): Boolean {
         val msg = WHY[reason] ?: reason
         val s = cur
-        if (auto && !retried && s != null) {
+        if (allowReplan && auto && !retried && s != null) {
             retried = true
             val next = planner(s, Ask("replan", plan, historyText(history)))
             if (next.isNotEmpty()) { plan = next; same = 0; return true }
         }
         when (ask(msg)) {
-            "resume" -> { history += "The user helped with this step and said to continue."; same = 0; failedOpens.clear(); return true }
+            "resume" -> {
+                history += "The user helped with this step and said to continue."
+                same = 0
+                failedOpens.clear()
+                unverifiedOpen = null
+                unobserved = null
+                taps.clear()
+                return true
+            }
             "skip" -> {
                 history += "The user skipped the step \"$lastStep\"; go on with the rest."
                 if (auto && s != null) planner(s, Ask("replan", plan, historyText(history))).takeIf { it.isNotEmpty() }?.let { plan = it }
@@ -500,9 +616,11 @@ class RunLoop(
 
     /** Runs what /act chose. Returns false when the run ends here. */
     private suspend fun act(decision: Decision, res: ActResult, s: Shot, value: (String) -> Unit): Boolean {
+        currentCoroutineContext().ensureActive()
         var d = decision
         val text = res.text
         if (d.kind == "done") {
+            unverifiedOpen?.let { return handBack("$OPEN_HELP ($it)") }
             if (part != null) { partDone = true; history += "part done: ${res.answer.trim().ifEmpty { text }}"; return false }
             recorder?.audit(goalText(), s)?.let { reason ->
                 // iOS recordAudit: the run goes on to fix what the check found
@@ -536,7 +654,7 @@ class RunLoop(
             if (text in clockLines) history += "\"$text\" is already done (the clock app's editor opened with that time). Do the next plan line."
             else {
                 clockLines += text
-                if (runCatching { phone.setClock(line) }.getOrDefault(false)) {
+                if (phone.setClock(line)) {
                     history += "{\"action\": \"clock\", \"text\": ${org.json.JSONObject.quote(text)}} -> the clock app's editor opened with that time set; save or start it next"
                     value(text); action = null; ocrKind = "clock"
                     delay(OPEN_MS)
@@ -547,48 +665,63 @@ class RunLoop(
         val known = { name: String -> phone.isInstalled(name) }
         // A step "打开X" naming an app we know always goes through Open, whatever op the model picked. Not twice in a
         // row, and not once opening it failed: then the model's own way there (Home, the icon) goes on.
-        val stepApp = appFromStep(text, known).takeUnless { it.lowercase() in failedOpens }.orEmpty()
-        if (stepApp.isNotEmpty() && d.kind != "type" && !(prev == "open" && lastOpen == stepApp)) d = Decision("open")
+        val named = appFromStep(text, known)
+        val stepApp = named.takeUnless { it.isEmpty() || phone.appKey(it) in failedOpens }.orEmpty()
+        if (stepApp.isNotEmpty() && d.kind != "type" && !(prev == "open" && phone.appKey(lastOpen) == phone.appKey(stepApp))) d = Decision("open")
         if (d.kind == "handback" && d.reason == "unsure") {
             if (stepApp.isNotEmpty()) d = Decision("open") else {
                 val quoted = textFromStep(text)
-                if (quoted.isNotEmpty() && runCatching { phone.type(quoted) }.isSuccess) {
+                if (quoted.isNotEmpty()) {
+                    phone.type(quoted)
                     value(quoted); record(Action("type", text = quoted)); return true
                 }
             }
         }
         if (d.kind == "handback" && d.reason == "wait") { delay(1000); record(Action("wait")); return true }
         if (d.kind == "handback" && d.reason == "home") {
-            if (runCatching { phone.home() }.isSuccess) { record(Action("home")); return true }
+            phone.home(); record(Action("home")); return true
         }
         if (d.kind == "handback" && d.reason == "unsure") return handBack("unsure") // unattended: no guesses
         if (d.kind == "handback") return handBack(d.reason)
 
         if (d.kind == "type" || d.kind == "open") {
-            var v = if (d.kind == "open") stepApp else ""
+            var v = if (d.kind == "open") named else ""
             if (v.isEmpty()) v = planner(s, Ask(d.kind, plan, historyText(history), text))
             if (v.isEmpty() && d.kind == "open") v = goalApp()
             if (v.isEmpty()) return handBack((if (d.kind == "type") TYPE_HELP else OPEN_HELP) + " ($text)")
             value(v)
             val ok = if (d.kind == "type") {
-                record(Action("type", text = v)); runCatching { phone.type(v) }.isSuccess && pasted(v, s)
+                phone.type(v)
+                record(Action("type", text = v))
+                pasted(v, s)
             } else {
-                record(Action("open", app = v)); lastOpen = v
-                val launched = runCatching { phone.open(v) }.getOrDefault(false)
+                lastOpen = v
+                val launched = phone.open(v)
+                if (launched) record(Action("open", app = v))
                 val shown = launched && opened(v, s)
                 // The same app failing a second time: the person is asked, instead of the run trying it again and again.
-                if (!shown && !failedOpens.add(v.lowercase())) return handBack("$OPEN_HELP ($v)")
+                if (!shown) {
+                    action = null
+                    unverifiedOpen = v
+                    if (!failedOpens.add(phone.appKey(v))) return handBack("$OPEN_HELP ($v)", allowReplan = false)
+                } else unverifiedOpen = null
                 // A launch the screen didn't show goes on too: opened() told the model, which picks the way there.
                 // Not installed under that name: go Home and let the next steps find it.
-                launched || runCatching { phone.home() }.isSuccess.also { if (it) record(Action("home")) }
+                if (!launched) { phone.home(); record(Action("home")) }
+                true
             }
             return ok || handBack("${d.kind} \"$v\"")
         }
 
+        val proposed = candidate(d, s)
+        if (proposed != null && unobserved?.let { Moves.same(it, proposed) } == true) {
+            blocked("Check the previous gesture before continuing.")
+            return handBack(NoProgress.REASON)
+        }
         when (d.kind) {
             "tap" -> {
                 if (!allowed(text)) return true
-                phone.tap(s, d.x, d.y, text); record(tapAction(d.x, d.y, s.width.toDouble(), s.height.toDouble()))
+                record(tap(s, d.x, d.y, text))
             }
             "swipe" -> { phone.swipe(s, d.direction); record(Action("swipe", direction = d.direction)) }
             "back" -> { phone.back(); record(Action("back")) }
@@ -596,8 +729,9 @@ class RunLoop(
         return true
     }
 
-    /** Apps (lowercase) whose open failed this run: a second failure asks the person, and the plan line no longer forces open. */
+    /** Use the package when available so spelling changes share one failure budget. */
     private val failedOpens = mutableSetOf<String>()
+    private var unverifiedOpen: String? = null
 
     /**
      * An open with no app named in its plan line ("tap the icon to open the app"): the app this run opened last, else
@@ -609,11 +743,29 @@ class RunLoop(
      * Whether an app launch showed on screen. Some phones drop a launch from the background without an error, and an
      * app already in front looks the same: the model is told and picks the way on (Home and the icon, or carry on).
      */
+    internal suspend fun replayOpen(app: String, before: Shot): Boolean {
+        if (!phone.open(app)) return false
+        lastOpen = app
+        unverifiedOpen = app
+        try {
+            if (!opened(app, before)) return false
+        } catch (e: BoardError) {
+            throw BoardError("Check the app before continuing.", uncertain = true)
+        }
+        unverifiedOpen = null
+        return true
+    }
+
     private suspend fun opened(app: String, before: Shot): Boolean {
         if (!phone.checksLaunch) return true
         delay(OPEN_MS)
-        val after = try { phone.shot() } catch (e: CancellationException) { throw e } catch (e: Exception) { return true }
-        if (Shot.changed(before.gray, after.gray)) return true
+        val after = phone.shot()
+        if (!Shot.similar(before.gray, after.gray) && !phone.selfInFront()) {
+            delay(250)
+            val stable = phone.shot()
+            if (stable.sameDisplay(after) && Shot.similar(after.gray, stable.gray) &&
+                !Shot.similar(before.gray, stable.gray) && !phone.selfInFront()) return true
+        }
         history += "{\"action\": \"open\", \"app\": ${org.json.JSONObject.quote(app)}} -> the screen did not change: " +
             "if $app is not on screen, this phone dropped the launch; go Home, find its icon (swipe up for all apps) and tap it instead of open"
         return false
@@ -629,9 +781,10 @@ class RunLoop(
         if (!phone.checksLaunch) return true
         repeat(3) { attempt ->
             delay(SETTLE_MS)
-            val after = try { phone.shot() } catch (e: CancellationException) { throw e } catch (e: Exception) { return true }
+            val after = phone.shot()
+            if (!before.sameDisplay(after)) throw BoardError("Text delivery is uncertain.", uncertain = true)
             if (Shot.changed(before.gray, after.gray)) return true
-            if (attempt < 2) runCatching { phone.retype(text, paste = attempt == 1) }
+            if (attempt < 2) phone.retype(text, paste = attempt == 1)
         }
         return false
     }
@@ -646,7 +799,7 @@ class RunLoop(
                 val found = try { runner.place(step.words, s) } catch (e: CancellationException) { throw e } catch (e: Exception) { TapText.Found.None }
                 if (found !is TapText.Found.At) { history += "tap \"${step.words}\" by its words: ${TapText.miss(step.words, found)}; tapped where the model saw it"; return null }
                 value(step.words)
-                phone.tap(s, found.x, found.y, step.words); record(tapAction(found.x, found.y, s.width.toDouble(), s.height.toDouble()))
+                record(tap(s, found.x, found.y, step.words))
                 return true
             }
             is OcrStep.Wait -> {

@@ -5,6 +5,7 @@ import ai.manina.agent.api.ApiError
 import ai.manina.agent.api.Ask
 
 interface Brain {
+    val nativePlan: Boolean get() = false
     suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String
     suspend fun act(goal: String, image: String, plan: String, history: String, runId: String): ActResult
 }

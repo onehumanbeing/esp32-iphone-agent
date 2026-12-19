@@ -17,7 +17,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
-import android.util.DisplayMetrics
+import android.os.SystemClock
 import android.view.Display
 import kotlinx.coroutines.delay
 
@@ -42,11 +42,19 @@ private const val BLUR_WAIT_MS = 2_000L
 class ScreenCapture(private val context: Context, private var projection: MediaProjection) {
     private val thread = HandlerThread("capture").apply { start() }
     private val handler = Handler(thread.looper)
-    private val display: Display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)
-    private val metrics = DisplayMetrics().also {
-        @Suppress("DEPRECATION") display.getRealMetrics(it)
+    private val manager = context.getSystemService(DisplayManager::class.java)
+    private var reader: ImageReader? = null
+    private var geometry: Geometry? = null
+    private var content: Pair<Int, Int>? = null
+    private var generation = 0L
+    private var firstAt = 0L
+    private val listener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (id == Display.DEFAULT_DISPLAY) synchronized(lock) { configure() }
+        }
     }
-    private val reader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 3)
     private var latest: Image? = null
     @Volatile private var frames = 0L
     private val lock = Any()
@@ -63,42 +71,97 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
     @Volatile var awaitingShare = false
     @Volatile private var closed = false
 
-    fun start() {
+    fun start() = synchronized(lock) {
+        manager.registerDisplayListener(listener, handler)
         watch(projection)
-        reader.setOnImageAvailableListener({ r ->
-            val img = runCatching { r.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
-            synchronized(lock) { latest?.close(); latest = img; frames++ }
-        }, handler)
-        mirror()
+        configure()
     }
 
     private fun watch(p: MediaProjection) {
-        // Android 14: a callback must be registered before the virtual display.
         p.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
-                if (p !== projection) return // an earlier share, already replaced
-                stopped = true
+                synchronized(lock) {
+                    if (closed || p !== projection) return
+                    stopped = true
+                    invalidate()
+                }
                 this@ScreenCapture.onStop?.invoke()
+            }
+
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                synchronized(lock) {
+                    if (closed || stopped || p !== projection) return
+                    content = width to height
+                    configure()
+                }
             }
         }, handler)
     }
 
-    private fun mirror() {
-        virtual = projection.createVirtualDisplay(
-            "manina", metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.surface, null, handler,
-        )
+    private fun invalidate() {
+        generation++
+        geometry = null
+        latest?.close()
+        latest = null
+        reader?.close()
+        reader = null
     }
 
-    /** The person shared the screen again after it stopped (a new consent, a new projection): mirroring resumes. */
-    fun restart(p: MediaProjection) {
-        if (closed) { runCatching { p.stop() }; return }
+    /** Called under lock. The projection is used for exactly one virtual display per consent. */
+    private fun configure(force: Boolean = false) {
+        if (closed || stopped) return
+        val g = Geometry.read(context)
+        if (!force && g == geometry && g.matches(content)) return
+        virtual?.surface = null
+        invalidate()
+        if (!g.matches(content)) return
+        geometry = g
+        val r = ImageReader.newInstance(g.width, g.height, PixelFormat.RGBA_8888, 3)
+        reader = r
+        r.setOnImageAvailableListener({ source ->
+            synchronized(lock) {
+                if (source !== reader) return@setOnImageAvailableListener
+                val image = try {
+                    source.acquireLatestImage()
+                } catch (_: IllegalStateException) {
+                    configure(force = true)
+                    null
+                } ?: return@setOnImageAvailableListener
+                if (g != Geometry.read(context) || image.width != g.width || image.height != g.height) {
+                    image.close()
+                    configure(force = true)
+                    return@setOnImageAvailableListener
+                }
+                if (latest == null) firstAt = SystemClock.elapsedRealtime()
+                latest?.close()
+                latest = image
+                frames++
+            }
+        }, handler)
+        val vd = virtual
+        if (vd == null) {
+            virtual = projection.createVirtualDisplay(
+                "manina", g.width, g.height, g.density, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                r.surface, null, handler,
+            )
+        } else {
+            vd.resize(g.width, g.height, g.density)
+            vd.surface = r.surface
+        }
+    }
+
+    fun refresh() = synchronized(lock) { configure(force = true) }
+
+    fun restart(p: MediaProjection) = synchronized(lock) {
+        if (closed) { runCatching { p.stop() }; return@synchronized }
         runCatching { virtual?.release() }
-        synchronized(lock) { latest?.close(); latest = null }
+        virtual = null
+        invalidate()
         projection = p
+        content = null
         watch(p)
         stopped = false
-        mirror()
+        configure()
     }
 
     /** Throws when sharing stopped, unless the person may still share again (then waits for it). */
@@ -107,53 +170,74 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
         if (stopped) throw IllegalStateException("screen capture stopped")
     }
 
-    /** The current screen. Waits briefly for the first frame; throws SecureScreen on a frame that stays black or blurred. */
-    suspend fun shot(): Shot {
-        var bitmap: Bitmap? = null
-        var tries = 0
-        while (tries < 50) { // up to 5 s for the first frame after start (or after sharing again)
-            if (stopped) { checkStopped(); tries = 0; continue }
-            bitmap = synchronized(lock) { latest?.let { toBitmap(it) } }
-            if (bitmap != null) break
-            delay(100); tries++
-        }
-        var frame = bitmap ?: throw IllegalStateException("no screen frame arrived")
-        var shot = Shot.make(frame, display.rotation)
-        // An app starting in dark mode shows an all-black window for a moment (Redmi Note 11, Android 13: every task
-        // after dark mode was turned on ended as "protected"). Read again; only a screen that stays black is secure.
-        var waited = 0L
-        while (Shot.allBlack(shot.gray) && waited < BLACK_WAIT_MS) {
-            delay(200); waited += 200
-            checkStopped()
-            synchronized(lock) { latest?.let { toBitmap(it) } }?.let { frame = it; shot = Shot.make(it, display.rotation) }
-        }
-        if (Shot.allBlack(shot.gray)) throw SecureScreen()
-        // Some phones blur an app for screen sharing instead of blacking it out: soft all over, no sharp edge.
-        waited = 0L
-        while (Shot.blurred(Shot.detail(frame)) && waited < BLUR_WAIT_MS) {
-            delay(250); waited += 250
-            checkStopped()
-            synchronized(lock) { latest?.let { toBitmap(it) } }?.let { frame = it; shot = Shot.make(it, display.rotation) }
-        }
-        if (waited >= BLUR_WAIT_MS && Shot.blurred(Shot.detail(frame))) throw SecureScreen(blurred = true)
-        return shot
+    private data class Frame(val bitmap: Bitmap, val rotation: Int, val epoch: Long, val number: Long)
+
+    private fun snapshot(expected: Shot? = null): Frame? = synchronized(lock) {
+        val g = geometry ?: return null
+        if (stopped || g != Geometry.read(context) || SystemClock.elapsedRealtime() - firstAt < 150) return null
+        if (expected != null && (expected.generation != generation || expected.sequence != frames)) return null
+        latest?.let { Frame(toBitmap(it), g.rotation, generation, frames) }
     }
 
-    /**
-     * A full-size frame that arrived after this call (the mouse arrow is drawn in it), or the latest one after
-     * [waitMs] when the screen didn't change; null before the first frame.
-     */
-    suspend fun freshFrame(waitMs: Long = 400): Bitmap? {
+    fun checkCurrent(s: Shot) = synchronized(lock) {
+        if (stopped || latest == null || generation != s.generation || geometry != Geometry.read(context)) throw StaleFrame()
+    }
+
+    fun checkTarget(s: Shot, at: Pair<Int, Int>?) {
+        checkCurrent(s)
+        if (frames == s.sequence) return
+        val current = snapshot() ?: throw StaleFrame()
+        if (s.generation != current.epoch) throw StaleFrame()
+        val b = current.bitmap
+        val now = Shot("", s.width, s.height, b.width, b.height, current.rotation,
+            Shot.thumbnail(b), byteArrayOf(), current.epoch, current.number)
+        if (!Shot.similar(s.gray, now.gray) ||
+            (at != null && s.targetChanged(now, at.first, at.second))) throw StaleFrame()
+        checkCurrent(s)
+    }
+
+    suspend fun shot(): Shot {
+        var missing = 0L
+        var black = 0L
+        var blur = 0L
+        while (true) {
+            checkStopped()
+            val f = snapshot()
+            if (f == null) {
+                if (missing >= 2_000) throw StaleFrame()
+                delay(50)
+                missing += 50
+                continue
+            }
+            val shot = Shot.make(f.bitmap, f.rotation, f.epoch, f.number)
+            when {
+                Shot.allBlack(shot.gray) -> {
+                    if (black >= BLACK_WAIT_MS) throw SecureScreen()
+                    delay(200)
+                    black += 200
+                }
+                Shot.blurred(Shot.detail(f.bitmap)) -> {
+                    if (blur >= BLUR_WAIT_MS) throw SecureScreen(blurred = true)
+                    delay(250)
+                    blur += 250
+                }
+                else -> { checkCurrent(shot); return shot }
+            }
+        }
+    }
+
+    /** Mouse corrections require an actual frame after movement. */
+    suspend fun freshFrame(waitMs: Long = 400, requireNew: Boolean = false): Bitmap? {
         val seen = frames
         var waited = 0L
         while (frames == seen && waited < waitMs && !stopped) { delay(20); waited += 20 }
-        return synchronized(lock) { latest?.let { toBitmap(it) } }
+        return if (requireNew && frames == seen) null else latestBitmap()
     }
 
-    /** For the CLI's screen share (ShareService): frames so far, the newest one, and the screen's rotation now. */
     val frameCount: Long get() = frames
-    fun latestBitmap(): Bitmap? = synchronized(lock) { latest?.let { toBitmap(it) } }
-    val rotation: Int get() = display.rotation
+    fun latestBitmap(): Bitmap? = snapshot()?.bitmap
+    fun original(s: Shot): Bitmap? = snapshot(s)?.bitmap
+    fun rotatedBitmap(): Pair<Bitmap, Int>? = snapshot()?.let { it.bitmap to it.rotation }
 
     private fun toBitmap(img: Image): Bitmap {
         val plane = img.planes[0]
@@ -169,9 +253,11 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
         closed = true
         awaitingShare = false
         stopped = true
-        runCatching { virtual?.release() }
-        synchronized(lock) { latest?.close(); latest = null }
-        runCatching { reader.close() }
+        manager.unregisterDisplayListener(listener)
+        synchronized(lock) {
+            runCatching { virtual?.release() }
+            invalidate()
+        }
         runCatching { projection.stop() }
         thread.quitSafely()
     }

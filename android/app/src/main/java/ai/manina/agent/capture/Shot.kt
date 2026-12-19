@@ -23,9 +23,30 @@ class Shot(
     val rotation: Int,
     val gray: ByteArray,
     val jpeg: ByteArray,
+    val generation: Long = 0,
+    val sequence: Long = 0,
 ) {
     /** A point on the upload to device pixels. */
     fun toDevice(x: Double, y: Double): Pair<Double, Double> = x * frameW / width to y * frameH / height
+
+    fun sameDisplay(other: Shot) = generation == other.generation && rotation == other.rotation &&
+        frameW == other.frameW && frameH == other.frameH
+
+    /** Ignore distant movement when comparing the control under a proposed tap. */
+    fun targetChanged(other: Shot, x: Int, y: Int): Boolean {
+        if (!sameDisplay(other)) return true
+        if (gray.size != THUMB_W * THUMB_H || gray.size != other.gray.size) return changed(gray, other.gray)
+        val cx = x * (THUMB_W - 1) / 1000
+        val cy = y * (THUMB_H - 1) / 1000
+        var moved = 0
+        for (j in maxOf(0, cy - 5)..minOf(THUMB_H - 1, cy + 5)) {
+            for (i in maxOf(0, cx - 5)..minOf(THUMB_W - 1, cx + 5)) {
+                val k = j * THUMB_W + i
+                if (abs((gray[k].toInt() and 255) - (other.gray[k].toInt() and 255)) > 32) moved++
+            }
+        }
+        return moved >= 8
+    }
 
     companion object {
         /** The model is evaluated on 540-wide JPEGs; more only adds upload time. */
@@ -38,7 +59,7 @@ class Shot(
         fun uploadSize(w: Int, h: Int): Pair<Int, Int> =
             if (w <= UPLOAD_MAX_WIDTH) w to h else UPLOAD_MAX_WIDTH to maxOf(1, (h * UPLOAD_MAX_WIDTH + w / 2) / w)
 
-        fun make(frame: Bitmap, rotation: Int): Shot {
+        fun make(frame: Bitmap, rotation: Int, generation: Long = 0, sequence: Long = 0): Shot {
             val (w, h) = uploadSize(frame.width, frame.height)
             val up = if (w == frame.width) frame else Bitmap.createScaledBitmap(frame, w, h, true)
             var jpeg = ByteArray(0)
@@ -48,7 +69,7 @@ class Shot(
                 enc = Base64.encodeToString(jpeg, Base64.NO_WRAP)
                 if (enc.length <= UPLOAD_MAX_BASE64) break
             }
-            return Shot(enc, w, h, frame.width, frame.height, rotation, thumbnail(frame), jpeg)
+            return Shot(enc, w, h, frame.width, frame.height, rotation, thumbnail(frame), jpeg, generation, sequence)
         }
 
         /** The gray thumbnail [changed] and [similar] compare (also made from a saved reference frame). */
