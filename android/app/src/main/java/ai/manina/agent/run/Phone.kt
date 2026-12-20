@@ -26,6 +26,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 interface Phone {
+    val frameNumber: Long get() = 0
+    suspend fun after(receipt: Long): Shot = shot()
+    fun checkReady() {}
+    val precisePointer: Boolean get() = false
+    suspend fun drag(s: Shot, path: ai.manina.agent.act.Drag) { throw CheckAction("An absolute pointer is required.") }
     suspend fun shot(): Shot
     /** A point on [s] (upload pixels); [what] is the step's text, for the guide. */
     suspend fun tap(s: Shot, x: Double, y: Double, what: String)
@@ -33,14 +38,13 @@ interface Phone {
     suspend fun back()
     suspend fun home()
     suspend fun type(text: String)
-    /** Types [text] again over the field's own text (select all first); [paste]: through the clipboard. */
-    suspend fun retype(text: String, paste: Boolean) = type(text)
     /** Opens the app with this name; false when no installed app matches. */
     suspend fun open(app: String): Boolean
     /** Whether the run checks on screen that an open showed something (the board's phone; a guided person opens it). */
     val checksLaunch: Boolean get() = false
     /** Whether Manina's own screen is in front: nothing the model picked on it is meant for it. */
     fun selfInFront(): Boolean = false
+    fun label(app: String) = app
     fun appKey(app: String) = app.lowercase()
     fun isInstalled(app: String): Boolean
     /** The installed app [text] names (a goal), or "". */
@@ -60,6 +64,25 @@ fun launcherApps(context: Context): Map<String, String> {
     return list.associate { it.activityInfo.packageName to it.loadLabel(pm).toString() }
 }
 
+internal suspend fun goHome(
+    foreground: Boolean,
+    key: suspend () -> Boolean,
+    changed: suspend () -> Boolean,
+    allowed: () -> Boolean,
+    launch: suspend () -> Unit,
+) {
+    if (foreground) return launch()
+    val sent = key()
+    try {
+        if (sent && changed()) return
+        if (!allowed()) throw CheckAction("Open the Home screen.")
+        launch()
+    } catch (e: Exception) {
+        if (!sent || e is kotlinx.coroutines.CancellationException) throw e
+        throw BoardError("Check the Home screen.", uncertain = true)
+    }
+}
+
 class BoardPhone(
     private val context: Context,
     initial: Board,
@@ -67,16 +90,35 @@ class BoardPhone(
     private val current: () -> Board = { initial },
 ) : Phone {
     private val apps: Map<String, String> by lazy { launcherApps(context) }
+    override fun label(app: String) = apps[appKey(app)].orEmpty()
     override fun appKey(app: String) = matchInstalled(app, apps) ?: app.lowercase()
 
     private fun checked(): Board = current().also { (it as? BleBoard)?.checkInput?.invoke() }
 
+    private var verified: Shot? = null
+    override val frameNumber get() = capture.frameCount
+    override fun checkReady() {
+        checked()
+        verified?.let { capture.checkVisible(it) }
+    }
+    override val precisePointer get() = (checked() as? BleBoard)?.absolute == true
+
+    override suspend fun drag(s: Shot, path: ai.manina.agent.act.Drag) {
+        if (!precisePointer || !path.valid()) throw CheckAction("Check the stroke and pointer.")
+        val w = (s.frameW - 1) / 1000.0
+        val h = (s.frameH - 1) / 1000.0
+        send(s, path.x1 to path.y1, path.x2 to path.y2) {
+            it.swipe(path.x1 * w, path.y1 * h, path.x2 * w, path.y2 * h, s.frameW, s.frameH, s.rotation)
+        }
+    }
+    override suspend fun after(receipt: Long) = capture.shot(receipt).also { checked(); verified = it }
+
     override suspend fun shot(): Shot {
         checked()
-        return capture.shot().also { checked() }
+        return capture.shot().also { checked(); verified = it }
     }
 
-    private suspend fun send(s: Shot? = null, point: Pair<Int, Int>? = null, action: suspend (Board) -> Unit) {
+    private suspend fun send(s: Shot? = null, point: Pair<Int, Int>? = null, end: Pair<Int, Int>? = null, action: suspend (Board) -> Unit) {
         currentCoroutineContext().ensureActive()
         val board = checked()
         if (s != null) {
@@ -91,16 +133,21 @@ class BoardPhone(
                 if (command != HidCommands.RELEASE) {
                     checked()
                     if (s != null) {
-                        if (command == HidCommands.CLICK || command == HidCommands.PRESS) {
+                        if (command == HidCommands.CLICK || command == HidCommands.PRESS || command.startsWith("key ") ||
+                            command.startsWith("type ")) {
                             if (selfInFront()) throw StaleFrame()
-                            capture.checkTarget(s, point, (board as? BleBoard)?.mouseScale)
-                        } else capture.checkCurrent(s)
+                            if (end != null) capture.checkTarget(s, end, null)
+                            val reference = if (command.startsWith("type ") || command == HidCommands.PASTE)
+                                verified ?: throw StaleFrame() else s
+                            if (!s.sameDisplay(reference)) throw StaleFrame()
+                            capture.checkTarget(reference, point, (board as? BleBoard)?.mouseScale)
+                        } else capture.checkVisible(s)
                     }
                     if (command == HidCommands.PRESS || command.startsWith("type ")) pressed = true
                 }
             }) { action(board) }
         } catch (e: Exception) {
-            if (pressed && (e is BoardError || e is StaleFrame))
+            if (pressed && e !is kotlinx.coroutines.CancellationException)
                 throw BoardError("Input was interrupted.", uncertain = true)
             throw e
         }
@@ -122,27 +169,31 @@ class BoardPhone(
         send(s, (p[0] * 1000).toInt() to (p[1] * 1000).toInt()) { it.swipe(p[0] * w, p[1] * h, p[2] * w, p[3] * h, s.frameW, s.frameH, s.rotation) }
     }
 
-    override suspend fun back() = send { it.back() }
+    override suspend fun back() = send(verified ?: throw StaleFrame()) { it.back() }
 
     override suspend fun home() {
-        // Manina itself in front (a run's start): start the launcher, no key. Its own text field may have the
-        // keyboard up, and the keyboard can take a key before the system does.
+        val prior = verified ?: throw StaleFrame()
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        if (inFront()) { startActivity(launcher); return }
-        // Alt+Escape, then the launcher too wherever this app may start activities: some vendor skins don't map
-        // Alt+Escape to Home, and the key going through says nothing about that. A second Home on the Home Screen is
-        // harmless. Where background starts are off (MIUI) the key is all there is.
-        var sent = false
-        send { sent = it.home() }
-        if (sent && !Miui.backgroundStartAllowed(context)) return
-        startActivity(launcher)
+        goHome(
+            foreground = inFront(),
+            key = {
+                var sent = false
+                send(prior) { sent = it.home() }
+                sent
+            },
+            changed = {
+                val receipt = capture.frameCount
+                delay(600)
+                val now = after(receipt)
+                if (!prior.sameDisplay(now)) throw StaleFrame()
+                Shot.changed(prior.gray, now.gray)
+            },
+            allowed = { Miui.backgroundStartAllowed(context) },
+            launch = { startActivity(launcher) },
+        )
     }
 
-    override suspend fun type(text: String) = send { it.type(text) }
-    override suspend fun retype(text: String, paste: Boolean) = send { board ->
-        board.selectAll()
-        if (paste) board.paste(text) else board.type(text)
-    }
+    override suspend fun type(text: String) = send(verified ?: throw StaleFrame()) { it.type(text) }
 
     override fun isInstalled(app: String) = matchInstalled(app, apps) != null
     override val checksLaunch: Boolean get() = true
@@ -151,6 +202,7 @@ class BoardPhone(
 
     override suspend fun open(app: String): Boolean {
         checked()
+        capture.checkCurrent(verified ?: throw StaleFrame())
         val pkg = matchInstalled(app, apps) ?: return false
         if (!inFront() && !Miui.backgroundStartAllowed(context)) return false
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
@@ -166,13 +218,26 @@ class BoardPhone(
         return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
-    private suspend fun startActivity(intent: Intent) = withContext(Dispatchers.Main) {
+    // OCR and intent resolution can outlive a static frame. Refresh before the first dispatch.
+    private suspend fun <T> launchChecked(start: () -> T): T {
+        val prior = verified ?: throw StaleFrame()
+        val now = capture.shot(capture.frameCount)
+        if (!prior.sameDisplay(now) || !Shot.similar(prior.gray, now.gray)) throw StaleFrame()
+        return withContext(Dispatchers.Main) {
+            currentCoroutineContext().ensureActive()
+            checked()
+            capture.checkTarget(now, null, null)
+            start()
+        }
+    }
+
+    private suspend fun startActivity(intent: Intent) = launchChecked {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
     }
 
     override suspend fun setClock(line: ClockLine): Boolean {
         if (!Miui.backgroundStartAllowed(context)) return false
-        return withContext(Dispatchers.Main) { line.start(context) }
+        return launchChecked { line.start(context) }
     }
 
     override suspend fun reset() { runCatching { current().reset() } }
@@ -197,7 +262,11 @@ class GuidePhone(
         delay(600) // the notification shade or this app goes away before the next frame
     }
 
-    override suspend fun shot() = capture.shot()
+    override val frameNumber get() = capture.frameCount
+    private var shown: Shot? = null
+    override fun checkReady() { shown?.let { capture.checkVisible(it) } }
+    override suspend fun after(receipt: Long) = capture.shot(receipt).also { shown = it }
+    override suspend fun shot() = capture.shot().also { shown = it }
     override suspend fun tap(s: Shot, x: Double, y: Double, what: String) = ask("tap", what)
     override suspend fun swipe(s: Shot, direction: String) = ask("swipe", direction)
     override suspend fun back() = ask("back")

@@ -58,7 +58,7 @@ object Moves {
     val HELD = setOf("tap", "swipe", "back")
 
     fun same(a: Action, b: Action): Boolean = a.action == b.action && a.direction == b.direction && a.text == b.text &&
-        a.app == b.app && near(a.x, b.x) && near(a.y, b.y)
+        a.app == b.app && a.drag == b.drag && near(a.x, b.x) && near(a.y, b.y)
 
     private fun near(u: Int?, v: Int?) = if (u == null || v == null) u == v else abs(u - v) <= NEAR
 }

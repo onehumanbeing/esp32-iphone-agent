@@ -47,7 +47,10 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
     private var geometry: Geometry? = null
     private var content: Pair<Int, Int>? = null
     private var generation = 0L
+    private var hidden = false
+    private var lastAt = 0L
     private var firstAt = 0L
+    private var epochStart = 0L
     private val listener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
         override fun onDisplayRemoved(id: Int) = Unit
@@ -62,6 +65,7 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
     @Volatile private var stopped = false
 
     /** Called by the system when the person stops sharing (status bar chip, lock screen): the run must stop. */
+    @Volatile var allowReshare = false
     var onStop: (() -> Unit)? = null
 
     /**
@@ -82,10 +86,19 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
             override fun onStop() {
                 synchronized(lock) {
                     if (closed || p !== projection) return
+                    awaitingShare = allowReshare && onStop != null
                     stopped = true
                     invalidate()
                 }
                 this@ScreenCapture.onStop?.invoke()
+            }
+
+            override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+                synchronized(lock) {
+                    if (closed || stopped || p !== projection || hidden == !isVisible) return
+                    hidden = !isVisible
+                    if (hidden) invalidate() else configure(force = true)
+                }
             }
 
             override fun onCapturedContentResize(width: Int, height: Int) {
@@ -99,7 +112,10 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
     }
 
     private fun invalidate(newEpoch: Boolean = true) {
-        if (newEpoch) generation++
+        if (newEpoch) {
+            generation++
+            epochStart = 0L
+        }
         geometry = null
         latest?.close()
         latest = null
@@ -109,7 +125,7 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
 
     /** Called under lock. The projection is used for exactly one virtual display per consent. */
     private fun configure(force: Boolean = false, redraw: Boolean = false) {
-        if (closed || stopped) return
+        if (closed || stopped || hidden) return
         val g = Geometry.read(context)
         if (!force && g == geometry && g.matches(content)) return
         virtual?.surface = null
@@ -132,9 +148,13 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
                     configure(force = true)
                     return@setOnImageAvailableListener
                 }
-                if (latest == null) firstAt = SystemClock.elapsedRealtime()
+                if (latest == null) {
+                    firstAt = SystemClock.elapsedRealtime()
+                    if (epochStart == 0L) epochStart = firstAt
+                }
                 latest?.close()
                 latest = image
+                lastAt = SystemClock.elapsedRealtime()
                 frames++
             }
         }, handler)
@@ -158,6 +178,7 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
         virtual = null
         invalidate()
         projection = p
+        hidden = false
         content = null
         watch(p)
         stopped = false
@@ -173,8 +194,10 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
     private data class Frame(val bitmap: Bitmap, val rotation: Int, val epoch: Long, val number: Long)
 
     private fun snapshot(expected: Shot? = null): Frame? = synchronized(lock) {
+        if (hidden) throw SecureScreen()
         val g = geometry ?: return null
-        if (stopped || g != Geometry.read(context) || SystemClock.elapsedRealtime() - firstAt < 150) return null
+        if (stopped || !g.ready(content, Build.VERSION.SDK_INT) || g != Geometry.read(context)) return null
+        if (!g.settled(SystemClock.elapsedRealtime(), epochStart, firstAt)) return null
         if (expected != null && (expected.generation != generation || expected.sequence != frames)) return null
         latest?.let { Frame(toBitmap(it), g.rotation, generation, frames) }
     }
@@ -183,12 +206,28 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
         if (stopped || latest == null || generation != s.generation || geometry != Geometry.read(context)) throw StaleFrame()
     }
 
+    private fun visible(b: Bitmap) {
+        if (Shot.masked(Shot.thumbnail(b))) throw SecureScreen()
+        if (Shot.obscured(Shot.detail(b))) throw SecureScreen(blurred = true)
+    }
+
+    fun checkVisible(s: Shot) {
+        checkCurrent(s)
+        val current = snapshot() ?: throw StaleFrame()
+        visible(current.bitmap)
+        checkCurrent(s)
+    }
+
     fun checkTarget(s: Shot, at: Pair<Int, Int>?, mouseScale: Float?) {
         checkCurrent(s)
-        if (frames == s.sequence) return
+        synchronized(lock) {
+            if (SystemClock.elapsedRealtime() - lastAt >= 1000) throw StaleFrame()
+            if (frames == s.sequence) return
+        }
         val current = snapshot() ?: throw StaleFrame()
         if (s.generation != current.epoch) throw StaleFrame()
         val b = current.bitmap
+        visible(b)
         val now = Shot("", s.width, s.height, b.width, b.height, current.rotation,
             Shot.thumbnail(b), byteArrayOf(), current.epoch, current.number)
         if (!Shot.similar(s.gray, now.gray) ||
@@ -196,28 +235,43 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
         checkCurrent(s)
     }
 
-    suspend fun shot(): Shot {
+    suspend fun shot(after: Long = 0): Shot {
+        var redrawn = false
+        val start = SystemClock.elapsedRealtime()
         var missing = 0L
         var black = 0L
         var blur = 0L
         while (true) {
             checkStopped()
-            val f = snapshot()
+            val f = synchronized(lock) {
+                if (hidden) throw SecureScreen()
+                val noSize = Build.VERSION.SDK_INT >= 34 && content == null
+                val aged = black == 0L && blur == 0L && latest != null && SystemClock.elapsedRealtime() - lastAt >= 1000
+                if (noSize || aged || frames <= after) {
+                    if (!redrawn && (noSize && missing >= 500 || latest != null && !noSize && (aged || missing >= 200))) {
+                        configure(force = true, redraw = true)
+                        redrawn = true
+                    }
+                    null
+                } else snapshot()
+            }
             if (f == null) {
-                if (missing >= 2_000) throw StaleFrame()
+                if (black > 0 && SystemClock.elapsedRealtime() - start >= BLACK_WAIT_MS) throw SecureScreen()
+                if (blur > 0 && SystemClock.elapsedRealtime() - start >= BLUR_WAIT_MS) throw SecureScreen(true)
+                if (SystemClock.elapsedRealtime() - start >= 2000 && black == 0L && blur == 0L) throw StaleFrame()
                 delay(50)
                 missing += 50
                 continue
             }
             val shot = Shot.make(f.bitmap, f.rotation, f.epoch, f.number)
             when {
-                Shot.allBlack(shot.gray) -> {
-                    if (black >= BLACK_WAIT_MS) throw SecureScreen()
+                Shot.masked(shot.gray) -> {
+                    if (SystemClock.elapsedRealtime() - start >= BLACK_WAIT_MS) throw SecureScreen()
                     delay(200)
                     black += 200
                 }
-                Shot.blurred(Shot.detail(f.bitmap)) -> {
-                    if (blur >= BLUR_WAIT_MS) throw SecureScreen(blurred = true)
+                Shot.obscured(Shot.detail(f.bitmap)) -> {
+                    if (SystemClock.elapsedRealtime() - start >= BLUR_WAIT_MS) throw SecureScreen(blurred = true)
                     delay(250)
                     blur += 250
                 }
@@ -256,9 +310,13 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
     }
 
     val frameCount: Long get() = frames
-    fun latestBitmap(): Bitmap? = snapshot()?.bitmap
+    private fun safeFrame(): Frame? {
+        return try { snapshot()?.also { visible(it.bitmap) } } catch (_: SecureScreen) { null }
+    }
+
+    fun latestBitmap(): Bitmap? = safeFrame()?.bitmap
     fun original(s: Shot): Bitmap? = snapshot(s)?.bitmap
-    fun rotatedBitmap(): Pair<Bitmap, Int>? = snapshot()?.let { it.bitmap to it.rotation }
+    fun rotatedBitmap(): Pair<Bitmap, Int>? = safeFrame()?.let { it.bitmap to it.rotation }
 
     private fun toBitmap(img: Image): Bitmap {
         val plane = img.planes[0]

@@ -66,4 +66,11 @@ object HidCommands {
 
     /** `err typed N of M: budget|asleep` (firmware 0.2.6+): how many bytes went out before it stopped. */
     fun typedCount(reply: String): Int? = Regex("""typed (\d+) of \d+""").find(reply)?.groupValues?.get(1)?.toIntOrNull()
+
+    /** A partial receipt authorizes only the remaining suffix of this exact chunk. */
+    fun partial(reply: String, length: Int): Int? {
+        val match = Regex("""err typed (\d+) of (\d+): budget""").matchEntire(reply) ?: return null
+        if (match.groupValues[2].toIntOrNull() != length) return null
+        return match.groupValues[1].toIntOrNull()?.takeIf { it in 1..length }
+    }
 }

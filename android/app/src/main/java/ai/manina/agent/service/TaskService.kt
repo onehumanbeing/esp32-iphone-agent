@@ -164,13 +164,13 @@ class TaskService : Service() {
         }
         override fun steering(): List<String> = generateSequence { TaskBus.steer.tryReceive().getOrNull() }.toList()
         override suspend fun recover(e: Exception): Boolean {
-            if (noBoard || e !is ai.manina.agent.board.BoardError) return false
+            if (noBoard || e !is ai.manina.agent.board.BoardError || e.unavailable || e.uncertain) return false
             val app = application as App
             val screen = capture ?: return false
             notifyRunning(getString(R.string.recover_title))
             val back = recovery.reconnect {
                 activeBoard = null
-                activeBoard = connectBoard(app, app.board, screen, recovering = true)
+                activeBoard = connectBoard(app, app.board, screen)
                 screen.refresh()
             }
             if (back) notifyRunning(getString(R.string.notif_running))
@@ -248,6 +248,7 @@ class TaskService : Service() {
         try {
             if (capture == null) throw IllegalStateException("screen capture wasn't allowed")
             this.capture = capture
+            capture.allowReshare = true
             capture.onStop = ::shareStopped
             capture.start()
             phone = if (noBoard) guidePhone(capture) else boardPhone(app, board, capture)
@@ -284,6 +285,7 @@ class TaskService : Service() {
             // the loop's own state: a cancel (sharing stopped) already marked it "stopped", and its steps still count
             val s = loop?.state ?: TaskBus.run.value?.takeIf { it.status == "running" } ?: RunState(java.util.UUID.randomUUID().toString(), goal)
             final = if (e is CancellationException) s.copy(status = "stopped", message = "stopped")
+            else if (e is BoardError) s.copy(status = "board", message = e.message.orEmpty())
             else s.copy(status = "error", message = e.message ?: e.toString())
         } finally {
             withContext(NonCancellable) { withTimeoutOrNull(1500) { phone?.reset() } } // let go of every key and button
@@ -320,8 +322,7 @@ class TaskService : Service() {
      */
     private fun shareStopped() {
         val c = capture ?: return
-        if (job == null) return
-        c.awaitingShare = true
+        if (job == null) { c.awaitingShare = false; return }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val again = PendingIntent.getActivity(this, 7, Intent(this, MainActivity::class.java).setAction(ACTION_RESHARE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
@@ -387,22 +388,30 @@ class TaskService : Service() {
 
     private suspend fun boardPhone(app: App, board: BoardLink, capture: ScreenCapture): Phone {
         Boards.sim?.let { return BoardPhone(this, it, capture) } // instrumentation tests only (board/Board.kt)
-        val initial = connectBoard(app, board, capture, recovering = false)
+        val initial = recovery.initial { connectBoard(app, board, capture) }
         activeBoard = initial
         return BoardPhone(this, initial, capture) {
             activeBoard ?: throw BoardError(getString(R.string.board_disconnected))
         }
     }
 
-    private suspend fun connectBoard(app: App, board: BoardLink, capture: ScreenCapture, recovering: Boolean): BleBoard {
+    @android.annotation.SuppressLint("MissingPermission")
+    private suspend fun connectBoard(app: App, board: BoardLink, capture: ScreenCapture): BleBoard {
         val address = app.store.get("board") ?: throw IllegalStateException(getString(R.string.err_no_board))
+        if (runCatching { BoardPicker.adapter(this)?.isEnabled }.getOrNull() != true)
+            throw BoardError(getString(R.string.board_disconnected), unavailable = true)
         val device = BoardPicker.device(this, address) ?: throw IllegalStateException(getString(R.string.err_no_board))
+        if (runCatching { device.bondState }.getOrNull() != android.bluetooth.BluetoothDevice.BOND_BONDED)
+            throw BoardError(getString(R.string.input_missing), unavailable = true)
         board.close()
         board.connect(device)
         board.ok(HidCommands.PING)
         val session = board.session
         val name = app.store.get("board_name")
         val hid = Pairing.waitHid(board, ms = 3_000)
+        if (ai.manina.agent.board.CommandReply.busy(board.status.value))
+            throw BoardError("Input is busy.", unavailable = true)
+        if (hid != null && hid != "ok") throw BoardError(getString(R.string.input_missing), unavailable = true)
         val mode = withTimeoutOrNull(2_000) {
             var source = PointerModes.active(this@TaskService, name)
             while (source == null && board.connected) {
@@ -411,8 +420,8 @@ class TaskService : Service() {
             }
             source
         }
-        if (mode == null || (hid != null && hid != "ok")) throw BoardError(getString(R.string.input_missing))
-        if (recovering) {
+        if (mode == null) throw BoardError(getString(R.string.input_missing), unavailable = true)
+        run {
             val result = board.send(HidCommands.RESET)
             if (result.startsWith("err unknown")) board.ok(HidCommands.RELEASE)
             else if (!ai.manina.agent.board.CommandReply.accepted(result)) throw BoardError("Reset failed.")
@@ -427,6 +436,8 @@ class TaskService : Service() {
             else -> AbsPointer(board)
         }
         return BleBoard(this, board, pointer) {
+            if (ai.manina.agent.board.CommandReply.busy(board.status.value))
+                throw BoardError("Input is busy.", unavailable = true)
             val current = Pairing.hid(board.status.value)
             if (!board.connected || board.session != session || !board.currentDevice(address) || app.store.get("board") != address ||
                 (current != null && current != "ok") || (hid == "ok" && current != "ok") ||

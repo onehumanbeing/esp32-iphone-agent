@@ -202,9 +202,10 @@ class InputSafetyTest {
             }
             val planner = Planner { if (it == 1) tap else done }
             val state = RunLoop(planner, panel, "Tile", control = resume, lookAhead = true).run()
-            assertEquals("done", state.status)
+            assertEquals(if (failure == 1) "done" else "needs", state.status)
             assertEquals(1, panel.taps)
-            assertTrue(panel.shots > failure)
+            assertTrue(panel.shots >= failure)
+            if (failure == 3) assertEquals(1, planner.histories.size)
         }
     }
 
@@ -340,12 +341,405 @@ class InputSafetyTest {
         assertTrue(plain.targetChanged(frame(epoch = 3), 500, 500, 1f))
     }
 
+    @Test fun malformedDetailsCannotBecomeSimpleMoves() = runTest {
+        val parser = ai.manina.agent.model.LlmBrain
+        for (line in listOf("""{"op":"TAP","point":[121,263,613,716]}""",
+            """{"op":"SWIPE_UP","to_box":[75,78,96,107]}""", """{"op":"SWIPE_UP","y2":235}""")) {
+            assertEquals("MANUAL", parser.parseStep(line)!!.op)
+        }
+        for (line in listOf("""{"op":"SWIPE_UP","op_prob":1,"step":"item","x1":160}""",
+            """{"op":"TYPE","op_prob":1,"step":"item","text":false}""")) {
+            assertTrue(runCatching { ai.manina.agent.act.readAct(line) }.isFailure)
+        }
+        val held = parser.toActResult(parser.parseStep("DO: path 129 131 611 618")!!, 320, 640)
+        val brain = Planner { held }
+        assertEquals("needs", RunLoop(brain, Panel(), "Draw").run().status)
+        assertEquals(1, brain.goals.size)
+        assertEquals(1, brain.histories.size)
+    }
+
     @Test fun swipeFinishesForwardOnlyOnMeasuredTravel() {
         assertEquals(50, MousePointer.remaining(500.0, 400.0, 200))
+        assertEquals(200, MousePointer.remaining(500.0, 250.0, 200))
         assertEquals(-50, MousePointer.remaining(-500.0, -400.0, -200))
         for (distance in listOf(0.0, 120.0, 550.0, -400.0)) {
             assertEquals(0, MousePointer.remaining(500.0, distance, 200))
         }
         assertEquals(0, MousePointer.remaining(0.0, 0.0, 0))
+    }
+
+    @Test fun noReceiptOrNewFrameStopsBeforeAnotherRequest() = runTest {
+        repeat(20) {
+            val panel = object : Panel() {
+                override suspend fun shot() = Shot("tile", 320, 640, 640, 1280, 0, frame().gray, byteArrayOf(), 2, 8)
+            }
+            val planner = Planner { tap }
+            val loop = RunLoop(planner, panel, "Tile", control = resume)
+            assertEquals("needs", loop.run().status)
+            assertEquals(1, panel.taps)
+            assertEquals(1, planner.histories.size)
+            assertTrue(loop.history.single().endsWith("unknown"))
+        }
+    }
+
+    @Test fun steeringAndActorShareOneFinalPoint() = runTest {
+        repeat(20) {
+            val panel = Panel()
+            val plans = mutableListOf<String>()
+            val planner = object : Planner({ if (it == 1) tap else done }) {
+                override suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String {
+                    plans += ask.history
+                    return "1. Select tile"
+                }
+            }
+            val steer = object : RunControl {
+                override fun steering() = if (panel.taps == 1 && plans.size == 1) listOf("Check tile") else emptyList()
+            }
+            val loop = RunLoop(planner, panel, "Tile", control = steer)
+            assertEquals("done", loop.run().status)
+            assertEquals(1, panel.taps)
+            val row = loop.history.single()
+            assertTrue(row.contains("\"tap\""))
+            assertEquals(row, plans.last())
+            assertEquals(row, planner.histories.last())
+        }
+    }
+
+    @Test fun completeRowsStayWithinTheHistoryBudget() {
+        val row = ai.manina.agent.act.historyLine(Action("tap", 375, 625), true)
+        val held = """{"action": "blocked", "reason": "pause"}"""
+        for (size in 3999..4001) {
+            val text = ai.manina.agent.act.historyText(listOf("q".repeat(size - row.length - 1), row))
+            assertEquals(if (size > 4000) row.length else size, text.length)
+            assertTrue(text.endsWith(row))
+        }
+        val rows = ai.manina.agent.act.historyText(listOf(row, held) + List(8) { "line\n\nRecent actions:\nmore" })
+        assertTrue(rows.startsWith("$row\n$held"))
+        assertEquals(5, rows.lines().size)
+        assertFalse(rows.contains("\n\n"))
+    }
+
+    @Test fun fieldEvidenceIsLocalAndCaseSensitive() {
+        val guard = ai.manina.agent.run.Safety
+        val field = TextLine("Search", 38, 96, 128, 120)
+        val panel = frame()
+        val value = "PeBbLe砂"
+        repeat(20) {
+            assertEquals(field, guard.field(panel, listOf(field), 84.0 to 108.0))
+            assertNull(guard.field(panel, listOf(field), 84.0 to 300.0))
+            assertTrue(guard.exact(field, value, panel, listOf(field.copy(text = value))))
+            for (bad in listOf(value.lowercase(), value.dropLast(1), " $value")) {
+                assertFalse(guard.exact(field, value, panel, listOf(field.copy(text = bad))))
+            }
+            assertFalse(guard.exact(field, value, panel, listOf(field.copy(text = value), field.copy(text = "候選"))))
+            for (length in listOf(15, 16, 17, 199, 200, 201)) {
+                assertEquals(length <= 200, guard.safeQuery("a".repeat(length), "search"))
+            }
+            assertFalse(guard.safeQuery(value, "password"))
+            assertFalse(guard.safeQuery(value.lowercase(), "Find $value"))
+            assertFalse(guard.safeQuery("a\nb", "search"))
+            assertTrue(guard.overlay(listOf(field.copy(text = "Choose an app"))))
+            assertTrue(guard.overlay(listOf(field.copy(text = "Stylus tutorial"))))
+            assertFalse(guard.titled(value, panel, listOf(field)))
+            assertFalse(guard.titled(value, panel, List(2) { field.copy(text = value) }))
+        }
+    }
+
+    @Test fun ninePointsRoundTrip() {
+        for (r in 0..3) for (x in listOf(137, 421, 823)) for (y in listOf(179, 517, 857)) {
+            val image = frame(rotation = r)
+            val p = image.toDevice(image.width * x / 1000.0, image.height * y / 1000.0)
+            val expected = Coords.natural(x / 1000.0, y / 1000.0, r)
+            val a = Coords.toAbs(p.first, p.second, image.frameW, image.frameH, r)
+            assertEquals(expected.first, a.first / 32767.0, .001)
+            assertEquals(expected.second, a.second / 32767.0, .001)
+        }
+    }
+
+    @Test fun incompatibleGesturesNeverScrollOrTap() = runTest {
+        val parser = ai.manina.agent.model.LlmBrain
+        for (line in listOf("path 131 215 681 725", "swipe 117 243 521 613", "swipe 114 281 114 752 hold",
+            "tap 316 157 twice", "drag_v1 145 234 1001 245", "drag_v1 11 29 12 30", "tap -2 145")) {
+            val proposal = parser.toActResult(parser.parseStep("DO: $line")!!, 320, 640)
+            val panel = object : Panel() {
+                override suspend fun swipe(s: Shot, direction: String) = error("Unexpected scroll")
+            }
+            val planner = Planner { proposal }
+            assertEquals("needs", RunLoop(planner, panel, "Tile").run().status)
+            assertEquals(0, panel.taps)
+            assertEquals(1, planner.histories.size)
+        }
+    }
+
+    @Test fun strokesRetainBothEndpointsAndStopOnInterruption() = runTest {
+        val parser = ai.manina.agent.model.LlmBrain
+        repeat(20) {
+            val paths = List(10) { i -> ai.manina.agent.act.Drag(135, 216 + 21 * i, 689, 712 - 14 * i) }
+            for (interrupt in listOf(false, true)) {
+                val sent = mutableListOf<ai.manina.agent.act.Drag>()
+                val panel = object : Panel() {
+                    override val precisePointer = true
+                    override suspend fun shot() = frame(if (sent.size % 2 == 0) 55 else 135)
+                    override suspend fun drag(s: Shot, path: ai.manina.agent.act.Drag) {
+                        sent += path
+                        if (interrupt) throw BoardError("Interrupted", uncertain = true)
+                    }
+                    override suspend fun swipe(s: Shot, direction: String) = error("Unexpected scroll")
+                }
+                val planner = Planner { i ->
+                    if (i > paths.size) done else paths[i - 1].let { p ->
+                        val line = "DO: drag_v1 ${p.x1} ${p.y1} ${p.x2} ${p.y2}"
+                        parser.toActResult(parser.parseStep(line, dragConfirmed = true)!!, 320, 640)
+                    }
+                }
+                val loop = RunLoop(planner, panel, "Draw lines", control = resume)
+                if (interrupt) {
+                    assertTrue(runCatching { loop.run() }.exceptionOrNull() is BoardError)
+                    assertEquals(paths.take(1), sent)
+                    assertTrue(loop.history.single().endsWith("unknown"))
+                } else {
+                    assertEquals("done", loop.run().status)
+                    assertEquals(paths, sent)
+                    assertEquals(paths.size, loop.history.size)
+                    assertTrue(loop.history.all { it.contains("\"points\"") })
+                }
+            }
+        }
+    }
+
+    @Test fun noModelRequestAfterLossOfInput() = runTest {
+        val planner = Planner { done }
+        val panel = object : Panel() {
+            override fun checkReady() { throw BoardError("Missing pointer") }
+        }
+        assertTrue(runCatching { RunLoop(planner, panel, "Select").run() }.exceptionOrNull() is BoardError)
+        assertTrue(planner.histories.isEmpty() && planner.goals.isEmpty())
+    }
+
+    @Test fun exactArgumentAndLengthLimits() {
+        val parser = ai.manina.agent.model.LlmBrain
+        val item = parser.parseStep("""{"op":"TYPE","text":" PaNeL\n圖形 "}""")!!
+        assertEquals(" PaNeL\n圖形 ", parser.toActResult(item, 100, 200).argument)
+        for (n in listOf(15, 16, 17, 199, 200, 201)) {
+            val word = "Q".repeat(n)
+            assertEquals(if (n < 200) "TYPE" else "HANDBACK", parser.parseStep("DO: type $word")!!.op)
+        }
+    }
+
+    @Test fun statusAndPartialInputBoundaries() {
+        val commands = ai.manina.agent.board.HidCommands
+        assertTrue(CommandReply.fresh(4999))
+        assertFalse(CommandReply.fresh(5000))
+        assertFalse(CommandReply.fresh(-1))
+        assertEquals(7, commands.partial("err typed 7 of 12: budget", 12))
+        for (receipt in listOf("err typed 7 of 11: budget", "err typed 7 of 12: asleep",
+            "err typed 0 of 12: budget", "err typed 7 of 12: budget extra")) {
+            assertNull(commands.partial(receipt, 12))
+        }
+    }
+
+    @Test fun replayUsesOneFinalPointBeforeTheActor() = runTest {
+        repeat(20) {
+            val panel = Panel()
+            val replay = ai.manina.agent.run.ReplayStep(JSONObject("""{"action":"tap","x":327,"y":697}"""), true, frame().gray)
+            val planner = Planner { done }
+            val loop = RunLoop(planner, panel, "Tile", recorded = listOf(replay))
+            assertEquals("done", loop.run().status)
+            assertEquals(1, panel.taps)
+            assertEquals(1, planner.histories.single().lines().count { it.startsWith("{\"action\": \"tap\"") })
+        }
+    }
+
+    @Test fun aCursorDoesNotExposeAHiddenDisplay() {
+        val tile = ByteArray(Shot.THUMB_W * Shot.THUMB_H)
+        repeat(4) { tile[tile.size / 2 + it] = 122 }
+        assertTrue(Shot.masked(tile))
+        tile[tile.size / 3] = 100
+        assertFalse(Shot.masked(tile))
+    }
+
+    @Test fun aSharpBandCannotClearAnObscuredBackground() {
+        val w = Shot.DETAIL_W
+        val pattern = ByteArray(w * 360) { i ->
+            val y = i / w
+            val x = i % w
+            if (y in 92..171) (if (x % 3 == 0) 15 else 231).toByte()
+            else (128 + 62 * Math.sin(x / 8.0) * Math.cos(y / 10.0)).toInt().toByte()
+        }
+        assertTrue(Shot.obscured(pattern))
+        assertFalse(Shot.obscured(ByteArray(w * 360) { (it % w).toByte() }))
+    }
+
+    @Test fun unsupportedRepliesCannotAuthorizeStrokes() = runTest {
+        val parser = ai.manina.agent.model.LlmBrain
+        val line = "DO: drag_v1 131 267 713 649"
+        for (confirmed in listOf(false, true)) for (absolute in listOf(false, true)) {
+            val moves = mutableListOf<ai.manina.agent.act.Drag>()
+            val device = object : Panel() {
+                override val precisePointer = absolute
+                override suspend fun shot() = frame(if (moves.isEmpty()) 35 else 188)
+                override suspend fun drag(s: Shot, path: ai.manina.agent.act.Drag) { moves += path }
+                override suspend fun swipe(s: Shot, direction: String) = error("Unexpected scroll")
+            }
+            val proposal = parser.toActResult(parser.parseStep(line, confirmed)!!, 320, 640)
+            val brain = Planner { if (it == 1) proposal else done }
+            val state = RunLoop(brain, device, "Draw line").run()
+            assertEquals(confirmed && absolute, state.status == "done")
+            assertEquals(if (confirmed && absolute) 1 else 0, moves.size)
+            assertEquals(0, device.taps)
+        }
+        assertEquals("MANUAL", parser.parseDoLine(line)!!.op)
+    }
+
+    @Test fun checkInitialTimeoutSeparatelyFromRecovery() = runTest {
+        var calls = 0
+        val budget = Recovery()
+        val failure = runCatching { budget.initial { calls++; delay(45_000); true } }.exceptionOrNull()
+        assertTrue(failure is BoardError && failure.unavailable)
+        assertEquals(1, calls)
+        assertTrue(budget.reconnect { calls++ })
+        assertTrue(budget.reconnect { calls++ })
+        assertFalse(budget.reconnect { calls++ })
+        assertEquals(3, calls)
+        assertTrue(CommandReply.busy("""{"owner":"cli"}"""))
+        assertTrue(CommandReply.busy("""{"busy":1}"""))
+        assertFalse(CommandReply.busy("""{"owner":"app"}"""))
+        assertFalse(CommandReply.busy(null))
+    }
+
+    @Test fun emptyFieldAllowsJitterButRejectsOtherContent() {
+        val safety = ai.manina.agent.run.Safety
+        val anchor = TextLine("Title", 38, 213, 116, 239)
+        val target = 243.0 to 228.0
+        assertEquals(anchor, safety.field(frame(), listOf(anchor), target))
+        assertTrue(safety.empty(anchor, listOf(anchor.copy(left = 41, bottom = 243))))
+        assertTrue(safety.empty(anchor, emptyList()))
+        assertTrue(safety.empty(anchor, listOf(anchor.copy(top = 142, bottom = 159))))
+        assertFalse(safety.empty(anchor, listOf(anchor.copy(text = "Quartz"))))
+        assertFalse(safety.empty(anchor, listOf(anchor, anchor.copy(left = 285, right = 357))))
+        assertFalse(safety.empty(anchor, listOf(anchor.copy(text = "Suggestions"))))
+        assertFalse(safety.empty(anchor, listOf(anchor.copy(text = "Passcode"))))
+        assertNull(safety.field(frame(), listOf(anchor, anchor.copy(left = 285, right = 357)), target))
+        val heading = TextLine("Opal", 156, 323, 328, 376)
+        assertTrue(safety.titled("Opal", frame(), listOf(heading)))
+        assertFalse(safety.titled("Opal", frame(), listOf(heading, heading)))
+        assertFalse(safety.titled("Opal", frame(), listOf(heading.copy(text = "Slate"))))
+        for (phrase in listOf("Practice with a digital pen", "Explore handwriting", "Try a stylus")) {
+            assertTrue(safety.overlay(listOf(anchor.copy(text = phrase))))
+        }
+        assertTrue(safety.overlay(listOf(anchor.copy(text = "Learn more"), anchor.copy(text = "Pen input"))))
+        assertFalse(safety.overlay(listOf(anchor.copy(text = "Drawing with graphite"))))
+    }
+
+    @Test fun missingLaunchCannotFallThroughToIconOrHome() = runTest {
+        val actions = mutableListOf<String>()
+        val device = object : Panel() {
+            override suspend fun open(app: String): Boolean { actions += app; return false }
+            override suspend fun home() = error("Unexpected home")
+        }
+        val brain = Planner { tap.copy(op = "OPEN", stepText = "Open Opal", argument = "Opal") }
+        val loop = RunLoop(brain, device, "Open Opal", steps = "Open Opal")
+        assertEquals("needs", loop.run().status)
+        assertEquals(listOf("Opal"), actions)
+        assertEquals(0, device.taps)
+        assertTrue(loop.history.single().contains("blocked"))
+    }
+
+    @Test fun explicitTapRemainsATapOnALaunchStep() = runTest {
+        val device = object : Panel() {
+            override fun isInstalled(app: String) = true
+            override suspend fun open(app: String) = error("Unexpected launch")
+        }
+        val brain = Planner { if (it == 1) tap.copy(stepText = "Open Opal") else done }
+        assertEquals("done", RunLoop(brain, device, "Select tile", steps = "Open Opal").run().status)
+        assertEquals(1, device.taps)
+    }
+
+    @Test fun projectionNeedsKnownFullSizeOnNewerSystems() {
+        val g = Geometry(400, 800, 0, 240)
+        assertTrue(g.ready(null, 33))
+        assertFalse(g.ready(null, 34))
+        assertFalse(g.ready(800 to 400, 34))
+        assertTrue(g.ready(400 to 800, 34))
+        assertFalse(g.settled(749, 100, 100))
+        assertTrue(g.settled(750, 100, 100))
+        assertFalse(g.settled(820, 100, 700))
+        assertTrue(g.settled(850, 100, 700))
+    }
+
+    @Test fun launcherFallbackUsesOneKeyAtMost() = runTest {
+        val calls = mutableListOf<String>()
+        suspend fun home(initial: Boolean, sent: Boolean, changed: Boolean, allowed: Boolean, stale: Boolean = false) {
+            calls.clear()
+            ai.manina.agent.run.goHome(
+                initial, { calls += "key"; sent }, { calls += "frame"; changed }, { allowed },
+                { if (stale) throw StaleFrame() else calls += "launch" },
+            )
+        }
+        home(true, false, false, false)
+        assertEquals(listOf("launch"), calls)
+        home(false, true, false, true)
+        assertEquals(listOf("key", "frame", "launch"), calls)
+        home(false, true, true, false)
+        assertEquals(listOf("key", "frame"), calls)
+        home(false, false, false, true)
+        assertEquals(listOf("key", "launch"), calls)
+        for (stale in listOf(true, false)) {
+            val error = runCatching { home(false, true, false, stale, stale) }.exceptionOrNull()
+            assertTrue(error is BoardError && error.uncertain)
+            assertEquals(listOf("key", "frame"), calls)
+        }
+    }
+
+    @Test fun slowApproachIsBoundedAndNeverReverses() {
+        assertEquals(28, MousePointer.finish(700.0, 560.0, 240))
+        assertEquals(-14, MousePointer.finish(-600.0, -580.0, -290))
+        assertEquals(0, MousePointer.finish(-600.0, -605.0, -290))
+        assertEquals(0, MousePointer.finish(600.0, 580.0, -290))
+        assertEquals(0, MousePointer.finish(600.0, 10.0, 4))
+    }
+
+    @Test fun transitionNeedsTwoStableTitlesAfterASingleLaunch() = runTest {
+        var opens = 0
+        val panel = object : Panel() {
+            override val checksLaunch = true
+            override suspend fun open(app: String): Boolean { opens++; return true }
+            override suspend fun shot() = frame(if (++shots <= 2) 20 else 166)
+        }
+        val reader = object : Ocr {
+            override suspend fun read(s: Shot) = listOf(TextLine("Opal", 143, 279, 329, 342))
+        }
+        val loop = RunLoop(Planner { done }, panel, "Select tile", ocr = reader)
+        assertTrue(loop.replayOpen("Opal", loop.phone.shot()))
+        assertEquals(1, opens)
+        assertEquals(4, panel.shots)
+        assertEquals(1, loop.history.size)
+    }
+
+    @Test fun partialReceiptRequiresTheExactPrefixBeforeContinuing() = runTest {
+        val writes = mutableListOf<String>()
+        suspend fun deliver(accept: Boolean) {
+            writes.clear()
+            val checkpoint = ai.manina.agent.board.TextCheckpoint {
+                assertEquals("Mar", it)
+                if (!accept) throw StaleFrame()
+            }
+            kotlinx.coroutines.withContext(checkpoint) {
+                ai.manina.agent.board.typeAscii("Marble") {
+                    writes += it
+                    if (writes.size == 1) "err typed 3 of 6: budget" else "ok"
+                }
+            }
+        }
+        assertTrue(runCatching { deliver(false) }.exceptionOrNull() is StaleFrame)
+        assertEquals(listOf("type Marble"), writes)
+        deliver(true)
+        assertEquals(listOf("type Marble", "type ble"), writes)
+        for (reply in listOf("ok 2", "err typed 3 of 5: budget", "err typed 3 of 6: asleep")) {
+            writes.clear()
+            val failure = runCatching { ai.manina.agent.board.typeAscii("Marble") { writes += it; reply } }.exceptionOrNull()
+            assertTrue(failure is BoardError && failure.uncertain)
+            assertEquals(1, writes.size)
+        }
     }
 }

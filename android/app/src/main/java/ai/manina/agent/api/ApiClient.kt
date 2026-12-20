@@ -33,6 +33,7 @@ class ApiClient(private val auth: Auth) : Brain {
                 if (body != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "application/json")
+                    kotlin.coroutines.coroutineContext[ai.manina.agent.run.RequestGuard]?.phone?.checkReady()
                     conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 }
                 val code = conn.responseCode

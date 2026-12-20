@@ -6,6 +6,7 @@ package ai.manina.agent.model
 
 import ai.manina.agent.App
 import ai.manina.agent.act.ActResult
+import ai.manina.agent.act.Drag
 import ai.manina.agent.act.formatPlan
 import ai.manina.agent.act.planLines
 import ai.manina.agent.api.ApiError
@@ -103,6 +104,7 @@ data class StepReply(
     val app: String = "",
     val answer: String = "",
     val reason: String = "",
+    val drag: Drag? = null,
 )
 
 class LlmBrain(
@@ -114,15 +116,9 @@ class LlmBrain(
     /** The run's tools and app guides (TOOL, GUIDE): their prompt part, and what was looked up or loaded. */
     private val lookups: Lookups = Lookups(),
 ) : Brain {
-    /** The text or app the actor's last TYPE / OPEN named: RunLoop asks the planner for it next, answered from here. */
-    private var pending = ""
     private val system = system + lookups.system
 
-    /** A step decided elsewhere (Jev): its TYPE text or OPEN app answers RunLoop's next question, as the actor's would. */
-    fun expect(s: StepReply) { pending = when (s.op) { "TYPE" -> s.text; "OPEN" -> s.app; else -> "" } }
-
     override suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String {
-        if ((ask.kind == "type" || ask.kind == "open") && pending.isNotEmpty()) return pending.also { pending = "" }
         lookups.start(goal)
         val reply = client.chat(cfg.plannerModel, system, planQuestion(goal, ask, lookups.section), image).text
         val j = jsonIn(reply)
@@ -137,10 +133,12 @@ class LlmBrain(
         lookups.start(goal) // a saved plan skips the planner
         val question = actQuestion(goal, plan, history, lookups.section)
         // A reply that can't be read is asked once more; twice: the step goes to the person (replanned first).
-        val step = parseStep(client.chat(cfg.actorModel, system, question, image).text)
-            ?: parseStep(client.chat(cfg.actorModel, system, question, image).text)
+        suspend fun next(): StepReply? {
+            val reply = client.chat(cfg.actorModel, system, question, image)
+            return parseStep(reply.text, reply.dragConfirmed)
+        }
+        val step = next() ?: next()
             ?: StepReply("HANDBACK", reason = "the model's answer could not be read")
-        expect(step)
         // a look-up moves nothing: its answer goes into the run's history and into every later question
         if (step.op == "TOOL") return lookedUp(step, "${step.app} \"${step.text}\"", lookups.tool(step.app, step.text))
         if (step.op == "GUIDE") return lookedUp(step, step.app, lookups.guide(step.app))
@@ -153,7 +151,8 @@ class LlmBrain(
 
     companion object {
         fun actQuestion(goal: String, plan: String, history: String, extra: String = "") = buildString {
-            append("Goal: ").append(goal).append(extra).append("\n\nPlan:\n").append(plan.ifEmpty { "(none yet)" })
+            append("Goal: ").append((goal + extra).replace("\nRecent actions:\n", "\n Recent actions:\n"))
+            append("\n\nPlan:\n").append(plan.ifEmpty { "(none yet)" }.replace("\nRecent actions:\n", "\n Recent actions:\n"))
             // "Recent actions:" exactly: the gateway's act arm reads Goal / Plan / Recent actions from this layout (jev.step_input)
             append("\n\nRecent actions:\n").append(history.ifEmpty { "(none yet)" })
             append("\n\nThe screenshot is the screen now. Reply with the next step as one JSON object.")
@@ -232,17 +231,25 @@ class LlmBrain(
             "REMEMBER", "LEARN", "TOOL", "GUIDE")
 
         /** One step, read leniently: JSON (any case, "action" for "op", "point"/"coordinate" for x y), else a DO line. */
-        fun parseStep(reply: String): StepReply? {
-            val j = jsonIn(reply) ?: return parseDoLine(reply)
+        fun parseStep(reply: String, dragConfirmed: Boolean = false): StepReply? {
+            val j = jsonIn(reply) ?: return parseDoLine(reply, dragConfirmed)
             var op = (j.optString("op").ifEmpty { j.optString("action") }).trim().uppercase().replace(' ', '_')
             op = OP_ALIASES[op] ?: op
+            if (op in setOf("DRAG", "FLICK", "PATH", "HOLD_DRAG", "DRAG_V1")) return manualGesture()
+            if ((op == "TAP" || op.startsWith("SWIPE") || op == "SCROLL") &&
+                ai.manina.agent.act.extendedGesture(j)) return manualGesture()
+            if (op == "TYPE" && j.has("text") && j.opt("text") !is String) return StepReply("MANUAL")
+            if (op == "OPEN" && j.has("app") && j.opt("app") !is String) return StepReply("MANUAL")
             if (op == "SWIPE" || op == "SCROLL") op = swipeOp(op, j.optString("direction")) ?: return null
             if (op !in OPS) return null
             var x = num(j.opt("x")); var y = num(j.opt("y"))
             val point = j.opt("point") ?: j.opt("coordinate") ?: j.opt("coordinates")
+            if (op == "TAP" && point is JSONArray && point.length() != 2) return manualGesture()
+            if (op == "TAP" && point is JSONObject && ai.manina.agent.act.extendedGesture(point)) return manualGesture()
             if (x == null && point is JSONArray && point.length() >= 2) { x = num(point.opt(0)); y = num(point.opt(1)) }
             if (x == null && point is JSONObject) { x = num(point.opt("x")); y = num(point.opt("y")) }
             if (op == "TAP" && (x == null || y == null)) return null
+            if (op == "TAP" && (x!! !in 0.0..1000.0 || y!! !in 0.0..1000.0)) return manualGesture()
             if (op == "TOOL") return StepReply(op, j.optString("step"), text = j.optString("query").ifEmpty { j.optString("text") },
                 app = j.optString("tool").ifEmpty { j.optString("name") })
             return StepReply(op, j.optString("step"), x, y, j.optString("text"), j.optString("app").ifEmpty { j.optString("name") },
@@ -263,23 +270,34 @@ class LlmBrain(
             else -> null
         }
 
-        private val DO = Regex("""(?im)^\s*(?:DO:\s*)?(tap|type|open|back|home|wait|done|fail|remember|learn|tool|guide|swipe)\b[ \t]*(.*)$""")
+        private val DO = Regex("""(?im)^\s*(?:DO:\s*)?(tap|type|open|back|home|wait|done|fail|remember|learn|tool|guide|swipe|drag_v1|path|drag|hold_drag|flick)\b[ \t]*(.*)$""")
 
         /** The iOS actor's format ("DO: tap 500 300"), for a model that answers that way anyway. */
-        fun parseDoLine(reply: String): StepReply? = doLine(reply)?.let { s ->
+        fun parseDoLine(reply: String, dragConfirmed: Boolean = false): StepReply? = doLine(reply)?.let { s ->
+            if (s.drag != null && !dragConfirmed) return manualGesture()
             // the gateway's act arm: "THINK: Manina - <plan step>\nDO: ..." (jev.step_text); the step keeps the plan going
             THINK_BY.find(reply)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() && s.step.isEmpty() }?.let { s.copy(step = it) } ?: s
         }
 
         private val THINK_BY = Regex("""(?im)^\s*THINK:\s*(?:Manina|Jev)\s+-\s+(.+)$""")
 
+        private fun manualGesture() = StepReply("MANUAL", reason = "Perform this gesture yourself.")
+
         private fun doLine(reply: String): StepReply? {
-            val m = DO.find(reply.substringAfterLast("</think>")) ?: return null
+            val afterThink = reply.substringAfterLast("</think>")
+            val m = DO.find(afterThink) ?: return null
+            if (!m.groupValues[1].equals("done", true) && DO.find(afterThink, m.range.last + 1) != null)
+                return manualGesture()
             val arg = m.groupValues[2].trim()
-            val nums = arg.split(Regex("\\s+")).mapNotNull { it.toDoubleOrNull() }
+            val words = arg.split(Regex("\\s+"))
+            val nums = words.mapNotNull { it.toDoubleOrNull()?.takeIf { v -> v in 0.0..1000.0 } }
             return when (m.groupValues[1].lowercase()) {
-                "tap" -> if (nums.size >= 2) StepReply("TAP", x = nums[0], y = nums[1]) else null
-                "type" -> StepReply("TYPE", text = arg)
+                "tap" -> if (nums.size == 2 && words.size == 2) StepReply("TAP", x = nums[0], y = nums[1]) else manualGesture()
+                "drag_v1" -> Drag.parse(words)?.let { StepReply("DRAG_V1", drag = it) } ?: manualGesture()
+                "drag", "path", "hold_drag", "flick" -> manualGesture()
+                "type" -> if (arg.isEmpty() || arg.length >= 200 || afterThink.substring(m.range.last + 1).isNotBlank() ||
+                    !m.value.endsWith(" $arg") || m.value.substringBeforeLast(arg).endsWith("  "))
+                    StepReply("HANDBACK", reason = "Check the exact text.") else StepReply("TYPE", text = arg)
                 "open" -> StepReply("OPEN", app = arg)
                 "back" -> StepReply("BACK")
                 "home" -> StepReply("HOME")
@@ -290,11 +308,12 @@ class LlmBrain(
                 "learn" -> StepReply("LEARN", text = arg)
                 "tool" -> arg.split(Regex("\\s+"), limit = 2).let { StepReply("TOOL", app = it[0], text = it.getOrElse(1) { "" }.trim('"', ' ')) }
                 "guide" -> StepReply("GUIDE", app = arg)
-                else -> if (nums.size >= 4) {
+                else -> if (words.size == 4 && nums.size == 4) {
                     val dx = nums[2] - nums[0]; val dy = nums[3] - nums[1]
+                    if ((dx == 0.0) == (dy == 0.0)) return manualGesture()
                     StepReply(if (kotlin.math.abs(dy) >= kotlin.math.abs(dx)) (if (dy < 0) "SWIPE_UP" else "SWIPE_DOWN")
                         else (if (dx < 0) "SWIPE_LEFT" else "SWIPE_RIGHT"))
-                } else null
+                } else manualGesture()
             }
         }
 
@@ -313,7 +332,8 @@ class LlmBrain(
                 "HANDBACK" -> ActResult("TAP", 1.0, "llm", s.reason.ifEmpty { text }, null, null, 0.0, null)
                 "DONE" -> ActResult("DONE", 1.0, "done", text, null, null, null, null, answer = s.answer)
                 "REMEMBER", "LEARN" -> ActResult(s.op, 1.0, "llm", text, null, null, null, null, answer = s.text)
-                else -> ActResult(s.op, 1.0, "llm", text, null, null, null, null)
+                else -> ActResult(s.op, 1.0, "llm", text, null, null, null, null,
+                    argument = if (s.op == "TYPE") s.text else s.app, drag = s.drag)
             }
         }
     }

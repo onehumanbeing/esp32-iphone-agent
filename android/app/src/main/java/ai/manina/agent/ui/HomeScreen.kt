@@ -100,7 +100,7 @@ class HomeActions(
 /** The first thing missing before a run, and what fixes it. */
 data class Blocker(val text: Int, val fix: () -> Unit)
 
-fun blocker(vm: AppViewModel): Blocker? = when {
+fun blocker(vm: AppViewModel, guide: Boolean = false): Blocker? = when {
     vm.demo -> null // nothing is needed for the scripted run
     !vm.disclosureAccepted -> Blocker(R.string.blocker_disclosure) { vm.push(Route.Setup(SetupPage.Welcome, true)) }
     // Your own model (Settings › Model) needs no Manina sign-in, nor Manina AI Free on an enrolled install.
@@ -108,7 +108,9 @@ fun blocker(vm: AppViewModel): Blocker? = when {
         if (ai.manina.agent.BuildConfig.ACCOUNTS) Blocker(R.string.blocker_sign_in) { vm.push(Route.Setup(SetupPage.Account, true)) }
         else Blocker(R.string.blocker_model) { vm.push(Route.Settings(SettingsPage.Model)) }
     needsAiConsent(vm) -> Blocker(R.string.blocker_ai_consent) { vm.push(Route.Settings(SettingsPage.Model)) }
+    guide -> null
     vm.boardAddress == null -> Blocker(R.string.blocker_board) { vm.push(Route.Setup(SetupPage.Board, true)) }
+    !vm.hidPresent -> Blocker(R.string.input_missing) { vm.push(Route.Setup(SetupPage.Board, true)) }
     vm.needsCalibration -> Blocker(R.string.blocker_calibrate) { vm.push(Route.Calibrate) }
     else -> null
 }
@@ -168,11 +170,11 @@ fun HomeScreen(vm: AppViewModel, run: RunState?, instruction: Instruction, instr
                 }
                 else -> {
                     val ready = vm.goal.isNotBlank() && block == null && !rec.busy
-                    val guideOnly = vm.boardAddress == null && vm.credentials != null && vm.disclosureAccepted
+                    val guideOnly = blocker(vm, guide = true) == null && !rec.busy
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         BigButton(stringResource(R.string.start), Icons.Filled.PlayArrow, { a.start(vm.goal.trim(), "", false) },
                             enabled = ready, modifier = Modifier.weight(1f))
-                        if (vm.boardAddress == null && !vm.demo) TintedButton(stringResource(R.string.without_board), Icons.Filled.PanTool,
+                        if ((vm.boardAddress == null || !vm.hidPresent) && !vm.demo) TintedButton(stringResource(R.string.without_board), Icons.Filled.PanTool,
                             { a.start(vm.goal.trim(), "", true) }, enabled = guideOnly && vm.goal.isNotBlank(), modifier = Modifier.weight(1f))
                     }
                     if (block != null) Row(

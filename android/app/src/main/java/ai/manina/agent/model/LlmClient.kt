@@ -2,6 +2,8 @@
 // GET /models list. After ios/IPhoneAgent/Services/LLMClient.swift (its retries kept, the free line's left out).
 package ai.manina.agent.model
 
+import kotlinx.coroutines.ensureActive
+
 import ai.manina.agent.BuildConfig
 import ai.manina.agent.api.ApiError
 import ai.manina.agent.trial.FreeLine
@@ -17,7 +19,7 @@ import java.net.SocketTimeoutException
 import java.net.URL
 
 /** A reply's text and its timing in seconds: all of it, the response headers, the first answer token. */
-data class ChatReply(val text: String, val total: Double, val response: Double? = null, val firstToken: Double? = null)
+data class ChatReply(val text: String, val total: Double, val response: Double? = null, val firstToken: Double? = null, val dragConfirmed: Boolean = false)
 
 /** [line]: Manina AI Free on the gateway (trial/Trial.kt): its lease headers on every call and its refusals' meaning. */
 class LlmClient(baseUrl: String, private val apiKey: String, private val extra: JSONObject = JSONObject(), tokenParam: String = "auto", private val line: FreeLine? = null) {
@@ -108,6 +110,11 @@ class LlmClient(baseUrl: String, private val apiKey: String, private val extra: 
             conn.setRequestProperty("Accept", "text/event-stream, application/json")
             line?.headers()?.forEach { (k, v) -> conn.setRequestProperty(k, v) } // throws once the server ended the lease
             if (race) { conn.setRequestProperty("X-Handsy-Jev", "race"); conn.setRequestProperty("X-Handsy-Jev-Threshold", TrialWire.JEV_THRESHOLD) }
+            val input = kotlin.coroutines.coroutineContext[ai.manina.agent.run.RequestGuard]?.phone
+            input?.checkReady()
+            val offered = race && input?.precisePointer == true
+            if (offered) conn.setRequestProperty("X-Handsy-Drag", "1")
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val response = since()
@@ -120,7 +127,8 @@ class LlmClient(baseUrl: String, private val apiKey: String, private val extra: 
             val text = conn.inputStream.bufferedReader().use { r ->
                 if (stream) readStream(r) { if (first == null) first = since() } else messageText(JSONObject(r.readText()))
             }
-            Posted(code, ChatReply(text, since(), response, first ?: if (stream) null else since()), "", null)
+            Posted(code, ChatReply(text, since(), response, first ?: if (stream) null else since(),
+                dragConfirmed = offered && conn.getHeaderField("X-Handsy-Drag") == "1"), "", null)
         } catch (e: SocketTimeoutException) {
             throw ApiError(0, "unavailable", "timeout")
         } catch (e: java.io.IOException) {

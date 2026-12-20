@@ -1,0 +1,96 @@
+package ai.manina.agent.run
+
+import ai.manina.agent.capture.Shot
+import ai.manina.agent.ocr.TextLine
+import kotlin.math.abs
+import androidx.core.graphics.get
+
+/** All checks are local. A changed background is never evidence of a field value. */
+internal object Safety {
+    private val chooser = Regex(
+        """(?i)^(choose an app|open with|select an app|just once|dual apps?|work profile|""" +
+            """应用双开|應用雙開|选择应用|選擇應用|选择打开方式|選擇開啟方式|仅此一次|僅此一次|工作资料|工作資料|应用分身|應用分身)$"""
+    )
+    private val system = Regex(
+        """(?i)stylus (tutorial|handwriting|setup)|write with (your |a )?(pen|stylus)|""" +
+            """手写笔(教程|引导|书写)|手寫筆(教學|書寫)|开始使用手写笔|使用觸控筆|""" +
+            """(allow .+ to access|while using the app|仅在使用中允许|僅在使用時允許)"""
+    )
+    private val sensitive = Regex(
+        """(?i)password|passcode|verification code|one.time|private key|secret|recovery phrase|security code|\b(pin|otp|cvv)\b|""" +
+            """密码|密碼|验证码|驗證碼|私钥|私鑰|密钥|金鑰|银行卡|銀行卡|口令|候选|候選|注音|suggestions|composing"""
+    )
+    private val pen = Regex("""(?i)\b(stylus|digital pen|pen input|handwriting)\b""")
+    private val invite = Regex("""(?i)\b(try|practice|start|explore|learn|enable|set up|discover|give .{1,20} a try)\b""")
+    private val search = Regex("""(?i)^(search|search here|search query|title|add title|enter title|note|add note|description|搜索|搜尋|搜寻|查找|标题|標題|备注|備註|描述)$""")
+
+    fun overlay(lines: List<TextLine>): Boolean {
+        if (lines.any { chooser.matches(it.text.trim()) || system.containsMatchIn(it.text) }) return true
+        return lines.any { pen.containsMatchIn(it.text) && invite.containsMatchIn(it.text) } ||
+            lines.zipWithNext().any { (a, b) ->
+                abs(a.cy - b.cy) < 4 * maxOf(a.height, b.height) &&
+                    (pen.containsMatchIn(a.text) && invite.containsMatchIn(b.text) ||
+                        pen.containsMatchIn(b.text) && invite.containsMatchIn(a.text))
+            }
+    }
+
+    fun titled(label: String, s: Shot, lines: List<TextLine>): Boolean {
+        if (label.isBlank() || overlay(lines)) return false
+        val key = label.trim().replace(Regex("""\s+"""), " ")
+        val title = lines.singleOrNull { it.text.trim().replace(Regex("""\s+"""), " ").equals(key, true) } ?: return false
+        val large = title.height >= s.width * .048 && abs(title.cx - s.width / 2.0) < s.width * .2
+        return title.cy < s.height * .22 || (large && title.cy < s.height * .50 &&
+            lines.none { it.cy < title.cy && it.height >= title.height })
+    }
+
+    fun privateText(text: String) = sensitive.containsMatchIn(text) || Regex("""(?:\d[ -]?){4}""").containsMatchIn(text)
+
+    fun safeQuery(text: String, context: String): Boolean =
+        text.length in 1..200 && text.isNotBlank() && text.all { it.isLetterOrDigit() || it in " -." } &&
+            !sensitive.containsMatchIn(context) && !privateText(text) &&
+            (!context.contains(text, ignoreCase = true) || context.contains(text))
+
+    fun field(s: Shot, lines: List<TextLine>, tap: Pair<Double, Double>): TextLine? {
+        if (overlay(lines) || lines.any { sensitive.containsMatchIn(it.text) }) return null
+        val row = lines.singleOrNull {
+            search.matches(it.text.trim()) && it.height >= 8 && it.cy < s.height * .8 &&
+                abs(it.cy - tap.second) <= it.height && tap.first in (it.left - it.height).toDouble()..s.width * .94
+        } ?: return null
+        return row.takeIf { lines.none { other -> other !== row && abs(other.cy - row.cy) <= row.height } }
+    }
+
+    /** Use the empty field before focus. A hint can float above its row or disappear. */
+    fun empty(field: TextLine, lines: List<TextLine>): Boolean {
+        if (overlay(lines) || lines.any { sensitive.containsMatchIn(it.text) }) return false
+        val row = lines.filter { abs(it.cy - field.cy) <= field.height }
+        if (row.isEmpty()) return true
+        val hint = row.singleOrNull() ?: return false
+        return hint.text.trim().equals(field.text.trim(), true) &&
+            abs(hint.left - field.left) <= field.height / 2 && abs(hint.cy - field.cy) <= field.height / 2
+    }
+
+    fun exact(field: TextLine, text: String, s: Shot, lines: List<TextLine>): Boolean {
+        if (overlay(lines) || lines.any { sensitive.containsMatchIn(it.text) }) return false
+        val row = lines.singleOrNull { abs(it.cy - field.cy) <= field.height } ?: return false
+        if (abs(row.left - field.left) > field.height) return false
+        return row.text == text && lines.none { it !== row && it.cy > s.height * .62 && it.text.contains(text, true) }
+    }
+
+    /** A narrow blinking insertion caret next to the empty field on an otherwise stable screen. */
+    fun caret(field: TextLine, a: Shot, b: Shot): Boolean {
+        if (!a.sameDisplay(b) || b.sequence <= a.sequence || !Shot.similar(a.gray, b.gray)) return false
+        val first = android.graphics.BitmapFactory.decodeByteArray(a.jpeg, 0, a.jpeg.size) ?: return false
+        val last = android.graphics.BitmapFactory.decodeByteArray(b.jpeg, 0, b.jpeg.size) ?: return false
+        if (first.width != last.width || first.height != last.height) return false
+        val range = maxOf(0, field.top) until minOf(first.height, field.bottom)
+        if (range.count() < 8) return false
+        val columns = (maxOf(0, field.left - field.height / 2) until minOf(first.width, field.left + 6)).filter { x ->
+            range.count { y ->
+                val p = first[x, y]
+                val q = last[x, y]
+                abs((p and 255) - (q and 255)) > 55 || abs((p shr 16 and 255) - (q shr 16 and 255)) > 55
+            } * 3 >= range.count() * 2
+        }
+        return columns.size in 1..5 && columns.last() - columns.first() <= 5
+    }
+}

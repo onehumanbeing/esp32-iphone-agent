@@ -42,8 +42,8 @@ class StepsTest {
         // the app's own label beats a known name it merely contains
         assertEquals("com.example.helper", matchInstalled("设置助手", installed))
         assertEquals("com.android.settings", matchInstalled("设置", installed))
-        // a label starting with the name is that app; one that only shares a word or two characters is not
-        assertEquals("com.example.clock", matchInstalled("Clock", installed))
+        assertNull(matchInstalled("Slate", mapOf("org.example.slate" to "Slate Panel")))
+        assertEquals("org.example.a", matchInstalled("打開圖書", mapOf("org.example.a" to "图书")))
         assertNull(matchInstalled("Music Maker Studio", installed))
         assertNull(matchInstalled("相机大师", installed))
     }
