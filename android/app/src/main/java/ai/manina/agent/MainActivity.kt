@@ -19,7 +19,6 @@ import ai.manina.agent.ui.HomeActions
 import ai.manina.agent.ui.KeyDialog
 import ai.manina.agent.ui.KeyOfferDialog
 import ai.manina.agent.ui.ManinaTheme
-import ai.manina.agent.ui.needsAiConsent
 import ai.manina.agent.ui.QuickAskDialog
 import ai.manina.agent.ui.ReportDialog
 import ai.manina.agent.ui.ReportSentDialog
@@ -334,11 +333,11 @@ class MainActivity : ComponentActivity() {
             if (goal.isBlank()) vm.notice = getString(R.string.need_goal) else { vm.tab = Tab.Agent; MockRunner.start(application as App, goal.trim()) }
             return
         }
-        val block = blocker(vm)
+        val block = blocker(vm, guide = noBoard)
         when {
             goal.isBlank() -> vm.notice = getString(R.string.need_goal)
             ai.manina.agent.record.DemoRecorder.state.value.busy -> vm.notice = getString(R.string.rec_finish_first)
-            block != null && !(noBoard && vm.boardAddress == null && vm.credentials != null && vm.disclosureAccepted && !needsAiConsent(vm)) -> block.fix()
+            block != null -> block.fix()
             else -> { pendingGoal = goal.trim(); pendingSteps = steps; pendingIntent = intentId; pendingPrevious = previous; consentFor = noBoard }
         }
     }

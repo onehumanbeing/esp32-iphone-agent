@@ -21,9 +21,14 @@ data class ActResult(
     val freeCreditMicroUsd: Double? = null,
     /** DONE: what the run found for the person; REMEMBER / LEARN (own model only): the line to keep. */
     val answer: String = "",
+    val argument: String = "",
+    val drag: Drag? = null,
 ) {
     val text: String get() = stepText ?: ""
 }
+
+internal fun extendedGesture(j: JSONObject) =
+    listOf("hold", "path", "points", "count", "x1", "y1", "x2", "y2", "to_box", "duration").any { !j.isNull(it) }
 
 class InvalidAnswer : Exception("invalid_answer")
 
@@ -39,9 +44,15 @@ fun readAct(body: String): ActResult {
     val opProb = j.optDouble("op_prob", Double.NaN)
     val step = j.optString("step")
     if (op !in OPS || opProb.isNaN() || opProb < 0 || opProb > 1 || (step.isEmpty() && op != "DONE")) throw InvalidAnswer()
+    if (op == "TYPE" && j.has("text") && j.opt("text") !is String ||
+        op == "OPEN" && j.has("app") && j.opt("app") !is String) throw InvalidAnswer()
+    if ((op == "TAP" || op.startsWith("SWIPE_")) && extendedGesture(j)) throw InvalidAnswer()
     val box = j.optJSONArray("box")?.let { a -> (0 until a.length()).map { a.getDouble(it) } }
     if (box != null && box.size != 4) throw InvalidAnswer()
-    val point = j.optJSONObject("point")?.let { it.getDouble("x") to it.getDouble("y") }
+    val point = j.optJSONObject("point")?.let {
+        if (extendedGesture(it)) throw InvalidAnswer()
+        it.getDouble("x") to it.getDouble("y")
+    }
     val r = ActResult(
         op = op, opProb = opProb, step = step,
         stepText = if (j.isNull("step_text")) null else j.optString("step_text"),
@@ -51,6 +62,7 @@ fun readAct(body: String): ActResult {
         balanceMicroUsd = j.optDoubleOrNull("balanceMicroUsd"),
         freeCreditMicroUsd = j.optDoubleOrNull("freeCreditMicroUsd"),
         answer = j.optString("answer"),
+        argument = (j.opt(if (op == "TYPE") "text" else "app") as? String).orEmpty(),
     )
     if (!r.presentProb.probOk() || !r.confidence.probOk() || !j.optDoubleOrNull("step_prob").probOk()) throw InvalidAnswer()
     return r
@@ -75,6 +87,7 @@ fun decide(r: ActResult, threshold: Double): Decision = when {
     r.op == "TYPE" -> Decision("type")
     r.op == "OPEN" -> Decision("open")
     r.opProb < threshold -> Decision("handback", reason = "unsure")
+    r.op == "DRAG_V1" && r.drag != null -> Decision("drag")
     r.op == "HOME" -> Decision("handback", reason = "home")
     r.op == "WAIT" -> Decision("handback", reason = "wait")
     r.op == "BACK" -> Decision("back")
@@ -91,6 +104,7 @@ data class Action(
     val direction: String = "",
     val text: String = "",
     val app: String = "",
+    val drag: Drag? = null,
 )
 
 fun tapAction(x: Double, y: Double, width: Double, height: Double): Action {
@@ -104,6 +118,7 @@ private fun jsonString(s: String): String = JSONObject.quote(s)
 fun historyLine(a: Action, changed: Boolean?): String {
     val parts = mutableListOf("\"action\": \"${a.action}\"")
     if (a.x != null && a.y != null) parts += listOf("\"x\": ${a.x}", "\"y\": ${a.y}")
+    a.drag?.let { parts += "\"points\": [[${it.x1},${it.y1}],[${it.x2},${it.y2}]]" }
     if (a.direction.isNotEmpty()) parts += "\"direction\": \"${a.direction}\""
     if (a.action == "type") parts += "\"text\": " + jsonString(a.text)
     if (a.action == "open") parts += "\"app\": " + jsonString(a.app)
@@ -125,7 +140,23 @@ private val KEY_MISSED = mapOf(
 )
 
 /** What the model gets: the last five lines, oldest first, or "" before the first action. */
-fun historyText(lines: List<String>): String = lines.takeLast(5).joinToString("\n")
+fun historyText(lines: List<String>): String {
+    val rows = lines.map { it.replace(Regex("""[\r\n\u2028\u2029]+"""), " ").trim() }
+    val recent = rows.indexOfLast { DEVICE_ROW.containsMatchIn(it) }
+    val held = rows.indexOfLast { it.startsWith("{\"action\": \"blocked\"") }
+    val chosen = mutableSetOf<Int>()
+    var left = 4000
+    for (i in sequenceOf(recent, held) + rows.indices.reversed().asSequence()) {
+        if (i < 0 || i in chosen || rows[i].isEmpty()) continue
+        if (rows[i].length > left) continue
+        chosen += i
+        left -= rows[i].length + 1
+        if (chosen.size == 5) break
+    }
+    return chosen.sorted().joinToString("\n") { rows[it] }
+}
+
+private val DEVICE_ROW = Regex("""^\{"action": "(tap|swipe|path|home|back|open|type|clock|submit)"[},]""")
 
 private val NUMBERED = Regex("""^\d+[.)、]\s*""")
 

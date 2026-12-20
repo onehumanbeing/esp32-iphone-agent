@@ -206,7 +206,6 @@ class JevBrain(
 
     private fun taken(a: JevAnswer, image: String): ActResult {
         val s = LlmBrain.parseDoLine(a.doLine.orEmpty())?.copy(step = a.stepText) ?: return unsure()
-        (inner as? LlmBrain)?.expect(s)
         val (w, h) = if (s.op == "TAP") size(image) else 0 to 0
         return LlmBrain.toActResult(s, w, h).copy(step = "jev")
     }

@@ -9,6 +9,12 @@ internal data class Geometry(val width: Int, val height: Int, val rotation: Int,
     // Only full-display projection has a known origin. Bars inside this rectangle belong to the display.
     fun matches(content: Pair<Int, Int>?) = content == null || content == (width to height)
 
+    fun ready(content: Pair<Int, Int>?, sdk: Int) = (sdk < 34 || content != null) && matches(content)
+
+    // The display can report its new dimensions during the rotation animation.
+    fun settled(now: Long, epochStart: Long, readerStart: Long) =
+        now - epochStart >= 650 && now - readerStart >= 150
+
     companion object {
         @Suppress("DEPRECATION")
         fun read(context: Context): Geometry {

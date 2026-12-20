@@ -29,7 +29,12 @@ class AbsPointer(private val board: BoardLink) : PointerMode {
 
     override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) {
         val (ax, ay) = Coords.toAbs(x, y, w, h, rotation)
-        HidCommands.tap(ax, ay).forEach { board.ok(it) }
+        try {
+            HidCommands.tap(ax, ay).forEach { board.ok(it) }
+        } catch (e: Exception) {
+            releaseAfterFailure(board)
+            throw e
+        }
     }
 
     override suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int) {
@@ -88,7 +93,12 @@ class MousePointer(
 
     override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) {
         goTo(x, y)
-        board.ok(HidCommands.CLICK)
+        try {
+            board.ok(HidCommands.CLICK)
+        } catch (e: Exception) {
+            releaseAfterFailure(board)
+            throw e
+        }
     }
 
     override suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int) {
@@ -97,20 +107,36 @@ class MousePointer(
         val dy = y2 - y1
         try {
             board.ok(HidCommands.PRESS)
-            val seen = frameNumber()
+            var seen = frameNumber()
             // Leave room for acceleration. Finish in the same direction using the measured travel.
-            val ux = (dx * 0.85 / cal.pxPerUnitX).roundToInt()
-            val uy = (dy * 0.85 / cal.pxPerUnitY).roundToInt()
+            var ux = (dx * 0.72 / cal.pxPerUnitX).roundToInt()
+            var uy = (dy * 0.72 / cal.pxPerUnitY).roundToInt()
             board.ok(HidCommands.move(ux, uy))
-            kotlinx.coroutines.delay(80)
-            if (frameNumber() != seen) frame(seen)?.let { image ->
+            for (pass in 1..4) {
+                kotlinx.coroutines.delay(80)
+                if (frameNumber() == seen) break
+                val image = frame(seen) ?: break
                 val tips = CursorFinder.candidates(image, arrowScale)
-                val tip = CursorFinder.moved(before, tips, x2, y2, arrowScale) ?: return@let
-                val moreX = remaining(dx, tip.x - x1, ux)
-                val moreY = remaining(dy, tip.y - y1, uy)
-                if ((moreX != 0 && Math.abs(tip.y - y1) <= 20 * arrowScale) ||
-                    (moreY != 0 && Math.abs(tip.x - x1) <= 20 * arrowScale)
-                ) board.ok(HidCommands.move(moreX, moreY))
+                val tip = CursorFinder.moved(before, tips, x2, y2, arrowScale) ?: break
+                if (Math.abs(tip.x - x2) <= 7 * arrowScale && Math.abs(tip.y - y2) <= 7 * arrowScale) break
+                // Small reports have less acceleration. Bound the final approach and never reverse.
+                val scale = if (pass == 1) 0.66 else 0.90
+                fun adjust(distance: Double, travel: Double, units: Int): Int =
+                    if (pass > 2) finish(distance, travel, units)
+                    else {
+                        val bound = Math.abs(units)
+                        (scale * remaining(distance, travel, units)).roundToInt().coerceIn(-bound, bound)
+                    }
+                val moreX = adjust(dx, tip.x - x1, ux)
+                val moreY = adjust(dy, tip.y - y1, uy)
+                val horizontal = moreX != 0 && Math.abs(tip.y - y1) <= 20 * arrowScale
+                val vertical = moreY != 0 && Math.abs(tip.x - x1) <= 20 * arrowScale
+                if (!horizontal && !vertical) break
+                seen = frameNumber()
+                if (pass > 2) board.ok(HidCommands.move(moreX, moreY, FIX_PACE))
+                else board.ok(HidCommands.move(moreX, moreY))
+                ux += moreX
+                uy += moreY
             }
             board.ok(HidCommands.RELEASE)
         } catch (e: Exception) {
@@ -189,12 +215,18 @@ class MousePointer(
     }
 
     companion object {
+        internal fun finish(distance: Double, travel: Double, units: Int): Int {
+            val left = remaining(distance, travel, units)
+            if (left == 0 || left * distance <= 0) return 0
+            return (left * 1.4).roundToInt().coerceIn(-28, 28)
+        }
+
         internal fun remaining(distance: Double, travel: Double, units: Int): Int {
-            if (distance == 0.0 || travel / distance !in 0.60..0.99) return 0
+            if (distance == 0.0 || travel / distance !in 0.38..0.995) return 0
             return (units * (distance - travel) / travel).roundToInt()
         }
 
-        const val FIXES = 4
+        const val FIXES = 6
         const val CLOSE_PX = 8.0
         const val FIX_PACE = 2
         /** Units of the one small move made when the arrow isn't found. */

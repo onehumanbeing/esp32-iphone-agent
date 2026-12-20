@@ -161,6 +161,32 @@ class Shot(
             return soft > n / 5 && sharp * 100 < (sharp + soft) * 7
         }
 
+        /** A sharp floating control may cover one band of a protected background. */
+        fun obscured(gray: ByteArray): Boolean {
+            if (blurred(gray)) return true
+            val band = gray.size / DETAIL_W / 4 * DETAIL_W
+            return band > 0 && (0..3).count { blurred(gray.copyOfRange(band * it, band * (it + 1))) } >= 3
+        }
+
+        /** A visible cursor alone cannot establish that the underlying display is shared. */
+        fun masked(gray: ByteArray): Boolean {
+            if (allBlack(gray)) return true
+            if (gray.size != THUMB_W * THUMB_H) return false
+            var left = THUMB_W
+            var right = 0
+            var top = THUMB_H
+            var bottom = 0
+            for (y in THUMB_H * 8 / 100 until THUMB_H * 90 / 100) for (x in 0 until THUMB_W) {
+                if ((gray[y * THUMB_W + x].toInt() and 255) < 8) continue
+                left = minOf(left, x)
+                right = maxOf(right, x)
+                top = minOf(top, y)
+                bottom = maxOf(bottom, y)
+                if (right - left > 6 || bottom - top > 8) return false
+            }
+            return true
+        }
+
         fun allBlack(gray: ByteArray): Boolean {
             val rows = gray.size / THUMB_W
             if (rows == 0) return false

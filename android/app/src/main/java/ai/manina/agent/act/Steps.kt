@@ -41,7 +41,34 @@ val KNOWN_APPS: List<List<String>> = listOf(
     listOf("com.google.android.gm", "Gmail"),
 )
 
-private val OPEN_PREFIX = Regex("""(?i)^(?:打开\s*|启动\s*|open\s+)""")
+private val OPEN_PREFIX = Regex("""(?i)^(?:(?:打开|打開|启动|啟動|開啟)\s*|(?:open|launch)\s+)""")
+private val variants = mapOf(
+    '啟' to '启',
+    '圖' to '图',
+    '應' to '应',
+    '時' to '时',
+    '曆' to '历',
+    '書' to '书',
+    '樂' to '乐',
+    '機' to '机',
+    '檔' to '档',
+    '氣' to '气',
+    '絡' to '络',
+    '網' to '网',
+    '聯' to '联',
+    '視' to '视',
+    '計' to '计',
+    '訊' to '讯',
+    '設' to '设',
+    '郵' to '邮',
+    '錄' to '录',
+    '鐘' to '钟',
+    '開' to '开',
+    '頁' to '页',
+    '頻' to '频',
+    '鬧' to '闹',
+)
+
 private val QUOTES = Regex("""[「」"“”'‘’\s]""")
 
 fun cleanAppName(name: String): String = QUOTES.replace(OPEN_PREFIX.replace(name.trim(), ""), "").lowercase()
@@ -80,30 +107,17 @@ fun matchInstalled(name: String, installed: Map<String, String>): String? {
         if (packages.isNotEmpty()) return packages
         val labels = installed.filterValues { it.trim().equals(text, ignoreCase = true) }.keys
         if (labels.isNotEmpty()) return labels.toList()
-        val key = cleanAppName(text)
-        return (installed.filterValues { cleanAppName(it) == key }.keys +
-            knownPackages(text).first.filter { it in installed }).toList()
+        fun keyOf(value: String) = cleanAppName(value).map { variants[it] ?: it }.joinToString("")
+        val key = keyOf(text)
+        return (installed.filterValues { keyOf(it) == key }.keys +
+            knownPackages(key).first.filter { it in installed }).toList()
     }
     val direct = exact(raw)
     if (direct.isNotEmpty()) return direct.singleOrNull()
     val subject = OPEN_PREFIX.replaceFirst(raw, "")
     val stripped = Regex("""(?i)^(?:the|an|a)\s+""").replaceFirst(subject, "")
     if (stripped != subject) return exact(stripped).singleOrNull()
-    val wanted = cleanAppName(raw)
-    if (wanted.isEmpty()) return null
-    val partial = knownPackages(raw).second.filter { it in installed }
-    if (partial.isNotEmpty()) return partial.singleOrNull()
-    return installed.filterValues { close(wanted, cleanAppName(it)) }.keys.singleOrNull()
-}
-
-/** [label] starts with [wanted] as a word ("Clock" for "Clock & Alarm"), or one holds the other and is most of it. */
-private fun close(wanted: String, label: String): Boolean {
-    if (label.length < 2) return false
-    val cjk = (wanted + label).any(::isCjk)
-    fun word(a: String, b: String) = Regex("""(?<![\p{L}\p{N}])${Regex.escape(b)}(?![\p{L}\p{N}])""").containsMatchIn(a)
-    if (!cjk && label.startsWith(wanted) && word(label, wanted)) return true
-    val (short, long) = if (label.length < wanted.length) label to wanted else wanted to label
-    return short.length * 2 > long.length && (if (cjk) long.contains(short) else word(long, short))
+    return null
 }
 
 /**
@@ -123,9 +137,9 @@ fun appInText(text: String, installed: Map<String, String>): String {
 /** Kana, CJK ideographs, Hangul: labels written without spaces between words (Character.UnicodeScript needs API 24). */
 private fun isCjk(c: Char) = c in '\u3040'..'\u30ff' || c in '\u3400'..'\u9fff' || c in '\uac00'..'\ud7af' || c in '\uf900'..'\ufaff'
 
-private val OPEN_STEP = Regex("""(?i)^(?:\d+\.\s*)?(?:打开|启动|open|launch)\s*[「"“]?(.+?)[」"”]?(?:\s+app)?$""")
-private val QUOTED_TEXT = Regex("""(?i)(?:输入|键入|写上|type|enter)\s*[「"“'](.+?)[」"”']""")
-private val LEADING_TEXT = Regex("""(?i)^(?:输入|键入|写上|type|enter)[:：]?\s*(\S.*)$""")
+private val OPEN_STEP = Regex("""(?i)^(?:\d+\.\s*)?(?:打开|打開|启动|啟動|開啟|open|launch)\s*[「"“]?(.+?)[」"”]?(?:\s+app)?$""")
+private val QUOTED_TEXT = Regex("""(?i)(?:输入|輸入|键入|鍵入|写上|寫上|type|enter)\s*[「"“'](.+?)[」"”']""")
+private val LEADING_TEXT = Regex("""(?i)^(?:输入|輸入|键入|鍵入|写上|寫上|type|enter)[:：]?\s*(\S.*)$""")
 private val STEP_NUMBER = Regex("""^\d+\.\s*""")
 
 /** The app a step like "打开设置" / "Open Settings" names, when it is one we know (or [isInstalled]); else "". */
@@ -134,9 +148,12 @@ fun appFromStep(step: String, isInstalled: (String) -> Boolean = { false }): Str
     // "打开X，进入Y" / "Open X, then ...": the app is the part before the first comma or full stop
     val whole = m.groupValues[1].trim()
     return listOf(STEP_REST.split(whole, 2)[0].trim().trimEnd('」', '"', '”'), whole).distinct().firstOrNull {
-        it.isNotEmpty() && (appPackages(it).isNotEmpty() || isInstalled(it))
+        it.isNotEmpty() && (knownPackages(it).first.isNotEmpty() || isInstalled(it))
     }.orEmpty()
 }
+
+internal fun openSubject(step: String) = OPEN_STEP.find(step.trim())?.groupValues?.get(1)
+    ?.let { STEP_REST.split(it, 2)[0].trim().trimEnd('」', '"', '”') }.orEmpty()
 
 private val STEP_REST = Regex("""[，,。；;]""")
 

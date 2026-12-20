@@ -32,13 +32,21 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-class BoardError(message: String, val uncertain: Boolean = false) : Exception(message)
+class BoardError(message: String, val uncertain: Boolean = false, val unavailable: Boolean = false) : Exception(message)
 
 internal object CommandReply {
     fun parse(text: String): Pair<Int, String>? {
         val id = text.substringBefore(' ').toIntOrNull() ?: return null
         return id to text.substringAfter(' ', "")
     }
+
+    fun busy(status: String?): Boolean {
+        if (status == null) return false
+        val fields = runCatching { org.json.JSONObject(status) }.getOrNull() ?: return false
+        return fields.optString("owner") == "cli" || fields.optInt("busy") == 1 || fields.optBoolean("busy")
+    }
+
+    fun fresh(ageMillis: Long) = ageMillis in 0L until 5000L
 
     fun accepted(reply: String) = reply.substringBefore(' ') == "ok"
 
@@ -95,7 +103,7 @@ class BoardLink(private val context: Context) {
     @Volatile private var statusAt = 0L
     @Volatile var session = 0L
         private set
-    fun freshStatus() = status.value != null && android.os.SystemClock.elapsedRealtime() - statusAt < 5_000
+    fun freshStatus() = status.value != null && CommandReply.fresh(android.os.SystemClock.elapsedRealtime() - statusAt)
     fun currentDevice(address: String) = gatt?.device?.address == address
     val connected get() = _state.value == State.Ready
 

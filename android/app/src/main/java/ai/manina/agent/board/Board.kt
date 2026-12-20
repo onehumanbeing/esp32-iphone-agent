@@ -35,11 +35,33 @@ object Boards {
     var sim: Board? = null
 }
 
-/** From writing the clipboard to Ctrl+V (was 150 ms). The run checks the screen after a paste (RunLoop.pasted). */
+/** From writing the clipboard to Ctrl+V (was 150 ms). Delivery checks the field after a paste. */
 private const val PASTE_WAIT_MS = 500L
+
+/** Recheck the focused field between commands, including after the clipboard delay. */
+internal class TextCheckpoint(val confirm: suspend (String) -> Unit) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<TextCheckpoint>
+}
+
+internal suspend fun typeAscii(text: String, send: suspend (String) -> String) {
+    var sent = 0
+    while (sent < text.length) {
+        if (sent > 0) {
+            val checkpoint = kotlinx.coroutines.currentCoroutineContext()[TextCheckpoint]
+                ?: throw BoardError("Check the field.", uncertain = true)
+            checkpoint.confirm(text.substring(0, sent))
+        }
+        val part = text.substring(sent, minOf(text.length, sent + HidCommands.TYPE_CHUNK))
+        val reply = send(HidCommands.type(part))
+        val count = if (reply == "ok") part.length else HidCommands.partial(reply, part.length)
+        sent += count ?: throw BoardError("Text delivery is uncertain.", uncertain = true)
+    }
+}
 
 /** The paired ESP32 board: its pointer ([pointer], pen or mouse) and keyboard over the BLE command link. */
 class BleBoard(private val context: Context, private val link: BoardLink, private val pointer: PointerMode, val checkInput: () -> Unit) : Board {
+    private val session = link.session
+    val absolute get() = pointer is AbsPointer
     val mouseScale get() = (pointer as? MousePointer)?.arrowScale
 
     override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) = pointer.tap(x, y, w, h, rotation)
@@ -56,16 +78,7 @@ class BleBoard(private val context: Context, private val link: BoardLink, privat
     override suspend fun type(text: String) {
         if (text.isEmpty()) return
         if (HidCommands.isTypable(text)) {
-            for (chunk in text.chunked(HidCommands.TYPE_CHUNK)) {
-                var rest = chunk
-                while (rest.isNotEmpty()) { // firmware 0.2.6+ stops early on its budget: send the rest
-                    val r = link.send(HidCommands.type(rest))
-                    if (CommandReply.accepted(r)) break
-                    val n = HidCommands.typedCount(r)?.takeIf { r.startsWith("err typed ") && it in 1..rest.length }
-                        ?: throw BoardError("Text delivery is uncertain.", uncertain = true)
-                    rest = rest.substring(n)
-                }
-            }
+            typeAscii(text, link::send)
             return
         }
         // Chinese, emoji: the board's keyboard can't type them. Put the text on the clipboard and paste.
@@ -76,17 +89,23 @@ class BleBoard(private val context: Context, private val link: BoardLink, privat
 
     override suspend fun paste(text: String) {
         withContext(Dispatchers.Main) {
+            checkInput()
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Manina", text))
         }
         delay(PASTE_WAIT_MS)
+        val checkpoint = kotlinx.coroutines.currentCoroutineContext()[TextCheckpoint]
+            ?: throw BoardError("Check the field.", uncertain = true)
+        checkpoint.confirm("")
         link.ok(HidCommands.PASTE)
     }
 
     override suspend fun reset() {
+        if (link.session != session) return
         runCatching {
             // Older firmware without `reset`: at least let go of the button.
-            if (link.send(HidCommands.RESET).startsWith("err unknown")) link.send(HidCommands.RELEASE)
+            val reply = link.send(HidCommands.RESET)
+            if (!CommandReply.accepted(reply)) link.ok(HidCommands.RELEASE)
         }
     }
 }
