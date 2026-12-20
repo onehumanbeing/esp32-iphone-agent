@@ -168,6 +168,30 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <!-- The Manina keyboard (keyboard/ManinaIme.kt): off until the person turns it on in Android's keyboard settings.
+             Only the system binds it (BIND_INPUT_METHOD); a run hands it text inside this app's process. -->
+        <service
+            android:name=".keyboard.ManinaIme"
+            android:exported="true"
+            android:label="@string/kb_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+        <!-- Opens Android's keyboard list for a typing step, then closes (keyboard/KeyboardPicker.kt). Its own task, so
+             closing it shows the app the agent was typing in, not Manina. -->
+        <activity
+            android:name=".keyboard.KeyboardPicker"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Sharing files: the Files tab, exported .zips and logs (res/xml/file_paths.xml). -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -440,8 +440,6 @@ class InputSafetyTest {
             assertFalse(guard.safeQuery("a\nb", "search"))
             assertTrue(guard.overlay(listOf(field.copy(text = "Choose an app"))))
             assertTrue(guard.overlay(listOf(field.copy(text = "Stylus tutorial"))))
-            assertFalse(guard.titled(value, panel, listOf(field)))
-            assertFalse(guard.titled(value, panel, List(2) { field.copy(text = value) }))
         }
     }
 
@@ -620,15 +618,13 @@ class InputSafetyTest {
         assertFalse(safety.empty(anchor, listOf(anchor.copy(text = "Suggestions"))))
         assertFalse(safety.empty(anchor, listOf(anchor.copy(text = "Passcode"))))
         assertNull(safety.field(frame(), listOf(anchor, anchor.copy(left = 285, right = 357)), target))
-        val heading = TextLine("Opal", 156, 323, 328, 376)
-        assertTrue(safety.titled("Opal", frame(), listOf(heading)))
-        assertFalse(safety.titled("Opal", frame(), listOf(heading, heading)))
-        assertFalse(safety.titled("Opal", frame(), listOf(heading.copy(text = "Slate"))))
         for (phrase in listOf("Practice with a digital pen", "Explore handwriting", "Try a stylus")) {
             assertTrue(safety.overlay(listOf(anchor.copy(text = phrase))))
         }
         assertTrue(safety.overlay(listOf(anchor.copy(text = "Learn more"), anchor.copy(text = "Pen input"))))
         assertFalse(safety.overlay(listOf(anchor.copy(text = "Drawing with graphite"))))
+        assertFalse("a row of Settings", safety.overlay(listOf(anchor.copy(text = "Dual apps"), anchor.copy(text = "Second space"))))
+        assertTrue(safety.overlay(listOf(anchor.copy(text = "Dual apps"), anchor.copy(text = "Just once"))))
     }
 
     @Test fun missingLaunchCannotFallThroughToIconOrHome() = runTest {
@@ -699,7 +695,7 @@ class InputSafetyTest {
         assertEquals(0, MousePointer.finish(600.0, 10.0, 4))
     }
 
-    @Test fun transitionNeedsTwoStableTitlesAfterASingleLaunch() = runTest {
+    @Test fun transitionNeedsTwoStableFramesAfterASingleLaunch() = runTest {
         var opens = 0
         val panel = object : Panel() {
             override val checksLaunch = true

@@ -55,7 +55,7 @@ sealed interface Route {
 }
 
 /** Pages pushed from the Settings tab (iOS SettingsView's NavigationLinks). */
-enum class SettingsPage { Model, Board, Diagnostics, Developer, Privacy, About, Acknowledgements, Disclaimer, Logs, Tools, Jev }
+enum class SettingsPage { Model, Board, Keyboard, Diagnostics, Developer, Privacy, About, Acknowledgements, Disclaimer, Logs, Tools, Jev }
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as App
@@ -406,6 +406,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 "offscreen" -> R.string.why_offscreen; "lost" -> R.string.why_lost; "secure" -> R.string.why_secure; "blurred" -> R.string.why_blurred; else -> null
             }
             if (res != null) return context.getString(res)
+            if (msg == RunLoop.KEYBOARD_HINT) return context.getString(R.string.kb_hint_turn_on)
             val step = msg.substringAfter(" (", "").removeSuffix(")")
             return when {
                 msg.startsWith(RunLoop.TYPE_HELP + " (") -> context.getString(R.string.why_type, step)
