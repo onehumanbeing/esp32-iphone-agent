@@ -93,6 +93,7 @@ fun SettingsScreen(vm: AppViewModel, a: SettingsActions) {
                     board?.let { n -> settings.boardFirmware?.let { "$n · $it" } ?: n } ?: stringResource(R.string.s_not_set_up),
                     onClick = { vm.push(Route.Settings(SettingsPage.Board)) })
                 CalibrationRow(vm)
+                KeyboardRow(vm)
                 a.language?.let { LinkRow(stringResource(R.string.language), Icons.Filled.Language, Indigo, onClick = it) }
             }
             RunsSections(vm, a)
@@ -206,6 +207,7 @@ private fun RunsSections(vm: AppViewModel, a: SettingsActions) {
 fun SettingsPageScreen(vm: AppViewModel, page: SettingsPage, a: SettingsActions) = when (page) {
     SettingsPage.Model -> ModelSettingsScreen(vm, a)
     SettingsPage.Board -> BoardSettingsScreen(vm, a)
+    SettingsPage.Keyboard -> KeyboardSettingsScreen(vm)
     SettingsPage.Diagnostics -> DiagnosticsScreen(vm)
     SettingsPage.Developer -> DeveloperScreen(vm)
     SettingsPage.Privacy -> PrivacyScreen(vm, a)

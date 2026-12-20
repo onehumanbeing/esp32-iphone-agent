@@ -81,7 +81,13 @@ class AppSettings(private val kv: KeyValues) {
         get() = kv.bool(SHARE_SCREEN, false)
         set(v) = kv.putBool(SHARE_SCREEN, v)
 
+    /** Settings › Keyboard: typing steps use the Manina keyboard when it is on in Android (keyboard/ManinaKeyboard.kt). */
+    var maninaKeyboard: Boolean
+        get() = kv.bool(MANINA_KEYBOARD, true)
+        set(v) = kv.putBool(MANINA_KEYBOARD, v)
+
     companion object {
+        const val MANINA_KEYBOARD = "maninaKeyboard"
         const val SHARE_SCREEN = "shareScreenWithCli"
         const val ASK_MODE = "askMode"
         const val LEARN = "learnFromRuns"

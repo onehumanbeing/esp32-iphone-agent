@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kb_name">Manina keyboard</string>
+    <string name="kb_ime_note">Manina types with this keyboard during a task, then switches back to yours.</string>
+    <string name="kb_ime_back">Use my keyboard</string>
+    <string name="kb_title">Keyboard</string>
+    <string name="kb_use">Type with the Manina keyboard</string>
+    <string name="kb_status_on">On in Android settings</string>
+    <string name="kb_status_off">Off in Android settings</string>
+    <string name="kb_turn_on">Turn on in Android settings</string>
+    <string name="kb_manage">Android keyboard settings</string>
+    <string name="kb_about">With the Manina keyboard, a task types the exact text: any language, mixed scripts and emoji. For each typing step Manina switches to it, puts the text in the field, reads it back and switches back to the keyboard you use. It never sees what you type yourself and is never used in password fields.</string>
+    <string name="kb_how">Turn it on: tap Turn on in Android settings, then switch on Manina keyboard. Android warns that a keyboard can collect what you type: this one only types for Manina\'s tasks. You don\'t need to make it your keyboard.</string>
+    <string name="kb_off_footer">Without it, Manina types with the board\'s keyboard: letters, digits and common symbols, and other text when your task spells it out.</string>
+    <string name="kb_value_on">On</string>
+    <string name="kb_value_off">Off</string>
+    <string name="kb_hint_turn_on">To type this text, turn on Settings › Keyboard.</string>
+</resources>

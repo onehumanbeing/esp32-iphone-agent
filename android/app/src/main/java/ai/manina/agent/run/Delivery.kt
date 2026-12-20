@@ -18,7 +18,13 @@ internal class RequestGuard(val phone: Phone) : kotlin.coroutines.AbstractCorout
 internal class CheckAction(message: String) : Exception(message)
 
 /** A single writer for the actor, recorded steps and local OCR sequences. */
-internal class Delivery(private val device: Phone, private val rows: MutableList<String>, private val ocr: ai.manina.agent.ocr.Ocr?) : Phone by device {
+internal class Delivery(
+    private val device: Phone,
+    private val rows: MutableList<String>,
+    private val ocr: ai.manina.agent.ocr.Ocr?,
+    /** The Manina keyboard when the person turned it on (keyboard/ManinaKeyboard.kt); null: the board types. */
+    private val keyboard: ai.manina.agent.keyboard.ManinaKeyboard? = null,
+) : Phone by device {
     private data class Pending(val action: Action, val before: Shot, val receipt: Long)
     @Volatile private var pending: Pending? = null
     @Volatile private var dispatching = false
@@ -147,6 +153,10 @@ internal class Delivery(private val device: Phone, private val rows: MutableList
     suspend fun enter(text: String, context: String) {
         fun manual(): Nothing = throw CheckAction("Check the field and enter the text yourself.")
         if (text.isEmpty() || text.length > 500) manual()
+        val kb = keyboard?.takeIf { device.checksLaunch && it.usable() }
+        if (kb != null && Safety.keyboardText(text, context) && withKeyboard(kb, text)) return
+        if (kb == null && !ai.manina.agent.board.HidCommands.isTypable(text) && !context.contains(text) && keyboard?.installed() == false)
+            throw CheckAction(RunLoop.KEYBOARD_HINT)
         if (!device.checksLaunch) {
             send(Action("type", text = text)) { device.type(text); true }
             return
@@ -199,6 +209,45 @@ internal class Delivery(private val device: Phone, private val rows: MutableList
             manual()
         }
         if (!Safety.exact(field, text, stable, words(stable))) manual()
+    }
+
+    /**
+     * The text through the Manina keyboard. true: it is in the field (recorded as the step's action); false: nothing
+     * was typed and the person's keyboard is back, so the board types it the usual way.
+     */
+    private suspend fun withKeyboard(kb: ai.manina.agent.keyboard.ManinaKeyboard, text: String): Boolean {
+        check(pending == null)
+        val point = focus
+        val pointFrame = focusFrame
+        val before = latest ?: device.shot()
+        val ui = ai.manina.agent.keyboard.ManinaKeyboard.BoardUi(device::shot, ::words, device::tapKeyboardList) {
+            val p = point ?: return@BoardUi
+            val now = device.shot()
+            if (pointFrame?.sameDisplay(now) == true && !device.selfInFront()) device.tap(now, p.first, p.second, "")
+        }
+        dispatching = true
+        val out = try { kb.type(text, ui) } finally { dispatching = false }
+        rows += """{"action": "keyboard", "result": "${out::class.simpleName}"}"""
+        android.util.Log.i("Manina", "keyboard: " + when (out) { // never the text
+            is ai.manina.agent.keyboard.ManinaKeyboard.Outcome.Typed -> "typed, read back ${out.readBack != null}, restored ${out.restored}"
+            is ai.manina.agent.keyboard.ManinaKeyboard.Outcome.Refused -> "refused: ${out.reason}, restored ${out.restored}"
+            is ai.manina.agent.keyboard.ManinaKeyboard.Outcome.Skipped -> "skipped: ${out.reason}, restored ${out.restored}"
+        })
+        return when (out) {
+            is ai.manina.agent.keyboard.ManinaKeyboard.Outcome.Typed -> {
+                if (!out.restored) throw CheckAction("Check that your keyboard is back.")
+                focus = null; focusFrame = null; hint = null
+                pending = Pending(Action("type", text = text), before, maxOf(before.sequence, device.frameNumber))
+                true
+            }
+            is ai.manina.agent.keyboard.ManinaKeyboard.Outcome.Refused -> throw CheckAction("Check the field and enter the text yourself.")
+            is ai.manina.agent.keyboard.ManinaKeyboard.Outcome.Skipped -> {
+                if (!out.restored) throw CheckAction("Check that your keyboard is back.")
+                latest = device.shot()
+                focusFrame = pointFrame?.takeIf { it.sameDisplay(latest!!) }?.let { latest }
+                false
+            }
+        }
     }
 
     override suspend fun type(text: String) = enter(text, "")

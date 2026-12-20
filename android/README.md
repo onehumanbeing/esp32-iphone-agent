@@ -101,6 +101,10 @@ Play build until then. Keys and tokens are stored encrypted with an Android Keys
 5. **Xiaomi / Redmi / POCO**: MIUI blocks apps from opening other apps in the background. Tap the line on Home (or
    Settings › Apps › Manina AI › Other permissions) and turn on **Display pop-up windows while running in the background**,
    so Manina can open apps directly instead of looking for their icons.
+6. **Keyboard** (optional): Settings › Keyboard › **Turn on in Android settings**, then switch on **Manina keyboard**.
+   A task then types the exact text (any language, emoji) through it: Manina switches to it for that step, reads the
+   field back and switches to your keyboard again. It is never used in password fields. Without it the board types
+   letters, digits and common symbols. On MIUI it also needs the pop-up permission above.
 
 ## Everyday use
 

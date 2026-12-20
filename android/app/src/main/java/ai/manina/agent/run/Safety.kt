@@ -8,9 +8,9 @@ import androidx.core.graphics.get
 /** All checks are local. A changed background is never evidence of a field value. */
 internal object Safety {
     private val chooser = Regex(
-        """(?i)^(choose an app|open with|select an app|just once|dual apps?|work profile|""" +
-            """应用双开|應用雙開|选择应用|選擇應用|选择打开方式|選擇開啟方式|仅此一次|僅此一次|工作资料|工作資料|应用分身|應用分身)$"""
-    )
+        """(?i)^(choose an app|open with|select an app|just once|""" +
+            """选择应用|選擇應用|选择打开方式|選擇開啟方式|仅此一次|僅此一次)$"""
+    ) // not "Dual apps" / "应用双开" / "Work profile" alone: MIUI's Settings list has those rows (our test phone)
     private val system = Regex(
         """(?i)stylus (tutorial|handwriting|setup)|write with (your |a )?(pen|stylus)|""" +
             """手写笔(教程|引导|书写)|手寫筆(教學|書寫)|开始使用手写笔|使用觸控筆|""" +
@@ -34,14 +34,14 @@ internal object Safety {
             }
     }
 
-    fun titled(label: String, s: Shot, lines: List<TextLine>): Boolean {
-        if (label.isBlank() || overlay(lines)) return false
-        val key = label.trim().replace(Regex("""\s+"""), " ")
-        val title = lines.singleOrNull { it.text.trim().replace(Regex("""\s+"""), " ").equals(key, true) } ?: return false
-        val large = title.height >= s.width * .048 && abs(title.cx - s.width / 2.0) < s.width * .2
-        return title.cy < s.height * .22 || (large && title.cy < s.height * .50 &&
-            lines.none { it.cy < title.cy && it.height >= title.height })
-    }
+    /**
+     * Text the Manina keyboard may put in a field: nothing near a password, code or card, no line breaks (a break can
+     * send), and a run of 4+ digits only when the task itself has it ("search for 2048"), never one the run made up.
+     */
+    fun keyboardText(text: String, context: String): Boolean =
+        text.isNotBlank() && text.none { it == '\n' || it == '\r' || it.isISOControl() } &&
+            !sensitive.containsMatchIn(context) && !sensitive.containsMatchIn(text) &&
+            Regex("""\d(?:[ -]?\d){3,}""").findAll(text).all { context.contains(it.value) }
 
     fun privateText(text: String) = sensitive.containsMatchIn(text) || Regex("""(?:\d[ -]?){4}""").containsMatchIn(text)
 

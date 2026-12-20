@@ -78,6 +78,8 @@ class RunLoop(
     private val reader: Looker? = null,
     /** The planner model that checks the records before the first done (RecordAudit); null: no check. */
     private val auditor: Looker? = null,
+    /** Settings › Keyboard: the Manina keyboard for typing steps when the person turned it on; null: the board types. */
+    keyboard: ai.manina.agent.keyboard.ManinaKeyboard? = null,
     private val ocrForRecord: Ocr? = ocr,
 ) {
     companion object {
@@ -104,6 +106,11 @@ class RunLoop(
         const val APP_LIMIT = "app_limit: "
         /** Manina moving to the background after the person used it mid-run, before the next frame. */
         const val LEAVE_MS = 900L
+        /** Home at the start, tried again while Manina's own screen still moves: 6 tries, 400 ms apart, ~5 s in all. */
+        const val START_TRIES = 6
+        const val START_RETRY_MS = 400L
+        /** The board can't type this text and the Manina keyboard is off: where to turn it on (shown localized). */
+        const val KEYBOARD_HINT = "Turn on Settings › Keyboard to type this text."
         const val TYPE_HELP = "type the text"
         const val OPEN_HELP = "open the app"
         /** Help reasons, in English (run.json, history); ui shows them localized (AppViewModel.helpText). */
@@ -128,7 +135,7 @@ class RunLoop(
         private set
     internal val history = mutableListOf<String>()
     private val startsAtHome = phone is BoardPhone
-    internal val phone = Delivery(phone, history, ocr)
+    internal val phone = Delivery(phone, history, ocr, keyboard)
     private var last: Shot? = null
     private var cur: Shot? = null
     private var action: Action? = null
@@ -173,11 +180,7 @@ class RunLoop(
             // The task starts from Manina itself: go Home first, or the planner plans for Manina's own screen
             // (Mi Note 2026-11-30: "在设置里搜索蓝牙" planned "tap Start"). Guide mode leaves it to the person.
             if (brain.nativePlan) PlanInput.goal(goal)
-            if (startsAtHome) {
-                try { phone.home() } catch (e: BoardError) { recover(e) }
-                delay(SETTLE_MS * 2)
-                phone.shot()
-            }
+            if (startsAtHome) leaveManina()
             var n = ScriptRun(this, recorded, until, maxLoops).run(1)
             var budget = maxSteps
             while (n != null) {
@@ -215,6 +218,27 @@ class RunLoop(
         recorder?.close()
         notes?.keepLessons(state.status == "done")
         return state
+    }
+
+    /**
+     * The run starts on Manina's own screen, which can still be moving: the capture dialog closing, Manina's own
+     * keyboard coming back for the task field. Home is pressed once that screen holds; a frame that moved under the
+     * check is tried again rather than ending the run (with a third-party keyboard, every run on our test phone
+     * ended at step 0). If Home still can't be confirmed the run goes on: a step aimed at Manina's own screen goes Home first.
+     */
+    private suspend fun leaveManina() {
+        for (attempt in 1..START_TRIES) {
+            try {
+                phone.home()
+                delay(SETTLE_MS * 2)
+                phone.shot()
+                return
+            } catch (e: StaleFrame) {
+                delay(START_RETRY_MS)
+            } catch (e: BoardError) {
+                recover(e)
+            }
+        }
     }
 
     /** One step; null when the board dropped and came back (the step is asked again on a fresh frame). */
@@ -742,17 +766,18 @@ class RunLoop(
         if (app.isBlank() || app.length > 160 || !phone.open(app)) return false
         if (phone.checksLaunch) {
             delay(OPEN_MS)
-            val label = phone.label(app)
             var current = phone.shot()
             var previous: Shot? = null
-            // A launch can show a transition first. Observe again without launching a second time.
+            // A launch can show a transition first. Observe again without launching a second time. The app is opened by
+            // its package, so a new screen that holds still is it; many apps show no title with their name (Calculator
+            // and Clock on our MIUI test phone), so none is needed.
             for (sample in 1..4) {
                 if (!before.sameDisplay(current)) throw CheckAction(OPEN_HELP)
-                val titled = !phone.selfInFront() && !Shot.similar(before.gray, current.gray) &&
-                    Safety.titled(label, current, phone.words(current))
-                if (titled && previous != null && Shot.similar(previous.gray, current.gray)) break
+                val shown = !phone.selfInFront() && !Shot.similar(before.gray, current.gray) &&
+                    !Safety.overlay(phone.words(current))
+                if (shown && previous != null && Shot.similar(previous.gray, current.gray)) break
                 if (sample == 4) throw CheckAction(OPEN_HELP)
-                previous = current.takeIf { titled }
+                previous = current.takeIf { shown }
                 delay(250)
                 current = try { phone.fresh(current) } catch (e: Exception) {
                     if (e is CancellationException) throw e

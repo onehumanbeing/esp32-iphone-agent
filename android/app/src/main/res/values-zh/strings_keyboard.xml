@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kb_name">Manina 键盘</string>
+    <string name="kb_ime_note">任务需要打字时，Manina 用这个键盘输入，输完就切回你的键盘。</string>
+    <string name="kb_ime_back">用我的键盘</string>
+    <string name="kb_title">键盘</string>
+    <string name="kb_use">用 Manina 键盘打字</string>
+    <string name="kb_status_on">已在安卓设置中打开</string>
+    <string name="kb_status_off">未在安卓设置中打开</string>
+    <string name="kb_turn_on">在安卓设置中打开</string>
+    <string name="kb_manage">安卓键盘设置</string>
+    <string name="kb_about">打开 Manina 键盘后，任务能准确输入任何文字：中文、多种语言混排和表情。每次需要打字时，Manina 切到这个键盘，把文字放进输入框，读回核对，再切回你平时用的键盘。它看不到你自己打的字，也不会用在密码框里。</string>
+    <string name="kb_how">打开方法：点「在安卓设置中打开」，打开「Manina 键盘」。安卓会提示键盘可能收集你输入的内容：这个键盘只替 Manina 的任务打字。不需要把它设成你的默认键盘。</string>
+    <string name="kb_off_footer">不打开时，Manina 用板子的键盘打字：字母、数字和常用符号；其他文字要在任务里写明。</string>
+    <string name="kb_value_on">已打开</string>
+    <string name="kb_value_off">未打开</string>
+    <string name="kb_hint_turn_on">要输入这段文字，请打开 设置 › 键盘。</string>
+</resources>

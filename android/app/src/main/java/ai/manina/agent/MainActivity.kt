@@ -60,6 +60,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Debug builds: the one keyboard test running (MainActivity.keyboardTest). */
+private var kbTest: kotlinx.coroutines.Job? = null
+
 @SuppressLint("MissingPermission") // Bluetooth calls run after the permission request below
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -85,6 +88,7 @@ class MainActivity : ComponentActivity() {
     private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val data = r.data
         if (r.resultCode == Activity.RESULT_OK && data != null) {
+            hideKeyboard() // the task field's keyboard coming back would move the first frame
             TaskService.start(this, pendingGoal, pendingSteps, pendingNoBoard, r.resultCode, data, pendingIntent, pendingPrevious)
             // Without a board nothing can press Home for us, and the first frame must show the phone, not Manina.
             if (pendingNoBoard) moveTaskToBack(true)
@@ -230,6 +234,22 @@ class MainActivity : ComponentActivity() {
         listPaired()
     }
 
+    override fun onStop() {
+        super.onStop()
+        keyboardMode?.let { window.setSoftInputMode(it); keyboardMode = null }
+    }
+
+    private var keyboardMode: Int? = null
+
+    /** Keeps Manina's own keyboard down while a run takes over the screen; the field's usual mode is back in onStop. */
+    private fun hideKeyboard() {
+        if (keyboardMode == null) keyboardMode = window.attributes.softInputMode
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+            (window.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST))
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        window.decorView.findFocus()?.clearFocus()
+    }
+
     override fun onPause() {
         super.onPause()
         ai.manina.agent.record.DemoRecorder.appVisible = false
@@ -311,12 +331,37 @@ class MainActivity : ComponentActivity() {
      * (android/harness/run.sh). The disclosure and Android's capture dialog still need taps.
      */
     private fun harnessGoal(intent: Intent?) {
+        if (BuildConfig.DEBUG) intent?.getStringExtra("kbtest")?.let { text -> intent.removeExtra("kbtest"); keyboardTest(text) }
         if (!BuildConfig.DEBUG || intent?.action == Entry.ACTION_RUN) return
         val goal = intent?.getStringExtra("goal") ?: return
         val noBoard = intent.getBooleanExtra("no_board", false)
         intent.removeExtra("goal")
         vm.goal = goal
         window.decorView.post { askToStart(goal, "", noBoard) }
+    }
+
+    /**
+     * Debug builds only, the Manina keyboard without a board: `am start ... --es kbtest "text"`. Manina steps aside; in
+     * the next 8 s the tester focuses a field in another app, then taps Manina's row when Android's keyboard list shows.
+     * The outcome and the keyboard in use afterwards go to the log ("kbtest:").
+     */
+    private fun keyboardTest(text: String) {
+        moveTaskToBack(true)
+        if (kbTest?.isActive == true) return
+        val kb = ai.manina.agent.keyboard.ManinaKeyboard(applicationContext)
+        val byHand = object : ai.manina.agent.keyboard.ManinaKeyboard.Ui {
+            override suspend fun pick(names: Set<String>, picked: () -> Boolean): Boolean {
+                repeat(150) { if (picked()) return true; kotlinx.coroutines.delay(100) }
+                return false
+            }
+            override suspend fun refocus() { android.util.Log.i("Manina", "kbtest refocus"); kotlinx.coroutines.delay(1500) }
+        }
+        kbTest = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            kotlinx.coroutines.delay(8_000)
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            val out = kb.type(text, byHand)
+            android.util.Log.i("Manina", "kbtest: $out in ${android.os.SystemClock.elapsedRealtime() - t0} ms; keyboard now " + kb.currentId())
+        }
     }
 
     /** A .intent file opened from another app (Files, mail, chat): its page, to pick what to add. */

@@ -38,13 +38,14 @@ interface Phone {
     suspend fun back()
     suspend fun home()
     suspend fun type(text: String)
+    /** A tap in Android's keyboard list, shown over Manina's own see-through screen; only the board's phone has one. */
+    suspend fun tapKeyboardList(s: Shot, x: Double, y: Double) { throw StaleFrame() }
     /** Opens the app with this name; false when no installed app matches. */
     suspend fun open(app: String): Boolean
     /** Whether the run checks on screen that an open showed something (the board's phone; a guided person opens it). */
     val checksLaunch: Boolean get() = false
     /** Whether Manina's own screen is in front: nothing the model picked on it is meant for it. */
     fun selfInFront(): Boolean = false
-    fun label(app: String) = app
     fun appKey(app: String) = app.lowercase()
     fun isInstalled(app: String): Boolean
     /** The installed app [text] names (a goal), or "". */
@@ -90,7 +91,6 @@ class BoardPhone(
     private val current: () -> Board = { initial },
 ) : Phone {
     private val apps: Map<String, String> by lazy { launcherApps(context) }
-    override fun label(app: String) = apps[appKey(app)].orEmpty()
     override fun appKey(app: String) = matchInstalled(app, apps) ?: app.lowercase()
 
     private fun checked(): Board = current().also { (it as? BleBoard)?.checkInput?.invoke() }
@@ -118,13 +118,14 @@ class BoardPhone(
         return capture.shot().also { checked(); verified = it }
     }
 
-    private suspend fun send(s: Shot? = null, point: Pair<Int, Int>? = null, end: Pair<Int, Int>? = null, action: suspend (Board) -> Unit) {
+    private suspend fun send(s: Shot? = null, point: Pair<Int, Int>? = null, end: Pair<Int, Int>? = null, own: Boolean = false,
+                             action: suspend (Board) -> Unit) {
         currentCoroutineContext().ensureActive()
         val board = checked()
         if (s != null) {
             val now = capture.shot()
             if (!s.sameDisplay(now) || !Shot.similar(s.gray, now.gray) ||
-                (point != null && s.targetChanged(now, point.first, point.second)) || selfInFront()
+                (point != null && s.targetChanged(now, point.first, point.second)) || !own && selfInFront()
             ) throw StaleFrame()
         }
         var pressed = false
@@ -135,7 +136,7 @@ class BoardPhone(
                     if (s != null) {
                         if (command == HidCommands.CLICK || command == HidCommands.PRESS || command.startsWith("key ") ||
                             command.startsWith("type ")) {
-                            if (selfInFront()) throw StaleFrame()
+                            if (!own && selfInFront()) throw StaleFrame()
                             if (end != null) capture.checkTarget(s, end, null)
                             val reference = if (command.startsWith("type ") || command == HidCommands.PASTE)
                                 verified ?: throw StaleFrame() else s
@@ -153,11 +154,16 @@ class BoardPhone(
         }
     }
 
-    override suspend fun tap(s: Shot, x: Double, y: Double, what: String) {
+    override suspend fun tap(s: Shot, x: Double, y: Double, what: String) = tap(s, x, y, own = false)
+
+    /** Android's keyboard list over Manina's own see-through screen (keyboard/KeyboardPicker.kt). */
+    override suspend fun tapKeyboardList(s: Shot, x: Double, y: Double) = tap(s, x, y, own = true)
+
+    private suspend fun tap(s: Shot, x: Double, y: Double, own: Boolean) {
         val (dx, dy) = s.toDevice(x, y)
         if (x !in 0.0..s.width.toDouble() || y !in 0.0..s.height.toDouble()) throw StaleFrame()
         val at = ai.manina.agent.act.tapAction(x, y, s.width.toDouble(), s.height.toDouble())
-        send(s, at.x!! to at.y!!) {
+        send(s, at.x!! to at.y!!, own = own) {
             it.tap(dx.coerceAtMost(s.frameW - 1.0), dy.coerceAtMost(s.frameH - 1.0), s.frameW, s.frameH, s.rotation)
         }
     }
