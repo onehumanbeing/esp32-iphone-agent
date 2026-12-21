@@ -139,6 +139,7 @@ class TaskService : Service() {
         if (s.steps.size != savedSteps || s.status != "running") {
             savedSteps = s.steps.size
             (application as App).runs.save(s, startedAt, noBoard, intentId, previous)
+            (application as App).trial.progress(s.steps.size) // the step count a lease left mid-run is given back with
         }
         TaskBus.run.value = s
         ai.manina.agent.entry.AgentWidget.update(this)
