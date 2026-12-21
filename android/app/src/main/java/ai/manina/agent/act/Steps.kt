@@ -28,7 +28,13 @@ val KNOWN_APPS: List<List<String>> = listOf(
     listOf("com.android.deskclock", "时钟", "Clock"),
     listOf("com.miui.notes", "便签", "Notes"),
     listOf("com.miui.weather2", "天气", "Weather"),
-    listOf("com.miui.gallery", "相册", "Gallery"),
+    // "Photos" too: a plan names the gallery the way an iPhone does ("Open Photos").
+    listOf("com.miui.gallery", "相册", "Gallery", "Photos"),
+    listOf("com.android.gallery3d", "图库", "相册", "Gallery", "Photos"),
+    listOf("com.sec.android.gallery3d", "相册", "Gallery", "Photos"),
+    listOf("com.coloros.gallery3d", "相册", "Gallery", "Photos"),
+    listOf("com.vivo.gallery", "相册", "Gallery", "Photos"),
+    listOf("com.huawei.photos", "图库", "Gallery", "Photos"),
     listOf("com.android.camera", "相机", "Camera"),
     listOf("com.android.contacts", "电话", "联系人", "Phone", "Contacts"),
     listOf("com.android.mms", "短信", "Messages"),
@@ -137,7 +143,7 @@ fun appInText(text: String, installed: Map<String, String>): String {
 /** Kana, CJK ideographs, Hangul: labels written without spaces between words (Character.UnicodeScript needs API 24). */
 private fun isCjk(c: Char) = c in '\u3040'..'\u30ff' || c in '\u3400'..'\u9fff' || c in '\uac00'..'\ud7af' || c in '\uf900'..'\ufaff'
 
-private val OPEN_STEP = Regex("""(?i)^(?:\d+\.\s*)?(?:打开|打開|启动|啟動|開啟|open|launch)\s*[「"“]?(.+?)[」"”]?(?:\s+app)?$""")
+private val OPEN_STEP = Regex("""(?i)^(?:\d+\.\s*)?(?:打开|打開|启动|啟動|開啟|open|launch)\s*(?:the\s+)?[「"“]?(.+?)[」"”]?(?:\s+app)?[.!。]?$""")
 private val QUOTED_TEXT = Regex("""(?i)(?:输入|輸入|键入|鍵入|写上|寫上|type|enter)\s*[「"“'](.+?)[」"”']""")
 private val LEADING_TEXT = Regex("""(?i)^(?:输入|輸入|键入|鍵入|写上|寫上|type|enter)[:：]?\s*(\S.*)$""")
 private val STEP_NUMBER = Regex("""^\d+\.\s*""")

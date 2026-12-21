@@ -327,17 +327,19 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Debug builds only: `am start ... --es goal "..." [--ez no_board true]` fills the goal and opens the task consent
-     * (android/harness/run.sh). The disclosure and Android's capture dialog still need taps.
+     * Debug builds only: `am start ... --es goal "..." [--es steps "a\nb"] [--ez no_board true]` fills the goal (and the
+     * person's own steps, lines split at a literal \n) and opens the task consent (android/harness/run.sh). The
+     * disclosure and Android's capture dialog still need taps.
      */
     private fun harnessGoal(intent: Intent?) {
         if (BuildConfig.DEBUG) intent?.getStringExtra("kbtest")?.let { text -> intent.removeExtra("kbtest"); keyboardTest(text) }
         if (!BuildConfig.DEBUG || intent?.action == Entry.ACTION_RUN) return
         val goal = intent?.getStringExtra("goal") ?: return
         val noBoard = intent.getBooleanExtra("no_board", false)
-        intent.removeExtra("goal")
+        val steps = intent.getStringExtra("steps").orEmpty().replace("\\n", "\n")
+        intent.removeExtra("goal"); intent.removeExtra("steps")
         vm.goal = goal
-        window.decorView.post { askToStart(goal, "", noBoard) }
+        window.decorView.post { askToStart(goal, steps, noBoard) }
     }
 
     /**

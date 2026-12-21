@@ -146,6 +146,10 @@ class RunLoop(
     private val clockLines = mutableSetOf<String>()
     private var retried = false
     internal var lastOpen = ""
+    /** Actions recorded so far, the count when [lastOpen] was opened, and whether its reopen was checked (Reopen.kt). */
+    private var acted = 0
+    private var openedAt = -1
+    private var toldOpen = false
     internal var prev = ""
     private var lastStep = ""
     private var prevStep = ""
@@ -395,8 +399,9 @@ class RunLoop(
         }
     }
 
-    private suspend fun planner(s: Shot, ask: Ask): String {
-        if (!auto) return ""
+    /** [always]: asked with the person's own steps too (a check of the screen against the goal). */
+    private suspend fun planner(s: Shot, ask: Ask, always: Boolean = false): String {
+        if (!auto && !always) return ""
         return try {
             phone.checkReady()
             clock.model { brain.plan(planGoal(), s.base64, state.id, ask) }
@@ -442,6 +447,8 @@ class RunLoop(
 
     private fun record(a: Action) {
         action = a
+        acted++
+        if (a.action == "open") openedAt = acted
         if (a.action != "wait") {
             unobserved = null
             retried = false
@@ -742,9 +749,14 @@ class RunLoop(
                 if (subject.isNotEmpty()) subject else planner(s, Ask("open", plan, historyText(history), text))
             }
             if (subject.isNotEmpty() && phone.appKey(subject) != phone.appKey(v)) throw CheckAction(OPEN_HELP)
-            if (!replayOpen(v, s)) return handBack(OPEN_HELP, allowReplan = false)
+            if (Reopen.asked(v, lastOpen, acted - openedAt, phone::appKey)) reopened(v, res, s, value)?.let { return it }
+            // The app the run opened last, opened again: a screen that stays as it was is that app in front on its
+            // first page. Any other app's launch the screen never shows was dropped, and goes to the person.
+            val stayed = BooleanArray(1).takeIf { lastOpen.isNotBlank() && phone.appKey(v) == phone.appKey(lastOpen) }
+            if (!replayOpen(v, s, stayed)) return handBack(OPEN_HELP, allowReplan = false)
             value(v)
             record(Action("open", app = v))
+            if (stayed?.get(0) == true) return checkOpened(v, res, s, value)
             return true
         }
 
@@ -764,7 +776,11 @@ class RunLoop(
         return true
     }
 
-    internal suspend fun replayOpen(app: String, before: Shot): Boolean {
+    /**
+     * Opens [app] and waits for it to show. [stayed] given: a screen that stays as it was is not a failure; stayed[0]
+     * says so, and the caller checks the screen against the goal.
+     */
+    internal suspend fun replayOpen(app: String, before: Shot, stayed: BooleanArray? = null): Boolean {
         if (app.isBlank() || app.length > 160 || !phone.open(app)) return false
         if (phone.checksLaunch) {
             delay(OPEN_MS)
@@ -775,9 +791,14 @@ class RunLoop(
             // and Clock on our MIUI test phone), so none is needed.
             for (sample in 1..4) {
                 if (!before.sameDisplay(current)) throw CheckAction(OPEN_HELP)
-                val shown = !phone.selfInFront() && !Shot.similar(before.gray, current.gray) &&
-                    !Safety.overlay(phone.words(current))
+                val unmoved = Shot.similar(before.gray, current.gray)
+                val shown = !phone.selfInFront() && !unmoved && !Safety.overlay(phone.words(current))
                 if (shown && previous != null && Shot.similar(previous.gray, current.gray)) break
+                // Relaunched on the page it showed (on our test phone: one frame of transition, then the same screen)
+                if (sample == 4 && stayed != null && unmoved && !phone.selfInFront() && !Safety.overlay(phone.words(current))) {
+                    stayed[0] = true
+                    break
+                }
                 if (sample == 4) throw CheckAction(OPEN_HELP)
                 previous = current.takeIf { shown }
                 delay(250)
@@ -788,6 +809,36 @@ class RunLoop(
             }
         }
         lastOpen = app
+        return true
+    }
+
+    /**
+     * [app] was opened just now and is asked for again (Reopen.kt): not opened again; the screen is checked against
+     * the goal once. Asked for again with nothing done since (or with the person's own steps) the run hands back.
+     * Null: open it (the run moved on in the app since, and a fresh start of it is what is asked).
+     */
+    private suspend fun reopened(app: String, res: ActResult, s: Shot, value: (String) -> Unit): Boolean? {
+        if (!toldOpen) return checkOpened(app, res, s, value)
+        if (auto && acted > openedAt) return null
+        blocked(Reopen.note(app))
+        value(app); ocrKind = "check"
+        return handBack("lost", allowReplan = false)
+    }
+
+    /** [app] is in front: the screen is checked against the goal. Done ends the run as done; otherwise it goes on from here. */
+    private suspend fun checkOpened(app: String, res: ActResult, s: Shot, value: (String) -> Unit): Boolean {
+        toldOpen = true
+        lastOpen = app
+        value(app); ocrKind = "check"
+        val answer = planner(s, Ask("check", plan, historyText(history)), always = true)
+        if (Reopen.done(answer)) return act(Decision("done"), res.copy(answer = Reopen.answer(answer)), s) {}
+        blocked(Reopen.note(app))
+        if (answer.isEmpty()) return handBack("lost", allowReplan = false)
+        // A plan that only opens the app again is no plan from here: the person's own steps stay, as with no planner.
+        if (auto && !Reopen.onlyOpens(answer, app, { appFromStep(it, phone::isInstalled).ifEmpty { ai.manina.agent.act.openSubject(it) } }, phone::appKey)) {
+            plan = answer; same = 0
+            emit(state.copy(plan = plan))
+        }
         return true
     }
 
