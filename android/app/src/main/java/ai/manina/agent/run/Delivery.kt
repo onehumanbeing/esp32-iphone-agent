@@ -151,7 +151,11 @@ internal class Delivery(
     override suspend fun home() { send(Action("home")) { device.home(); true } }
     override suspend fun back() { send(Action("back")) { device.back(); true } }
     suspend fun enter(text: String, context: String) {
-        fun manual(): Nothing = throw CheckAction(RunLoop.TYPE_MANUAL)
+        // Text the board can't type (Chinese, emoji) with the Manina keyboard off: say where to turn it on, which
+        // types it exactly, rather than only "enter it yourself".
+        fun manual(): Nothing = throw CheckAction(
+            if (text.isNotEmpty() && !ai.manina.agent.board.HidCommands.isTypable(text) && keyboard?.usable() != true) RunLoop.KEYBOARD_HINT
+            else RunLoop.TYPE_MANUAL)
         // The text didn't reach the field as typed (a Chinese keyboard can hold the board's letters as pinyin, or
         // swallow the paste): with the Manina keyboard off, say where to turn it on rather than only "check the field".
         fun notTyped(): Nothing = if (keyboard?.usable() == true) manual() else throw CheckAction(RunLoop.KEYBOARD_HINT)
@@ -168,14 +172,16 @@ internal class Delivery(
         val point = focus ?: manual()
         if (focusFrame?.sameDisplay(s) != true || !Safety.safeQuery(text, context)) manual()
         if (!ai.manina.agent.board.HidCommands.isTypable(text) && !context.contains(text)) manual()
-        val field = hint ?: Safety.field(s, words(s), point) ?: manual()
+        // The field: a placeholder we know at the tap (Safety.field), else the caret the tap left, for a field with
+        // another placeholder or none, or one that moved when it took focus (a search box opening its own page)
+        var field = hint ?: Safety.field(s, words(s), point)
         suspend fun focused(start: Shot, prefix: String): Shot {
-            fun matches(frame: Shot, rows: List<ai.manina.agent.ocr.TextLine>) =
-                if (prefix.isEmpty()) Safety.empty(field, rows) else Safety.exact(field, prefix, frame, rows)
             val lines = words(start)
-            if (!s.sameDisplay(start) || !matches(start, lines)) manual()
-            val anchor = if (prefix.isEmpty()) field else {
-                val row = lines.single { kotlin.math.abs(it.cy - field.cy) <= field.height }
+            if (!s.sameDisplay(start)) manual()
+            val known = field?.takeIf { if (prefix.isEmpty()) Safety.empty(it, lines) else Safety.exact(it, prefix, start, lines) }
+            if (known == null && prefix.isNotEmpty()) manual()
+            val anchor = if (known == null || prefix.isEmpty()) known else {
+                val row = lines.single { kotlin.math.abs(it.cy - known.cy) <= known.height }
                 row.copy(left = row.right)
             }
             var check = start
@@ -184,8 +190,12 @@ internal class Delivery(
                 kotlinx.coroutines.delay(pause)
                 val next = device.after(check.sequence)
                 if (!start.sameDisplay(next) || next.sequence <= check.sequence || !Shot.similar(start.gray, next.gray)) manual()
-                if (Safety.caret(anchor, check, next)) {
-                    if (!matches(next, words(next))) manual()
+                val found = known?.takeIf { anchor != null && Safety.caret(anchor, check, next) }
+                    ?: if (prefix.isEmpty()) Safety.caretLine(check, next)?.takeIf { Safety.empty(it, lines) } else null
+                if (found != null) {
+                    val rows = words(next)
+                    if (if (prefix.isEmpty()) !Safety.empty(found, rows) else !Safety.exact(found, prefix, next, rows)) manual()
+                    field = found
                     return next
                 }
                 check = next
@@ -193,25 +203,26 @@ internal class Delivery(
             manual()
         }
         val check = focused(s, "")
+        val target = field ?: manual()
         latest = check
         val checkpoint = ai.manina.agent.board.TextCheckpoint { prefix ->
             val now = device.after(device.frameNumber)
             if (!Shot.similar(check.gray, now.gray) || device.selfInFront()) manual()
             focused(now, prefix)
         }
-        send(Action("type", text = text), check, field) {
+        send(Action("type", text = text), check, target) {
             kotlinx.coroutines.withContext(checkpoint) { device.type(text) }
             true
         }
         kotlinx.coroutines.delay(RunLoop.SETTLE_MS)
         val after = shot()
-        if (!Safety.exact(field, text, after, words(after))) notTyped()
+        if (!Safety.exact(target, text, after, words(after))) notTyped()
         kotlinx.coroutines.delay(250)
         val stable = try { fresh(after) } catch (e: Exception) {
             if (e is CancellationException) throw e
             manual()
         }
-        if (!Safety.exact(field, text, stable, words(stable))) notTyped()
+        if (!Safety.exact(target, text, stable, words(stable))) notTyped()
     }
 
     /**
