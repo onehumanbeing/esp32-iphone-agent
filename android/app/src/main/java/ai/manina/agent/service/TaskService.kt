@@ -292,7 +292,7 @@ class TaskService : Service() {
         } finally {
             withContext(NonCancellable) { withTimeoutOrNull(1500) { phone?.reset() } } // let go of every key and button
             final = final?.let { if (cause.isNotEmpty() && it.status == "stopped") it.copy(status = cause) else it }
-            app.trial.end(final?.status, final?.steps?.size ?: 0) // Manina AI Free: the run's lease back, with why it ended
+            app.trial.end(final?.status, final?.steps?.size ?: 0, final?.message) // Manina AI Free: the run's lease back, with why it ended
             val ended = loop
             // saved and learned from before the UI hears it ended, so it reloads the intent with what was learned
             final?.let { finished(it) }

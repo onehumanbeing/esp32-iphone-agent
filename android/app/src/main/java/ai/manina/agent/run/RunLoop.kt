@@ -111,6 +111,8 @@ class RunLoop(
         const val START_RETRY_MS = 400L
         /** The board can't type this text and the Manina keyboard is off: where to turn it on (shown localized). */
         const val KEYBOARD_HINT = "Turn on Settings › Keyboard to type this text."
+        /** A typing step that couldn't be confirmed in the field: the person enters the text. */
+        const val TYPE_MANUAL = "Check the field and enter the text yourself."
         const val TYPE_HELP = "type the text"
         const val OPEN_HELP = "open the app"
         /** Help reasons, in English (run.json, history); ui shows them localized (AppViewModel.helpText). */

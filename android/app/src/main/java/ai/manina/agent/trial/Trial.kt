@@ -158,12 +158,12 @@ class Trial(private val store: SecureStore, attestor: Attestor?, private val sco
     }
 
     /** After the run: gives the lease back with why the run ended ([status]: RunState.status), in the app's scope. */
-    fun end(status: String?, steps: Int = 0) {
+    fun end(status: String?, steps: Int = 0, message: String? = null) {
         keepAlive?.cancel(); keepAlive = null
         val l = lease ?: return
         lease = null
         val token = enroller.token ?: return // refused: it idles out on the server
-        val body = JSONObject().put("run_end", TrialWire.runEnd(status, steps, BuildConfig.VERSION_NAME)).toString()
+        val body = JSONObject().put("run_end", TrialWire.runEnd(status, steps, BuildConfig.VERSION_NAME, message)).toString()
         scope.launch { release(l.id, l.token, token, body) }
     }
 

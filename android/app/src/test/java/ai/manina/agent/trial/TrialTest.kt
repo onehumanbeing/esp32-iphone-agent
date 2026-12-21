@@ -106,6 +106,15 @@ class TrialTest {
         for (reason in 0..16) TrialWire.exitKind(reason)?.let { assertTrue(it, word.matches(it)) }
     }
 
+    @Test fun typingHelpStop() {
+        val hint = TrialWire.runEnd("needs", 3, "x", ai.manina.agent.run.RunLoop.KEYBOARD_HINT)
+        assertEquals("help_stop", hint.getString("reason"))
+        assertEquals("typing", hint.getString("error"))
+        assertEquals("typing", TrialWire.runEnd("needs", 3, "x", ai.manina.agent.run.RunLoop.TYPE_MANUAL).getString("error"))
+        assertFalse(TrialWire.runEnd("needs", 3, "x", "open the app").has("error"))
+        assertFalse(TrialWire.runEnd("done", 3, "x", ai.manina.agent.run.RunLoop.TYPE_MANUAL).has("error"))
+    }
+
     @Test fun exitKinds() {
         assertEquals("user_quit", TrialWire.exitKind(10))
         assertEquals("crash", TrialWire.exitKind(4))

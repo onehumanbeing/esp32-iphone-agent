@@ -151,7 +151,10 @@ internal class Delivery(
     override suspend fun home() { send(Action("home")) { device.home(); true } }
     override suspend fun back() { send(Action("back")) { device.back(); true } }
     suspend fun enter(text: String, context: String) {
-        fun manual(): Nothing = throw CheckAction("Check the field and enter the text yourself.")
+        fun manual(): Nothing = throw CheckAction(RunLoop.TYPE_MANUAL)
+        // The text didn't reach the field as typed (a Chinese keyboard can hold the board's letters as pinyin, or
+        // swallow the paste): with the Manina keyboard off, say where to turn it on rather than only "check the field".
+        fun notTyped(): Nothing = if (keyboard?.usable() == true) manual() else throw CheckAction(RunLoop.KEYBOARD_HINT)
         if (text.isEmpty() || text.length > 500) manual()
         val kb = keyboard?.takeIf { device.checksLaunch && it.usable() }
         if (kb != null && Safety.keyboardText(text, context) && withKeyboard(kb, text)) return
@@ -202,13 +205,13 @@ internal class Delivery(
         }
         kotlinx.coroutines.delay(RunLoop.SETTLE_MS)
         val after = shot()
-        if (!Safety.exact(field, text, after, words(after))) manual()
+        if (!Safety.exact(field, text, after, words(after))) notTyped()
         kotlinx.coroutines.delay(250)
         val stable = try { fresh(after) } catch (e: Exception) {
             if (e is CancellationException) throw e
             manual()
         }
-        if (!Safety.exact(field, text, stable, words(stable))) manual()
+        if (!Safety.exact(field, text, stable, words(stable))) notTyped()
     }
 
     /**
@@ -240,7 +243,7 @@ internal class Delivery(
                 pending = Pending(Action("type", text = text), before, maxOf(before.sequence, device.frameNumber))
                 true
             }
-            is ai.manina.agent.keyboard.ManinaKeyboard.Outcome.Refused -> throw CheckAction("Check the field and enter the text yourself.")
+            is ai.manina.agent.keyboard.ManinaKeyboard.Outcome.Refused -> throw CheckAction(RunLoop.TYPE_MANUAL)
             is ai.manina.agent.keyboard.ManinaKeyboard.Outcome.Skipped -> {
                 if (!out.restored) throw CheckAction("Check that your keyboard is back.")
                 latest = device.shot()
