@@ -43,6 +43,7 @@ jobs:
               - .github/workflows/ci.yml
               - README*.md
               - android/app/**
+              - cli/**
               - ios/**
               - prompts/**                  # bundled into the app
               - server/hidagent/agent.py    # AgentTests checks prompts are verbatim from it
