@@ -8495,6 +8495,36 @@
         }
       }
     },
+    "Run a Saved Intent in an Automation" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在自动化中运行已保存的意图"
+          }
+        }
+      }
+    },
+    "Choose a saved intent here if Shortcuts keeps asking which one to run." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果快捷指令每次都询问要运行哪个意图，请在这里选定已保存的意图。"
+          }
+        }
+      }
+    },
+    "Choose a saved intent that can run without input." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择无需填写内容就能运行的已保存意图。"
+          }
+        }
+      }
+    },
     "Run a Task" : {
       "localizations" : {
         "zh-Hans" : {
