@@ -48,7 +48,15 @@ class App : Application() {
         demoOn = store.flag(DEMO)
         ai.manina.agent.service.RemoteLog.start(this) // polls only once Settings › Developer › Remote debug log is set
         ai.manina.agent.net.ExtraRoots.install(this) // Android 6 only; 7+ reads res/xml/network_security_config.xml
-        trial.attach(enroll = store.flag(ai.manina.agent.ui.AppViewModel.DISCLOSURE))
+        trial.attach(enroll = store.flag(ai.manina.agent.ui.AppViewModel.DISCLOSURE), lastExit = ::lastExit)
+    }
+
+    /** How this app's previous process ended (Android 11+), for a lease it left mid-run (Trial.attach). */
+    private fun lastExit(): String? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        val am = getSystemService(android.app.ActivityManager::class.java) ?: return null
+        val info = runCatching { am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() }.getOrNull()
+        return ai.manina.agent.trial.TrialWire.exitKind(info?.reason)
     }
 
     /** Mouse path: the in-app calibration (MouseCalibration); null until calibrated. */

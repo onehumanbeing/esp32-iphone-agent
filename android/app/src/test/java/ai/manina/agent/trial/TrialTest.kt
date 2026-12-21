@@ -93,6 +93,39 @@ class TrialTest {
         assertFalse(TrialWire.runEnd(null, 0, "x").has("app_version"))
     }
 
+    @Test fun restartEndBody() {
+        val j = TrialWire.restartEnd("user_quit", 7, "0.3.16")
+        assertEquals("app_restart", j.getString("reason"))
+        assertEquals("running", j.getString("stage"))
+        assertEquals("failed", j.getString("outcome"))
+        assertEquals("user_quit", j.getString("error"))
+        assertEquals(7, j.getInt("steps"))
+        assertFalse(TrialWire.restartEnd(null, 0, "x").has("error"))
+        // every word fits the gateway's new-word rule, so it is kept rather than read as "other"
+        val word = Regex("[a-z][a-z0-9_]{0,23}")
+        for (reason in 0..16) TrialWire.exitKind(reason)?.let { assertTrue(it, word.matches(it)) }
+    }
+
+    @Test fun typingHelpStop() {
+        val hint = TrialWire.runEnd("needs", 3, "x", ai.manina.agent.run.RunLoop.KEYBOARD_HINT)
+        assertEquals("help_stop", hint.getString("reason"))
+        assertEquals("typing", hint.getString("error"))
+        assertEquals("typing", TrialWire.runEnd("needs", 3, "x", ai.manina.agent.run.RunLoop.TYPE_MANUAL).getString("error"))
+        assertFalse(TrialWire.runEnd("needs", 3, "x", "open the app").has("error"))
+        assertFalse(TrialWire.runEnd("done", 3, "x", ai.manina.agent.run.RunLoop.TYPE_MANUAL).has("error"))
+    }
+
+    @Test fun exitKinds() {
+        assertEquals("user_quit", TrialWire.exitKind(10))
+        assertEquals("crash", TrialWire.exitKind(4))
+        assertEquals("crash", TrialWire.exitKind(5))
+        assertEquals("anr", TrialWire.exitKind(6))
+        assertEquals("low_memory", TrialWire.exitKind(3))
+        assertEquals("killed", TrialWire.exitKind(13))
+        assertEquals("other", TrialWire.exitKind(12))
+        assertNull(TrialWire.exitKind(null))
+    }
+
     // ---- enrollment and the fallback choice
 
     private class Gateway(var challenge: List<Reply>, var register: List<Reply>, var status: Int = 401) : Http {

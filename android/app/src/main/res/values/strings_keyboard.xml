@@ -14,5 +14,5 @@
     <string name="kb_off_footer">Without it, Manina types with the board\'s keyboard: letters, digits and common symbols, and other text when your task spells it out.</string>
     <string name="kb_value_on">On</string>
     <string name="kb_value_off">Off</string>
-    <string name="kb_hint_turn_on">To type this text, turn on Settings › Keyboard.</string>
+    <string name="kb_hint_turn_on">Manina couldn\'t type this text with the board. Turn on the Manina keyboard in Settings › Keyboard: it types Chinese and any other text exactly.</string>
 </resources>

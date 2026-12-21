@@ -60,10 +60,10 @@ class Trial(private val store: SecureStore, attestor: Attestor?, private val sco
     }
 
     /** At launch: give back a lease the previous process still held, then enroll in the background ([enroll]: the
-     *  person accepted the disclosure; nothing is sent before). */
-    fun attach(enroll: Boolean) {
+     *  person accepted the disclosure; nothing is sent before). [lastExit]: how that process ended (App.lastExit). */
+    fun attach(enroll: Boolean, lastExit: () -> String? = { null }) {
         if (!available) return
-        scope.launch { releaseLeftover(); if (enroll) ensure() }
+        scope.launch { releaseLeftover(lastExit()); if (enroll) ensure() }
     }
 
     private fun deviceHeaders(token: String) = buildMap {
@@ -100,6 +100,7 @@ class Trial(private val store: SecureStore, attestor: Attestor?, private val sco
                 val l = Lease(j.getString("lease_id"), j.getString("lease_token"), run, if (j.has("generation")) j.optInt("generation") else null)
                 lease = l; lost = null
                 store.putSecret(LEFTOVER, l.id + "\n" + l.token)
+                store.put(LEFTOVER_STEPS, null)
                 startKeepAlive(l, token)
                 return
             }
@@ -157,12 +158,12 @@ class Trial(private val store: SecureStore, attestor: Attestor?, private val sco
     }
 
     /** After the run: gives the lease back with why the run ended ([status]: RunState.status), in the app's scope. */
-    fun end(status: String?, steps: Int = 0) {
+    fun end(status: String?, steps: Int = 0, message: String? = null) {
         keepAlive?.cancel(); keepAlive = null
         val l = lease ?: return
         lease = null
         val token = enroller.token ?: return // refused: it idles out on the server
-        val body = JSONObject().put("run_end", TrialWire.runEnd(status, steps, BuildConfig.VERSION_NAME)).toString()
+        val body = JSONObject().put("run_end", TrialWire.runEnd(status, steps, BuildConfig.VERSION_NAME, message)).toString()
         scope.launch { release(l.id, l.token, token, body) }
     }
 
@@ -180,11 +181,18 @@ class Trial(private val store: SecureStore, attestor: Attestor?, private val sco
         if (store.secret(LEFTOVER)?.startsWith(id) == true) store.putSecret(LEFTOVER, null)
     }
 
-    private suspend fun releaseLeftover() {
+    /** The steps of the run holding the lease so far, kept for [releaseLeftover] should this process end mid-run. */
+    fun progress(steps: Int) {
+        if (lease != null) store.put(LEFTOVER_STEPS, steps.toString())
+    }
+
+    /** [exit]: how the previous process ended ([TrialWire.exitKind]), read once at launch. */
+    private suspend fun releaseLeftover(exit: String?) {
         val (id, leaseToken) = store.secret(LEFTOVER)?.split("\n")?.takeIf { it.size == 2 } ?: return
         if (lease != null) return
         val token = enroller.token ?: return store.putSecret(LEFTOVER, null)
-        release(id, leaseToken, token, JSONObject().put("run_end", TrialWire.runEnd(null, 0, BuildConfig.VERSION_NAME)).toString()) // reason "other"
+        val steps = store.get(LEFTOVER_STEPS)?.toIntOrNull() ?: 0
+        release(id, leaseToken, token, JSONObject().put("run_end", TrialWire.restartEnd(exit, steps, BuildConfig.VERSION_NAME)).toString())
     }
 
     // ---- Optimize with AI: a job on the gateway (iOS Trial.optimize), off until the gateway turns it on
@@ -219,6 +227,7 @@ class Trial(private val store: SecureStore, attestor: Attestor?, private val sco
     companion object {
         private const val TAG = "Manina"
         private const val LEFTOVER = "trial_held_lease"
+        private const val LEFTOVER_STEPS = "trial_held_steps"
     }
 }
 

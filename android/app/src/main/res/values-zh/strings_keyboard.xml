@@ -14,5 +14,5 @@
     <string name="kb_off_footer">不打开时，Manina 用板子的键盘打字：字母、数字和常用符号；其他文字要在任务里写明。</string>
     <string name="kb_value_on">已打开</string>
     <string name="kb_value_off">未打开</string>
-    <string name="kb_hint_turn_on">要输入这段文字，请打开 设置 › 键盘。</string>
+    <string name="kb_hint_turn_on">Manina 没法用板子输入这段文字。打开 设置 › 键盘 里的 Manina 键盘，就能准确输入中文和其他文字。</string>
 </resources>

@@ -112,7 +112,7 @@ object TrialWire {
     // ---- the run's end, sent when the lease is given back (validation.run_end)
 
     /** RunState.status as the gateway's closed reason list; outcome done | failed | stopped. */
-    fun runEnd(status: String?, steps: Int, appVersion: String): JSONObject {
+    fun runEnd(status: String?, steps: Int, appVersion: String, message: String? = null): JSONObject {
         val reason = when (status) {
             "done" -> "done"
             "stopped" -> "user_stop"
@@ -127,8 +127,36 @@ object TrialWire {
         val j = JSONObject().put("outcome", outcome).put("reason", reason).put("stage", "running").put("steps", steps.coerceIn(0, 10_000))
         // which blind part (the gateway keeps one short word, as iOS sends its own): screen black, or sharing stopped
         when (status) { "secure" -> j.put("error", "secure"); "capture" -> j.put("error", "capture_stopped") }
+        // a help stop at a typing step (the text couldn't be confirmed in the field): "typing", not just help_stop
+        if (status == "needs" && message in TYPING_MESSAGES) j.put("error", "typing")
         Regex("""^\d{1,3}(\.\d{1,3}){0,3}""").find(appVersion)?.let { j.put("app_version", it.value) } // "0.1.0-debug" -> "0.1.0"
         return j
+    }
+
+    /**
+     * The run of a process that ended mid-run, given back at the next launch (iOS RunEnd.restart): `app_restart`, how
+     * the process ended ([exit], [exitKind]) as `error`, and the steps it had done. It had been sent as "other" with 0
+     * steps, which read as an unexplained failure even when the person had swiped the app away.
+     */
+    private val TYPING_MESSAGES = setOf(ai.manina.agent.run.RunLoop.KEYBOARD_HINT, ai.manina.agent.run.RunLoop.TYPE_MANUAL)
+
+    fun restartEnd(exit: String?, steps: Int, appVersion: String): JSONObject =
+        runEnd(null, steps, appVersion).put("reason", "app_restart").apply { exit?.let { put("error", it) } }
+
+    /**
+     * ApplicationExitInfo.getReason() of the previous process as one word: user_quit (swiped away or stopped in
+     * Settings; counted as the person stopping), crash, anr, low_memory, killed (the system or the phone's own task
+     * killer), exit (the app ended itself), other. null: no record (Android 10 and older).
+     */
+    fun exitKind(reason: Int?): String? = when (reason) {
+        null -> null
+        10 -> "user_quit"           // REASON_USER_REQUESTED
+        4, 5 -> "crash"             // REASON_CRASH, REASON_CRASH_NATIVE
+        6 -> "anr"                  // REASON_ANR
+        3 -> "low_memory"           // REASON_LOW_MEMORY
+        2, 9, 13, 14 -> "killed"    // REASON_SIGNALED, REASON_EXCESSIVE_RESOURCE_USAGE, REASON_OTHER, REASON_FREEZER
+        1 -> "exit"                 // REASON_EXIT_SELF
+        else -> "other"
     }
 }
 
