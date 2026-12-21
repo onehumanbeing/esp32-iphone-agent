@@ -170,6 +170,9 @@ class LlmBrain(
                 "open" -> "the step \"${ask.step}\" opens an app. Reply {\"app\": \"<the app's name as the launcher shows it>\"}."
                 "replan" -> "the plan did not work out from here. Write the whole plan again for this screen, keeping what " +
                     "already worked out of it. Reply {\"plan\": [\"step\", ...]} with at most 6 short steps."
+                "check" -> "check this screen against the goal. If the goal is already done on it, reply {\"plan\": [\"DONE\"]} " +
+                    "(or [\"DONE: <what the goal asked to find out>\"]). Otherwise write the steps left from this screen, never " +
+                    "starting with opening an app that is already in front. Reply {\"plan\": [\"step\", ...]} with at most 6 short steps."
                 else -> "write the plan, from this screen to the goal. Reply {\"plan\": [\"step\", ...]} with at most 6 short steps."
             })
             if (ask.kind == "plan" || ask.kind == "replan") append(OCR_STEPS)
