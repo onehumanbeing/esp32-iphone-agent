@@ -605,6 +605,44 @@ class InputSafetyTest {
         assertFalse(CommandReply.busy(null))
     }
 
+    @Test fun aSearchBoxNamingWhatItSearchesIsAField() {
+        val safety = ai.manina.agent.run.Safety
+        val tap = 120.0 to 108.0
+        for (name in listOf("Search settings", "Search apps", "搜索设置")) {
+            val box = TextLine(name, 38, 96, 238, 120)
+            assertEquals(name, box, safety.field(frame(), listOf(box), tap))
+        }
+        for (name in listOf("Searching for devices now", "Search history and recent places to visit", "Find my phone")) {
+            assertNull(name, safety.field(frame(), listOf(TextLine(name, 38, 96, 238, 120)), tap))
+        }
+        val box = TextLine("Search settings", 38, 96, 238, 120)
+        assertNull("not near a password", safety.field(frame(), listOf(box, TextLine("Password", 38, 300, 160, 324)), tap))
+    }
+
+    @Test fun aCaretIsOneNarrowBlinkingColumn() {
+        val safety = ai.manina.agent.run.Safety
+        val w = 100
+        val before = IntArray(w * 200) { 0xFFFFFFFF.toInt() }
+        fun after(vararg cols: Int, rows: IntRange = 40..69) = before.copyOf().also { p -> for (x in cols) for (y in rows) p[y * w + x] = 0xFF2060FF.toInt() }
+        val caret = safety.caretAt(before, after(30, 31), w)!!
+        assertEquals(listOf(30, 40, 32, 70), listOf(caret.left, caret.top, caret.right, caret.bottom))
+        assertEquals("", caret.text)
+        assertNull("nothing blinked", safety.caretAt(before, before, w))
+        assertNull("too wide: a word, not a caret", safety.caretAt(before, after(30, 31, 32, 33, 34, 35, 36), w))
+        assertNull("two places changed", safety.caretAt(before, after(30, 80), w))
+        assertNull("too short", safety.caretAt(before, after(30, rows = 40..44), w))
+        assertNull("too tall", safety.caretAt(before, after(30, rows = 0..60), w))
+
+        val at = TextLine("", 97, 44, 100, 66)
+        val icon = TextLine("Q", 60, 46, 76, 64)
+        assertTrue("a magnifier left of the caret isn't text", safety.empty(at, listOf(icon)))
+        assertFalse("text up to the caret is", safety.empty(at, listOf(TextLine("abc", 40, 46, 96, 64))))
+        assertFalse("text after it is", safety.empty(at, listOf(TextLine("v", 100, 46, 112, 64))))
+        assertFalse("never near a password", safety.empty(at, listOf(icon, TextLine("Password", 40, 300, 160, 320))))
+        assertTrue(safety.exact(at, "蓝牙", frame(), listOf(icon, TextLine("蓝牙", 99, 46, 140, 64))))
+        assertFalse(safety.exact(at, "蓝牙", frame(), listOf(icon, TextLine("v", 99, 46, 112, 64))))
+    }
+
     @Test fun emptyFieldAllowsJitterButRejectsOtherContent() {
         val safety = ai.manina.agent.run.Safety
         val anchor = TextLine("Title", 38, 213, 116, 239)
