@@ -2,6 +2,30 @@ import XCTest
 @testable import IPhoneAgent
 
 @MainActor final class ShortcutRunTests: XCTestCase {
+    func testAutomationStoresDistinctIDsAndSkipsIntentsThatNeedInput() {
+        var first = AgentSnapshot.Item(id: UUID(), name: "Example", prompt: "", symbol: "bolt", ready: true)
+        let second = AgentSnapshot.Item(id: UUID(), name: first.name, prompt: "", symbol: "bolt")
+        let template = AgentSnapshot.Item(id: UUID(), name: "Template", prompt: "", symbol: "bolt", ready: false)
+
+        let options = SavedIntentOptions.options(for: [first, template, second])
+        XCTAssertEqual(options.items, [first.id.uuidString, second.id.uuidString])
+        first.name = "Renamed"
+        XCTAssertEqual(SavedIntentOptions.options(for: [first]).items, [first.id.uuidString])
+    }
+
+    func testAutomationNeverFallsBackToAnotherIntent() async throws {
+        for value in ["invalid", UUID().uuidString] {
+            let action = RunSavedAutomationIntent()
+            action.intent = value
+            do {
+                _ = try await action.perform()
+                XCTFail("A missing selection must stop the automation")
+            } catch let error as RunSavedAutomationIntent.Failure {
+                XCTAssertEqual(error.errorDescription, String(localized: "That intent isn't on this iPhone any more."))
+            }
+        }
+    }
+
     func testInputIsAddedAsALineWhenThePromptHasNoBlanks() {
         XCTAssertEqual(ShortcutRun.fill("Find the cheapest coffee in Meituan", input: nil), "Find the cheapest coffee in Meituan")
         XCTAssertEqual(ShortcutRun.fill("Search Xiaohongshu", input: "  Kyoto cafés \n"), "Search Xiaohongshu\nKyoto cafés")
