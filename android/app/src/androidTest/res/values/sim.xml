@@ -3,4 +3,5 @@
     <string name="sim_calculator">Calculator</string>
     <string name="sim_game">Sky Race</string>
     <string name="sim_turn">Turn Test</string>
+    <string name="sim_search">Search Test</string>
 </resources>

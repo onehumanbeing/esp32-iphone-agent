@@ -189,6 +189,87 @@ class SimRunTest {
         assertTrue(ai.manina.agent.run.launchIntents(Sim.app, "org.example.not.installed").isEmpty())
     }
 
+    /** A scripted model: [next] reads the screen (UiAutomator) and answers as the act model would; calls are logged. */
+    private fun scripted(plan: String, calls: MutableList<String>, next: () -> String) {
+        Boards.simBrain = object : ai.manina.agent.run.Brain {
+            override suspend fun plan(goal: String, image: String, runId: String, ask: ai.manina.agent.api.Ask) = plan
+            override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String): ai.manina.agent.act.ActResult {
+                val (w, h) = ai.manina.agent.model.jpegSize(image)
+                val reply = next()
+                calls += "${w}x$h ${reply.lineSequence().last()}"
+                val step = ai.manina.agent.model.LlmBrain.parseStep(reply) ?: error("unreadable: $reply")
+                return ai.manina.agent.model.LlmBrain.toActResult(step, w, h)
+            }
+        }
+    }
+
+    private fun tapOn(o: androidx.test.uiautomator.UiObject2, what: String): String {
+        val b = o.visibleBounds
+        return "THINK: Manina - Tap $what\nDO: tap ${b.centerX() * 1000 / Sim.device.displayWidth} ${b.centerY() * 1000 / Sim.device.displayHeight}"
+    }
+
+    private fun timed(name: String, goal: String, keep: Class<*>?, calls: List<String>): Pair<RunState?, SimBoard> {
+        val started = android.os.SystemClock.elapsedRealtime()
+        val r = if (keep == null) realRun(name, goal, 90_000L) else only(keep) { realRun(name, goal, 90_000L) }
+        android.util.Log.i("ManinaSim", "set $name: ${r.first?.status} in ${android.os.SystemClock.elapsedRealtime() - started} ms, " +
+            "${r.first?.steps?.size} steps, ${calls.size} model calls, message=${r.first?.message}, help=${r.first?.help}")
+        return r
+    }
+
+    /** Opens the phone's Settings by the name it shows (on a Chinese phone "设置"), through the launcher intent. */
+    @Test fun setOpenSettings() {
+        val calls = mutableListOf<String>()
+        val name = Sim.app.packageManager.getApplicationLabel(Sim.app.packageManager.getApplicationInfo("com.android.settings", 0)).toString()
+        scripted("1. Open $name", calls) {
+            if (Sim.device.currentPackageName == "com.android.settings") """{"op":"DONE","op_prob":0.9,"step":"done"}"""
+            else """{"op":"OPEN","op_prob":1,"step":"step 1","step_text":"Open $name","app":"$name"}"""
+        }
+        val (run, board) = timed("open-settings", "Open $name", null, calls)
+        assertEquals("${Sim.describe(run)}\nmodel: $calls\nboard: ${board.log}", "done", run?.status)
+        Sim.backToApp()
+    }
+
+    /** Six taps in a row on the test calculator: 12+34=46. */
+    @Test fun setCalculatorTaps() {
+        val pkg = Sim.instrumentation.context.packageName
+        val calls = mutableListOf<String>()
+        scripted("1. Open Calculator\n2. Tap 1, 2, +, 3, 4, =", calls) {
+            val display = Sim.device.findObjects(By.pkg(pkg).clazz("android.widget.TextView")).firstOrNull()?.text.orEmpty()
+            val inFront = Sim.device.findObject(By.pkg(pkg).clazz("android.widget.Button").text("=")) != null
+            val next = mapOf("0" to "1", "1" to "2", "12" to "+", "12+" to "3", "12+3" to "4", "12+34" to "=")
+            when {
+                display == "46" -> """{"op":"DONE","op_prob":0.9,"step":"done","answer":"46"}"""
+                !inFront -> """{"op":"OPEN","op_prob":1,"step":"step 1","step_text":"Open Calculator","app":"Calculator"}"""
+                else -> { val k = next[display] ?: "C"; tapOn(Sim.device.findObject(By.pkg(pkg).clazz("android.widget.Button").text(k)), k) }
+            }
+        }
+        val (run, board) = timed("calculator", "Open Calculator and work out 12+34", SimCalculator::class.java, calls)
+        assertEquals("${Sim.describe(run)}\nmodel: $calls\nboard: ${board.log}", "done", run?.status)
+        assertTrue("46 isn't shown\nmodel: $calls", Sim.has(By.pkg(pkg).text("46"), 2_000))
+        Sim.backToApp()
+    }
+
+    /** A search field: tap it, type mixed Chinese and English (the Manina keyboard when it is on), done once the field has it. */
+    @Test fun setSearchTyping() {
+        val pkg = Sim.instrumentation.context.packageName
+        val text = "蓝牙 Bluetooth"
+        val calls = mutableListOf<String>()
+        scripted("1. Open Search Test\n2. Tap the search field\n3. type \"$text\"", calls) {
+            val field = Sim.device.findObject(By.pkg(pkg).clazz("android.widget.EditText"))
+            when {
+                field == null -> """{"op":"OPEN","op_prob":1,"step":"step 1","step_text":"Open Search Test","app":"Search Test"}"""
+                field.text == text -> """{"op":"DONE","op_prob":0.9,"step":"done"}"""
+                !field.isFocused -> tapOn(field, "the search field")
+                else -> """{"op":"TYPE","op_prob":0.9,"step":"step 3","step_text":"type \"$text\"","text":"$text"}"""
+            }
+        }
+        val (run, board) = timed("search", "Search for \"$text\" in Search Test", SimSearch::class.java, calls)
+        val why = "${Sim.describe(run)}\nmodel: $calls\nboard: ${board.log}"
+        assertEquals(why, "done", run?.status)
+        assertTrue("the field doesn't have the text\n$why", Sim.has(By.pkg(pkg).text("Results for $text"), 2_000))
+        Sim.backToApp()
+    }
+
     @Test fun calculatorRoleByAnotherName() {
         val apps = ai.manina.agent.run.launcherApps(Sim.app)
         val roles = ai.manina.agent.run.roleApps(Sim.app, apps)
