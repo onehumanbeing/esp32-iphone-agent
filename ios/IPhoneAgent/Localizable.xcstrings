@@ -1385,12 +1385,12 @@
         }
       }
     },
-    "It's waiting for you: %@ A free run stops after 60 minutes; Continue goes on after that." : {
+    "It's waiting for you: %@ A free run stops at its time limit; Continue goes on after that." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "还在等你：%@ 免费任务最长 60 分钟，之后点「继续」可以接着做。"
+            "value" : "还在等你：%@ 免费任务到时会停止，之后点「继续」可以接着做。"
           }
         }
       }
