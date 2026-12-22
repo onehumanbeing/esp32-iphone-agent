@@ -32,7 +32,7 @@ struct FreeLineNote: View {
         if app.settings.provider == .handsyTrial && !Trial.shared.keyed {
             HStack(spacing: 5) {  // not a Label: in a list its icon gets a column of its own, a wide gap
                 Image(systemName: "clock")
-                Text("Free line: each task runs up to 60 minutes.")
+                Text("Free line: each task runs up to 4 hours, or 30 minutes while others wait in line.")
             }
             .font(.footnote).foregroundStyle(.secondary)
         }
