@@ -90,6 +90,26 @@ jobs:
               if phones:
                   print(phones[0]["udid"]); print(phones[0]["name"], rt, file=sys.stderr); break
           ')
+          if [ -z "$udid" ]; then  # none left on this machine (simulators get deleted): make one on the SDK's runtime
+            rt=$(xcrun simctl list runtimes available -j | SDK="$sdk" python3 -c '
+          import json, os, sys
+          rts = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS"]
+          rts.sort(key=lambda r: (r["version"] != os.environ["SDK"], [-int(n) for n in r["version"].split(".")]))  # else the newest
+          if rts: print(rts[0]["identifier"])
+          ')
+            type=$(xcrun simctl list devicetypes -j | python3 -c '
+          import json, os, sys
+          types = [t for t in json.load(sys.stdin)["devicetypes"] if t["name"].startswith(os.environ["DEVICE"] + " ")]
+          types.sort(key=lambda t: "Pro" not in t["name"])
+          if types: print(types[0]["identifier"])
+          ')
+            if [ -z "$rt" ] || [ -z "$type" ]; then
+              echo "::error::No $DEVICE simulator, and none can be made (iOS runtime: '${rt:-none}', $DEVICE device type: '${type:-none}'). Install the iOS simulator runtime on this machine: xcodebuild -downloadPlatform iOS"
+              exit 1
+            fi
+            udid=$(xcrun simctl create "$DEVICE CI" "$type" "$rt")
+            echo "made $DEVICE CI ($type, $rt): $udid"
+          fi
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
       - name: Build for testing (unsigned)
         run: |
