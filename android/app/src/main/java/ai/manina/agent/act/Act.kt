@@ -5,7 +5,7 @@ package ai.manina.agent.act
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-private val OPS = setOf("TAP", "TYPE", "SWIPE_UP", "SWIPE_DOWN", "SWIPE_LEFT", "SWIPE_RIGHT", "HOME", "BACK", "WAIT", "DONE", "OPEN")
+private val OPS = setOf("TAP", "TYPE", "KEY", "SWIPE_UP", "SWIPE_DOWN", "SWIPE_LEFT", "SWIPE_RIGHT", "HOME", "BACK", "WAIT", "DONE", "OPEN")
 
 /** One /act answer. Pixels are those of the image that was sent. */
 data class ActResult(
@@ -62,7 +62,8 @@ fun readAct(body: String): ActResult {
         balanceMicroUsd = j.optDoubleOrNull("balanceMicroUsd"),
         freeCreditMicroUsd = j.optDoubleOrNull("freeCreditMicroUsd"),
         answer = j.optString("answer"),
-        argument = (j.opt(if (op == "TYPE") "text" else "app") as? String).orEmpty(),
+        argument = (j.opt(when (op) { "TYPE" -> "text"; "KEY" -> "key"; else -> "app" }) as? String).orEmpty()
+            .ifEmpty { if (op == "KEY") j.optString("combo") else "" },
     )
     if (!r.presentProb.probOk() || !r.confidence.probOk() || !j.optDoubleOrNull("step_prob").probOk()) throw InvalidAnswer()
     return r
@@ -86,6 +87,7 @@ fun decide(r: ActResult, threshold: Double): Decision = when {
     r.step == "other" -> Decision("handback", reason = "lost")
     r.op == "TYPE" -> Decision("type")
     r.op == "OPEN" -> Decision("open")
+    r.op == "KEY" -> Decision("key")
     r.opProb < threshold -> Decision("handback", reason = "unsure")
     r.op == "DRAG_V1" && r.drag != null -> Decision("drag")
     r.op == "HOME" -> Decision("handback", reason = "home")
@@ -121,6 +123,7 @@ fun historyLine(a: Action, changed: Boolean?): String {
     a.drag?.let { parts += "\"points\": [[${it.x1},${it.y1}],[${it.x2},${it.y2}]]" }
     if (a.direction.isNotEmpty()) parts += "\"direction\": \"${a.direction}\""
     if (a.action == "type") parts += "\"text\": " + jsonString(a.text)
+    if (a.action == "key") parts += "\"key\": " + jsonString(a.text)
     if (a.action == "open") parts += "\"app\": " + jsonString(a.app)
     val outcome = when (changed) {
         null -> "unknown"

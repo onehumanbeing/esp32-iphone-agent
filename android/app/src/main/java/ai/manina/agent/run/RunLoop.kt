@@ -815,6 +815,15 @@ class RunLoop(
             return true
         }
 
+        if (d.kind == "key") {
+            // iOS's `key`: Return submits a search or a form (the Android model asks for it after typing). Escape is Back.
+            when (res.argument.lowercase().trim()) {
+                "return", "enter", "search", "go", "done", "send", "next" -> { phone.key("enter"); record(Action("key", text = "enter")) }
+                "escape", "esc", "back" -> { phone.back(); record(Action("back")) }
+                else -> throw CheckAction("Tap the on-screen button instead of a key.")
+            }
+            return true
+        }
         val proposed = candidate(d, s)
         if (proposed != null && unobserved?.let { Moves.same(it, proposed) } == true) {
             blocked("Check the previous gesture before continuing.")
@@ -868,7 +877,9 @@ class RunLoop(
     private suspend fun openFailed(app: String, value: (String) -> Unit): Boolean {
         val label = phone.label(app) ?: app
         if (++failedOpens >= BackToModel.ASK_AFTER) { failedOpens = 0; return handBack(OPEN_HELP, allowReplan = false) }
+        // Home was pressed but not confirmed (the screen moved under the check): the next look shows where it is.
         try { phone.home() } catch (e: CancellationException) { throw e } catch (e: StaleFrame) { } catch (e: CheckAction) { }
+        catch (e: BoardError) { if (!e.uncertain) throw e }
         delay(SETTLE_MS)
         val at = try { openByIcon(app) } catch (e: CancellationException) { throw e } catch (e: StaleFrame) { null }
         if (at != null && (try { shownOrUnsure(at, null) } catch (e: CheckAction) { false })) {

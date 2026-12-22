@@ -36,6 +36,8 @@ interface Phone {
     suspend fun tap(s: Shot, x: Double, y: Double, what: String)
     suspend fun swipe(s: Shot, direction: String)
     suspend fun back()
+    /** A key the model asked for: only "enter" (submit a search or a form). */
+    suspend fun key(name: String) { throw CheckAction("Tap the on-screen button instead of a key.") }
     suspend fun home()
     suspend fun type(text: String)
     /** A tap in Android's keyboard list, shown over Manina's own see-through screen; only the board's phone has one. */
@@ -223,6 +225,8 @@ class BoardPhone(
 
     override suspend fun back() = send(verified ?: throw StaleFrame()) { it.back() }
 
+    override suspend fun key(name: String) = send(verified ?: throw StaleFrame()) { it.key(name) }
+
     override suspend fun home() {
         val prior = verified ?: throw StaleFrame()
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -359,6 +363,7 @@ class GuidePhone(
     override suspend fun tap(s: Shot, x: Double, y: Double, what: String) = ask("tap", what)
     override suspend fun swipe(s: Shot, direction: String) = ask("swipe", direction)
     override suspend fun back() = ask("back")
+    override suspend fun key(name: String) = ask("key", name)
     override suspend fun home() = ask("home")
     override suspend fun type(text: String) = ask("type", text)
     override suspend fun open(app: String): Boolean { ask("open", app); return true }

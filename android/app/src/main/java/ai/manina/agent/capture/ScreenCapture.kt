@@ -33,8 +33,11 @@ fun MediaProjectionManager.wholeScreenIntent(): Intent =
     if (Build.VERSION.SDK_INT >= 34) createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
     else createScreenCaptureIntent()
 
-/** How long an all-black frame is read again before the screen counts as protected. */
-private const val BLACK_WAIT_MS = 3_000L
+/**
+ * How long an all-black frame is read again, the display asked to draw again each second, before the screen counts as
+ * protected (iOS ProtectedScreen.wait). 3 s read an app's black starting window as a hidden screen on our test phone.
+ */
+private const val BLACK_WAIT_MS = 8_000L
 
 /** How long a black frame may stay the newest before the display is asked to draw again (ScreenCapture.shot). */
 private const val BLACK_REDRAW_MS = 500L
@@ -260,6 +263,7 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
 
     suspend fun shot(after: Long = 0): Shot {
         var redrawn = false
+        var blackRedrawAt = 0L
         val start = SystemClock.elapsedRealtime()
         var missing = 0L
         var black = 0L
@@ -296,9 +300,13 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
                     // A black frame (the capture dialog closing) over a screen that then holds still (a Home screen):
                     // no newer frame comes on its own, and the run read the old black one as a hidden screen. The
                     // display is asked to draw again once (reproduced on our test phone).
-                    if (!redrawn && SystemClock.elapsedRealtime() - lastAt >= BLACK_REDRAW_MS) {
+                    // Again each second while it stays black: one redraw spent before the black frame came (an aged
+                    // frame) left it the newest until the run asked the person.
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastAt >= BLACK_REDRAW_MS && now - blackRedrawAt >= 1_000) {
                         synchronized(lock) { configure(force = true, redraw = true) }
                         redrawn = true
+                        blackRedrawAt = now
                         android.util.Log.i("Manina", "capture: black frame with no newer one, redrawn")
                     }
                     delay(200)

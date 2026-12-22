@@ -39,6 +39,7 @@ internal object BackToModel {
         "Check the field." -> "Nothing was typed: the field already had text. Clear it or tap another field."
         TYPE_CHARS -> "Nothing was typed: the board types only letters, digits, spaces, '-' and '.' into a field here. Type a simpler text."
         PART_TYPED -> "Typing stopped part way: the field didn't show the text typed so far. Part of it may be in the field: look at it."
+        "Tap the on-screen button instead of a key." -> "Nothing was done: only the Return key can be pressed here. Tap the button on the screen."
         else -> "Not done: ${message.trimEnd('.')}."
     } + " Look at the screen and choose the next action."
 

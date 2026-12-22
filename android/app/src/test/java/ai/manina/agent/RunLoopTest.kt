@@ -31,10 +31,25 @@ class RunLoopTest {
         override suspend fun swipe(s: Shot, direction: String) { did += "swipe $direction" }
         override suspend fun back() { did += "back" }
         override suspend fun home() { did += "home" }
+        override suspend fun key(name: String) { did += "key $name" }
         override suspend fun type(text: String) { did += "type $text" }
         override suspend fun open(app: String): Boolean { did += "open $app"; return true }
         override fun isInstalled(app: String) = false
         override suspend fun reset() { did += "reset" }
+    }
+
+    /** The model's KEY (Return after typing a search): the board's Enter, and the run goes on (was: invalid_answer). */
+    @Test fun aReturnKeyIsPressed() = runTest {
+        val phone = FakePhone()
+        val brain = FakeBrain(mutableListOf(
+            """{"op":"KEY","op_prob":0.75,"step":"step 1","step_text":"Submit","key":"return","combo":"return"}""",
+            """{"op":"KEY","op_prob":0.75,"step":"step 1","step_text":"Submit","key":"f5"}""",
+            """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+        ))
+        val loop = RunLoop(brain, phone, "Search", steps = "Submit")
+        assertEquals("done", loop.run().status)
+        assertEquals(listOf("key enter"), phone.did) // f5: the model is told to tap the button, nothing pressed
+        assertTrue(loop.history.any { "\"key\": \"enter\"" in it })
     }
 
     private class FakeBrain(val answers: MutableList<String>, val plan: () -> String = { "1. 打开设置\n2. 点WLAN" }) : Brain {
