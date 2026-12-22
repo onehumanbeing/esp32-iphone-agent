@@ -110,7 +110,10 @@ func (s *Server) frame(ctx context.Context, c *Conn) (image.Image, error) {
 	if st, _ := c.Status(); num(st["fz"]) == 1 {
 		return nil, errFrozen
 	}
-	return c.Frame(), nil
+	if img := c.Frame(); img != nil {
+		return img, nil
+	}
+	return nil, errors.New("video disconnected before a fresh frame arrived; try again")
 }
 
 func encode(img image.Image, format string, quality int, scale float64, maxSize int) ([]byte, image.Rectangle, error) {

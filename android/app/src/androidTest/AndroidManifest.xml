@@ -42,6 +42,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- A search field to type into (SimSearch). -->
+        <activity
+            android:name="ai.manina.agent.sim.SimSearch"
+            android:exported="true"
+            android:label="@string/sim_search"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:windowSoftInputMode="stateHidden"
+            android:taskAffinity="ai.manina.agent.sim.search">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- Sets the calculator's launcher entry aside while a game test runs (only this APK may change its components). -->
         <receiver android:name="ai.manina.agent.sim.SimGame$Only" android:exported="true" />
     </application>

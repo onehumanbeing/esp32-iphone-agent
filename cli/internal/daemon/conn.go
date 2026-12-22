@@ -43,6 +43,7 @@ type Conn struct {
 
 	re        *video.Reassembler
 	dec       *video.Decoder
+	epoch     uint64    // callbacks from a previous decoder cannot publish into this stream
 	inStep    bool      // dec has every AU up to lastTS: a new session or a gap goes on from there (`stream on at`)
 	lastTS    uint32    // board ms of the last AU dec got
 	gaps      int       // re.Gaps when the stream was last in order
@@ -190,11 +191,28 @@ func (c *Conn) detach(s *proto.Session, why error) {
 		close(ch)
 		delete(c.pending, id)
 	}
+	if c.share == nil { // Android screen sharing has its own connection
+		c.resetVideo()
+	}
+	log.Printf("%s: session ended: %v", c.ID, why)
+}
+
+// resetVideo discards the decoder's timeline, including the displayed frame. A new board
+// clock may start at zero. A live link handoff keeps the decoder and skips this reset.
+// Caller holds mu.
+func (c *Conn) resetVideo() {
 	if c.dec != nil {
 		c.dec.Close()
 		c.dec = nil
 	}
-	log.Printf("%s: session ended: %v", c.ID, why)
+	c.epoch++
+	c.inStep, c.lastTS, c.offset = false, 0, nil
+	c.config, c.gop = nil, nil
+	c.re, c.gaps = video.NewReassembler(), 0
+	c.gapAt, c.askedAt = time.Time{}, time.Time{}
+	c.frame, c.frameHash = nil, 0
+	c.captured, c.updated, c.changed = time.Time{}, time.Time{}, time.Time{}
+	c.airplayAt, c.lastMove = time.Time{}, time.Time{}
 }
 
 func (c *Conn) close() {
@@ -254,9 +272,9 @@ func (c *Conn) read(s *proto.Session, quit chan struct{}) {
 			}
 			c.mu.Unlock()
 		case 's':
-			c.onStatus(m.Data)
+			c.onSessionStatus(s, m.Data)
 		case 'v':
-			c.onVideo(m.Data, m.Gap)
+			c.onVideo(s, m.Data, m.Gap)
 		case 'a':
 			c.onAudio(m.Data, m.Gap)
 		}
@@ -316,14 +334,18 @@ func (c *Conn) appBusy() {
 	}
 }
 
-// onStatus merges a status notify; the compact one only carries a few keys.
-func (c *Conn) onStatus(b []byte) {
+// onSessionStatus merges a status notify; the compact one only carries a few keys.
+func (c *Conn) onSessionStatus(s *proto.Session, b []byte) {
 	var m map[string]any
 	if json.Unmarshal(b, &m) != nil {
 		return
 	}
 	now := time.Now()
 	c.mu.Lock()
+	if c.sess != s {
+		c.mu.Unlock()
+		return
+	}
 	notify := false
 	defer func() {
 		c.mu.Unlock()
@@ -364,9 +386,12 @@ func (c *Conn) learnClock(now time.Time, boardMs uint32) {
 	}
 }
 
-func (c *Conn) onVideo(chunk []byte, gap bool) {
+func (c *Conn) onVideo(s *proto.Session, chunk []byte, gap bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.sess != s {
+		return
+	}
 	if gap {
 		c.re.Lost()
 	}
@@ -401,13 +426,23 @@ func (c *Conn) onVideo(chunk []byte, gap bool) {
 		}
 	}
 	if c.dec == nil && c.ffmpeg != "" && au.Flags&(video.Config|video.IDR) != 0 {
-		d, err := video.NewDecoder(c.ffmpeg, c.onFrame)
+		epoch := c.epoch
+		d, err := video.NewDecoder(c.ffmpeg, func(f video.Frame) { c.onFrame(epoch, f) })
 		if err != nil {
 			log.Printf("%s: decoder: %v", c.ID, err)
 			c.ffmpeg = ""
 			return
 		}
 		c.dec = d
+		go func() {
+			<-d.Done()
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if c.dec == d {
+				c.resetVideo()
+				c.gapAt = time.Now()
+			}
+		}()
 		if au.Flags&video.Config == 0 && c.config != nil {
 			d.Write(video.AU{Flags: video.Config, Data: c.config})
 		}
@@ -416,11 +451,9 @@ func (c *Conn) onVideo(chunk []byte, gap bool) {
 		return
 	}
 	if !c.dec.Write(*au) {
-		log.Printf("%s: decoder fell behind or stopped (%v); restarting at the next IDR", c.ID, c.dec.Err())
-		c.dec.Close()
-		c.dec, c.inStep = nil, false
-		c.re.Lost()
-		c.gaps, c.gapAt = c.re.Gaps, time.Now() // askResume asks for the IDR now
+		log.Printf("%s: decoder fell behind or stopped, restarting at the next IDR", c.ID)
+		c.resetVideo()
+		c.gapAt = time.Now()
 		return
 	}
 	if au.Flags&video.Config == 0 {
@@ -436,22 +469,31 @@ func hashImage(img image.Image) uint64 {
 	return h.Sum64()
 }
 
-func (c *Conn) onFrame(f video.Frame) {
+func (c *Conn) onFrame(epoch uint64, f video.Frame) {
+	hash := hashImage(f.Img)
 	captured := time.Now()
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	if epoch != c.epoch {
+		return
+	}
 	if c.offset != nil && f.TS != 0 {
 		captured = time.UnixMilli(int64(f.TS) + *c.offset)
 	}
-	c.mu.Unlock()
-	c.setFrame(f.Img, captured)
+	c.publishFrame(f.Img, captured, hash)
 }
 
-// setFrame shows a new picture, captured then (local clock): decoded AirPlay video, or the Android app's frames.
+// setFrame shows a picture from the Android app's independent connection.
 func (c *Conn) setFrame(img image.Image, captured time.Time) {
-	now := time.Now()
 	hash := hashImage(img)
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.publishFrame(img, captured, hash)
+}
+
+// publishFrame updates the visible picture and its timestamps together. Caller holds mu.
+func (c *Conn) publishFrame(img image.Image, captured time.Time, hash uint64) {
+	now := time.Now()
 	c.updated, c.captured = now, captured
 	if hash != c.frameHash || c.frame == nil {
 		c.changed = now

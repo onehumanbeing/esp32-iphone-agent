@@ -50,7 +50,7 @@ public class SimGame extends Activity {
             boolean on = intent.getBooleanExtra("on", false);
             String keep = intent.getStringExtra("keep");
             if (keep == null) keep = SimGame.class.getName();
-            for (Class<?> c : new Class<?>[] {SimCalculator.class, SimGame.class, SimTurn.class}) {
+            for (Class<?> c : new Class<?>[] {SimCalculator.class, SimGame.class, SimTurn.class, SimSearch.class}) {
                 boolean off = on && !c.getName().equals(keep);
                 context.getPackageManager().setComponentEnabledSetting(new android.content.ComponentName(context, c),
                     off ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,

@@ -36,6 +36,9 @@ fun MediaProjectionManager.wholeScreenIntent(): Intent =
 /** How long an all-black frame is read again before the screen counts as protected. */
 private const val BLACK_WAIT_MS = 3_000L
 
+/** How long a black frame may stay the newest before the display is asked to draw again (ScreenCapture.shot). */
+private const val BLACK_REDRAW_MS = 500L
+
 /** How long a blurred frame is read again: opening an app or a folder blurs the screen behind it for a moment. */
 private const val BLUR_WAIT_MS = 2_000L
 
@@ -286,7 +289,18 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
             val shot = Shot.make(f.bitmap, f.rotation, f.epoch, f.number)
             when {
                 Shot.masked(shot.gray) -> {
-                    if (SystemClock.elapsedRealtime() - start >= BLACK_WAIT_MS) throw SecureScreen()
+                    if (SystemClock.elapsedRealtime() - start >= BLACK_WAIT_MS) {
+                        android.util.Log.i("Manina", "capture: black for ${BLACK_WAIT_MS} ms, newest frame ${SystemClock.elapsedRealtime() - lastAt} ms old, redrawn $redrawn")
+                        throw SecureScreen()
+                    }
+                    // A black frame (the capture dialog closing) over a screen that then holds still (a Home screen):
+                    // no newer frame comes on its own, and the run read the old black one as a hidden screen. The
+                    // display is asked to draw again once (reproduced on our test phone).
+                    if (!redrawn && SystemClock.elapsedRealtime() - lastAt >= BLACK_REDRAW_MS) {
+                        synchronized(lock) { configure(force = true, redraw = true) }
+                        redrawn = true
+                        android.util.Log.i("Manina", "capture: black frame with no newer one, redrawn")
+                    }
                     delay(200)
                     black += 200
                 }
