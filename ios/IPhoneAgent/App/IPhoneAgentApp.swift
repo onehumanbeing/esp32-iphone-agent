@@ -133,6 +133,9 @@ struct RootView: View {
             #endif
             if privacyAsked { setUp() } else { consent = true }  // what is sent and kept, before setup
             app.probe.install(CalibrationOverlay(calibrator: app.calibrator, probe: app.probe, pointer: app.pointer))
+            #if HANDSY_STORE
+            HandsyStoreLaunch.start()  // App Store transactions from launch (renewals, approvals); store build only
+            #endif
         }
         .modifier(HandsyKeyOffer())
         .onOpenURL { url in
