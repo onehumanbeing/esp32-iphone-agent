@@ -69,5 +69,27 @@ fun KeyboardSettingsScreen(vm: AppViewModel) {
                 { use = it; settings.maninaKeyboard = it }, first = true)
         } else Text(stringResource(R.string.kb_off_footer), style = Type.footnote, color = p.muted,
             modifier = Modifier.padding(horizontal = Space.xl))
+        ScreenCheckSection()
+        UsageAccessSection()
+    }
+}
+
+/** Usage access (run/ForegroundApp.kt): optional; lets a task confirm from Android that an app it opened came up. */
+@Composable
+private fun UsageAccessSection() {
+    val context = LocalContext.current
+    var resumed by remember { mutableIntStateOf(0) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) resumed++ }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val on = remember(resumed) { ai.manina.agent.run.ForegroundApp.granted(context) }
+    Section(header = stringResource(R.string.ua_title), footer = stringResource(R.string.ua_about)) {
+        SettingsRow(stringResource(R.string.ua_name), Icons.Filled.Keyboard, SettingsColors.Gray,
+            stringResource(if (on) R.string.kb_value_on else R.string.kb_value_off), first = true, chevron = false)
+        ActionRow(stringResource(if (on) R.string.ua_manage else R.string.ua_turn_on),
+            onClick = { ai.manina.agent.run.ForegroundApp.openSettings(context) })
     }
 }

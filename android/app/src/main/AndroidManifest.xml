@@ -18,6 +18,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Usage access (run/ForegroundApp.kt): granted by the person in Android's settings; only to confirm that an app a
+         task opened came to the front. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- ML Kit's OCR (ocr/MlKitOcr.kt) brings Google's datatransport usage logging. Its backend is removed below, so
          nothing is queued or sent (DefaultScheduler drops events with no backend) and its network permission isn't needed. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />

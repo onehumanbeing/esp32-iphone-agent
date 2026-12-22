@@ -43,6 +43,8 @@ class SimRunTest {
     }
 
     private fun realRun(name: String, goal: String, timeoutMs: Long = RUN_TIMEOUT_MS): Pair<RunState?, SimBoard> {
+        Sim.screenCheck()
+        Sim.keyboard()
         Sim.onboarded()
         assumeTrue("no sandbox session on the device (run android/tools/simtest.sh)", Sim.signIn())
         val board = Sim.simBoard()

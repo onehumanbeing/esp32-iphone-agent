@@ -198,6 +198,33 @@ internal class Delivery(
             send(Action("type", text = text)) { device.type(text); true }
             return
         }
+        // The screen check (probe/ScreenProbe.kt) on: the focused field read from Android instead of OCR and caret.
+        if (device is BoardPhone && Safety.safeQuery(text, context) &&
+            (ai.manina.agent.board.HidCommands.isTypable(text) || context.contains(text))) {
+            val f = FieldCheck.field()
+            if (f != null) {
+                if (f.password) throw CheckAction(RunLoop.TYPE_MANUAL, person = true)
+                if (f.text.isNotEmpty()) manual("Check the field.")
+                val checkpoint = ai.manina.agent.board.TextCheckpoint { prefix ->
+                    val now = FieldCheck.field()
+                    if (now == null || now.password) manual()
+                    if (!FieldCheck.holds(now, prefix)) manual(BackToModel.PART_TYPED)
+                }
+                send(Action("type", text = text), latest) {
+                    kotlinx.coroutines.withContext(checkpoint) { device.type(text) }
+                    true
+                }
+                kotlinx.coroutines.delay(RunLoop.SETTLE_MS)
+                shot()
+                // Read back from Android: other text in the field is the model's to look at (iOS trustedNote), unless
+                // it is text the board can't type and the Manina keyboard is off.
+                if (!FieldCheck.typed(text)) {
+                    if (!ai.manina.agent.board.HidCommands.isTypable(text) && keyboard?.usable() != true) notTyped()
+                    rows += BackToModel.TYPED_UNSURE
+                }
+                return
+            }
+        }
         val s = latest ?: manual()
         val point = focus ?: manual()
         if (focusFrame?.sameDisplay(s) != true) manual()

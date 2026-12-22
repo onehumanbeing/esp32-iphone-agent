@@ -42,6 +42,8 @@ interface Phone {
     suspend fun tapKeyboardList(s: Shot, x: Double, y: Double) { throw StaleFrame() }
     /** Opens the app with this name; false when no installed app matches. */
     suspend fun open(app: String): Boolean
+    /** Whether [app] came to the front, as Android's screen check reads it (waits briefly); null: no screen check. */
+    suspend fun shows(app: String): Boolean? = null
     /** The launcher label of the installed app [app] names (what its icon reads), or null. */
     fun label(app: String): String? = null
     /** Whether the run checks on screen that an open showed something (the board's phone; a guided person opens it). */
@@ -101,11 +103,14 @@ internal suspend fun goHome(
     changed: suspend () -> Boolean,
     allowed: () -> Boolean,
     launch: suspend () -> Unit,
+    /** Android says the Home screen is in front (screen check or usage access); false when it can't say. */
+    atHome: () -> Boolean = { false },
 ) {
     if (foreground) return launch()
     val sent = key()
     try {
-        if (sent && changed()) return
+        // Home pressed on the Home screen changes nothing: that is no failed key.
+        if (sent && (changed() || atHome())) return
         if (!allowed()) throw CheckAction("Open the Home screen.")
         launch()
     } catch (e: Exception) {
@@ -237,6 +242,7 @@ class BoardPhone(
             },
             allowed = { Miui.backgroundStartAllowed(context) },
             launch = { startActivity(launcher) },
+            atHome = { homePackage()?.let { it == frontPackage() } == true },
         )
     }
 
@@ -251,7 +257,9 @@ class BoardPhone(
         checked()
         capture.checkCurrent(verified ?: throw StaleFrame())
         val pkg = resolve(app) ?: return false
-        if (!inFront() && !Miui.backgroundStartAllowed(context)) return false
+        // With the screen check on, the start is tried anyway (Android lets an app whose accessibility service is on
+        // start activities from the background) and [shows] says whether it came up.
+        if (!inFront() && !Miui.backgroundStartAllowed(context) && ai.manina.agent.probe.ScreenProbe.source == null) return false
         // CLEAR_TASK: the app opens on its first page, as plans assume, not where it was left (Settings came back
         // scrolled down, "我的设备" wasn't there and the run handed back; Redmi Note 11, Android 12).
         // A start Android refuses (no such activity, not exported) tries the app's next launcher entry.
@@ -262,6 +270,25 @@ class BoardPhone(
             } catch (e: android.content.ActivityNotFoundException) {
             } catch (e: SecurityException) {
             }
+        }
+        return false
+    }
+
+    /** The app in front as Android reports it (screen check, else usage access), or null. */
+    private fun frontPackage(): String? = ai.manina.agent.probe.ScreenProbe.read { it.foreground() } ?: ForegroundApp.current(context)
+
+    private fun homePackage(): String? = context.packageManager.resolveActivity(
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+
+    override suspend fun shows(app: String): Boolean? {
+        // The screen check (GitHub build), else usage access where the person allowed it; neither: the pixel check.
+        val probe = ai.manina.agent.probe.ScreenProbe.source != null
+        if (!probe && !ForegroundApp.granted(context)) return null
+        val pkg = resolve(app) ?: return null
+        fun front() = if (probe) ai.manina.agent.probe.ScreenProbe.read { it.foreground() } else ForegroundApp.current(context)
+        repeat(SHOWS_TRIES) {
+            if (front() == pkg) { delay(SHOWS_SETTLE_MS); return true }
+            delay(SHOWS_POLL_MS)
         }
         return false
     }
@@ -295,6 +322,13 @@ class BoardPhone(
     }
 
     override suspend fun reset() { runCatching { current().reset() } }
+
+    private companion object {
+        // An app comes to the front within ~1 s on our test phones; 3 s covers a slow cold start before the pixel check.
+        const val SHOWS_TRIES = 20
+        const val SHOWS_POLL_MS = 150L
+        const val SHOWS_SETTLE_MS = 600L // its first page draws after the window is in front
+    }
 }
 
 /**

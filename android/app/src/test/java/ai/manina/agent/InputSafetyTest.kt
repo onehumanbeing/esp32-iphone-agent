@@ -728,6 +728,11 @@ class InputSafetyTest {
         assertEquals(listOf("key", "frame"), calls)
         home(false, false, false, true)
         assertEquals(listOf("key", "launch"), calls)
+        // Home pressed on the Home screen (nothing changes, background starts blocked): Android says Home is in front
+        calls.clear()
+        ai.manina.agent.run.goHome(false, { calls += "key"; true }, { calls += "frame"; false }, { false },
+            { calls += "launch" }, atHome = { calls += "home"; true })
+        assertEquals(listOf("key", "frame", "home"), calls)
         for (stale in listOf(true, false)) {
             val error = runCatching { home(false, true, false, stale, stale) }.exceptionOrNull()
             assertTrue(error is BoardError && error.uncertain)

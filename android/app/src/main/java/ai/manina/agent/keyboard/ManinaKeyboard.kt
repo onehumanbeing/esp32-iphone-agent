@@ -60,7 +60,10 @@ class ManinaKeyboard(private val context: Context) {
                 if (picked()) return true
                 val s = shot()
                 val lines = if (KeyboardPicker.current.value == null) emptyList() else words(s)
-                fun one(set: Set<String>) = lines.filter { matches(it.text, set) }.singleOrNull()
+                // Two rows can match (another build's Manina keyboard is on too): the one named exactly wins.
+                fun one(set: Set<String>) = lines.filter { matches(it.text, set) }.let { hits ->
+                    hits.singleOrNull() ?: hits.filter { norm(it.text) in set }.singleOrNull()
+                }
                 val target = when {
                     tapped -> if (confirmed) null else lines.filter { norm(it.text) in CONFIRM }.singleOrNull()
                     else -> one(names) ?: if (unfolded) null else one(MORE)
@@ -104,8 +107,15 @@ class ManinaKeyboard(private val context: Context) {
         val session = KeyboardBridge.open(context, previous)
         try {
             val since = SystemClock.elapsedRealtime()
-            if (was != me) {
+            // The screen check on (Android 11+): Android switches to the keyboard directly, no list to tap.
+            if (was != me && ai.manina.agent.probe.ScreenProbe.read { it.switchKeyboard(me) } == true && waitFor(SWITCH_MS) { current() == me }) {
+                android.util.Log.i("Manina", "keyboard: switched by the screen check")
+            } else if (was != me) {
                 withContext(Dispatchers.Main) { KeyboardPicker.open(context) }
+                // The see-through screen never came (a Xiaomi phone blocks it from the background until the person
+                // allows pop-ups): no list to wait 8 s for; the board types instead.
+                if (!waitFor(PICKER_MS) { KeyboardPicker.current.value != null })
+                    return Outcome.Skipped("the keyboard list didn't open", putBack(previous, ui))
                 if (!ui.pick(labels()) { current() == me }) return Outcome.Skipped("the Manina keyboard was not picked in the keyboard list", putBack(previous, ui))
                 if (!waitFor(SWITCH_MS) { current() == me })
                     return Outcome.Skipped("Android did not switch to the Manina keyboard", putBack(previous, ui))
@@ -136,7 +146,8 @@ class ManinaKeyboard(private val context: Context) {
 
     private fun labels(): Set<String> {
         val loaded = imm.enabledInputMethodList.firstOrNull { it.id == me }?.loadLabel(context.packageManager)?.toString()
-        return setOfNotNull(loaded, "Manina keyboard", "Manina 键盘").map(::norm).filter { it.isNotEmpty() }.toSet()
+        // The names it may show under are only a fallback: with them, another build's keyboard matched too.
+        return (if (loaded.isNullOrBlank()) setOf("Manina keyboard", "Manina 键盘") else setOf(loaded)).map(::norm).filter { it.isNotEmpty() }.toSet()
     }
 
     /** The field the keyboard attached to after [since]: an app's own field, not Manina's screen. */
@@ -151,6 +162,9 @@ class ManinaKeyboard(private val context: Context) {
         if (current() != me) return true
         withContext(Dispatchers.Main) { KeyboardBridge.giveBack(previous) }
         if (waitFor(SWITCH_MS) { current() != me }) return true
+        val back = previous?.takeIf { p -> imm.enabledInputMethodList.any { it.id == p } }
+        if (back != null && ai.manina.agent.probe.ScreenProbe.read { it.switchKeyboard(back) } == true &&
+            waitFor(SWITCH_MS) { current() != me }) return true
         // Android never started the keyboard on the field (MIUI keeps password fields to its own), so it can't switch
         // itself: pick the person's keyboard in the list instead.
         val names = labelsOf(previous)
@@ -186,6 +200,8 @@ class ManinaKeyboard(private val context: Context) {
         const val LIST_FIRST_MS = 350L
         const val LIST_POLL_MS = 250L
         const val SWITCH_MS = 3_000L
+        /** The see-through screen shows within ~0.3 s on our test phones; 2 s before taking it as blocked. */
+        const val PICKER_MS = 2_000L
         const val FIELD_FIRST_MS = 1_000L
         const val FIELD_MS = 3_000L
     }
