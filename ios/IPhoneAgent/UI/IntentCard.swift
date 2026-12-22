@@ -92,7 +92,7 @@ struct IntentCard: View {
         var parts: [String] = []
         if let minutes = draft.minutes, minutes > 0 { parts.append(String(localized: "About \(minutes) min")) }
         if draft.readOnly == true { parts.append(String(localized: "read only")) }
-        if app.settings.provider == .handsyTrial && !Trial.shared.keyed { parts.append(String(localized: "free line: up to 60 min")) }
+        if app.settings.provider == .handsyTrial && !Trial.shared.keyed { parts.append(String(localized: "free line: up to 4 h")) }
         parts.append(String(localized: "I leave this app while I work"))
         return parts.joined(separator: " · ")
     }
