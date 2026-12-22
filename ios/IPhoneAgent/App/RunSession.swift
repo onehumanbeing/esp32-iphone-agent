@@ -705,7 +705,7 @@ extension AppModel {
         return await withCheckedContinuation { helpWait = $0 }
     }
 
-    /// The ask again at 2, 10 and 30 minutes, and on the free line 10 minutes before its 60-minute end (#1395).
+    /// The ask again at 2, 10 and 30 minutes, and on the free line 10 minutes before its lease ends (#1395).
     /// `keyIdle`: a Manina AI key run, which the gateway closes after this long without a model call: warned 2 minutes
     /// before (about 58 minutes into the wait), and no reminder after it, when the run is closed anyway.
     nonisolated static func reminders(title: String, body: String, leaseEnds: Date?, keyIdle: TimeInterval? = nil,
@@ -722,7 +722,7 @@ extension AppModel {
             let warn = left - 600
             if warn > 0 {
                 out.append((warn, String(localized: "Free run ends in 10 minutes"),
-                            String(localized: "It's waiting for you: \(body) A free run stops after 60 minutes; Continue goes on after that.")))
+                            String(localized: "It's waiting for you: \(body) A free run stops at its time limit; Continue goes on after that.")))
             }
         }
         return out.sorted { $0.after < $1.after }
