@@ -241,6 +241,21 @@ func (c *Conn) size() (float64, float64, error) {
 	return 0, 0, errors.New("screen size unknown (no video yet): take a screenshot first")
 }
 
+const airplayCalibratePrewakeSettle = 350 * time.Millisecond
+
+// prewakeAirPlayPointer sends an initial BLE mouse home and brief settle before Calibrate
+// when using AirPlay. After idle periods, keyboard shortcuts or external app launches do not
+// send BLE HID mouse reports, leaving AssistiveTouch auto-hidden until woken.
+func (s *Server) prewakeAirPlayPointer(ctx context.Context, c *Conn) error {
+	if c.android() {
+		return nil
+	}
+	if _, err := c.Send(ctx, "home"); err != nil {
+		return err
+	}
+	return sleepCtx(ctx, airplayCalibratePrewakeSettle)
+}
+
 func (s *Server) calibrate(ctx context.Context, c *Conn) Response {
 	if err := s.videoState(ctx, c); err != nil {
 		return fail(err)
@@ -252,14 +267,20 @@ func (s *Server) calibrate(ctx context.Context, c *Conn) Response {
 	if _, pen := c.pen(); pen {
 		return ok(map[string]any{"pen": true, "message": "the Android pen lands where it points: nothing to calibrate"})
 	}
+	if err := s.prewakeAirPlayPointer(ctx, c); err != nil {
+		return fail(err)
+	}
 	previous, started := p.Snapshot(), time.Now()
 	if err := p.Calibrate(ctx); err != nil {
 		return fail(whyNotFound(c, started, err))
 	}
 	out := map[string]any{"span": map[string]int{"w": p.Span.W, "h": p.Span.H}}
 	switch e, found, err := p.Verify(ctx, 0.5, 0.62); {
-	case err == nil && found && e > pointer.RejectAbove: // wrong (the app's #96); the previous one may still be good
+	case found && (err != nil || e > pointer.RejectAbove): // wrong (the app's #96); the previous one may still be good
 		p.Restore(previous)
+		if err != nil {
+			return fail(err)
+		}
 		return fail(fmt.Errorf("calibration rejected: its check point missed by %.1f%% (over %.0f%%), so the previous "+
 			"calibration was kept; run esp32agent calibrate again", e*100, pointer.RejectAbove*100))
 	case err == nil && found:
@@ -315,6 +336,9 @@ func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
 		if why := p.Stale(); why != "" {
 			if verr := s.videoState(ctx, c); verr == nil {
 				p.Log("pointer: calibrating: " + why)
+				if err := s.prewakeAirPlayPointer(ctx, c); err != nil {
+					return err
+				}
 				started := time.Now()
 				if err := p.Calibrate(ctx); err != nil {
 					return whyNotFound(c, started, err)
