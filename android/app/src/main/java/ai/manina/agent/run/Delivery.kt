@@ -178,6 +178,7 @@ internal class Delivery(
     }
     override suspend fun home() { send(Action("home")) { device.home(); true } }
     override suspend fun back() { send(Action("back")) { device.back(); true } }
+    override suspend fun key(name: String) { send(Action("key", text = name)) { device.key(name); true } }
     suspend fun enter(text: String, context: String) {
         // Text the board can't type (Chinese, emoji) with the Manina keyboard off: say where to turn it on, which
         // types it exactly, rather than only "enter it yourself".

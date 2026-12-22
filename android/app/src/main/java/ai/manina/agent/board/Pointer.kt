@@ -98,7 +98,7 @@ class MousePointer(
     override val name = "mouse"
 
     override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) {
-        goTo(x, y)
+        aim(x, y)
         try {
             board.ok(HidCommands.CLICK)
         } catch (e: Exception) {
@@ -108,7 +108,7 @@ class MousePointer(
     }
 
     override suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int) {
-        val before = goTo(x1, y1)
+        val before = aim(x1, y1)
         val dx = x2 - x1
         val dy = y2 - y1
         try {
@@ -149,6 +149,20 @@ class MousePointer(
             releaseAfterFailure(board)
             throw e
         }
+    }
+
+    /**
+     * [goTo], once more from a moved pointer when the arrow wasn't found: Android hides an idle arrow, and one already in
+     * the corner gives no new frame there, so the first look can miss it (on our test phone a run stopped on "the
+     * pointer can't be seen" over a plain white page). Nothing is clicked until the arrow is seen at the target.
+     */
+    private suspend fun aim(x: Double, y: Double): List<CursorFinder.Tip> = try {
+        goTo(x, y)
+    } catch (e: PointerUnseen) {
+        Log.i("Manina", "mouse: arrow not seen; moving it and aiming again")
+        board.ok(HidCommands.move(WAKE, WAKE, FIX_PACE))
+        kotlinx.coroutines.delay(250)
+        goTo(x, y)
     }
 
     /**
@@ -237,6 +251,8 @@ class MousePointer(
         const val FIX_PACE = 2
         /** Units of the one small move made when the arrow isn't found. */
         const val NUDGE = 20
+        /** The move that wakes a hidden arrow before the second aim (MousePointer.aim). */
+        const val WAKE = 60
     }
 }
 

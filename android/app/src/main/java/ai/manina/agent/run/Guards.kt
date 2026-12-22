@@ -108,12 +108,14 @@ object PingPong {
 }
 
 /**
- * Rounds that repeat the last move and leave the screen unchanged. After [LIMIT] repeats in a row the run asks for
- * help: a replan that keeps choosing the same move would otherwise go on to the step limit.
+ * Rounds that repeat the last move and leave the screen unchanged. After [LIMIT] repeats in a row the model is told,
+ * after [LIMIT] more the run asks for help: a replan that keeps choosing the same move would otherwise go on to the step limit.
  */
 class NoProgress {
     companion object {
         const val LIMIT = 4
+        /** What the model is told the first time ([RunLoop]); the person is asked the second. */
+        const val NOTE = "The same action changed nothing $LIMIT times in a row. If the screen already shows what the task asked for, answer DONE; otherwise do something different."
         const val REASON = "the screen did not change after the same action repeated. Check that the pointer shows on the phone and the board is connected"
     }
 

@@ -19,6 +19,7 @@ import ai.manina.agent.capture.Shot
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import androidx.core.net.toUri
 import android.content.pm.PackageManager
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,8 @@ interface Phone {
     suspend fun tap(s: Shot, x: Double, y: Double, what: String)
     suspend fun swipe(s: Shot, direction: String)
     suspend fun back()
+    /** A key the model asked for: only "enter" (submit a search or a form). */
+    suspend fun key(name: String) { throw CheckAction("Tap the on-screen button instead of a key.") }
     suspend fun home()
     suspend fun type(text: String)
     /** A tap in Android's keyboard list, shown over Manina's own see-through screen; only the board's phone has one. */
@@ -93,8 +96,25 @@ fun roleApps(context: Context, launcher: Map<String, String>): Map<String, Strin
             if (Build.VERSION.SDK_INT >= 33) pm.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0))
             else @Suppress("DEPRECATION") pm.queryIntentActivities(query, 0)
         }.getOrDefault(emptyList())
-        list.map { it.activityInfo.packageName }.distinct().filter { it in launcher }.singleOrNull()?.let { role to it }
+        val found = list.map { it.activityInfo.packageName }.distinct().filter { it in launcher }
+        (found.singleOrNull() ?: defaultFor(context, role)?.takeIf { it in found })?.let { role to it }
     }.toMap()
+}
+
+/**
+ * The app the phone opens by default for [role] when several have it: for the browser the one web links open in. On
+ * our test phone two browsers had the role, so "Browser" (or "Safari", the model's iPhone name) named no app and the
+ * run stopped on "open the app".
+ */
+private fun defaultFor(context: Context, role: String): String? {
+    val intent = if (role == Intent.CATEGORY_APP_BROWSER) Intent(Intent.ACTION_VIEW, "https://example.com".toUri())
+        .addCategory(Intent.CATEGORY_BROWSABLE) else Intent(Intent.ACTION_MAIN).addCategory(role)
+    val pm = context.packageManager
+    val info = runCatching {
+        if (Build.VERSION.SDK_INT >= 33) pm.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+        else @Suppress("DEPRECATION") pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+    }.getOrNull() ?: return null
+    return info.activityInfo?.packageName?.takeIf { it != "android" }
 }
 
 internal suspend fun goHome(
@@ -222,6 +242,8 @@ class BoardPhone(
     }
 
     override suspend fun back() = send(verified ?: throw StaleFrame()) { it.back() }
+
+    override suspend fun key(name: String) = send(verified ?: throw StaleFrame()) { it.key(name) }
 
     override suspend fun home() {
         val prior = verified ?: throw StaleFrame()
@@ -359,6 +381,7 @@ class GuidePhone(
     override suspend fun tap(s: Shot, x: Double, y: Double, what: String) = ask("tap", what)
     override suspend fun swipe(s: Shot, direction: String) = ask("swipe", direction)
     override suspend fun back() = ask("back")
+    override suspend fun key(name: String) = ask("key", name)
     override suspend fun home() = ask("home")
     override suspend fun type(text: String) = ask("type", text)
     override suspend fun open(app: String): Boolean { ask("open", app); return true }

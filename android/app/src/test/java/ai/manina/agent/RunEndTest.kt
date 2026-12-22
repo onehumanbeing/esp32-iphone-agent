@@ -163,6 +163,9 @@ class RunEndTest {
         assertNull(matchInstalled("Calculator", installed)) // no role: not guessed
         assertNull(matchInstalled("Calculator", installed, mapOf("android.intent.category.APP_CALCULATOR" to "org.example.gone")))
         assertEquals("org.example.notes", matchInstalled("Pebble", installed, roles))
+        // the iPhone's browser named on Android: the phone's default browser
+        val web = mapOf("org.example.web" to "浏览器", "org.example.other" to "Chrome")
+        assertEquals("org.example.web", matchInstalled("Safari", web, mapOf("android.intent.category.APP_BROWSER" to "org.example.web")))
     }
 
     /** An app that never holds still (a feed playing videos): opened, not handed to the person. */

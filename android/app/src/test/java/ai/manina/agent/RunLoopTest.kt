@@ -31,10 +31,43 @@ class RunLoopTest {
         override suspend fun swipe(s: Shot, direction: String) { did += "swipe $direction" }
         override suspend fun back() { did += "back" }
         override suspend fun home() { did += "home" }
+        override suspend fun key(name: String) { did += "key $name" }
         override suspend fun type(text: String) { did += "type $text" }
         override suspend fun open(app: String): Boolean { did += "open $app"; return true }
         override fun isInstalled(app: String) = false
         override suspend fun reset() { did += "reset" }
+    }
+
+    /** The model's KEY (Return after typing a search): the board's Enter, and the run goes on (was: invalid_answer). */
+    @Test fun aReturnKeyIsPressed() = runTest {
+        val phone = FakePhone()
+        val brain = FakeBrain(mutableListOf(
+            """{"op":"KEY","op_prob":0.75,"step":"step 1","step_text":"Submit","key":"return","combo":"return"}""",
+            """{"op":"KEY","op_prob":0.75,"step":"step 1","step_text":"Submit","key":"f5"}""",
+            """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+        ))
+        val loop = RunLoop(brain, phone, "Search", steps = "Submit")
+        assertEquals("done", loop.run().status)
+        assertEquals(listOf("key enter"), phone.did) // f5: the model is told to tap the button, nothing pressed
+        assertTrue(loop.history.any { "\"key\": \"enter\"" in it })
+    }
+
+    /** A step the model isn't sure of: nothing is tapped, the model looks again, and the run goes on (was: asks the person). */
+    @Test fun anUnsureStepGoesBackToTheModel() = runTest {
+        val phone = FakePhone()
+        val unsure = """{"op":"TAP","op_prob":0.4,"step":"step 1","step_text":"Clear the search","point":{"x":270,"y":480},"present_prob":0.9}"""
+        val brain = FakeBrain(mutableListOf(
+            unsure,
+            """{"op":"TAP","op_prob":0.9,"step":"step 1","step_text":"Clear the search","point":{"x":270,"y":480},"present_prob":0.9}""",
+            """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+        ))
+        val loop = RunLoop(brain, phone, "Search", steps = "Clear the search")
+        assertEquals("done", loop.run().status)
+        assertEquals(1, phone.did.count { it.startsWith("tap") })
+        assertTrue(loop.history.any { "too unsure" in it })
+        // unsure every time: the person is asked at the third
+        val stuck = RunLoop(FakeBrain(MutableList(3) { unsure }), FakePhone(), "Search", steps = "Clear the search").run()
+        assertEquals("needs", stuck.status)
     }
 
     private class FakeBrain(val answers: MutableList<String>, val plan: () -> String = { "1. 打开设置\n2. 点WLAN" }) : Brain {
@@ -116,11 +149,23 @@ class RunLoopTest {
     @Test fun lostReplansOnceThenNeeds() = runTest {
         val lost = """{"op":"TAP","op_prob":0.9,"step":"other","step_text":"?"}"""
         var plans = 0
-        // The first plan works; replans come back empty, so being lost ends as "needs" (unattended).
-        val brain = FakeBrain(mutableListOf(lost), plan = { if (plans++ == 0) "1. a" else "" })
+        // The first plan works; replans come back empty, so being lost goes back to the model and, the 3rd time, ends
+        // as "needs" (unattended).
+        val brain = FakeBrain(MutableList(3) { lost }, plan = { if (plans++ == 0) "1. a" else "" })
         val s = RunLoop(brain, FakePhone(), "x").run()
         assertEquals("needs", s.status)
-        assertEquals(listOf("plan", "replan", "replan"), brain.asks)
+        assertEquals("plan", brain.asks.first())
+        assertTrue(brain.asks.drop(1).all { it == "replan" })
+    }
+
+    /** Lost on one screen with replans that keep coming: the model is told, the person asked, no loop to the step limit. */
+    @Test fun lostOnOneScreenDoesNotReplanForever() = runTest {
+        val lost = """{"op":"TAP","op_prob":0.9,"step":"other","step_text":"?"}"""
+        val brain = FakeBrain(MutableList(20) { lost }, plan = { "1. a" })
+        val s = RunLoop(brain, FakePhone(), "x").run()
+        assertEquals("needs", s.status)
+        assertTrue(brain.asks.size <= 4)
+        assertTrue(brain.answers.size >= 15)
     }
 
     /** A phone whose launches the screen never shows (the launch was dropped), as the board's phone checks them. */
@@ -222,7 +267,7 @@ class RunLoopTest {
 
     @Test fun takeOverThenSkipCarriesOn() = runTest {
         val lost = """{"op":"TAP","op_prob":0.9,"step":"other","step_text":"?"}"""
-        val brain = FakeBrain(mutableListOf(lost, """{"op":"DONE","op_prob":0.9,"step":"done"}"""), plan = { "" })
+        val brain = FakeBrain(mutableListOf(lost, lost, lost, """{"op":"DONE","op_prob":0.9,"step":"done"}"""), plan = { "" })
         val phone = FakePhone()
         val c = Control(mutableListOf("takeover", "skip"))
         val s = RunLoop(brain, phone, "x", control = c).run()
