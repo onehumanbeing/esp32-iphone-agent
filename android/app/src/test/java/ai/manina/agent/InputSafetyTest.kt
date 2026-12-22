@@ -256,14 +256,17 @@ class InputSafetyTest {
         assertEquals("ok", CommandReply.await(kotlinx.coroutines.CompletableDeferred(0), reply))
     }
 
-    @Test fun unverifiedOpenCannotFinish() = runTest {
+    /** An open whose screen changed but couldn't be confirmed: the model is told and judges the next screen (iOS). */
+    @Test fun unverifiedOpenGoesBackToTheModel() = runTest {
         val panel = object : Panel() {
             override val checksLaunch = true
             override fun isInstalled(app: String) = true
             override suspend fun shot() = frame().also { if (++shots > 1) it.gray.fill(100, 1200, 1250) }
         }
         val planner = Planner { if (it == 1) tap.copy(op = "OPEN", stepText = "Open Pebble") else done }
-        assertEquals("needs", RunLoop(planner, panel, "Pebble", steps = "Open Pebble").run().status)
+        val loop = RunLoop(planner, panel, "Pebble", steps = "Open Pebble")
+        loop.run()
+        assertEquals(2, planner.histories.size) // asked again on the screen after the open
     }
 
     @Test fun sameControlWithVisibleProgress() = runTest {
@@ -303,10 +306,11 @@ class InputSafetyTest {
         }
         val planner = Planner { tap }
         val state = RunLoop(planner, panel, "Tile").run()
-        // the third moved frame asks the person (unattended: a help stop), not an error read as the model's
+        // looked at again twice, then tapped through the moving screen (still refused here: the fake always moves) and
+        // the model told; past ai.manina.agent.run.BackToModel.MOVING_ASK_AFTER the person (unattended: a help stop), never an error
         assertEquals("needs", state.status)
         assertEquals(RunLoop.WHY.getValue("moving"), state.message)
-        assertEquals(3, planner.histories.size)
+        assertEquals(ai.manina.agent.run.BackToModel.MOVING_ASK_AFTER + 1, planner.histories.size)
         assertEquals(0, panel.taps)
     }
 
@@ -377,10 +381,10 @@ class InputSafetyTest {
             }
             val planner = Planner { tap }
             val loop = RunLoop(planner, panel, "Tile", control = resume)
+            // no frame after the tap: the model is told and looks again; the same refusal the 3rd time asks the person
             assertEquals("needs", loop.run().status)
-            assertEquals(1, panel.taps)
-            assertEquals(1, planner.histories.size)
-            assertTrue(loop.history.single().endsWith("unknown"))
+            assertTrue(panel.taps in 1..ai.manina.agent.run.BackToModel.ASK_AFTER)
+            assertTrue(loop.history.first().endsWith("unknown"))
         }
     }
 
@@ -584,7 +588,8 @@ class InputSafetyTest {
             val proposal = parser.toActResult(parser.parseStep(line, confirmed)!!, 320, 640)
             val brain = Planner { if (it == 1) proposal else done }
             val state = RunLoop(brain, device, "Draw line").run()
-            assertEquals(confirmed && absolute, state.status == "done")
+            // nothing drawn unless both hold; a refused stroke goes back to the model (here it then says done)
+            if (confirmed && absolute) assertEquals("done", state.status)
             assertEquals(if (confirmed && absolute) 1 else 0, moves.size)
             assertEquals(0, device.taps)
         }
@@ -667,18 +672,21 @@ class InputSafetyTest {
         assertTrue(safety.overlay(listOf(anchor.copy(text = "Dual apps"), anchor.copy(text = "Just once"))))
     }
 
-    @Test fun missingLaunchCannotFallThroughToIconOrHome() = runTest {
+    /** A refused start: Home and the icon (not here), the model told; the 3rd failed open asks the person (iOS openStuckAfter). */
+    @Test fun refusedLaunchesGoHomeThenAsk() = runTest {
         val actions = mutableListOf<String>()
         val device = object : Panel() {
             override suspend fun open(app: String): Boolean { actions += app; return false }
-            override suspend fun home() = error("Unexpected home")
+            var homes = 0
+            override suspend fun home() { homes++ }
         }
         val brain = Planner { tap.copy(op = "OPEN", stepText = "Open Opal", argument = "Opal") }
         val loop = RunLoop(brain, device, "Open Opal", steps = "Open Opal")
         assertEquals("needs", loop.run().status)
-        assertEquals(listOf("Opal"), actions)
+        assertEquals(List(ai.manina.agent.run.BackToModel.ASK_AFTER) { "Opal" }, actions)
+        assertEquals(ai.manina.agent.run.BackToModel.ASK_AFTER - 1, device.homes)
         assertEquals(0, device.taps)
-        assertTrue(loop.history.single().contains("blocked"))
+        assertTrue(loop.history.any { "find the Opal icon" in it })
     }
 
     @Test fun explicitTapRemainsATapOnALaunchStep() = runTest {

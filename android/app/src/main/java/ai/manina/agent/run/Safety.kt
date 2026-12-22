@@ -50,8 +50,16 @@ internal object Safety {
 
     fun safeQuery(text: String, context: String): Boolean =
         text.length in 1..200 && text.isNotBlank() && text.all { it.isLetterOrDigit() || it in " -." } &&
-            !sensitive.containsMatchIn(context) && !privateText(text) &&
+            !sensitive(text, context) &&
             (!context.contains(text, ignoreCase = true) || context.contains(text))
+
+    /**
+     * Text never typed for the person: near a password, code or card, or a run of 4+ digits the task itself doesn't
+     * have (one the run made up). "search for 2048" may type 2048, as with the Manina keyboard ([keyboardText]).
+     */
+    fun sensitive(text: String, context: String): Boolean =
+        sensitive.containsMatchIn(context) || sensitive.containsMatchIn(text) ||
+            !Regex("""\d(?:[ -]?\d){3,}""").findAll(text).all { context.contains(it.value) }
 
     fun field(s: Shot, lines: List<TextLine>, tap: Pair<Double, Double>): TextLine? {
         if (overlay(lines) || lines.any { sensitive.containsMatchIn(it.text) }) return null
@@ -76,8 +84,33 @@ internal object Safety {
         if (overlay(lines) || lines.any { sensitive.containsMatchIn(it.text) }) return false
         val row = inField(field, lines).singleOrNull { abs(it.cy - field.cy) <= field.height } ?: return false
         if (abs(row.left - field.left) > field.height) return false
-        return row.text == text && lines.none { it !== row && it.cy > s.height * .62 && it.text.contains(text, true) }
+        return row.text == text && !composing(text, row, s, lines)
     }
+
+    /**
+     * A keyboard still holding [text] as unfinished input (letters taken as pinyin): its bar low on the screen repeats
+     * the letters with Chinese candidates beside them. A results list repeating the text ("Battery saving" under a
+     * search for "battery") is what a search shows, not a sign it wasn't typed (it refused every Settings search on
+     * our test phone).
+     */
+    /** [composing] for the text typed into [field]: a keyboard still holds it. */
+    fun held(field: TextLine, text: String, s: Shot, lines: List<TextLine>): Boolean =
+        composing(text, inField(field, lines).singleOrNull { abs(it.cy - field.cy) <= field.height }, s, lines)
+
+    /** A password, code or card named on the screen. */
+    fun secretWords(text: String) = sensitive.containsMatchIn(text)
+
+    fun composing(text: String, row: TextLine?, s: Shot, lines: List<TextLine>): Boolean {
+        fun letters(t: String) = t.lowercase().filter { it.isLetterOrDigit() }
+        val key = letters(text)
+        if (key.isEmpty()) return false
+        return lines.any { echo ->
+            echo !== row && echo.cy > s.height * .62 && letters(echo.text) == key &&
+                lines.any { it !== echo && CJK.containsMatchIn(it.text) && abs(it.cy - echo.cy) <= 2 * maxOf(it.height, echo.height) }
+        }
+    }
+
+    private val CJK = Regex("""[㐀-鿿]""")
 
     /**
      * The lines that can be a field's text. For a field found by its caret ([caretLine]): not an icon left of it read

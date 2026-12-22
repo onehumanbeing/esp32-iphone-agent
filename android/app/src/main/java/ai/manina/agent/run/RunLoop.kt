@@ -117,6 +117,8 @@ class RunLoop(
         const val TYPE_MANUAL = "Check the field and enter the text yourself."
         const val TYPE_HELP = "type the text"
         const val OPEN_HELP = "open the app"
+        /** A step refused because the screen kept moving even when tapped through (BackToModel.MOVING_AFTER). */
+        const val MOVED = "The screen kept changing under the last looks, so nothing was done."
         /** Help reasons, in English (run.json, history); ui shows them localized (AppViewModel.helpText). */
         val WHY = mapOf(
             "home" to "go to the Home Screen", "wait" to "wait for the phone", "unsure" to "Manina isn't sure about this step",
@@ -258,14 +260,24 @@ class RunLoop(
 
     /** One step; null when the board dropped and came back (the step is asked again on a fresh frame). */
     internal suspend fun tryStep(n: Int): Boolean? = try {
-        step(n).also { staleFrames = 0 }
+        (if (staleFrames >= BackToModel.MOVING_AFTER) kotlinx.coroutines.withContext(MovingScreen.element) { step(n) } else step(n))
+            .also { staleFrames = 0 }
     } catch (e: StaleFrame) {
-        // The screen moved under every check three times in a row (an animation, a game): the person does the step,
-        // rather than the run ending as if the model had failed.
-        if (stale()) { staleFrames = 0; handBack("moving", allowReplan = false) } else null
+        // The screen moved under the checks: looked at again; from the MOVING_AFTER-th time in a row the step taps
+        // through it (MovingScreen: iOS never refuses a tap on a moving screen); still moving, the model is told, and
+        // only past MOVING_ASK_AFTER the person does the step.
+        settled = null; cur = null
+        when {
+            ++staleFrames > BackToModel.MOVING_ASK_AFTER -> { staleFrames = 0; handBack("moving", allowReplan = false) }
+            staleFrames > BackToModel.MOVING_AFTER -> refused(n, MOVED, counted = false)
+            else -> null
+        }
     } catch (e: ai.manina.agent.board.PointerUnseen) {
-        // The mouse arrow isn't visible here (a game or a video hides it): nothing was clicked; the person does the step.
-        handBack("pointer", allowReplan = false)
+        // The mouse arrow isn't visible here (a game or a video hides it): nothing was clicked; the model is told.
+        refused(n, WHY.getValue("pointer"))
+    } catch (e: CheckAction) {
+        if (e.person) throw e
+        refused(n, e.message.orEmpty())
     } catch (e: RepeatedTap) {
         blocked(RepeatGuard.reason("tap"))
         handBack(NoProgress.REASON)
@@ -286,15 +298,28 @@ class RunLoop(
 
     private var unobserved: Action? = null
     private var staleFrames = 0
+    /** Each refusal's count in this run (BackToModel.ASK_AFTER). */
+    private val refusals = mutableMapOf<String, Int>()
 
-    /** A frame moved under a check; true once that happened three times in a row (the screen keeps changing). */
-    private fun stale(): Boolean {
-        settled = null
-        cur = null
-        // A typing step whose screen keeps moving can't be checked: the person looks (a help stop, the board is fine).
-        // An open was already seen on screen (replayOpen), so its app moving or turning is the app, not a doubt.
-        if (action?.action == "type") throw CheckAction("Check the last action.")
-        return ++staleFrames > 2
+    /**
+     * A step the app couldn't do ([message]): the model reads what failed and picks the next action on a new look
+     * (BackToModel). The same refusal the ASK_AFTER-th time in the run: the person is asked, after one replan.
+     */
+    private suspend fun refused(n: Int, message: String, counted: Boolean = true): Boolean {
+        phone.finish()
+        settled = null; cur = null; action = null; last = null
+        val times = if (counted) (refusals[message] ?: 0) + 1 else 0
+        if (counted) refusals[message] = times
+        android.util.Log.i("Manina", "step $n refused ($times): $message")
+        if (times >= BackToModel.ASK_AFTER) {
+            refusals.remove(message)
+            cur = try { look() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            return handBack(message)
+        }
+        val note = BackToModel.note(message)
+        blocked(note)
+        addStep(Step(n, "", message, value = note, action = "check"))
+        return true
     }
 
     /**
@@ -340,7 +365,7 @@ class RunLoop(
         } catch (e: BoardError) {
             recover(e)
         } catch (e: StaleFrame) {
-            stale()
+            settled = null; cur = null
         }
     }
 
@@ -435,7 +460,7 @@ class RunLoop(
         } catch (e: ApiError) {
             android.util.Log.w("Manina", "planner ${ask.kind}: ${e.status} ${e.kind} ${e.code} ${e.detail.take(200)}") // else an empty plan says nothing
             // Out for today, or no balance for the planner: carry on with what we have, ask no more this run.
-            if (e.kind == "limit" || e.kind == "topup" || e.kind == "rate_day") auto = false
+            if (e.kind == "limit" || e.kind == "topup" || e.kind == "billing" || e.kind == "rate_day") auto = false
             if (brain.nativePlan && e.kind == "input") throw e
             if (e.kind == "signin" || e.kind == "content" || e.kind == ai.manina.agent.trial.TrialWire.KIND) throw e // free line: final
             ""
@@ -496,7 +521,7 @@ class RunLoop(
         currentCoroutineContext().ensureActive()
         phone.checkReady()
         brain.act(goalText(), s.base64, actPlan(), historyText(history), state.id).also {
-            if (it.op == "MANUAL") throw CheckAction("Perform this step yourself.")
+            if (it.op == "MANUAL") throw CheckAction("Perform this step yourself.", person = true) // the model's own ask
         }
     }
 
@@ -782,7 +807,8 @@ class RunLoop(
             // The app the run opened last, opened again: a screen that stays as it was is that app in front on its
             // first page. Any other app's launch the screen never shows was dropped, and goes to the person.
             val stayed = BooleanArray(1).takeIf { lastOpen.isNotBlank() && phone.appKey(v) == phone.appKey(lastOpen) }
-            if (!replayOpen(v, s, stayed)) return handBack(OPEN_HELP, allowReplan = false)
+            if (v.isBlank()) throw CheckAction(OPEN_HELP) // no app named: the model names one
+            if (!replayOpen(v, s, stayed)) return openFailed(v, value)
             value(v)
             record(Action("open", app = v))
             if (stayed?.get(0) == true) return checkOpened(v, res, s, value)
@@ -811,13 +837,52 @@ class RunLoop(
      */
     internal suspend fun replayOpen(app: String, before: Shot, stayed: BooleanArray? = null): Boolean {
         if (app.isBlank() || app.length > 160 || !phone.open(app)) return false
-        if (phone.checksLaunch && !launched(before, stayed)) {
+        if (phone.checksLaunch && !shownOrUnsure(before, stayed)) {
             // Nothing showed: the start was dropped (Android can drop an app start from the background) or never came.
             // The app's icon on this screen is tapped by its name once, as the person would, and the screen looked at again.
-            if (!openByIcon(app) || !launched(before, null)) throw CheckAction(OPEN_HELP)
+            val at = openByIcon(app) ?: return false
+            if (!shownOrUnsure(at, null)) return false
             iconOpens++
         }
         lastOpen = app
+        return true
+    }
+
+    /** [launched], with a screen that changed but couldn't be confirmed as the app taken as shown: the model looks next. */
+    private suspend fun shownOrUnsure(before: Shot, stayed: BooleanArray?): Boolean = try {
+        launched(before, stayed)
+    } catch (e: CheckAction) {
+        if (e.message != OPEN_HELP || phone.selfInFront()) throw e
+        history += "The app's screen couldn't be confirmed after the open; look at the screen."
+        true
+    }
+
+    /** Opens that failed in this run (iOS AgentLoop.openStuckAfter): the person is asked at BackToModel.ASK_AFTER. */
+    private var failedOpens = 0
+
+    /**
+     * An open the phone refused or never showed (a Xiaomi phone blocks app starts from the background until the person
+     * allows it): Home with the board's key and the app's icon there, as the person would; not there, the model is
+     * told to find it (another Home page, the app drawer, search). Only the ASK_AFTER-th failed open asks the person.
+     */
+    private suspend fun openFailed(app: String, value: (String) -> Unit): Boolean {
+        val label = phone.label(app) ?: app
+        if (++failedOpens >= BackToModel.ASK_AFTER) { failedOpens = 0; return handBack(OPEN_HELP, allowReplan = false) }
+        try { phone.home() } catch (e: CancellationException) { throw e } catch (e: StaleFrame) { } catch (e: CheckAction) { }
+        delay(SETTLE_MS)
+        val at = try { openByIcon(app) } catch (e: CancellationException) { throw e } catch (e: StaleFrame) { null }
+        if (at != null && (try { shownOrUnsure(at, null) } catch (e: CheckAction) { false })) {
+            iconOpens++
+            lastOpen = app
+            value(app)
+            record(Action("open", app = app))
+            return true
+        }
+        history += "Opening $label by its name didn't work: the phone didn't start it. Home is in front now: find the " +
+            "$label icon (another Home page, the app drawer or the Home search) and tap it."
+        android.util.Log.i("Manina", "open $label failed ($failedOpens); the model looks for its icon")
+        value(app)
+        record(Action("home"))
         return true
     }
 
@@ -825,16 +890,16 @@ class RunLoop(
     internal var iconOpens = 0
         private set
 
-    /** The app's label on the current screen (a Home screen, a folder) tapped once; false when it isn't there. */
-    private suspend fun openByIcon(app: String): Boolean {
+    /** The app's label on the current screen (a Home screen, a folder) tapped once: the frame it was tapped on, or null when it isn't there. */
+    private suspend fun openByIcon(app: String): Shot? {
         val s = look()
-        if (phone.selfInFront()) return false
-        val label = phone.label(app) ?: return false
+        if (phone.selfInFront()) return null
+        val label = phone.label(app) ?: return null
         val at = ai.manina.agent.ocr.TapText.find(label, phone.words(s), s.width, s.height) as? ai.manina.agent.ocr.TapText.Found.At
-            ?: return false
+            ?: return null
         history += "The launch of $label didn't show; tapped its icon on the screen."
         tap(s, at.x, at.y, label)
-        return true
+        return s
     }
 
     /**
