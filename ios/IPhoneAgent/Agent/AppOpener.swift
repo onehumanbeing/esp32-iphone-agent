@@ -140,8 +140,14 @@ enum OpenRetry {
     }
 
     /// `home`, false when it could not leave the app in front.
-    private func goHome() async throws -> Bool {
-        do { try await home() } catch is StuckInApp { return false }
+    private func goHome(startedInAgent: Bool = false) async throws -> Bool {
+        do { try await home() } catch is StuckInApp {
+            // On our test phone the gesture check sometimes failed after this app had already left
+            // the foreground. Require a new frame with the Home Screen's Search pill before sending keys.
+            guard startedInAgent, !ownAppInFront(), let readBoxes, let frame = await freshAfter?(0) else { return false }
+            let (lines, size) = await readBoxes(frame)
+            return !ownAppInFront() && SearchPill.label(lines, size: size) != nil
+        }
         return true
     }
 
@@ -197,13 +203,14 @@ enum OpenRetry {
         // nothing up in this open. 2026-11-17: a "Search button first" kept across runs since one miss on 11-13 meant
         // cmd+space was never sent again, and the log said it had failed each time.
         var button = false
+        let startedInAgent = ownAppInFront()
         let started = clock()
         func overBudget() -> Bool { clock() - started > Self.budget }
         // what the last try ended on: every failure said "Spotlight stayed up" before, also when it never came up
         var failure = OpenResult.notUp
         for attempt in 0..<Self.tries {
             if attempt > 0, overBudget() { return failure }
-            guard try await goHome() else {
+            guard try await goHome(startedInAgent: startedInAgent) else {
                 log("open \(name): Home did not leave the app in front; not typing cmd+space over it")
                 return .stuckInApp
             }
