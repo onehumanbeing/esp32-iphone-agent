@@ -45,6 +45,11 @@ enum Actions {
         return r.contains("hold") || r.contains("long")
     }
 
+    /// "path X1 Y1 … flick" / "swipe X1 Y1 X2 Y2 flick": lift at the end without resting, keeping momentum.
+    static func flicked(_ rest: String) -> Bool {
+        rest.lowercased().contains("flick")
+    }
+
     /// One DO line, e.g. "tap 152 362" -> {"action": "tap", "x": 152, "y": 362}.
     static func parseCommand(_ line: String) throws -> JObject {
         let (head, rest) = partition(line.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -91,7 +96,9 @@ enum Actions {
             }
             let points = stride(from: 0, to: numbers.count, by: 2).prefix(20)
                 .map { JValue.arr([.int(numbers[$0]), .int(numbers[$0 + 1])]) }
-            return ["action": .str(name), "points": .arr(Array(points))]
+            var action: JObject = ["action": .str(name), "points": .arr(Array(points))]
+            if Self.flicked(rest) { action["flick"] = .bool(true) }
+            return action
         }
         guard numbers.count == keys.count else {
             throw ParseError(message: "\(name) needs \(keys.count) numbers: \(line.prefix(100))")
@@ -101,6 +108,7 @@ enum Actions {
         if name == "tap" && rest.lowercased().contains("precise") { action["precise"] = .bool(true) }
         if name == "tap", Self.twice(rest) { action["count"] = .int(2) }
         if name == "tap" || name == "swipe", Self.held(rest) { action["hold"] = .bool(true) }
+        if name == "swipe", !Self.held(rest), Self.flicked(rest) { action["flick"] = .bool(true) }
         return action
     }
 
