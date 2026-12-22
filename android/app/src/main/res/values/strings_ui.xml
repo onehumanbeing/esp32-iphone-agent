@@ -125,6 +125,11 @@
     <string name="update">Update</string>
     <string name="fw_banner_outdated">Board firmware %1$s is out of date</string>
     <string name="fw_banner_needs_app">New board firmware needs the latest app</string>
+    <string name="app_update_available">A new version of Manina AI is available</string>
+    <string name="app_update_available_version">Manina AI %1$s is available</string>
+    <string name="app_update_downloading">Downloading the update…</string>
+    <string name="app_update_ready">The update is ready</string>
+    <string name="app_update_restart">Restart</string>
     <string name="last_run_options">Last run options</string>
     <string name="s_share_debug_log">Share debug log</string>
     <string name="beta">Beta</string>

@@ -21,6 +21,8 @@ class App : Application() {
     val board by lazy { BoardLink(this) }
     /** Board firmware updates (Settings › Board): app-wide so an update outlives the page. */
     val firmware by lazy { ai.manina.agent.board.FirmwareUpdater(this) }
+    /** A newer app (Home's banner): Google Play in-app updates on the play build, GitHub releases on oss. */
+    val updates by lazy { ai.manina.agent.update.StoreUpdates.create(this, scope) }
     /** The person's runs; [runs] is the demo's own store while demo mode is on (MockRunner), so the two never mix. */
     val realRuns by lazy { RunStore(filesDir) }
     private val demoRuns by lazy { RunStore(ai.manina.agent.mock.MockRunner.root(cacheDir)) }
