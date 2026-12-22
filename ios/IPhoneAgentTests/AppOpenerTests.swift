@@ -145,6 +145,49 @@ import XCTest
         XCTAssertTrue(OpenRetry.failed.contains(result.rawValue))
     }
 
+    func testLateHomeScreenOnTheFirstOrSecondGestureCheckCanOpenNotes() async throws {
+        for retry in [false, true] {
+            var sent: [String] = []
+            var phone = opener(retry ? [home, home, spotlight, app] : [home, spotlight, app]) { sent.append($0) }
+            var foreground = true
+            phone.ownAppInFront = { foreground }
+            phone.home = {
+                let first = foreground
+                foreground = false
+                if !first || !retry { throw AppOpener.StuckInApp() }
+            }
+            if retry {
+                phone.glance = { [home] in home }
+                phone.searchButton = { sent.append("search"); return true }
+            }
+            phone.freshAfter = { [home] _ in home }
+            phone.readBoxes = { [home] frame in
+                XCTAssertEqual(frame, home)
+                return ([("Search", [435, 1645, 565, 1690])], CGSize(width: 1000, height: 2000))
+            }
+            let result = try await phone.open("Notes")
+            XCTAssertEqual(result, .opened)
+            XCTAssertEqual(sent, ["key cmd+space"] + (retry ? ["search"] : []) +
+                           ["key cmd+a", "key backspace", "type Notes", "key enter"])
+        }
+    }
+
+    func testStuckHomeNeedsFreshEvidenceBeforeSendingAnyKeys() async throws {
+        for (start, end, fresh, x) in [(true, false, false, 500), (true, true, true, 500),
+                                        (false, false, true, 500), (true, false, true, 180)] {
+            var sent: [String] = []
+            var phone = opener([home, spotlight, app]) { sent.append($0) }
+            var foreground = start
+            phone.ownAppInFront = { foreground }
+            phone.home = { foreground = end; throw AppOpener.StuckInApp() }
+            phone.freshAfter = { [home] _ in fresh ? home : nil }
+            phone.readBoxes = { _ in ([("Search", [x - 65, 1645, x + 65, 1690])], CGSize(width: 1000, height: 2000)) }
+            let result = try await phone.open("Notes")
+            XCTAssertEqual(result, .stuckInApp)
+            XCTAssertTrue(sent.isEmpty)
+        }
+    }
+
     /// Spotlight never came up on either try: not_up, with its own words (it read "Spotlight stayed up" before).
     func testSpotlightThatNeverCameUpSaysSo() async throws {
         var sent: [String] = []
