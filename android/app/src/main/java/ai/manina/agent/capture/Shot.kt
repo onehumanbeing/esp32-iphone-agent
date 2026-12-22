@@ -38,9 +38,14 @@ class Shot(
         if (gray.size != THUMB_W * THUMB_H || gray.size != other.gray.size) return changed(gray, other.gray)
         val cx = x * (THUMB_W - 1) / 1000
         val cy = y * (THUMB_H - 1) / 1000
+        // The thumbnail is THUMB_W x THUMB_H whatever the frame's shape, so on a landscape frame one cell is wide and
+        // flat. The window around the point is the same size on the screen either way (about 5 portrait cells, ~60 px
+        // on a 1080-wide phone): counted in cells it was 4x too wide in landscape and took in what moves beside a
+        // button (a game's backdrop), refusing the tap.
+        val (rx, ry) = targetWindow(frameW, frameH)
         var moved = 0
-        for (j in maxOf(0, cy - 5)..minOf(THUMB_H - 1, cy + 5)) {
-            for (i in maxOf(0, cx - 5)..minOf(THUMB_W - 1, cx + 5)) {
+        for (j in maxOf(0, cy - ry)..minOf(THUMB_H - 1, cy + ry)) {
+            for (i in maxOf(0, cx - rx)..minOf(THUMB_W - 1, cx + rx)) {
                 // Only the verified mouse approach can obscure the target with its arrow.
                 if (mouseScale != null) {
                     val dx = ((i + 0.5) / THUMB_W - x / 1000.0) * frameW
@@ -55,6 +60,13 @@ class Shot(
     }
 
     companion object {
+        /** Half the window [targetChanged] compares, in thumbnail cells per axis: ~5 portrait cells on the screen either way. */
+        internal fun targetWindow(frameW: Int, frameH: Int): Pair<Int, Int> {
+            if (frameW <= 0 || frameH <= 0) return 5 to 5
+            val half = 5.0 * minOf(frameW, frameH) / THUMB_W // screen pixels
+            return maxOf(1, Math.round(half * THUMB_W / frameW).toInt()) to maxOf(1, Math.round(half * THUMB_H / frameH).toInt())
+        }
+
         /** The model is evaluated on 540-wide JPEGs; more only adds upload time. */
         const val UPLOAD_MAX_WIDTH = 540
         const val THUMB_W = 90

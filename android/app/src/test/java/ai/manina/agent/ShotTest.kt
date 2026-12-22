@@ -25,6 +25,24 @@ class ShotTest {
         assertTrue(Shot.changed(a, ByteArray(10)))
     }
 
+    /** A landscape frame (a game): what moves beside a button isn't the button. Was: the window was 4x too wide there. */
+    @Test fun aTargetOnALandscapeFrameIgnoresWhatMovesBesideIt() {
+        fun land(g: ByteArray) = Shot("img", 540, 243, 2400, 1080, 1, g, ByteArray(0))
+        val before = ByteArray(n) { 100 }
+        val x = 948; val y = 925 // the middle of a 247 x 162 px button at the bottom right, per mille
+        val cx = x * (Shot.THUMB_W - 1) / 1000
+        val cy = y * (Shot.THUMB_H - 1) / 1000
+        // bands moving 107-133 px left and right of the point (beside the button), every row
+        val beside = before.copyOf().also { for (j in 0 until Shot.THUMB_H) for (d in listOf(-5, -4, 4, 5)) it[j * Shot.THUMB_W + (cx + d).coerceIn(0, Shot.THUMB_W - 1)] = 0 }
+        assertFalse(land(before).targetChanged(land(beside), x, y))
+        // the button itself changed: still a change
+        val under = before.copyOf().also { for (j in cy - 3..cy + 3) for (i in cx - 1..cx + 1) it[j * Shot.THUMB_W + i] = 0 }
+        assertTrue(land(before).targetChanged(land(under), x, y))
+        // portrait 1080 x 2400: the window stays 5 cells each way
+        assertEquals(5 to 5, Shot.targetWindow(1080, 2400))
+        assertEquals(2 to 11, Shot.targetWindow(2400, 1080))
+    }
+
     @Test fun black() {
         assertTrue(Shot.allBlack(ByteArray(n)))
         val bars = ByteArray(n).also { for (i in 0 until Shot.THUMB_W * 5) it[i] = 0xff.toByte() } // white status bar
