@@ -51,7 +51,7 @@ import UIKit
         var queue = [home, spotlight, app, home, spotlight, app, home, spotlight, app]
         var shown = ""
         return AppOpener(home: { log("home") }, key: { k in log("key \(k)") }, type: { t in shown = t; log("type \(t)") },
-                         look: { queue.isEmpty ? nil : queue.removeFirst() }, read: { _ in lines(shown) },
+                         look: { queue.isEmpty ? nil : queue.removeFirst() }, read: { [home] in $0 == home ? [] : lines(shown) },
                          same: { $0 == $1 }, pause: { _ in }, language: language,
                          paste: paste ? { t in shown = t; log("paste \(t)"); return true } : nil)
     }
@@ -63,11 +63,16 @@ import UIKit
         XCTAssertEqual(sent, ["paste メモ", "home", "key cmd+space", "key cmd+a", "key backspace", "key cmd+v", "key enter"])
     }
 
-    func testWithoutTheClipboardAKanaNameGoesBackToTheModel() async throws {
+    func testOnlyKnownKanaNamesHaveATypeableFallback() async throws {
         var sent: [String] = []
         let result = try await opener(language: "ja", paste: false, lines: { [$0] }) { sent.append($0) }.open("メモ")
         XCTAssertEqual(result, .notFound)
-        XCTAssertEqual(sent.filter { $0.hasPrefix("type") }, [], "メモ never went in as \"memo\"")
+        XCTAssertEqual(sent.filter { $0.hasPrefix("type") }, ["type Notes"])
+        XCTAssertFalse(sent.contains("key enter"))
+        sent.removeAll()
+        let unknown = try await opener(language: "ja", paste: false, lines: { [$0] }) { sent.append($0) }.open("テストアプリ")
+        XCTAssertEqual(unknown, .notFound)
+        XCTAssertTrue(sent.isEmpty)
     }
 
     func testHanIsPastedOffAChineseIPhoneOnly() async throws {
