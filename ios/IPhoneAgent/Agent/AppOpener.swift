@@ -546,15 +546,17 @@ enum OpenRetry {
     static let suggestionHeaders: Set<String> = Set(["Siri Suggestions", "Siri 建议", "Siri建议", "Siri 建議", "Siri建議",
                                                      "Siriからの提案", "Siri 제안", "Siri-Vorschläge",
                                                      "Suggestions de Siri"].map(Scripts.fold))
+    static let appHeaders = Set(["App", "Apps", "Applications", "アプリ"].map(Scripts.fold))
     /// Looks (0.6 s apart) while Siri Suggestions are still on the picture after the name was typed.
     static let suggestionLooks = 5
 
-    /// The lines are Spotlight before its results: the Siri Suggestions header (over the icon grid) and no Top Hit.
+    /// The Siri Suggestions grid can precede the results. Once App or Top Hit appears, the results are in.
     /// Not the field: Spotlight brings back the last query, so the field already read "Reminders" over the grid
     /// (2026-11-27, phone-side capture), and the grid's Reminders spot was a web suggestion once the results came.
     static func suggesting(_ lines: [String]) -> Bool {
         let folded = lines.map(Scripts.fold)
-        return folded.contains { suggestionHeaders.contains($0) } && !folded.contains { topHitHeaders.contains($0) }
+        return folded.contains { suggestionHeaders.contains($0) }
+            && !folded.contains { topHitHeaders.contains($0) || appHeaders.contains($0) }
     }
 
     /// The app's first row is under the Top Hit header: Return opens the app (never a field, a web suggestion,
@@ -595,7 +597,7 @@ enum OpenRetry {
             boxed.filter { $0.box[0] <= margin && $0.box[3] <= line.box[1] }.max { $0.box[3] < $1.box[3] }?.text
         }
         let topHit = boxed.first { topHitHeaders.contains(Scripts.fold($0.text)) }
-        return boxed.compactMap { line -> (at: CGPoint, web: Bool, header: String?)? in
+        let rows = boxed.compactMap { line -> (at: CGPoint, web: Bool, header: String?)? in
             guard isLabel(line.text) else { return nil }
             let p = CGPoint(x: Double(line.box[0] + line.box[2]) / 2 / size.width, y: Double(line.box[1] + line.box[3]) / 2 / size.height)
             let over = header(line)
@@ -606,9 +608,14 @@ enum OpenRetry {
             }
             // under Settings: the app's page in Settings, not the app (left out: never tapped, never "not installed")
             if let over, settingsHeaders.contains(Scripts.fold(over)), line.box[0] > margin { return nil }
-            return (0.06...0.95).contains(p.y) && (0...1).contains(p.x)
-                ? (p, over.map { webHeaders.contains(Scripts.fold($0)) } ?? false, over) : nil
+            let search = over.map(Scripts.fold).map { webHeaders.contains($0) || suggestionHeaders.contains($0) } ?? false
+            return (0.06...0.95).contains(p.y) && (0...1).contains(p.x) ? (p, search, over) : nil
         }.sorted { $0.at.y < $1.at.y }
+        // On our Japanese test phone, Siri offered a web search for Files above the ファイル row under App.
+        // Only a matching Top Hit can take precedence over an explicit app result.
+        if isTopHit(rows) { return rows }
+        let apps = rows.filter { row in row.header.map { appHeaders.contains(Scripts.fold($0)) } ?? false }
+        return apps.isEmpty ? rows : apps
     }
 
     /// Lines that show `name` (folded).

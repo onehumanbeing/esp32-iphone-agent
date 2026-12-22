@@ -263,6 +263,33 @@ import XCTest
         XCTAssertTrue(AppOpener.resultSpots(web, labels: labels, size: size).isEmpty)
     }
 
+    func testAppSectionBeatsAnEarlierSiriSearchWithTheSameName() async throws {
+        let boxes: [(text: String, box: [Int])] = [
+            ("Siriからの提案", [25, 150, 380, 190]), ("Files", [160, 380, 260, 420]),
+            ("App", [25, 500, 125, 540]), ("ファイル", [260, 660, 440, 700]),
+            ("設定", [25, 840, 130, 880]), ("Files", [140, 1190, 240, 1230])
+        ]
+        var sent: [String] = [], taps: [CGPoint] = []
+        var ja = opener([home, spotlight, app], lines: boxes.map(\.text), homeLines: [],
+                        appLines: ["ブラウズ", "最近使った項目"]) { sent.append($0) }
+        ja.language = "ja"
+        ja.readBoxes = { _ in (boxes, CGSize(width: 1000, height: 2000)) }
+        ja.tapAt = { taps.append($0) }
+        let result = try await ja.open("ファイル")
+        XCTAssertEqual(result, .opened)
+        XCTAssertTrue(sent.contains("type Files"))
+        XCTAssertFalse(sent.contains("key enter"))
+        XCTAssertEqual(taps, [CGPoint(x: 0.35, y: 0.34)])
+    }
+
+    func testSiriSearchWithoutAnAppRowIsNotTapped() {
+        let size = CGSize(width: 1000, height: 2000)
+        let siri = [("Siri Suggestions", [25, 150, 380, 190]), ("Files", [160, 380, 260, 420])]
+        XCTAssertTrue(AppOpener.resultSpots(siri, labels: ["Files"], size: size).isEmpty)
+        let apps = [("Apps", [25, 500, 125, 540]), ("Files", [260, 660, 440, 700])]
+        XCTAssertEqual(AppOpener.resultSpots(siri + apps, labels: ["Files"], size: size), [CGPoint(x: 0.35, y: 0.34)])
+    }
+
     func testAQueryAndAPartialTitleDoNotOpenAnything() async throws {
         var sent: [String] = []
         var ja = opener([home, spotlight], lines: ["Notes", "Notes for Friday"], homeLines: []) { sent.append($0) }
