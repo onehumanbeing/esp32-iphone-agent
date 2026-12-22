@@ -26,6 +26,7 @@ import java.util.Locale
  * person's side (reason: region_blocked, key_invalid, no_credit) and the model takes every step of this run.
  */
 suspend fun brainFor(app: App, notice: (String) -> Unit = {}): Brain {
+    ai.manina.agent.board.Boards.simBrain?.let { return it } // instrumentation tests only (board/Board.kt)
     val settings = ModelSettings.of(app.store)
     if (settings.provider == Provider.Manina) return freeBrain(app)
     val cfg = settings.config()

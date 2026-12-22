@@ -303,7 +303,9 @@ class InputSafetyTest {
         }
         val planner = Planner { tap }
         val state = RunLoop(planner, panel, "Tile").run()
-        assertEquals("error", state.status)
+        // the third moved frame asks the person (unattended: a help stop), not an error read as the model's
+        assertEquals("needs", state.status)
+        assertEquals(RunLoop.WHY.getValue("moving"), state.message)
         assertEquals(3, planner.histories.size)
         assertEquals(0, panel.taps)
     }

@@ -12,7 +12,24 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+                <!-- the calculator role, so a run finds it by "Calculator" whatever its label (SimRunTest.calculatorRoleByAnotherName) -->
+                <category android:name="android.intent.category.APP_CALCULATOR" />
             </intent-filter>
         </activity>
+        <!-- A landscape game that never holds still (SimGame), to open and tap like a real one. -->
+        <activity
+            android:name="ai.manina.agent.sim.SimGame"
+            android:exported="true"
+            android:label="@string/sim_game"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:taskAffinity="ai.manina.agent.sim.game">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Sets the calculator's launcher entry aside while a game test runs (only this APK may change its components). -->
+        <receiver android:name="ai.manina.agent.sim.SimGame$Only" android:exported="true" />
     </application>
 </manifest>

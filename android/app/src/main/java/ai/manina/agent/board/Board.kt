@@ -33,6 +33,11 @@ object Boards {
     @VisibleForTesting
     @Volatile
     var sim: Board? = null
+
+    /** Instrumentation tests only: a scripted model a run asks instead of the configured one. Null in the app. */
+    @VisibleForTesting
+    @Volatile
+    var simBrain: ai.manina.agent.run.Brain? = null
 }
 
 /** From writing the clipboard to Ctrl+V (was 150 ms). Delivery checks the field after a paste. */

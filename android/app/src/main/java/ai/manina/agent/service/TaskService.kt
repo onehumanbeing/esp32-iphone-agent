@@ -288,11 +288,12 @@ class TaskService : Service() {
             val s = loop?.state ?: TaskBus.run.value?.takeIf { it.status == "running" } ?: RunState(java.util.UUID.randomUUID().toString(), goal)
             final = if (e is CancellationException) s.copy(status = "stopped", message = "stopped")
             else if (e is BoardError) s.copy(status = "board", message = e.message.orEmpty())
-            else s.copy(status = "error", message = e.message ?: e.toString())
+            else if (e is ai.manina.agent.api.ApiError) s.copy(status = "error", message = e.message.orEmpty(), error = e)
+            else s.copy(status = "error", message = e.message ?: e.toString(), fault = ai.manina.agent.trial.TrialWire.faultOf(e))
         } finally {
             withContext(NonCancellable) { withTimeoutOrNull(1500) { phone?.reset() } } // let go of every key and button
             final = final?.let { if (cause.isNotEmpty() && it.status == "stopped") it.copy(status = cause) else it }
-            app.trial.end(final?.status, final?.steps?.size ?: 0, final?.message) // Manina AI Free: the run's lease back, with why it ended
+            app.trial.end(final?.status, final?.steps?.size ?: 0, final?.message, final?.fault.orEmpty(), final?.error?.kind) // Manina AI Free: the run's lease back, with why it ended
             val ended = loop
             // saved and learned from before the UI hears it ended, so it reloads the intent with what was learned
             final?.let { finished(it) }

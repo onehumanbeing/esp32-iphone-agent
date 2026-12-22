@@ -37,6 +37,8 @@ data class RunState(
     val steps: List<Step> = emptyList(),
     val message: String = "",
     val error: ApiError? = null,
+    /** For error: what failed when it wasn't the API (TrialWire.faultOf: pointer, stale_frame, ...); "" otherwise. */
+    val fault: String = "",
     /** While running: why Manina waits for the person ("" = it doesn't), whether they hold the phone, paused. */
     val help: String = "",
     val takingOver: Boolean = false,

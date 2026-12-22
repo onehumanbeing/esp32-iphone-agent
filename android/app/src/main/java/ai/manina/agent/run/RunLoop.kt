@@ -121,6 +121,8 @@ class RunLoop(
             "offscreen" to "what Manina wants to tap isn't on the screen", "lost" to "Manina is lost on this screen",
             "secure" to "this screen is hidden from screen sharing: do this step yourself, then continue",
             "blurred" to "the phone blurs this screen for screen sharing: do this step yourself, then continue",
+            "pointer" to "the pointer can't be seen on this screen: do this step yourself, then continue",
+            "moving" to "the screen keeps changing: do this step yourself, then continue",
         )
     }
 
@@ -173,8 +175,8 @@ class RunLoop(
     private fun actPlan() = if (recorder?.on == true) Record.forActor(plan) else plan
 
     private fun emit(s: RunState) { state = s; update(s) }
-    internal fun end(status: String, message: String, error: ApiError? = null) =
-        emit(state.copy(status = status, message = message, error = error, plan = plan))
+    internal fun end(status: String, message: String, error: ApiError? = null, fault: String = "") =
+        emit(state.copy(status = status, message = message, error = error, fault = fault, plan = plan))
 
     suspend fun run(): RunState = kotlinx.coroutines.withContext(RequestGuard(phone)) { execute() }
 
@@ -217,7 +219,8 @@ class RunLoop(
         } catch (e: ApiError) {
             end("error", e.message.orEmpty(), e)
         } catch (e: Exception) {
-            end("error", e.message ?: e.toString())
+            // not the model: the app's own fault, named so it isn't reported as a model error (TrialWire.runEnd)
+            end("error", e.message ?: e.toString(), fault = ai.manina.agent.trial.TrialWire.faultOf(e))
         } finally {
             phone.finish()
         }
@@ -251,8 +254,12 @@ class RunLoop(
     internal suspend fun tryStep(n: Int): Boolean? = try {
         step(n).also { staleFrames = 0 }
     } catch (e: StaleFrame) {
-        stale()
-        null
+        // The screen moved under every check three times in a row (an animation, a game): the person does the step,
+        // rather than the run ending as if the model had failed.
+        if (stale()) { staleFrames = 0; handBack("moving", allowReplan = false) } else null
+    } catch (e: ai.manina.agent.board.PointerUnseen) {
+        // The mouse arrow isn't visible here (a game or a video hides it): nothing was clicked; the person does the step.
+        handBack("pointer", allowReplan = false)
     } catch (e: RepeatedTap) {
         blocked(RepeatGuard.reason("tap"))
         handBack(NoProgress.REASON)
@@ -274,11 +281,12 @@ class RunLoop(
     private var unobserved: Action? = null
     private var staleFrames = 0
 
-    private fun stale() {
+    /** A frame moved under a check; true once that happened three times in a row (the screen keeps changing). */
+    private fun stale(): Boolean {
         settled = null
         cur = null
         if (action?.action in setOf("open", "type")) throw BoardError("Check the last action.", uncertain = true)
-        if (++staleFrames > 2) throw StaleFrame()
+        return ++staleFrames > 2
     }
 
     internal suspend fun recover(e: BoardError) {
@@ -790,10 +798,13 @@ class RunLoop(
             // its package, so a new screen that holds still is it; many apps show no title with their name (Calculator
             // and Clock on our MIUI test phone), so none is needed.
             for (sample in 1..4) {
-                if (!before.sameDisplay(current)) throw CheckAction(OPEN_HELP)
+                // The display turned (a game opening in landscape) with Manina out of the way: the app is in front.
+                if (!before.sameDisplay(current)) { if (!phone.selfInFront()) break; throw CheckAction(OPEN_HELP) }
                 val unmoved = Shot.similar(before.gray, current.gray)
                 val shown = !phone.selfInFront() && !unmoved && !Safety.overlay(phone.words(current))
                 if (shown && previous != null && Shot.similar(previous.gray, current.gray)) break
+                // A new screen on two looks running that never holds still (a feed playing videos, a game): it is the app.
+                if (shown && previous != null && sample == 4) break
                 // Relaunched on the page it showed (on our test phone: one frame of transition, then the same screen)
                 if (sample == 4 && stayed != null && unmoved && !phone.selfInFront() && !Safety.overlay(phone.words(current))) {
                     stayed[0] = true
@@ -804,6 +815,8 @@ class RunLoop(
                 delay(250)
                 current = try { phone.fresh(current) } catch (e: Exception) {
                     if (e is CancellationException) throw e
+                    // no newer frame: a still new screen that isn't Manina's is the app; anything else goes to the person
+                    if (shown) break
                     throw CheckAction(OPEN_HELP)
                 }
             }

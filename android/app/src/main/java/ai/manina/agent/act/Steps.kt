@@ -47,6 +47,33 @@ val KNOWN_APPS: List<List<String>> = listOf(
     listOf("com.google.android.gm", "Gmail"),
 )
 
+/**
+ * A phone's own apps by Android role (Intent.CATEGORY_APP_*), with the names a plan gives them in common languages:
+ * the role finds the phone's default app whatever its label (a calculator labelled in the phone's language, a
+ * maker's own gallery), where the known table above only knows some packages.
+ */
+val APP_ROLES: Map<String, List<String>> = mapOf(
+    "android.intent.category.APP_CALCULATOR" to listOf("Calculator", "Calculadora", "Calculatrice", "Rechner", "Calcolatrice",
+        "Kalkulator", "Hesap Makinesi", "Калькулятор", "计算器", "計算機", "電卓", "계산기"),
+    "android.intent.category.APP_GALLERY" to listOf("Gallery", "Photos", "Galería", "Galeria", "Fotos", "Galerie", "Foto",
+        "Галерея", "相册", "图库", "ギャラリー", "갤러리"),
+    "android.intent.category.APP_MESSAGING" to listOf("Messages", "Messaging", "SMS", "Mensajes", "Mensagens", "Nachrichten",
+        "Messaggi", "Pesan", "Сообщения", "短信", "信息", "メッセージ", "메시지"),
+    "android.intent.category.APP_CONTACTS" to listOf("Contacts", "Contactos", "Contatos", "Kontakte", "Contatti", "Kontak",
+        "Контакты", "联系人", "連絡先", "연락처"),
+    "android.intent.category.APP_BROWSER" to listOf("Browser", "Internet", "Navegador", "Navigateur", "浏览器"),
+    "android.intent.category.APP_EMAIL" to listOf("Email", "E-mail", "Correo", "邮件", "电子邮件"),
+    "android.intent.category.APP_MAPS" to listOf("Maps", "Mapas", "Cartes", "Karten", "Mappe", "地图"),
+    "android.intent.category.APP_MUSIC" to listOf("Music", "Música", "Musique", "Musik", "Musica", "音乐"),
+    "android.intent.category.APP_FILES" to listOf("Files", "My Files", "Archivos", "Arquivos", "Fichiers", "Dateien", "文件管理"),
+)
+
+/** The Android role ([APP_ROLES]) a name means, or null. */
+fun appRole(name: String): String? {
+    val wanted = cleanAppName(name).ifEmpty { return null }
+    return APP_ROLES.entries.firstOrNull { (_, names) -> names.any { cleanAppName(it) == wanted } }?.key
+}
+
 private val OPEN_PREFIX = Regex("""(?i)^(?:(?:打开|打開|启动|啟動|開啟)\s*|(?:open|launch)\s+)""")
 private val variants = mapOf(
     '啟' to '启',
@@ -103,9 +130,10 @@ private fun knownPackages(name: String): Pair<List<String>, List<String>> {
 }
 
 /**
- * Preserve literal names first. A leading English article is optional only for a unique exact match.
+ * Preserve literal names first. A leading English article is optional only for a unique exact match. [roles]: the
+ * phone's default app per role (Android role to package, see [APP_ROLES]), the last way a name is found.
  */
-fun matchInstalled(name: String, installed: Map<String, String>): String? {
+fun matchInstalled(name: String, installed: Map<String, String>, roles: Map<String, String> = emptyMap()): String? {
     val raw = name.trim().trim('「', '」', '"', '“', '”')
     if (raw.isBlank()) return null
     fun exact(text: String): List<String> {
@@ -115,8 +143,10 @@ fun matchInstalled(name: String, installed: Map<String, String>): String? {
         if (labels.isNotEmpty()) return labels.toList()
         fun keyOf(value: String) = cleanAppName(value).map { variants[it] ?: it }.joinToString("")
         val key = keyOf(text)
-        return (installed.filterValues { keyOf(it) == key }.keys +
+        val found = (installed.filterValues { keyOf(it) == key }.keys +
             knownPackages(key).first.filter { it in installed }).toList()
+        if (found.isNotEmpty()) return found
+        return listOfNotNull(appRole(text)?.let { roles[it] }?.takeIf { it in installed })
     }
     val direct = exact(raw)
     if (direct.isNotEmpty()) return direct.singleOrNull()

@@ -65,6 +65,19 @@ fun launcherApps(context: Context): Map<String, String> {
     return list.associate { it.activityInfo.packageName to it.loadLabel(pm).toString() }
 }
 
+/** The phone's default app per Android role ([ai.manina.agent.act.APP_ROLES]), among its launcher apps. */
+fun roleApps(context: Context, launcher: Map<String, String>): Map<String, String> {
+    val pm = context.packageManager
+    return ai.manina.agent.act.APP_ROLES.keys.mapNotNull { role ->
+        val query = Intent(Intent.ACTION_MAIN).addCategory(role)
+        val list = runCatching {
+            if (Build.VERSION.SDK_INT >= 33) pm.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0))
+            else @Suppress("DEPRECATION") pm.queryIntentActivities(query, 0)
+        }.getOrDefault(emptyList())
+        list.map { it.activityInfo.packageName }.distinct().filter { it in launcher }.singleOrNull()?.let { role to it }
+    }.toMap()
+}
+
 internal suspend fun goHome(
     foreground: Boolean,
     key: suspend () -> Boolean,
@@ -91,7 +104,8 @@ class BoardPhone(
     private val current: () -> Board = { initial },
 ) : Phone {
     private val apps: Map<String, String> by lazy { launcherApps(context) }
-    override fun appKey(app: String) = matchInstalled(app, apps) ?: app.lowercase()
+    private val roles: Map<String, String> by lazy { roleApps(context, apps) }
+    override fun appKey(app: String) = matchInstalled(app, apps, roles) ?: app.lowercase()
 
     private fun checked(): Board = current().also { (it as? BleBoard)?.checkInput?.invoke() }
 
@@ -124,9 +138,9 @@ class BoardPhone(
         val board = checked()
         if (s != null) {
             val now = capture.shot()
-            if (!s.sameDisplay(now) || !Shot.similar(s.gray, now.gray) ||
-                (point != null && s.targetChanged(now, point.first, point.second)) || !own && selfInFront()
-            ) throw StaleFrame()
+            // a tap: the control under it (Shot.targetChanged), not the whole screen, which a game never holds still
+            val moved = if (point != null) s.targetChanged(now, point.first, point.second) else !Shot.similar(s.gray, now.gray)
+            if (!s.sameDisplay(now) || moved || !own && selfInFront()) throw StaleFrame()
         }
         var pressed = false
         try {
@@ -201,7 +215,7 @@ class BoardPhone(
 
     override suspend fun type(text: String) = send(verified ?: throw StaleFrame()) { it.type(text) }
 
-    override fun isInstalled(app: String) = matchInstalled(app, apps) != null
+    override fun isInstalled(app: String) = matchInstalled(app, apps, roles) != null
     override val checksLaunch: Boolean get() = true
     override fun selfInFront() = inFront()
     override fun appIn(text: String) = appInText(text, apps)
@@ -209,7 +223,7 @@ class BoardPhone(
     override suspend fun open(app: String): Boolean {
         checked()
         capture.checkCurrent(verified ?: throw StaleFrame())
-        val pkg = matchInstalled(app, apps) ?: return false
+        val pkg = matchInstalled(app, apps, roles) ?: return false
         if (!inFront() && !Miui.backgroundStartAllowed(context)) return false
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         // CLEAR_TASK: the app opens on its first page, as plans assume, not where it was left (Settings came back
@@ -260,6 +274,7 @@ class GuidePhone(
     private val awaitNext: suspend () -> Unit,
 ) : Phone {
     private val apps: Map<String, String> by lazy { launcherApps(context) }
+    private val roles: Map<String, String> by lazy { roleApps(context, apps) }
 
     private suspend fun ask(kind: String, detail: String = "") {
         show(Instruction(kind, detail))
@@ -279,7 +294,7 @@ class GuidePhone(
     override suspend fun home() = ask("home")
     override suspend fun type(text: String) = ask("type", text)
     override suspend fun open(app: String): Boolean { ask("open", app); return true }
-    override fun isInstalled(app: String) = matchInstalled(app, apps) != null
+    override fun isInstalled(app: String) = matchInstalled(app, apps, roles) != null
     override fun appIn(text: String) = appInText(text, apps)
     override suspend fun reset() {}
 }
