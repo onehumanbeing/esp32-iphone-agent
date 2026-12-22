@@ -61,7 +61,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.ios == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45  # a push's iPhone job (UI tests) takes ~29 min on GitHub
     strategy:
       fail-fast: false
       matrix:
@@ -77,7 +77,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # TailscaleKit.xcframework is built from source (ios/scripts/tailscalekit.sh), never kept in git. GitHub
-      # caches the build by its key; on our own runner the script's ~/Library/Caches/tailscalekit stays between runs.
+      # caches the build by its key; on a self-hosted runner the script's ~/Library/Caches/tailscalekit stays between runs.
       - name: TailscaleKit cache key
         id: tailscalekit
         run: echo "key=$(scripts/tailscalekit.sh --key)" >> "$GITHUB_OUTPUT"
@@ -147,10 +147,29 @@ jobs:
     needs: changes
     if: needs.changes.outputs.firmware == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45  # ~9 min on GitHub; ~17 min on a self-hosted arm64 runner
+    env:
+      TAR_OPTIONS: --no-same-owner  # root in a self-hosted runner's container may not chown what tar extracts
     steps:
       - uses: actions/checkout@v5
       - uses: arduino/setup-arduino-cli@v2
+        if: github.server_url == 'https://github.com'
+      # On a self-hosted runner that action sends the runner's own token to GitHub's API and gets
+      # "Bad credentials": take the same CLI from its public release instead, checksum checked.
+      - name: Arduino CLI (not on GitHub)
+        if: github.server_url != 'https://github.com'
+        run: |
+          v=1.6.1
+          case "$(uname -m)" in
+            aarch64|arm64) arch=ARM64 sum=99d1399218d0ff6979356c922a90758829537ca69835dc0cd85244cf6bb985c6 ;;
+            *) arch=64bit sum=dfc19ec8da960ac5ab8b527a8964ce1ba9252b29bf025971c496efc3294f24c4 ;;
+          esac
+          f="arduino-cli_${v}_Linux_$arch.tar.gz"
+          curl -fsSL -o "/tmp/$f" "https://github.com/arduino/arduino-cli/releases/download/v$v/$f"
+          echo "$sum  /tmp/$f" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "/tmp/$f" -C "$HOME/.local/bin" arduino-cli
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: |
           arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core install esp32:esp32@3.3.12 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
@@ -167,15 +186,29 @@ jobs:
       - name: Build (absolute mouse)
         run: hardware/flash.sh --abs --build-only
       - name: Host tests (bplist, GOP buffer, CLI protocol, Bonjour TXT, …)
+        if: github.server_url == 'https://github.com'
         run: |
           sudo apt-get install -y libmbedtls-dev
           make -C hardware/tests test check-hid
+      # A self-hosted runner's Debian bookworm container has libmbedtls-dev 2.28; the tests need 3.x.
+      - name: Host tests (mbedtls 3 from source; not on GitHub)
+        if: github.server_url != 'https://github.com'
+        run: |
+          v=3.6.8
+          curl -fsSL -o /tmp/mbedtls.tar.bz2 "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-$v/mbedtls-$v.tar.bz2"
+          echo "bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b  /tmp/mbedtls.tar.bz2" | sha256sum -c -
+          tar -xjf /tmp/mbedtls.tar.bz2 -C /tmp
+          make -C "/tmp/mbedtls-$v" -j"$(nproc)" lib
+          make -C "/tmp/mbedtls-$v" install DESTDIR=/tmp/mbedtls
+          make -C hardware/tests test check-hid MBEDTLS=/tmp/mbedtls
 
   server:  # legacy v0.1.0 architecture, kept working
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      TAR_OPTIONS: --no-same-owner  # root in a self-hosted runner's container may not chown what tar extracts
     strategy:
       matrix:
         python: ["3.10", "3.12"]
@@ -184,9 +217,11 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      # uv, not setup-python: setup-python has no builds for an arm64 Debian runner (a self-hosted one)
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e ".[dev]"
+          activate-environment: true
+      - run: uv pip install -e ".[dev]"
       - run: ruff check .
       - run: pytest -q
