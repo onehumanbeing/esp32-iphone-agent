@@ -52,6 +52,24 @@ class RunLoopTest {
         assertTrue(loop.history.any { "\"key\": \"enter\"" in it })
     }
 
+    /** A step the model isn't sure of: nothing is tapped, the model looks again, and the run goes on (was: asks the person). */
+    @Test fun anUnsureStepGoesBackToTheModel() = runTest {
+        val phone = FakePhone()
+        val unsure = """{"op":"TAP","op_prob":0.4,"step":"step 1","step_text":"Clear the search","point":{"x":270,"y":480},"present_prob":0.9}"""
+        val brain = FakeBrain(mutableListOf(
+            unsure,
+            """{"op":"TAP","op_prob":0.9,"step":"step 1","step_text":"Clear the search","point":{"x":270,"y":480},"present_prob":0.9}""",
+            """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+        ))
+        val loop = RunLoop(brain, phone, "Search", steps = "Clear the search")
+        assertEquals("done", loop.run().status)
+        assertEquals(1, phone.did.count { it.startsWith("tap") })
+        assertTrue(loop.history.any { "too unsure" in it })
+        // unsure every time: the person is asked at the third
+        val stuck = RunLoop(FakeBrain(MutableList(3) { unsure }), FakePhone(), "Search", steps = "Clear the search").run()
+        assertEquals("needs", stuck.status)
+    }
+
     private class FakeBrain(val answers: MutableList<String>, val plan: () -> String = { "1. 打开设置\n2. 点WLAN" }) : Brain {
         val asks = mutableListOf<String>()
         override suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String { asks += ask.kind; return plan() }

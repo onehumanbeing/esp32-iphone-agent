@@ -95,8 +95,25 @@ fun roleApps(context: Context, launcher: Map<String, String>): Map<String, Strin
             if (Build.VERSION.SDK_INT >= 33) pm.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0))
             else @Suppress("DEPRECATION") pm.queryIntentActivities(query, 0)
         }.getOrDefault(emptyList())
-        list.map { it.activityInfo.packageName }.distinct().filter { it in launcher }.singleOrNull()?.let { role to it }
+        val found = list.map { it.activityInfo.packageName }.distinct().filter { it in launcher }
+        (found.singleOrNull() ?: defaultFor(context, role)?.takeIf { it in found })?.let { role to it }
     }.toMap()
+}
+
+/**
+ * The app the phone opens by default for [role] when several have it: for the browser the one web links open in. On
+ * our test phone two browsers had the role, so "Browser" (or "Safari", the model's iPhone name) named no app and the
+ * run stopped on "open the app".
+ */
+private fun defaultFor(context: Context, role: String): String? {
+    val intent = if (role == Intent.CATEGORY_APP_BROWSER) Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com"))
+        .addCategory(Intent.CATEGORY_BROWSABLE) else Intent(Intent.ACTION_MAIN).addCategory(role)
+    val pm = context.packageManager
+    val info = runCatching {
+        if (Build.VERSION.SDK_INT >= 33) pm.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
+        else @Suppress("DEPRECATION") pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+    }.getOrNull() ?: return null
+    return info.activityInfo?.packageName?.takeIf { it != "android" }
 }
 
 internal suspend fun goHome(

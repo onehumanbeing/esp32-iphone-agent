@@ -171,6 +171,7 @@ class RunLoop(
     private var moveChanged = true
     private var pingHeldAt: Int? = null
     private val noProgress = NoProgress()
+    private var noProgressTold = false
     private var seenLines = emptyList<String>()
     private var recorder: Recorder? = null
     /** The step going on's stopwatch (StepTiming.kt): stamped on its row with when it began. */
@@ -433,7 +434,7 @@ class RunLoop(
             emit(state.copy(help = reason, takingOver = takingOver))
             val answer = clock.waiting { control.help(reason, takingOver) }
             emit(state.copy(help = "", takingOver = false))
-            moves.clear(); pingHeldAt = null; noProgress.reset(); moveChanged = true // the person may have changed the screen
+            moves.clear(); pingHeldAt = null; noProgress.reset(); noProgressTold = false; moveChanged = true // the person may have changed the screen
             if (answer != "takeover") return answer
             runCatching { phone.reset() }
             takingOver = true
@@ -545,7 +546,13 @@ class RunLoop(
             prevStep = lastStep; prevChanged = changed
             moves += a; moveChanged = changed
             RateLimit.shown(lines, seenLines)?.let { seenLines = lines; return appLimit(it) }
-            if (noProgress.note(a, changed)) { seenLines = lines; return handBack(NoProgress.REASON) }
+            if (noProgress.note(a, changed)) {
+                // Told once, as iOS does: the screen may already show what the task wanted (a search's results under a
+                // search button tapped again). The person is asked when it happens again.
+                if (noProgressTold) { seenLines = lines; return handBack(NoProgress.REASON) }
+                noProgressTold = true
+                blocked(NoProgress.NOTE)
+            }
         }
         seenLines = lines
         if (plan.isEmpty()) {
@@ -607,7 +614,7 @@ class RunLoop(
         if (lastStepDone(d, res.text, plan, prevStep, prevChanged)) d = Decision("done")
         lastStep = res.text
         ocrKind = ""
-        val more = clock.actions { act(d, res, s) { st = st.copy(value = it) } }
+        val more = clock.actions { act(d, res, s, n) { st = st.copy(value = it) } }
         action?.let { a -> st = st.copy(action = a.action, x = a.x, y = a.y, value = st.value.ifEmpty { a.direction }) } ?: ocrKind.ifEmpty { null }?.let { st = st.copy(action = it) }
         if (!more && d.kind == "done") st = st.copy(action = "done") // not "" (shown as handed back)
         addStep(st)
@@ -722,7 +729,7 @@ class RunLoop(
     }
 
     /** Runs what /act chose. Returns false when the run ends here. */
-    private suspend fun act(decision: Decision, res: ActResult, s: Shot, value: (String) -> Unit): Boolean {
+    private suspend fun act(decision: Decision, res: ActResult, s: Shot, n: Int = 0, value: (String) -> Unit): Boolean {
         currentCoroutineContext().ensureActive()
         var d = decision
         val text = res.text
@@ -783,7 +790,9 @@ class RunLoop(
         if (d.kind == "handback" && d.reason == "home") {
             phone.home(); record(Action("home")); return true
         }
-        if (d.kind == "handback" && d.reason == "unsure") return handBack("unsure") // unattended: no guesses
+        // Not sure of a step: nothing is done and the model looks again with that said (iOS has no such gate and taps);
+        // the person is asked once it stays unsure [BackToModel.ASK_AFTER] times in the run.
+        if (d.kind == "handback" && d.reason == "unsure") return refused(n, "unsure")
         if (d.kind == "handback") return handBack(d.reason)
 
         if (d.kind == "type") {
