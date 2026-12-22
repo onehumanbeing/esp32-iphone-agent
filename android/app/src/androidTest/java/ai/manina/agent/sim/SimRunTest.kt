@@ -28,6 +28,7 @@ class SimRunTest {
         /** What a board run asks for (MainActivity.withPermissions): granted up front here; OnboardingTest taps the dialogs. */
         fun runPermissions(): Array<String> = buildList {
             if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_CONNECT); add(Manifest.permission.BLUETOOTH_SCAN) }
+            else add(Manifest.permission.ACCESS_FINE_LOCATION) // Bluetooth scans need location up to Android 11
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.toTypedArray()
     }
@@ -41,7 +42,7 @@ class SimRunTest {
         Sim.device.pressHome()
     }
 
-    private fun realRun(name: String, goal: String): Pair<RunState?, SimBoard> {
+    private fun realRun(name: String, goal: String, timeoutMs: Long = RUN_TIMEOUT_MS): Pair<RunState?, SimBoard> {
         Sim.onboarded()
         assumeTrue("no sandbox session on the device (run android/tools/simtest.sh)", Sim.signIn())
         val board = Sim.simBoard()
@@ -49,7 +50,7 @@ class SimRunTest {
         Sim.shot("$name-home")
         Sim.startFromHome(goal)
         Sim.acceptCapture()
-        val run = Sim.awaitRun(goal, RUN_TIMEOUT_MS)
+        val run = Sim.awaitRun(goal, timeoutMs)
         Sim.shot("$name-end")
         return run to board
     }
@@ -134,6 +135,60 @@ class SimRunTest {
     }
 
     /** The calculator role finds the phone's calculator by a name in another language (its label is "Calculator"). */
+    /** The screen turns twice mid-run (SimTurn): each turn must reach the run as new frames, not stale ones. */
+    @Test fun turnScripted() = turnRun(lateContent = false)
+
+    /**
+     * The same, with the capture's content size held at its size before the turn (as when that report of the turn
+     * never comes): the capture must still give frames of the turned screen.
+     */
+    @Test fun turnContentLate() = turnRun(lateContent = true)
+
+    private fun turnRun(lateContent: Boolean) {
+        val pkg = Sim.instrumentation.context.packageName
+        val calls = mutableListOf<String>()
+        var held = false
+        Boards.simBrain = object : ai.manina.agent.run.Brain {
+            override suspend fun plan(goal: String, image: String, runId: String, ask: ai.manina.agent.api.Ask) = "1. Open Turn Test\n2. Tap Turn\n3. Tap Next"
+            override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String): ai.manina.agent.act.ActResult {
+                val (w, h) = ai.manina.agent.model.jpegSize(image)
+                val finished = Sim.device.findObject(By.pkg(pkg).text("Finished"))
+                val button = Sim.device.findObject(By.pkg(pkg).clazz("android.widget.Button"))
+                if (lateContent && !held && button?.text == "Next" && w > h) { held = true; Sim.holdContentSize(h, w) }
+                val reply = when {
+                    finished != null -> """{"op":"DONE","op_prob":0.9,"step":"done","answer":"finished"}"""
+                    button != null -> {
+                        val b = button.visibleBounds
+                        "THINK: Manina - Tap ${button.text}\nDO: tap ${b.centerX() * 1000 / Sim.device.displayWidth} ${b.centerY() * 1000 / Sim.device.displayHeight}"
+                    }
+                    else -> """{"op":"OPEN","op_prob":1,"step":"step 1","step_text":"Open Turn Test","app":"Turn Test"}"""
+                }
+                calls += "${w}x$h ${reply.lineSequence().last()}"
+                val step = ai.manina.agent.model.LlmBrain.parseStep(reply) ?: error("unreadable: $reply")
+                return ai.manina.agent.model.LlmBrain.toActResult(step, w, h)
+            }
+        }
+        val goal = "Open Turn Test, tap Turn, then Next"
+        val started = android.os.SystemClock.elapsedRealtime()
+        val (run, board) = only(SimTurn::class.java) { realRun("turn", goal, 60_000L) }
+        val why = "${Sim.describe(run)}\nmodel: $calls\nboard: ${board.log}"
+        android.util.Log.i("ManinaSim", "turn run (late content: $lateContent): ${run?.status} in ${android.os.SystemClock.elapsedRealtime() - started} ms, ${calls.size} model calls")
+        assertEquals(why, "done", run?.status)
+        assertTrue("Next wasn't tapped in landscape\n$why", board.log.any { it.startsWith("tap") && (it.endsWith("r1)") || it.endsWith("r3)")) })
+        if (lateContent) assertTrue("the content size was never held\n$why", held)
+        Sim.backToApp()
+    }
+
+    /** An app with several launcher entries: its launch intent first, then each entry by name (BoardPhone.open's fallbacks). */
+    @Test fun launchIntentsListEveryLauncherEntry() {
+        val pkg = Sim.instrumentation.context.packageName
+        val intents = ai.manina.agent.run.launchIntents(Sim.app, pkg)
+        assertEquals(Sim.app.packageManager.getLaunchIntentForPackage(pkg)?.component, intents.first().component)
+        val names = intents.mapNotNull { it.component?.className }.toSet()
+        assertTrue("entries: $names", names.containsAll(listOf(SimCalculator::class.java.name, SimGame::class.java.name, SimTurn::class.java.name)))
+        assertTrue(ai.manina.agent.run.launchIntents(Sim.app, "org.example.not.installed").isEmpty())
+    }
+
     @Test fun calculatorRoleByAnotherName() {
         val apps = ai.manina.agent.run.launcherApps(Sim.app)
         val roles = ai.manina.agent.run.roleApps(Sim.app, apps)
@@ -145,14 +200,17 @@ class SimRunTest {
     }
 
     /** The game is the test APK's only launcher entry while [block] runs: a launch by package opens the first one (else the calculator). */
-    private fun <T> onlyGame(block: () -> T): T {
+    private fun <T> onlyGame(block: () -> T): T = only(SimGame::class.java, block)
+
+    /** [keep] is this APK's only launcher entry while [block] runs, so a launch by package opens it. */
+    private fun <T> only(keep: Class<*>, block: () -> T): T {
         val pkg = Sim.instrumentation.context.packageName
         fun only(on: Boolean) {
-            val out = Sim.shell("am broadcast -n $pkg/${SimGame.Only::class.java.name} --ez on $on")
-            check("result=1" in out) { "the calculator wasn't set aside: $out" }
-            val calc = Sim.app.packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN)
+            val out = Sim.shell("am broadcast -n $pkg/${SimGame.Only::class.java.name} --ez on $on --es keep ${keep.name}")
+            check("result=1" in out) { "the other launcher entries weren't set aside: $out" }
+            val entries = Sim.app.packageManager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN)
                 .addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg), 0).map { it.activityInfo.name }
-            check(on == (SimCalculator::class.java.name !in calc)) { "launcher entries: $calc" }
+            check(!on || entries == listOf(keep.name)) { "launcher entries: $entries" }
         }
         only(true)
         try { return block() } finally { only(false) }

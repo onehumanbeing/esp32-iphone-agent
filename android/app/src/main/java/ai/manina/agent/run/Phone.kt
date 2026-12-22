@@ -42,6 +42,8 @@ interface Phone {
     suspend fun tapKeyboardList(s: Shot, x: Double, y: Double) { throw StaleFrame() }
     /** Opens the app with this name; false when no installed app matches. */
     suspend fun open(app: String): Boolean
+    /** The launcher label of the installed app [app] names (what its icon reads), or null. */
+    fun label(app: String): String? = null
     /** Whether the run checks on screen that an open showed something (the board's phone; a guided person opens it). */
     val checksLaunch: Boolean get() = false
     /** Whether Manina's own screen is in front: nothing the model picked on it is meant for it. */
@@ -63,6 +65,21 @@ fun launcherApps(context: Context): Map<String, String> {
     val list = if (Build.VERSION.SDK_INT >= 33) pm.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0))
     else @Suppress("DEPRECATION") pm.queryIntentActivities(query, 0)
     return list.associate { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+}
+
+/**
+ * The ways [pkg] is started from the launcher, best first: its launch intent, then each of its MAIN/LAUNCHER
+ * activities by name (for an app whose launch intent Android doesn't return, or whose start is refused). Empty: none.
+ */
+fun launchIntents(context: Context, pkg: String): List<Intent> {
+    val pm = context.packageManager
+    val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+    val entries = runCatching {
+        if (Build.VERSION.SDK_INT >= 33) pm.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(0))
+        else @Suppress("DEPRECATION") pm.queryIntentActivities(query, 0)
+    }.getOrDefault(emptyList())
+    val byName = entries.map { Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(pkg, it.activityInfo.name) }
+    return (listOfNotNull(pm.getLaunchIntentForPackage(pkg)) + byName).distinctBy { it.component }
 }
 
 /** The phone's default app per Android role ([ai.manina.agent.act.APP_ROLES]), among its launcher apps. */
@@ -103,9 +120,17 @@ class BoardPhone(
     private val capture: ScreenCapture,
     private val current: () -> Board = { initial },
 ) : Phone {
-    private val apps: Map<String, String> by lazy { launcherApps(context) }
+    private var apps: Map<String, String> = emptyMap()
+        get() { if (field.isEmpty()) field = launcherApps(context); return field }
     private val roles: Map<String, String> by lazy { roleApps(context, apps) }
     override fun appKey(app: String) = matchInstalled(app, apps, roles) ?: app.lowercase()
+    override fun label(app: String) = resolve(app)?.let { apps[it] }
+
+    /** The package [app] names; the launcher list read again once when it isn't there (an app installed since). */
+    private fun resolve(app: String): String? = matchInstalled(app, apps, roles) ?: run {
+        apps = launcherApps(context)
+        matchInstalled(app, apps, roles)
+    }
 
     private fun checked(): Board = current().also { (it as? BleBoard)?.checkInput?.invoke() }
 
@@ -223,13 +248,20 @@ class BoardPhone(
     override suspend fun open(app: String): Boolean {
         checked()
         capture.checkCurrent(verified ?: throw StaleFrame())
-        val pkg = matchInstalled(app, apps, roles) ?: return false
+        val pkg = resolve(app) ?: return false
         if (!inFront() && !Miui.backgroundStartAllowed(context)) return false
-        val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         // CLEAR_TASK: the app opens on its first page, as plans assume, not where it was left (Settings came back
         // scrolled down, "我的设备" wasn't there and the run handed back; Redmi Note 11, Android 12).
-        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        return true
+        // A start Android refuses (no such activity, not exported) tries the app's next launcher entry.
+        for (intent in launchIntents(context, pkg)) {
+            try {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                return true
+            } catch (e: android.content.ActivityNotFoundException) {
+            } catch (e: SecurityException) {
+            }
+        }
+        return false
     }
 
     private fun inFront(): Boolean {

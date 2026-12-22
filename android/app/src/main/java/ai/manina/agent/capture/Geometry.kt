@@ -9,7 +9,8 @@ internal data class Geometry(val width: Int, val height: Int, val rotation: Int,
     // Only full-display projection has a known origin. Bars inside this rectangle belong to the display.
     fun matches(content: Pair<Int, Int>?) = content == null || content == (width to height)
 
-    fun ready(content: Pair<Int, Int>?, sdk: Int) = (sdk < 34 || content != null) && matches(content)
+    /** [lagged]: the content size has disagreed with the display for a while (a turn only half reported): the display's size counts. */
+    fun ready(content: Pair<Int, Int>?, sdk: Int, lagged: Boolean = false) = (sdk < 34 || content != null) && (matches(content) || lagged)
 
     // The display can report its new dimensions during the rotation animation.
     fun settled(now: Long, epochStart: Long, readerStart: Long) =

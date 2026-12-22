@@ -29,6 +29,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- An app that turns the screen mid-run (SimTurn); it keeps its state across the turns. -->
+        <activity
+            android:name="ai.manina.agent.sim.SimTurn"
+            android:exported="true"
+            android:label="@string/sim_turn"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:taskAffinity="ai.manina.agent.sim.turn">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- Sets the calculator's launcher entry aside while a game test runs (only this APK may change its components). -->
         <receiver android:name="ai.manina.agent.sim.SimGame$Only" android:exported="true" />
     </application>

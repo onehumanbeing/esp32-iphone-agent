@@ -152,8 +152,19 @@ fun matchInstalled(name: String, installed: Map<String, String>, roles: Map<Stri
     if (direct.isNotEmpty()) return direct.singleOrNull()
     val subject = OPEN_PREFIX.replaceFirst(raw, "")
     val stripped = Regex("""(?i)^(?:the|an|a)\s+""").replaceFirst(subject, "")
-    if (stripped != subject) return exact(stripped).singleOrNull()
-    return null
+    if (stripped != subject) exact(stripped).let { if (it.isNotEmpty()) return it.singleOrNull() }
+    return withoutMaker(subject, installed)
+}
+
+/** A maker's name before an app's ("Galaxy Store", "Samsung Notes"), dropped when comparing names as a last way. */
+private val MAKER = Regex("""(?i)^(?:samsung|galaxy|google|xiaomi|mi|redmi|huawei|honor|oppo|vivo|realme|oneplus|motorola|moto|sony|lg|asus|nokia)\s+""")
+
+/** The one installed app whose label is [name] once a maker's name is dropped from either ("Notes", "Samsung Notes"). */
+private fun withoutMaker(name: String, installed: Map<String, String>): String? {
+    fun bare(v: String) = cleanAppName(MAKER.replaceFirst(v.trim(), ""))
+    val wanted = bare(name)
+    if (wanted.codePointCount(0, wanted.length) < 3) return null
+    return installed.filterValues { bare(it) == wanted }.keys.singleOrNull()
 }
 
 /**
