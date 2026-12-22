@@ -84,4 +84,16 @@ class KeyboardTest {
         assertTrue(ui.pick(setOf(norm("Manina keyboard"))) { switched })
         assertEquals(listOf("Manina keyboard"), taps)
     }
+
+    /** Another build's Manina keyboard on too (a test phone): the row named exactly is tapped, not neither. */
+    @Test fun picksTheExactRowWhenTwoMatch() = runTest {
+        KeyboardPicker.current.value = KeyboardPicker()
+        var switched = false
+        val taps = mutableListOf<String>()
+        val lines = listOf(line("Manina keyboard", 1500), line("Manina keyboard 2", 1700))
+        val ui = ManinaKeyboard.BoardUi({ shot() }, { if (switched) emptyList() else lines },
+            { _, _, y -> taps += lines.first { it.cy == y }.text; switched = true }, {})
+        assertTrue(ui.pick(setOf(norm("Manina keyboard"))) { switched })
+        assertEquals(listOf("Manina keyboard"), taps)
+    }
 }

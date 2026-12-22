@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GitHub build only: the read-only screen check (probe/ScreenCheckService.kt). The Play build has no accessibility service. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Repeated from src/main (the merge keeps one): lint's ForegroundServiceType check reads this flavor manifest
+             alone and otherwise reports main's media-projection services as missing their type. -->
+        <service android:name=".service.TaskService" android:foregroundServiceType="mediaProjection|connectedDevice" />
+        <service android:name=".service.RecordService" android:foregroundServiceType="mediaProjection" />
+        <service android:name=".service.ShareService" android:foregroundServiceType="mediaProjection" />
+        <service
+            android:name=".probe.ScreenCheckService"
+            android:exported="false"
+            android:label="@string/sc_service_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/screen_check" />
+        </service>
+    </application>
+</manifest>
