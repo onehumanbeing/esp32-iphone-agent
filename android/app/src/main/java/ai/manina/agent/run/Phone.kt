@@ -19,6 +19,7 @@ import ai.manina.agent.capture.Shot
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import androidx.core.net.toUri
 import android.content.pm.PackageManager
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
@@ -106,7 +107,7 @@ fun roleApps(context: Context, launcher: Map<String, String>): Map<String, Strin
  * run stopped on "open the app".
  */
 private fun defaultFor(context: Context, role: String): String? {
-    val intent = if (role == Intent.CATEGORY_APP_BROWSER) Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com"))
+    val intent = if (role == Intent.CATEGORY_APP_BROWSER) Intent(Intent.ACTION_VIEW, "https://example.com".toUri())
         .addCategory(Intent.CATEGORY_BROWSABLE) else Intent(Intent.ACTION_MAIN).addCategory(role)
     val pm = context.packageManager
     val info = runCatching {
