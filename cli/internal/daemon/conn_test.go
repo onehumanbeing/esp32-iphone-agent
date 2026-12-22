@@ -8,6 +8,9 @@ import (
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/pointer"
 )
 
+// Status-only tests have no transport attached.
+func (c *Conn) onStatus(b []byte) { c.onSessionStatus(nil, b) }
+
 // noteApp takes s.mu while Server.conn / devices / closeAll hold s.mu and then
 // take c.mu, so onStatus must release c.mu before invoking the app callback.
 func TestOnStatusNotifiesAfterReleasingConnMu(t *testing.T) {
