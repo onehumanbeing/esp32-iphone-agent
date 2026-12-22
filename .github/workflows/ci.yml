@@ -76,6 +76,24 @@ jobs:
       DEVICE: ${{ matrix.device }}
     steps:
       - uses: actions/checkout@v5
+      # TailscaleKit.xcframework is built from source (ios/scripts/tailscalekit.sh), never kept in git. GitHub
+      # caches the build by its key; on our own runner the script's ~/Library/Caches/tailscalekit stays between runs.
+      - name: TailscaleKit cache key
+        id: tailscalekit
+        run: echo "key=$(scripts/tailscalekit.sh --key)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: tailscalekit-cache
+        if: github.server_url == 'https://github.com'
+        with:
+          path: ~/Library/Caches/tailscalekit
+          key: tailscalekit-${{ steps.tailscalekit.outputs.key }}
+      - uses: actions/setup-go@v6  # any Go builds it: libtailscale's go.mod fetches the toolchain it needs
+        if: github.server_url == 'https://github.com' && steps.tailscalekit-cache.outputs.cache-hit != 'true'
+        with:
+          go-version: stable
+          cache: false
+      - name: TailscaleKit
+        run: scripts/tailscalekit.sh
       - name: Pick simulator
         run: |
           sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
