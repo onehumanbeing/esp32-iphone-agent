@@ -45,6 +45,7 @@
 
     <string name="err_signin">You\'re signed out. Sign in again in Settings, then run the task again.</string>
     <string name="err_topup">This account has no credit left for tasks right now.</string>
+    <string name="err_billing">This account can\'t be charged for tasks right now, so Manina can\'t run them with it. Waiting won\'t help: sign in with another account (Settings › Account) or use your own model provider\'s key (Settings › Model).</string>
     <string name="err_limit">Too many requests for now (the daily limit may be used up). Try again later.</string>
     <string name="err_soon">Run a task isn\'t open on this account yet.</string>
     <string name="err_goal_length">Shorten the task and added instructions to 1,000 characters combined. Some symbols count twice.</string>
@@ -88,6 +89,10 @@
     <string name="pair_hid_off">Paired, but Android hasn\'t connected the board as a pointer and keyboard yet. Turn the board off and on, then try again; if it stays off, remove the board from the phone\'s Bluetooth list and pair it here again.</string>
     <string name="pair_declined">Pairing didn\'t finish. The board takes a new phone only in the first 3 minutes after it turns on: turn it off and on (and the phone\'s Bluetooth too), then tap Pair a board and confirm Android\'s prompt.</string>
     <string name="miui_popups_off">Let Manina open apps: tap here, then turn on "Display pop-up windows while running in the background". Without it, it finds each app on the Home screen (slower).</string>
+    <string name="miui_popups_ask_title">Let Manina open apps</string>
+    <string name="miui_popups_ask">Xiaomi phones block apps from opening other apps in the background. Turn on "Display pop-up windows while running in the background" for Manina on the next page, so tasks open apps directly. Without it, Manina goes to the Home screen and taps each app\'s icon, which is slower.</string>
+    <string name="miui_popups_ask_open">Open permissions</string>
+    <string name="miui_popups_ask_later">Not now</string>
     <string name="pair_failed">Couldn\'t connect to the board. Is it powered on and near the phone?</string>
     <string name="found_devices">Boards nearby</string>
     <string name="pointer">Pointer</string>

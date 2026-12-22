@@ -45,6 +45,7 @@
 
     <string name="err_signin">登录已失效。请在设置里重新登录，然后重新运行任务。</string>
     <string name="err_topup">这个账号目前没有可用于任务的额度。</string>
+    <string name="err_billing">这个账号目前无法为任务计费，所以 Manina 不能用它运行任务。等待不会好转：请换一个账号登录（设置 › 账号），或使用你自己的模型服务密钥（设置 › 模型）。</string>
     <string name="err_limit">请求太多了（可能已用完今天的额度）。请稍后再试。</string>
     <string name="err_soon">这个账号还没开通运行任务。</string>
     <string name="err_goal_length">请将任务和追加指令合计缩短至 1,000 个字符以内。部分符号计作两个字符。</string>
@@ -89,6 +90,10 @@
     <string name="pair_hid_off">已配对，但 Android 还没有把板子连接为指针和键盘。请把板子关掉再打开后重试；如果还是不行，在手机的蓝牙列表里删除板子，再回到这里重新配对。</string>
     <string name="pair_declined">配对没有完成。板子只在开机后 3 分钟内接受新手机：把板子关掉再打开（手机蓝牙也关掉再打开），然后点「配对板子」，在安卓的提示里点「配对」。</string>
     <string name="miui_popups_off">让 Manina 直接打开应用：点这里，打开「后台弹出界面」。不开的话，它要在桌面上找应用图标（更慢）。</string>
+    <string name="miui_popups_ask_title">让 Manina 打开应用</string>
+    <string name="miui_popups_ask">小米手机默认不允许应用在后台打开其他应用。请在下一页为 Manina 打开「后台弹出界面」，任务就能直接打开应用。不开的话，Manina 会回到桌面去点应用图标，会慢一些。</string>
+    <string name="miui_popups_ask_open">去打开权限</string>
+    <string name="miui_popups_ask_later">以后再说</string>
     <string name="pair_failed">连不上板子。它通电了吗？离手机近吗？</string>
     <string name="found_devices">附近的板子</string>
     <string name="pointer">指针</string>

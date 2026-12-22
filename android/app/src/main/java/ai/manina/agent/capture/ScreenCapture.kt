@@ -253,7 +253,7 @@ class ScreenCapture(private val context: Context, private var projection: MediaP
         visible(b)
         val now = Shot("", s.width, s.height, b.width, b.height, current.rotation,
             Shot.thumbnail(b), byteArrayOf(), current.epoch, current.number)
-        val moved = if (at != null) s.targetChanged(now, at.first, at.second, mouseScale) else !Shot.similar(s.gray, now.gray)
+        val moved = if (at != null) s.tapMoved(now, at.first, at.second, mouseScale) else !Shot.similar(s.gray, now.gray)
         if (moved) throw StaleFrame()
         checkCurrent(s)
     }

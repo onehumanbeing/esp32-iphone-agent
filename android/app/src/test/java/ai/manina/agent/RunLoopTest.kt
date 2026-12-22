@@ -69,7 +69,7 @@ class RunLoopTest {
             override fun appIn(text: String) = "Pebble"
             override fun isInstalled(app: String) = app == "Pebble"
         }
-        val brain = FakeBrain(mutableListOf("""{"op":"OPEN","op_prob":1,"step":"item"}""")) { "" }
+        val brain = FakeBrain(MutableList(ai.manina.agent.run.BackToModel.ASK_AFTER) { """{"op":"OPEN","op_prob":1,"step":"item"}""" }) { "" }
         val state = RunLoop(brain, phone, "Find Pebble", steps = "Select a tile").run()
         assertEquals("needs", state.status)
         assertTrue(device.did.isEmpty())
@@ -135,11 +135,11 @@ class RunLoopTest {
 
     @Test fun unresolvedLaunchStopsBeforeAnotherDecision() = runTest {
         val phone = DroppedLaunches()
-        val brain = FakeBrain(mutableListOf("""{"op":"OPEN","op_prob":1,"step":"item","app":"Pebble"}"""))
+        val brain = FakeBrain(MutableList(ai.manina.agent.run.BackToModel.ASK_AFTER) { """{"op":"OPEN","op_prob":1,"step":"item","app":"Pebble"}""" })
         val loop = RunLoop(brain, phone, "Select a tile", steps = "Select a tile")
+        // a start that never shows: Home and the model told, twice; the third failed open asks the person
         assertEquals("needs", loop.run().status)
-        assertEquals(listOf("open Pebble"), phone.did)
-        assertEquals(1, loop.history.size)
+        assertEquals(listOf("open Pebble", "home", "open Pebble", "home", "open Pebble"), phone.did)
     }
 
     @Test fun nothingIsTappedOnManinasOwnScreen() = runTest {
@@ -166,7 +166,7 @@ class RunLoopTest {
     @Test fun conflictingNamesNeverLaunch() = runTest {
         val phone = DroppedLaunches()
         val reply = """{"op":"OPEN","op_prob":1,"step":"item","step_text":"Open Slate","app":"Pebble"}"""
-        val loop = RunLoop(FakeBrain(mutableListOf(reply)), phone, "Select a tile", steps = "Select a tile")
+        val loop = RunLoop(FakeBrain(MutableList(ai.manina.agent.run.BackToModel.ASK_AFTER) { reply }), phone, "Select a tile", steps = "Select a tile")
         assertEquals("needs", loop.run().status)
         assertTrue(phone.did.isEmpty())
     }
@@ -186,9 +186,9 @@ class RunLoopTest {
             override suspend fun type(text: String) = error("Unexpected input")
         }
         val reply = """{"op":"TYPE","op_prob":1,"step":"item","text":"Pebble"}"""
-        val loop = RunLoop(FakeBrain(mutableListOf(reply)), phone, "Find Pebble", steps = "Enter text")
+        val loop = RunLoop(FakeBrain(MutableList(ai.manina.agent.run.BackToModel.ASK_AFTER) { reply }), phone, "Find Pebble", steps = "Enter text")
         assertEquals("needs", loop.run().status)
-        assertTrue(loop.history.isEmpty())
+        assertTrue(loop.history.all { "blocked" in it }) // told to tap the field, never typed
     }
 
     @Test fun aBlurredScreenAsksWithItsOwnHint() = runTest {

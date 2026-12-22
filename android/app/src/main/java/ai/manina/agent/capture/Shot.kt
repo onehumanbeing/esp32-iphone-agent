@@ -32,6 +32,15 @@ class Shot(
     fun sameDisplay(other: Shot) = generation == other.generation && rotation == other.rotation &&
         frameW == other.frameW && frameH == other.frameH
 
+    /**
+     * The screen under a tap moved since this frame: the control under it changed and so did the screen as a whole.
+     * A small part that moves by itself (a search box's rotating hint, a clock, a badge) while the rest holds still
+     * doesn't refuse the tap, even when the tap is on that part (on our test phone the browser's search box never
+     * held still, and every tap on it ended the run as "the screen keeps changing").
+     */
+    fun tapMoved(other: Shot, x: Int, y: Int, mouseScale: Float? = null): Boolean =
+        !sameDisplay(other) || targetChanged(other, x, y, mouseScale) && !similar(gray, other.gray)
+
     /** Ignore distant movement when comparing the control under a proposed tap. */
     fun targetChanged(other: Shot, x: Int, y: Int, mouseScale: Float? = null): Boolean {
         if (!sameDisplay(other)) return true

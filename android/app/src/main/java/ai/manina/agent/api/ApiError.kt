@@ -7,13 +7,15 @@ class ApiError(val status: Int, val kind: String, val code: String = "", val det
     Exception("$kind ($status${if (code.isNotEmpty()) " $code" else ""})") {
 
     companion object {
-        /** Kinds: signin, topup, limit, soon, input, content, unavailable. */
+        /** Kinds: signin, topup, billing, limit, soon, input, content, unavailable. */
         fun from(status: Int, body: String): ApiError {
             val err = runCatching { JSONObject(body).optJSONObject("error") }.getOrNull()
             val code = err?.optString("code").orEmpty()
             val message = err?.optString("message").orEmpty()
             val kind = when {
                 CONTENT.containsMatchIn(code) -> "content"
+                // the paid line can't charge this account (not "busy": waiting doesn't help)
+                code.contains("billing_unavailable") -> "billing"
                 status == 401 || status == 410 -> "signin" // 410: the account was deleted
                 status == 402 -> "topup"
                 status == 429 || status == 409 -> "limit"
