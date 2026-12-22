@@ -23,8 +23,8 @@ android {
         applicationId = "ai.manina.agent"
         minSdk = 23
         targetSdk = 36
-        versionCode = 35
-        versionName = "0.2.28"
+        versionCode = 36
+        versionName = "0.2.29"
         // Debug builds' sandbox backend (Settings › Diagnostics), from ~/.gradle/gradle.properties; empty in the public build
         buildConfigField("String", "SANDBOX_SITE", "\"${(findProperty("manina.sandboxSite") ?: "")}\"")
         buildConfigField("String", "SANDBOX_API", "\"${(findProperty("manina.sandboxApi") ?: "")}\"")
@@ -138,6 +138,8 @@ dependencies {
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     // Manina AI Free's anonymous enrollment (trial/Attestors.kt): Play Integrity, the play build only. oss keeps sign-in.
     "playImplementation"("com.google.android.play:integrity:1.6.0")
+    // App updates (update/StoreUpdates.kt): Google Play in-app updates, the play build only. oss reads GitHub releases.
+    "playImplementation"("com.google.android.play:app-update:2.1.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

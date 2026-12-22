@@ -124,6 +124,11 @@
     <string name="update">更新</string>
     <string name="fw_banner_outdated">开发板固件 %1$s 已过期</string>
     <string name="fw_banner_needs_app">新的板子固件需要最新版 App</string>
+    <string name="app_update_available">Manina AI 有新版本</string>
+    <string name="app_update_available_version">Manina AI %1$s 已发布</string>
+    <string name="app_update_downloading">正在下载更新…</string>
+    <string name="app_update_ready">更新已下载</string>
+    <string name="app_update_restart">重启</string>
     <string name="last_run_options">上次运行选项</string>
     <string name="s_share_debug_log">分享调试日志</string>
     <string name="beta">Beta</string>
