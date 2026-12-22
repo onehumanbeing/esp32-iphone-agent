@@ -251,6 +251,7 @@ object PointerModes {
     fun detect(context: Context, boardName: String?): String = active(context, boardName) ?: "abs"
 
     fun active(context: Context, boardName: String?): String? {
+        if (Boards.sim != null) return "abs" // the emulator tests' simulated board (it taps through UiAutomator)
         val im = context.getSystemService(Context.INPUT_SERVICE) as InputManager
         val sources = im.inputDeviceIds.toList().mapNotNull { im.getInputDevice(it) }
             .filter { matchesBoard(it.name, boardName) }.map { it.sources }

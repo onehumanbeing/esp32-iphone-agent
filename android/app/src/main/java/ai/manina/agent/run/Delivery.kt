@@ -112,7 +112,11 @@ internal class Delivery(
             if (device is BoardPhone) {
                 val now = device.shot()
                 inspect(now)
-                if (!before.sameDisplay(now) || !Shot.similar(before.gray, now.gray)) throw StaleFrame()
+                // A tap checks the control under it, not the whole screen: a game's backdrop or a playing video never
+                // holds still, and comparing all of it refused every tap there (the third refusal ended the run).
+                val moved = if (a.action == "tap" && a.x != null && a.y != null) before.targetChanged(now, a.x, a.y)
+                    else !before.sameDisplay(now) || !Shot.similar(before.gray, now.gray)
+                if (moved) throw StaleFrame()
                 if (field != null && !Safety.empty(field, words(now))) throw CheckAction("Check the field.")
             }
             currentCoroutineContext().ensureActive()

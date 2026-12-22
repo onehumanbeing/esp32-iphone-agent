@@ -138,9 +138,9 @@ class BoardPhone(
         val board = checked()
         if (s != null) {
             val now = capture.shot()
-            if (!s.sameDisplay(now) || !Shot.similar(s.gray, now.gray) ||
-                (point != null && s.targetChanged(now, point.first, point.second)) || !own && selfInFront()
-            ) throw StaleFrame()
+            // a tap: the control under it (Shot.targetChanged), not the whole screen, which a game never holds still
+            val moved = if (point != null) s.targetChanged(now, point.first, point.second) else !Shot.similar(s.gray, now.gray)
+            if (!s.sameDisplay(now) || moved || !own && selfInFront()) throw StaleFrame()
         }
         var pressed = false
         try {
