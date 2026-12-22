@@ -149,11 +149,23 @@ class RunLoopTest {
     @Test fun lostReplansOnceThenNeeds() = runTest {
         val lost = """{"op":"TAP","op_prob":0.9,"step":"other","step_text":"?"}"""
         var plans = 0
-        // The first plan works; replans come back empty, so being lost ends as "needs" (unattended).
-        val brain = FakeBrain(mutableListOf(lost), plan = { if (plans++ == 0) "1. a" else "" })
+        // The first plan works; replans come back empty, so being lost goes back to the model and, the 3rd time, ends
+        // as "needs" (unattended).
+        val brain = FakeBrain(MutableList(3) { lost }, plan = { if (plans++ == 0) "1. a" else "" })
         val s = RunLoop(brain, FakePhone(), "x").run()
         assertEquals("needs", s.status)
-        assertEquals(listOf("plan", "replan", "replan"), brain.asks)
+        assertEquals("plan", brain.asks.first())
+        assertTrue(brain.asks.drop(1).all { it == "replan" })
+    }
+
+    /** Lost on one screen with replans that keep coming: the model is told, the person asked, no loop to the step limit. */
+    @Test fun lostOnOneScreenDoesNotReplanForever() = runTest {
+        val lost = """{"op":"TAP","op_prob":0.9,"step":"other","step_text":"?"}"""
+        val brain = FakeBrain(MutableList(20) { lost }, plan = { "1. a" })
+        val s = RunLoop(brain, FakePhone(), "x").run()
+        assertEquals("needs", s.status)
+        assertTrue(brain.asks.size <= 4)
+        assertTrue(brain.answers.size >= 15)
     }
 
     /** A phone whose launches the screen never shows (the launch was dropped), as the board's phone checks them. */
@@ -255,7 +267,7 @@ class RunLoopTest {
 
     @Test fun takeOverThenSkipCarriesOn() = runTest {
         val lost = """{"op":"TAP","op_prob":0.9,"step":"other","step_text":"?"}"""
-        val brain = FakeBrain(mutableListOf(lost, """{"op":"DONE","op_prob":0.9,"step":"done"}"""), plan = { "" })
+        val brain = FakeBrain(mutableListOf(lost, lost, lost, """{"op":"DONE","op_prob":0.9,"step":"done"}"""), plan = { "" })
         val phone = FakePhone()
         val c = Control(mutableListOf("takeover", "skip"))
         val s = RunLoop(brain, phone, "x", control = c).run()

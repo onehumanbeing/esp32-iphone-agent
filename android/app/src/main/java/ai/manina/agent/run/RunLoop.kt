@@ -604,7 +604,9 @@ class RunLoop(
             val next = planner(s, Ask("replan", plan, historyText(history)))
             if (next.isNotEmpty()) {
                 plan = next; same = 0
-                if (d.kind == "handback") { addStep(st.copy(value = "replanned")); return true }
+                // Nothing done: once per screen, else a model lost on the same screen replanned to the step limit
+                // (a search with no results, our test phone).
+                if (d.kind == "handback") { retried = true; addStep(st.copy(value = "replanned")); return true }
             }
         }
         val gesture = res.text.takeIf { it.isNotBlank() && !it.startsWith("swipe_", true) } ?: goalText()
@@ -792,7 +794,7 @@ class RunLoop(
         }
         // Not sure of a step: nothing is done and the model looks again with that said (iOS has no such gate and taps);
         // the person is asked once it stays unsure [BackToModel.ASK_AFTER] times in the run.
-        if (d.kind == "handback" && d.reason == "unsure") return refused(n, "unsure")
+        if (d.kind == "handback" && (d.reason == "unsure" || d.reason == "lost")) return refused(n, d.reason)
         if (d.kind == "handback") return handBack(d.reason)
 
         if (d.kind == "type") {
