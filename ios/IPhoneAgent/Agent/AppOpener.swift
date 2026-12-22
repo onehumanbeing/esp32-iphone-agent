@@ -35,7 +35,7 @@ enum OpenRetry {
 /// Screen, and a Chinese name could stay uncommitted pinyin that never found the app.
 /// Only the name asked for; a name Spotlight does not list goes back to the model, which picks another.
 /// A name the board cannot type (kana, Hangul; Han off a Chinese iPhone, where no pinyin keyboard may be set up) is
-/// put on the clipboard once and pasted into Spotlight (cmd+v); without the clipboard it is not typed at all.
+/// pasted once when available. Without a clipboard, only a typeable label for that same app can stand in.
 /// Bounded: `tries` rounds of a few keys per name, at most three names, every look has a ceiling; the result goes
 /// to the model, which decides.
 @MainActor struct AppOpener {
@@ -160,7 +160,14 @@ enum OpenRetry {
 
     private func search(_ name: String) async throws -> OpenResult {
         let pasting = pastes(name)
-        if pasting { guard let paste, try await paste(name) else { return .notFound } }  // never typed as garbage
+        if pasting {
+            guard let paste else {
+                guard let alias = AppNames.alternatives(name, language: language).first(where: Accents.typeable)
+                else { return .notFound }
+                return try await open(name, typing: alias, pasting: false)
+            }
+            guard try await paste(name) else { return .notFound }
+        }
         let queries = Self.queries(name, pasting: pasting, language: language)
         seen.webOnly = false
         for (i, query) in queries.enumerated() {
@@ -280,8 +287,7 @@ enum OpenRetry {
             // of opening the top hit (2026-11-20: `open Pocket Chess` reported opened twice, Spotlight still up and
             // listing it). Then the rows are read again and tapped. Opened only once Spotlight's words are gone:
             // a commit changes the frame as much as a new app does.
-            // Only a line that is the app's name (not one that contains it: a message, a web hit), at most two per
-            // look, top first; the search field holding the same text may be one of them, a tap there changes nothing.
+            // Tap only the first matching row. A second coordinate from the same picture may land inside the app.
             var shown = results, closed = false, changed = false, entered = 0
             let typed = letters ? query : nil
             for round in 0..<2 {
@@ -302,19 +308,23 @@ enum OpenRetry {
                     log("open \(name) via Spotlight: listed only as a web suggestion; not installed (rows: \(note))")
                     return .notFound
                 }
+                // A query plus a longer title can pass the initial substring check. Without a row, never
+                // submit that title as the top hit. Two exact readings still allow committing composing letters.
+                if round == 0, spots.isEmpty, readBoxes != nil, tapAt != nil, !letters {
+                    let exact = await read(shown).filter { Scripts.fold($0) == Scripts.fold(query) }
+                    guard exact.count >= 2 else { return .notFound }
+                }
                 // The pinyin letters stayed composing (the pinyin keyboard was on) and the name is read only low on
                 // the screen, in the candidate bar over the keyboard: space puts the first candidate in, and the rows
                 // are read again. Tapping it first found the pointer, 13 s (2026-11-26, 汽水音乐).
                 // Pinyin letters with the name anywhere in the bar, even under a Top Hit already listing it: Return
                 // there commits the letters, Spotlight searches "beiwanglu" and lists a PDF (iOS 27, 9-key pinyin)
-                let inBar = spots.first.map { $0.y > Self.candidateBarBelow } == true
-                    || letters && spots.contains { $0.y > Self.candidateBarBelow }
-                if round == 0, query != name, query.allSatisfy(\.isASCII), inBar {
+                if round == 0, letters, spots.contains(where: { $0.y > Self.candidateBarBelow }) {
                     log("open \(name) via Spotlight: the name is in the candidate bar → space")
                     try await key("space")
                     guard let now = await look() else { return .unchecked }
                     if !same(now, shown) {
-                        if letters { pinyinSeen() }
+                        pinyinSeen()
                         shown = now
                         continue
                     }
@@ -350,7 +360,7 @@ enum OpenRetry {
                     shown = now
                     if moved || entered < 2 { continue }
                 }
-                for spot in spots.prefix(2) {
+                if let spot = spots.first {
                     if entered > 0 || round > 0, let came = try await cameUp(shown, spotlight: results, home: homeFrame, name, shows, typed) { return came }
                     log("open \(name) via Spotlight: typed, result row read at (\(fmt(spot.x)),\(fmt(spot.y))) → tapped")
                     try await tapAt?(spot)
@@ -370,7 +380,6 @@ enum OpenRetry {
                     log("open \(name) via Spotlight: listed only as a web suggestion; not installed")
                         return .notFound
                     }
-                    if closed || moved { break }  // the old spots are stale on a changed screen
                 }
                 // past the budget, a tap that changed nothing (it missed: 2026-11-27 case 22, Safari's row at x 0.10,
                 // the click at the screen's edge) still gets the one Return below, ~1 s, before giving up
@@ -378,6 +387,7 @@ enum OpenRetry {
                 // the tap changed Spotlight (a keyboard candidate committed the pinyin, 2026-11-25): read its new
                 // results first; Return there opened whatever came first, a web suggestion for an app not installed
                 if changed { continue }
+                if !spots.isEmpty, let came = try await cameUp(shown, spotlight: results, home: homeFrame, name, shows, typed) { return came }
                 log("open \(name) via Spotlight: \(spots.isEmpty ? "not listed" : "still on Spotlight") → enter")
                 try await key("enter")  // opens the top hit, or commits letters still composing
                 guard let now = await look() else { return .unchecked }
@@ -400,13 +410,21 @@ enum OpenRetry {
     private func cameUp(_ last: Data, spotlight: Data, home: Data?, _ name: String, _ shows: ([String]) -> Bool,
                         _ typed: String?) async throws -> OpenResult? {
         try await pause(0.5)
-        guard let now = await look(), !same(now, last) else { return nil }
+        guard let now = await look() else { return .unchecked }
+        if same(now, last), !ownAppInFront() {
+            // The mirror can lag. Reuse coordinates only while Spotlight itself is still recognizable.
+            let lines = await read(now)
+            guard shows(lines), lines.contains(where: { Self.topHitHeaders.contains(Scripts.fold($0)) })
+            else { return .spotlightStayed }
+            return nil
+        }
         switch await state(now, spotlight: spotlight, home: home, name, shows, typed) {
         case .left:
             log("open \(name) via Spotlight: it came up after all")
             return .opened
         case .store: return .store
-        default: return nil
+        case .closed: return .notOpened
+        case .still: return .spotlightStayed
         }
     }
 
@@ -414,8 +432,7 @@ enum OpenRetry {
 
     /// What a tap or Return did: the app came up (Spotlight's words are gone), Spotlight closed to the Home Screen
     /// or this app came to the front, or Spotlight is still up.
-    /// An app that shows its own name twice ("Notes" over a "Notes" folder) is not Spotlight: still up only when
-    /// the frame barely changed or a line other than the name is still there (a section heading, another result).
+    /// Indexed content can appear in both Spotlight and the app. Only Spotlight's own UI identifies it after a change.
     /// `typed`: the pinyin letters typed for the name, nil when the name went in another way.
     private func state(_ now: Data, spotlight: Data, home: Data?, _ name: String, _ shows: ([String]) -> Bool,
                        _ typed: String?) async -> After {
@@ -443,18 +460,10 @@ enum OpenRetry {
         if same(now, spotlight) { return still("same frame") }
         if same(now, home) { return .closed }
         if !big(spotlight, now) { return still("small change") }
-        let shown = await read(spotlight)
-        // Spotlight's Top Hit header gone: Spotlight is. The words test below took Settings for it, whose rows
-        // "Apps" and "Watch" were Spotlight's suggestions too, and a tap meant for the result opened Apple Account
-        // (2026-11-26)
-        func headed(_ lines: [String]) -> Bool { lines.contains { Self.topHitHeaders.contains(Scripts.fold($0)) } }
-        if headed(shown), !headed(lines) { return .left }
-        let before = Set(shown.map(Scripts.fold))
-        let kept = lines.first { line in
-            let l = Scripts.fold(line)
-            return !l.isEmpty && before.contains(l) && Self.count(name, in: [line]) == 0
-        }
-        return kept.map { still("kept \"\($0)\", top hit header \(headed(shown) ? "was" : "not") read before") } ?? .left
+        if Self.stillSpotlight(lines, typed: typed) { return still("Spotlight controls") }
+        // A full, unchanged list is inconclusive even if OCR missed the header. A shared title alone is not.
+        if lines.count > 2, lines == (await read(spotlight)) { return still("unchanged list") }
+        return .left
     }
 
     /// Spotlight is still up on `lines` though the name is not: its Top Hit or Siri Suggestions header, or the field
@@ -578,10 +587,16 @@ enum OpenRetry {
         func header(_ line: (text: String, box: [Int])) -> String? {
             boxed.filter { $0.box[0] <= margin && $0.box[3] <= line.box[1] }.max { $0.box[3] < $1.box[3] }?.text
         }
+        let topHit = boxed.first { topHitHeaders.contains(Scripts.fold($0.text)) }
         return boxed.compactMap { line -> (at: CGPoint, web: Bool, header: String?)? in
             guard isLabel(line.text) else { return nil }
             let p = CGPoint(x: Double(line.box[0] + line.box[2]) / 2 / size.width, y: Double(line.box[1] + line.box[3]) / 2 / size.height)
             let over = header(line)
+            // An exact match near the top can be the search field. Keep a high result under a recognized header.
+            if let topHit, line.box[3] <= topHit.box[1] { return nil }
+            if p.y < 0.12 {
+                guard let over, topHitHeaders.contains(Scripts.fold(over)) || webHeaders.contains(Scripts.fold(over)) else { return nil }
+            }
             // under Settings: the app's page in Settings, not the app (left out: never tapped, never "not installed")
             if let over, settingsHeaders.contains(Scripts.fold(over)), line.box[0] > margin { return nil }
             return (0.06...0.95).contains(p.y) && (0...1).contains(p.x)
