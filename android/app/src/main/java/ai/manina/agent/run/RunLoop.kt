@@ -837,7 +837,7 @@ class RunLoop(
      */
     internal suspend fun replayOpen(app: String, before: Shot, stayed: BooleanArray? = null): Boolean {
         if (app.isBlank() || app.length > 160 || !phone.open(app)) return false
-        if (phone.checksLaunch && !shownOrUnsure(before, stayed)) {
+        if (phone.checksLaunch && phone.shows(app) != true && !shownOrUnsure(before, stayed)) {
             // Nothing showed: the start was dropped (Android can drop an app start from the background) or never came.
             // The app's icon on this screen is tapped by its name once, as the person would, and the screen looked at again.
             val at = openByIcon(app) ?: return false

@@ -15,4 +15,9 @@
     <string name="kb_value_on">On</string>
     <string name="kb_value_off">Off</string>
     <string name="kb_hint_turn_on">Manina couldn\'t type this text with the board. Turn on the Manina keyboard in Settings › Keyboard: it types Chinese and any other text exactly.</string>
+    <string name="ua_title">App check</string>
+    <string name="ua_name">Usage access</string>
+    <string name="ua_about">Optional. With usage access, a task asks Android which app came to the front after it opened one, instead of waiting for the screen to hold still. Manina reads only that, only during a task, and keeps and sends nothing.</string>
+    <string name="ua_turn_on">Allow in Android settings</string>
+    <string name="ua_manage">Android usage access settings</string>
 </resources>

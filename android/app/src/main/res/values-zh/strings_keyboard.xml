@@ -15,4 +15,9 @@
     <string name="kb_value_on">已打开</string>
     <string name="kb_value_off">未打开</string>
     <string name="kb_hint_turn_on">Manina 没法用板子输入这段文字。打开 设置 › 键盘 里的 Manina 键盘，就能准确输入中文和其他文字。</string>
+    <string name="ua_title">打开核对</string>
+    <string name="ua_name">使用情况访问权限</string>
+    <string name="ua_about">可选。允许后，任务打开 App 时直接向 Android 询问前台是哪个 App，不用再等画面静止。Manina 只在任务中读取这一项，不保存、不发送任何内容。</string>
+    <string name="ua_turn_on">在 Android 设置中允许</string>
+    <string name="ua_manage">Android 使用情况访问设置</string>
 </resources>

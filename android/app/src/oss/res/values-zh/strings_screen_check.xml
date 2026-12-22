@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_title">屏幕核对</string>
+    <string name="sc_service_name">Manina 屏幕核对</string>
+    <string name="sc_service_summary">让 Manina 任务核对打开的是哪个 App、输入框里是什么。它不点击，也不打字。</string>
+    <string name="sc_service_description">Manina 任务运行时，这项服务告诉 App 前台是哪个应用、哪个输入框有焦点、里面是什么、是不是密码框，用来核对 App 是否打开、文字是否输入成功。它不点击、不做手势、不打字（这些都由开发板完成），任务核对之外不读取任何内容，也不保存、不发送任何内容。在 Android 11 及以上，它还会在打字时切到 Manina 键盘，打完切回你的键盘。你可以随时在这里关闭。</string>
+    <string name="sc_about">可选。打开屏幕核对后，任务直接向 Android 询问打开的是哪个 App、输入框里是什么，不再从截图上识别；切换 Manina 键盘也不用再点键盘列表。它不点击、不打字，也不保存、不发送任何内容。</string>
+    <string name="sc_turn_on">在 Android 设置中打开</string>
+    <string name="sc_manage">Android 无障碍设置</string>
+    <string name="sc_disclosure_title">打开屏幕核对？</string>
+    <string name="sc_disclosure">Manina 屏幕核对使用 Android 的无障碍服务。任务运行时，它读取前台是哪个应用、有焦点的输入框及其内容、键盘是否弹出，用来核对任务的每一步是否成功。它不点击、不打字、不更改任何设置，不读取密码框的内容，读到的内容不保存、不发送到任何地方。Android 会提示这项服务可以查看屏幕。你可以随时关闭。</string>
+    <string name="sc_agree">同意并打开设置</string>
+</resources>

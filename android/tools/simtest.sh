@@ -12,6 +12,9 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 flavor="${1:-play}"; Flavor="$(tr '[:lower:]' '[:upper:]' <<< "${flavor:0:1}")${flavor:1}"
 filter=()
 [ -n "${2:-}" ] && filter=("-Pandroid.testInstrumentationRunnerArguments.class=ai.manina.agent.sim.$2")
+# SCREEN_CHECK=1: the oss build's read-only accessibility service on (probe/ScreenProbe.kt)
+[ "${SCREEN_CHECK:-}" = 1 ] && filter+=("-Pandroid.testInstrumentationRunnerArguments.screenCheck=true")
+[ "${MANINA_KEYBOARD:-}" = 1 ] && filter+=("-Pandroid.testInstrumentationRunnerArguments.maninaKeyboard=true")
 dir=/data/local/tmp/manina-sim
 out="build/simtest/$ANDROID_SERIAL"
 session="${MANINA_SIM_SESSION:-$HOME/.config/manina-harness/session.json}"
