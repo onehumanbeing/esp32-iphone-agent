@@ -65,7 +65,9 @@ import UIKit
 
     func testOnlyKnownKanaNamesHaveATypeableFallback() async throws {
         var sent: [String] = []
-        let result = try await opener(language: "ja", paste: false, lines: { [$0] }) { sent.append($0) }.open("メモ")
+        var ja = opener(language: "ja", paste: false, lines: { [$0] }) { sent.append($0) }
+        ja.look = { [home, spotlight] in sent.contains("key cmd+space") ? spotlight : home }
+        let result = try await ja.open("メモ")
         XCTAssertEqual(result, .notFound)
         XCTAssertEqual(sent.filter { $0.hasPrefix("type") }, ["type Notes"])
         XCTAssertFalse(sent.contains("key enter"))
