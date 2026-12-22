@@ -9,6 +9,7 @@ import ai.manina.agent.capture.Shot
 import ai.manina.agent.capture.StaleFrame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
 internal class RequestGuard(val phone: Phone) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
@@ -65,15 +66,28 @@ internal class Delivery(
     var lastRow = -1
         private set
 
+    private companion object { const val TURN_TRIES = 3 }
+
     fun finish() {
         pending?.let { rows += historyLine(it.action, null) }
         pending = null
     }
 
+    /**
+     * The first look after an action: the action can turn the screen (an app or game opening in landscape), and a
+     * look while the capture follows the turn is read again ([TURN_TRIES] in all), not taken as a doubt about the action.
+     */
+    private suspend fun look(p: Pending?): Shot {
+        repeat(TURN_TRIES - 1) {
+            try { return if (p == null || p.receipt == 0L) device.shot() else device.after(p.receipt) } catch (e: StaleFrame) { delay(300) }
+        }
+        return if (p == null || p.receipt == 0L) device.shot() else device.after(p.receipt)
+    }
+
     override suspend fun shot(): Shot {
         val p = pending
         try {
-            val now = if (p == null || p.receipt == 0L) device.shot() else device.after(p.receipt)
+            val now = look(p)
             inspect(now)
             if (p != null) {
                 // The display turned or resized after the action (an app or game opening in landscape): the action

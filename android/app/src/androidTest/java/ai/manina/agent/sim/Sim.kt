@@ -157,6 +157,24 @@ object Sim {
         "status=${s.status} message=${s.message} answer=${s.answer}\nplan:\n${s.plan}\nsteps:\n" + s.steps.joinToString("\n") { "  ${it.n} ${it.op} ${it.action} ${it.text}" }
     } ?: "no run"
 
+    /**
+     * The running task's screen capture told that the captured content is [width] x [height] (its size before a turn),
+     * as when the system's report of the turn never comes. Reaches the private capture by reflection: test only.
+     */
+    fun holdContentSize(width: Int, height: Int) {
+        val thread = Class.forName("android.app.ActivityThread").getMethod("currentActivityThread").invoke(null)
+        val services = thread.javaClass.getDeclaredField("mServices").apply { isAccessible = true }.get(thread) as Map<*, *>
+        val task = services.values.first { it is ai.manina.agent.service.TaskService }!!
+        val capture = ai.manina.agent.service.TaskService::class.java.getDeclaredField("capture").apply { isAccessible = true }.get(task)!!
+        val c = capture.javaClass
+        val lock = c.getDeclaredField("lock").apply { isAccessible = true }.get(capture)!!
+        synchronized(lock) {
+            c.getDeclaredField("content").apply { isAccessible = true }.set(capture, width to height)
+            c.getDeclaredMethod("configure", Boolean::class.java, Boolean::class.java).apply { isAccessible = true }.invoke(capture, false, false)
+        }
+        Log.i("ManinaSim", "content size held at ${width}x$height")
+    }
+
     /** The app back in front, from wherever the run left the phone. */
     fun backToApp() {
         val i = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

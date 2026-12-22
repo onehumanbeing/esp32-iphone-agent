@@ -62,10 +62,10 @@ internal class ScriptRun(private val loop: RunLoop, private val steps: List<Repl
     }
 
     private suspend fun screen(): Shot = try {
-        loop.phone.shot()
+        loop.look()
     } catch (e: ai.manina.agent.board.BoardError) {
         loop.recover(e)
-        loop.phone.shot()
+        loop.look()
     }
 
     /** Moves only: done while each screen matches; the first miss (or a move that changed nothing) hands over. */
@@ -130,7 +130,7 @@ internal class ScriptRun(private val loop: RunLoop, private val steps: List<Repl
         }
         delay(RunLoop.SETTLE_MS)
         val after = try {
-            loop.phone.shot()
+            loop.look()
         } catch (e: ai.manina.agent.board.BoardError) {
             loop.recover(ai.manina.agent.board.BoardError("Check the recorded action.", uncertain = true))
             throw e

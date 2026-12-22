@@ -41,16 +41,21 @@ public class SimGame extends Activity {
     }
 
     /**
-     * "on": the game is this APK's only launcher entry (the calculator set aside), so a launch by package opens it;
-     * "off": the calculator back. Runs in this APK's own process, which may change its own components.
+     * "on": one launcher entry of this APK is its only one (the "keep" extra's class, the game by default), so a launch
+     * by package opens it; "off": all of them back. Runs in this APK's own process, which may change its own components.
      */
     public static class Only extends android.content.BroadcastReceiver {
         @Override
         public void onReceive(Context context, android.content.Intent intent) {
             boolean on = intent.getBooleanExtra("on", false);
-            context.getPackageManager().setComponentEnabledSetting(new android.content.ComponentName(context, SimCalculator.class),
-                on ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-                android.content.pm.PackageManager.DONT_KILL_APP);
+            String keep = intent.getStringExtra("keep");
+            if (keep == null) keep = SimGame.class.getName();
+            for (Class<?> c : new Class<?>[] {SimCalculator.class, SimGame.class, SimTurn.class}) {
+                boolean off = on && !c.getName().equals(keep);
+                context.getPackageManager().setComponentEnabledSetting(new android.content.ComponentName(context, c),
+                    off ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                    android.content.pm.PackageManager.DONT_KILL_APP);
+            }
             setResultCode(1);
         }
     }
