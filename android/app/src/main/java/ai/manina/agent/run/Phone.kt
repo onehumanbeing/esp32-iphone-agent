@@ -161,11 +161,12 @@ class BoardPhone(
                              action: suspend (Board) -> Unit) {
         currentCoroutineContext().ensureActive()
         val board = checked()
+        val moving = MovingScreen.on()
         if (s != null) {
             val now = capture.shot()
             // a tap: the control under it (Shot.targetChanged), not the whole screen, which a game never holds still
-            val moved = if (point != null) s.targetChanged(now, point.first, point.second) else !Shot.similar(s.gray, now.gray)
-            if (!s.sameDisplay(now) || moved || !own && selfInFront()) throw StaleFrame()
+            val moved = if (point != null) s.tapMoved(now, point.first, point.second) else !Shot.similar(s.gray, now.gray)
+            if (!s.sameDisplay(now) || moved && !moving || !own && selfInFront()) throw StaleFrame()
         }
         var pressed = false
         try {
@@ -180,14 +181,15 @@ class BoardPhone(
                             val reference = if (command.startsWith("type ") || command == HidCommands.PASTE)
                                 verified ?: throw StaleFrame() else s
                             if (!s.sameDisplay(reference)) throw StaleFrame()
-                            capture.checkTarget(reference, point, (board as? BleBoard)?.mouseScale)
+                            if (moving) capture.checkVisible(reference)
+                            else capture.checkTarget(reference, point, (board as? BleBoard)?.mouseScale)
                         } else capture.checkVisible(s)
                     }
                     if (command == HidCommands.PRESS || command.startsWith("type ")) pressed = true
                 }
             }) { action(board) }
         } catch (e: Exception) {
-            if (pressed && e !is kotlinx.coroutines.CancellationException)
+            if (pressed && e !is kotlinx.coroutines.CancellationException && e !is CheckAction)
                 throw BoardError("Input was interrupted.", uncertain = true)
             throw e
         }

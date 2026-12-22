@@ -146,6 +146,7 @@ fun HomeScreen(vm: AppViewModel, run: RunState?, instruction: Instruction, instr
             Hero(vm, run, block, editing, instruction, name)
             DemoBanner(vm)
             if (vm.miuiPopupsOff && vm.boardAddress != null && !running) MiuiPopupsHint()
+            if (vm.miuiPopupsOff && vm.boardAddress != null && !running && !vm.miuiAsked) MiuiPopupsAsk(vm)
             vm.notice?.let { Notice(it, vm.noticeOk) }
             if (rec.busy || rec.error != null) {
                 val app = vm.getApplication<ai.manina.agent.App>()
@@ -264,6 +265,23 @@ private fun MiuiPopupsHint() {
         Icon(Icons.Filled.ErrorOutline, null, tint = p.warning, modifier = Modifier.size(17.dp).padding(top = 1.dp))
         Text(stringResource(R.string.miui_popups_off), style = Type.footnote, color = p.accent)
     }
+}
+
+/** Xiaomi, once after pairing: ask for the permission up front rather than learning mid-run that opens are blocked. */
+@Composable
+private fun MiuiPopupsAsk(vm: AppViewModel) {
+    val context = LocalContext.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { vm.markMiuiAsked() }, containerColor = p.surface, titleContentColor = p.ink, textContentColor = p.muted,
+        title = { Text(stringResource(R.string.miui_popups_ask_title), style = Type.headline) },
+        text = { Text(stringResource(R.string.miui_popups_ask), style = Type.subheadline) },
+        confirmButton = {
+            androidx.compose.material3.TextButton({ vm.markMiuiAsked(); ai.manina.agent.run.Miui.openPermissions(context) }) {
+                Text(stringResource(R.string.miui_popups_ask_open), style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = p.accent)
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton({ vm.markMiuiAsked() }) { Text(stringResource(R.string.miui_popups_ask_later), style = Type.body, color = p.accent) } },
+    )
 }
 
 @Composable

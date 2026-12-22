@@ -78,7 +78,8 @@ class RunEndTest {
         val control = object : RunControl {
             override suspend fun help(reason: String, takingOver: Boolean): String { asked += reason; hidden = false; return "resume" }
         }
-        val loop = RunLoop(Replies(fastTap, done), phone, "Start the level", steps = "Tap the start button", control = control)
+        // the model is told twice; the same refusal the 3rd time asks the person
+        val loop = RunLoop(Replies(fastTap, fastTap, fastTap, done), phone, "Start the level", steps = "Tap the start button", control = control)
         assertEquals("done", loop.run().status)
         assertEquals(listOf(RunLoop.WHY.getValue("pointer")), asked)
         assertTrue(loop.history.any { "The user helped" in it })
@@ -88,7 +89,7 @@ class RunEndTest {
         val phone = object : Landscape() {
             override suspend fun tap(s: Shot, x: Double, y: Double, what: String) = throw PointerUnseen()
         }
-        val s = RunLoop(Replies(fastTap), phone, "Start the level", steps = "Tap the start button").run()
+        val s = RunLoop(Replies(fastTap, fastTap, fastTap), phone, "Start the level", steps = "Tap the start button").run()
         assertEquals("needs", s.status)
         val end = TrialWire.runEnd(s.status, 0, "1.0", s.message, s.fault, s.error?.kind)
         assertEquals("help_stop", end.getString("reason"))
@@ -194,6 +195,6 @@ class RunEndTest {
     @Test fun aLaunchThatLeavesManinaInFrontStillAsks() = runTest {
         val phone = object : Landscape() { init { self = true } }
         val open = """{"op":"OPEN","op_prob":1,"step":"step 1","app":"Pebble"}"""
-        assertEquals("needs", RunLoop(Replies(open), phone, "Open Pebble", steps = "Open Pebble").run().status)
+        assertEquals("needs", RunLoop(Replies(open, open, open), phone, "Open Pebble", steps = "Open Pebble").run().status)
     }
 }
