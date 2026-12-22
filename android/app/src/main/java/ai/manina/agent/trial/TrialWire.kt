@@ -111,8 +111,12 @@ object TrialWire {
 
     // ---- the run's end, sent when the lease is given back (validation.run_end)
 
-    /** RunState.status as the gateway's closed reason list; outcome done | failed | stopped. */
-    fun runEnd(status: String?, steps: Int, appVersion: String, message: String? = null): JSONObject {
+    /**
+     * RunState.status as the gateway's closed reason list; outcome done | failed | stopped. An error with [fault] (the
+     * app's own exception, RunState.fault) is `app_error`, not `model_error`; `error` carries one short word: the
+     * API error's [apiKind], the [fault], or for a help stop which check asked the person ([helpWord]).
+     */
+    fun runEnd(status: String?, steps: Int, appVersion: String, message: String? = null, fault: String = "", apiKind: String? = null): JSONObject {
         val reason = when (status) {
             "done" -> "done"
             "stopped" -> "user_stop"
@@ -120,7 +124,7 @@ object TrialWire {
             "max_steps" -> "step_limit"
             "board" -> "board_lost"
             "capture", "secure" -> "blind_mirroring"
-            "error" -> "model_error"
+            "error" -> if (fault.isNotEmpty() && apiKind == null) "app_error" else "model_error"
             else -> "other"
         }
         val outcome = when (reason) { "done" -> "done"; "user_stop", "help_stop" -> "stopped"; else -> "failed" }
@@ -128,7 +132,8 @@ object TrialWire {
         // which blind part (the gateway keeps one short word, as iOS sends its own): screen black, or sharing stopped
         when (status) { "secure" -> j.put("error", "secure"); "capture" -> j.put("error", "capture_stopped") }
         // a help stop at a typing step (the text couldn't be confirmed in the field): "typing", not just help_stop
-        if (status == "needs" && message in TYPING_MESSAGES) j.put("error", "typing")
+        if (status == "needs") helpWord(message)?.let { j.put("error", it) }
+        if (status == "error") word(if (reason == "app_error") fault else apiKind.orEmpty())?.let { j.put("error", it) }
         Regex("""^\d{1,3}(\.\d{1,3}){0,3}""").find(appVersion)?.let { j.put("app_version", it.value) } // "0.1.0-debug" -> "0.1.0"
         return j
     }
@@ -139,6 +144,37 @@ object TrialWire {
      * steps, which read as an unexplained failure even when the person had swiped the app away.
      */
     private val TYPING_MESSAGES = setOf(ai.manina.agent.run.RunLoop.KEYBOARD_HINT, ai.manina.agent.run.RunLoop.TYPE_MANUAL)
+
+    /** One word the gateway keeps (validation NEW_WORD: [a-z][a-z0-9_]{0,23}), or null. */
+    private fun word(s: String): String? = s.lowercase().replace(Regex("[^a-z0-9_]+"), "_").trim('_').take(24).trimEnd('_')
+        .takeIf { Regex("[a-z][a-z0-9_]{0,23}").matches(it) }
+
+    /** The app's own exception as one word: pointer, stale_frame, capture_stopped, else its class (null_pointer, ...). */
+    fun faultOf(e: Throwable): String = when {
+        e is ai.manina.agent.board.PointerUnseen -> "pointer"
+        e is ai.manina.agent.capture.StaleFrame -> "stale_frame"
+        e is IllegalStateException && e.message == "screen capture stopped" -> "capture_stopped"
+        else -> word((e::class.java.simpleName ?: "").removeSuffix("Exception").replace(Regex("([a-z0-9])([A-Z])"), "$1_$2")) ?: "exception"
+    }
+
+    /** Which check asked the person when a run ended at a help stop, as one word; null: none we name. */
+    fun helpWord(message: String?): String? {
+        val m = message ?: return null
+        val loop = ai.manina.agent.run.RunLoop
+        loop.WHY.entries.firstOrNull { it.value == m }?.let { return it.key }
+        return when {
+            m in TYPING_MESSAGES || m.startsWith(loop.TYPE_HELP) -> "typing"
+            m.startsWith(loop.OPEN_HELP) -> "open"
+            m.startsWith(loop.CONFIRM) -> "confirm"
+            m.startsWith(loop.APP_LIMIT) -> "app_limit"
+            m == "Open the Home screen." -> "home"
+            m == "Handle the system prompt before continuing." -> "system_prompt"
+            m.startsWith("Check the last action") -> "last_action"
+            m.startsWith("Perform this") -> "manual"
+            m == ai.manina.agent.run.NoProgress.REASON -> "no_progress"
+            else -> null
+        }
+    }
 
     fun restartEnd(exit: String?, steps: Int, appVersion: String): JSONObject =
         runEnd(null, steps, appVersion).put("reason", "app_restart").apply { exit?.let { put("error", it) } }

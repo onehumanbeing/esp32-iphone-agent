@@ -689,5 +689,7 @@
     <string name="why_type">输入文字（%1$s）</string>
     <string name="why_open">打开应用（%1$s）</string>
     <string name="why_secure">这个画面不让屏幕共享看到（密码、受保护的应用，或系统自带的录屏保护）。请你自己完成这一步，再点继续。</string>
+    <string name="why_pointer">Manina 在这个画面上看不到指针（游戏或视频可能会把它藏起来）。请你自己完成这一步，再点继续。</string>
+    <string name="why_moving">画面一直在变，Manina 没法安全地操作。请你自己完成这一步，再点继续。</string>
     <string name="why_blurred">共享画面模糊，操作已暂停。请自行完成这一步，画面恢复后再继续。</string>
 </resources>

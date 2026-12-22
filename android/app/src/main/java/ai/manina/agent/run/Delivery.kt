@@ -42,7 +42,9 @@ internal class Delivery(
 
     suspend fun words(s: Shot): List<ai.manina.agent.ocr.TextLine> {
         if (readFrame !== s) {
-            lines = ocr?.read(s).orEmpty()
+            // OCR failing is no reason to end the run (RunLoop.screenText reads the same way): no words on this frame.
+            // It ran unguarded before a tap and before each action's system-prompt check, and ended the run as an error.
+            lines = try { ocr?.read(s).orEmpty() } catch (e: CancellationException) { throw e } catch (e: SecureScreen) { throw e } catch (e: Exception) { emptyList() }
             readFrame = s
         }
         return lines
@@ -74,8 +76,11 @@ internal class Delivery(
             val now = if (p == null || p.receipt == 0L) device.shot() else device.after(p.receipt)
             inspect(now)
             if (p != null) {
-                if (!p.before.sameDisplay(now) || p.receipt > 0 && now.sequence <= p.receipt) throw StaleFrame()
-                val changed = Shot.changed(p.before.gray, now.gray)
+                // The display turned or resized after the action (an app or game opening in landscape): the action
+                // changed the screen. Any other new capture is no answer about the action.
+                val turned = p.before.rotation != now.rotation || p.before.frameW != now.frameW || p.before.frameH != now.frameH
+                if (!turned && !p.before.sameDisplay(now) || p.receipt > 0 && now.sequence <= p.receipt) throw StaleFrame()
+                val changed = turned || Shot.changed(p.before.gray, now.gray)
                 rows += historyLine(p.action, changed)
                 lastRow = rows.lastIndex
                 pending = null
@@ -120,7 +125,8 @@ internal class Delivery(
             pending = Pending(a, before, maxOf(before.sequence, device.frameNumber))
             return true
         } catch (e: Exception) {
-            val blocked = !started || e is StaleFrame || e is SecureScreen || e is BoardError && !e.uncertain
+            val blocked = !started || e is StaleFrame || e is SecureScreen || e is ai.manina.agent.board.PointerUnseen ||
+                e is BoardError && !e.uncertain
             rows += if (blocked) """{"action": "blocked", "reason": "${a.action} not sent"}""" else historyLine(a, null)
             if (blocked || e is BoardError || e is CancellationException) throw e
             throw CheckAction("Check the last action before starting again.")

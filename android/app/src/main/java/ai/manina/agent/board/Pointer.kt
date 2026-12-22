@@ -10,6 +10,12 @@ import android.util.Log
 import android.view.InputDevice
 import kotlin.math.roundToInt
 
+/**
+ * The mouse arrow can't be found on the screen (a game or a video can hide or cover it, or the calibration no longer
+ * fits): the move stopped before any click or press, so nothing was sent to the app on screen.
+ */
+class PointerUnseen : Exception("Cannot verify the pointer. Check mouse calibration.")
+
 /** Points in device pixels of the screen as it is now ([w] x [h] the real display size). */
 interface PointerMode {
     val name: String
@@ -156,7 +162,7 @@ class MousePointer(
             board.ok(command)
         }
         move(HidCommands.HOME_CORNER)
-        fun missed(): Nothing = throw IllegalStateException("Cannot verify the pointer. Check mouse calibration.")
+        fun missed(): Nothing = throw PointerUnseen()
         suspend fun grab(): android.graphics.Bitmap? {
             // A pointer update can arrive before the command reply. Allow the last report to settle.
             kotlinx.coroutines.delay(80)
