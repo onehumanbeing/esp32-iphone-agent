@@ -113,15 +113,21 @@ class Shot(
          * Pixels that moved by more than 24 levels, skipping the status bar (top 4%, its clock ticks). Measured on a
          * calculator: one digit typed = 0.3-1.2% of pixels, unchanged = 0.00%; 0.1% is the line. Same as the CLI.
          */
-        fun changed(a: ByteArray, b: ByteArray): Boolean {
-            if (a.size != b.size || a.isEmpty()) return true
+        fun changed(a: ByteArray, b: ByteArray, skip: List<Cells> = emptyList()): Boolean = movedShare(a, b, skip) > CHANGE_LINE
+
+        /** [changed]'s line: a share of the thumbnail's pixels below the status bar. */
+        const val CHANGE_LINE = 0.001
+
+        /** The share of pixels [changed] counts, leaving out the cells in [skip] (where the mouse arrow is drawn). */
+        fun movedShare(a: ByteArray, b: ByteArray, skip: List<Cells> = emptyList()): Double {
+            if (a.size != b.size || a.isEmpty()) return 1.0
             val start = (a.size / THUMB_W * 4 + 99) / 100 * THUMB_W
             var moved = 0
             for (i in start until a.size) {
                 val d = (a[i].toInt() and 0xff) - (b[i].toInt() and 0xff)
-                if (d > 24 || d < -24) moved++
+                if ((d > 24 || d < -24) && skip.none { it.has(i % THUMB_W, i / THUMB_W) }) moved++
             }
-            return moved.toDouble() / (a.size - start) > 0.001
+            return moved.toDouble() / (a.size - start)
         }
 
         /**
@@ -215,5 +221,33 @@ class Shot(
             val to = rows * 90 / 100 * THUMB_W
             return (from until to).all { (gray[it].toInt() and 0xff) < 8 }
         }
+    }
+}
+
+/** A box on the [Shot.thumbnail], in its cells (inclusive). */
+data class Cells(val x0: Int, val y0: Int, val x1: Int, val y1: Int) {
+    fun has(x: Int, y: Int) = x in x0..x1 && y in y0..y1
+}
+
+/**
+ * Where the board's mouse arrow was left, as a share of the frame ([fx], [fy]: its tip), and its [scale]
+ * (densityDpi / 480). The captured frames show the arrow, so a move that only moved it could read as "screen changed".
+ */
+data class Arrow(val fx: Double, val fy: Double, val scale: Float) {
+    /** The arrow and its shadow on a [w] x [h] frame, with room for a tip that stopped a few pixels off. */
+    fun cells(w: Int, h: Int): Cells {
+        val x = fx * w
+        val y = fy * h
+        fun cx(px: Double) = (px * Shot.THUMB_W / w).toInt().coerceIn(0, Shot.THUMB_W - 1)
+        fun cy(px: Double) = (px * Shot.THUMB_H / h).toInt().coerceIn(0, Shot.THUMB_H - 1)
+        return Cells(cx(x - MARGIN * scale), cy(y - MARGIN * scale), cx(x + (WIDE + MARGIN) * scale), cy(y + (TALL + MARGIN) * scale))
+    }
+
+    companion object {
+        /** Android's arrow at 480 dpi, shadow included, in pixels; the tip is its top left. */
+        const val WIDE = 30.0
+        const val TALL = 46.0
+        /** How far off the target the tip can stop (MousePointer stops within 7 px x scale) plus a cell's rounding. */
+        const val MARGIN = 14.0
     }
 }

@@ -36,6 +36,8 @@ interface Phone {
     /** A point on [s] (upload pixels); [what] is the step's text, for the guide. */
     suspend fun tap(s: Shot, x: Double, y: Double, what: String)
     suspend fun swipe(s: Shot, direction: String)
+    /** Where the board's mouse arrow was left by the last two moves (oldest first); empty without a mouse. */
+    fun arrows(): List<ai.manina.agent.capture.Arrow> = emptyList()
     suspend fun back()
     /** A key the model asked for: only "enter" (submit a search or a form). */
     suspend fun key(name: String) { throw CheckAction("Tap the on-screen button instead of a key.") }
@@ -240,6 +242,7 @@ class BoardPhone(
         if (x !in 0.0..s.width.toDouble() || y !in 0.0..s.height.toDouble()) throw StaleFrame()
         val at = ai.manina.agent.act.tapAction(x, y, s.width.toDouble(), s.height.toDouble())
         send(s, at.x!! to at.y!!, own = own) {
+            pointed(it, dx / s.frameW, dy / s.frameH)
             it.tap(dx.coerceAtMost(s.frameW - 1.0), dy.coerceAtMost(s.frameH - 1.0), s.frameW, s.frameH, s.rotation)
         }
     }
@@ -248,8 +251,21 @@ class BoardPhone(
         val p = Coords.swipePath(direction) ?: throw IllegalArgumentException("unknown direction $direction")
         val w = (s.frameW - 1).toDouble()
         val h = (s.frameH - 1).toDouble()
-        send(s, (p[0] * 1000).toInt() to (p[1] * 1000).toInt()) { it.swipe(p[0] * w, p[1] * h, p[2] * w, p[3] * h, s.frameW, s.frameH, s.rotation) }
+        send(s, (p[0] * 1000).toInt() to (p[1] * 1000).toInt()) {
+            pointed(it, p[2], p[3])
+            it.swipe(p[0] * w, p[1] * h, p[2] * w, p[3] * h, s.frameW, s.frameH, s.rotation)
+        }
     }
+
+    private var arrowsLeft = listOf<ai.manina.agent.capture.Arrow>()
+
+    /** The mouse arrow ends a move at its target: kept so the next change check leaves it out. */
+    private fun pointed(board: Board, fx: Double, fy: Double) {
+        val scale = (board as? BleBoard)?.mouseScale ?: run { arrowsLeft = emptyList(); return }
+        arrowsLeft = (arrowsLeft + ai.manina.agent.capture.Arrow(fx, fy, scale)).takeLast(2)
+    }
+
+    override fun arrows() = arrowsLeft
 
     override suspend fun back() = send(verified ?: throw StaleFrame()) { it.back() }
 

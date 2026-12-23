@@ -109,12 +109,15 @@ class LlmClient(baseUrl: String, private val apiKey: String, private val extra: 
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Accept", "text/event-stream, application/json")
             line?.headers()?.forEach { (k, v) -> conn.setRequestProperty(k, v) } // throws once the server ended the lease
+            val requestId = ai.manina.agent.run.ModelCalls.newId()
+            conn.setRequestProperty("X-Request-ID", requestId)
             if (race) { conn.setRequestProperty("X-Handsy-Jev", "race"); conn.setRequestProperty("X-Handsy-Jev-Threshold", TrialWire.JEV_THRESHOLD) }
             val input = kotlin.coroutines.coroutineContext[ai.manina.agent.run.RequestGuard]?.phone
             input?.checkReady()
             val offered = race && input?.precisePointer == true
             if (offered) conn.setRequestProperty("X-Handsy-Drag", "1")
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            ai.manina.agent.run.ModelCalls.note(ai.manina.agent.run.ModelCalls.route(conn.url, body.optString("model")), requestId)
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val response = since()
