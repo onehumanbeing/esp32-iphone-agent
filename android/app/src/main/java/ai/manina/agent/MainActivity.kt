@@ -63,6 +63,10 @@ import kotlinx.coroutines.withContext
 /** Debug builds: the one keyboard test running (MainActivity.keyboardTest). */
 private var kbTest: kotlinx.coroutines.Job? = null
 
+/** The longest wait at a start for a paired board to come back as the pointer and keyboard (it reconnects shortly
+ *  after the app opens); after it the board page shows as before. */
+private const val HID_WAIT_MS = 5000L
+
 @SuppressLint("MissingPermission") // Bluetooth calls run after the permission request below
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -374,8 +378,10 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Start (or ▶ on an intent, [intentId]): what is missing opens its fix; otherwise the per-task consent, then capture. */
-    private fun askToStart(goal: String, steps: String, noBoard: Boolean, intentId: String? = null, previous: String? = null) {
+    private fun askToStart(goal: String, steps: String, noBoard: Boolean, intentId: String? = null, previous: String? = null, waited: Boolean = false) {
         vm.notice = null
+        // Never over a running task: nothing here starts one, and the board page isn't shown during a run.
+        TaskBus.run.value?.takeIf { it.status == "running" }?.let { vm.notice = getString(R.string.entry_already_running, it.goal); return }
         if (vm.demo) { // the scripted run: no consent, capture or board, nothing is sent (MockRunner)
             if (goal.isBlank()) vm.notice = getString(R.string.need_goal) else { vm.tab = Tab.Agent; MockRunner.start(application as App, goal.trim()) }
             return
@@ -384,6 +390,16 @@ class MainActivity : ComponentActivity() {
         when {
             goal.isBlank() -> vm.notice = getString(R.string.need_goal)
             ai.manina.agent.record.DemoRecorder.state.value.busy -> vm.notice = getString(R.string.rec_finish_first)
+            // Paired, but the board isn't back as the phone's pointer and keyboard yet (it reconnects a few seconds
+            // after the app opens): waited for before the board page is shown, which a start right away landed on.
+            block != null && block.text == R.string.input_missing && !waited -> lifecycleScope.launch {
+                for (i in 0 until (HID_WAIT_MS / 250).toInt()) {
+                    vm.refreshPointerMode()
+                    if (vm.hidPresent) break
+                    kotlinx.coroutines.delay(250)
+                }
+                askToStart(goal, steps, noBoard, intentId, previous, waited = true)
+            }
             block != null -> block.fix()
             else -> { pendingGoal = goal.trim(); pendingSteps = steps; pendingIntent = intentId; pendingPrevious = previous; consentFor = noBoard }
         }

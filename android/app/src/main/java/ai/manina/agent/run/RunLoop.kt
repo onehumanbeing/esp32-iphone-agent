@@ -169,6 +169,8 @@ class RunLoop(
     // Guards.kt: the moves sent (each judged on the next screen), whether the last one changed it, the screen's text.
     private val moves = mutableListOf<Action>()
     private var moveChanged = true
+    /** The app the plan's last line opens was just opened: the next step plans afresh (planEndsWithOpen). */
+    private var planOut = false
     private var pingHeldAt: Int? = null
     private val noProgress = NoProgress()
     private var noProgressTold = false
@@ -580,6 +582,11 @@ class RunLoop(
             firstPlan = planner(s, Ask("plan"))
             plan = firstPlan.ifEmpty { formatPlan(listOf(goal)) } // no planner: the goal is the one step
             emit(state.copy(plan = plan))
+        } else if (planOut) {
+            // The plan ended with opening the app: a fresh plan from the app's screen, else the model goes on with no
+            // line left. No planner (or it failed): the plan stays as it is.
+            planOut = false
+            planner(s, Ask("replan", plan, historyText(history))).takeIf { it.isNotEmpty() }?.let { plan = it; emit(state.copy(plan = plan)) }
         }
         recorder?.let { it.plan(plan); it.offer(s) }
         val res = askModel(s)
@@ -853,6 +860,7 @@ class RunLoop(
             if (!replayOpen(v, s, stayed)) return openFailed(v, value)
             value(v)
             record(Action("open", app = v))
+            if (ai.manina.agent.act.planEndsWithOpen(plan, v, phone::appKey) && !ai.manina.agent.act.planOnlyOpens(goal)) planOut = true
             if (stayed?.get(0) == true) return checkOpened(v, res, s, value)
             return true
         }
