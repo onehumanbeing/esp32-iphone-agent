@@ -756,13 +756,17 @@ class RunLoop(
         if (d.kind in setOf("tap", "type", "swipe", "back") && phone.selfInFront()) {
             delay(LEAVE_MS)
             if (phone.selfInFront()) {
-                if (d.kind == "back") {
-                    phone.back(); record(Action("back"))
-                    history += "Manina's own screen was in front; pressed Back. Look at the new screen."
-                } else {
-                    phone.home(); record(Action("home"))
-                    history += "Manina's own screen was in front, so nothing was done on it; went Home. Look at the new screen."
+                // Manina's own screen moving under the key's checks: Home instead
+                if (d.kind == "back" && (try { phone.back(); true } catch (e: StaleFrame) { false })) {
+                    record(Action("back"))
+                    delay(SETTLE_MS)
+                    if (!phone.selfInFront()) {
+                        history += "Manina's own screen was in front; pressed Back. Look at the new screen."
+                        return true
+                    }
                 }
+                phone.home(); record(Action("home"))
+                history += "Manina's own screen was in front, so nothing was done on it; went Home. Look at the new screen."
             }
             return true
         }

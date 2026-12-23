@@ -125,9 +125,18 @@ internal suspend fun goHome(
     launch: suspend () -> Unit,
     /** Android says the Home screen is in front (screen check or usage access); false when it can't say. */
     atHome: () -> Boolean = { false },
+    /** With Manina in front: it went to the background after the key (its own screen animates, so pixels can't say). */
+    left: suspend () -> Boolean = { false },
 ) {
-    // The board's Home key first, with Manina's own screen in front too (some Android skins can drop the launcher
-    // start an app makes); the launcher is started only when the key didn't change the screen.
+    // Manina's own screen in front: the launcher is started (the board's key can't go out while that screen moves, and
+    // Android sends Home only for an Alt+Escape the app in front doesn't use; on our test phone), and checked; a start
+    // the phone dropped (some Android skins can) gets the board's Home key. The model looks at the screen either way.
+    if (foreground) {
+        launch()
+        if (left()) return
+        runCatching { key() }.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        return
+    }
     val sent = key()
     try {
         // Home pressed on the Home screen changes nothing: that is no failed key.
@@ -266,6 +275,7 @@ class BoardPhone(
             allowed = { BackgroundStart.allowed(context) },
             launch = { startActivity(launcher) },
             atHome = { homePackage()?.let { it == frontPackage() } == true },
+            left = { delay(600); !inFront() },
         )
     }
 
