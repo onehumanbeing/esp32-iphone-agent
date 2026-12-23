@@ -232,7 +232,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var miuiPopupsOff by mutableStateOf(false)
         private set
 
-    fun refreshMiuiPopups() { miuiPopupsOff = !ai.manina.agent.run.Miui.backgroundStartAllowed(app) }
+    /** A skin that can block that (BackgroundStart.asks): the one-time ask below is shown. */
+    var popupsAsk by mutableStateOf(false)
+        private set
+
+    fun refreshMiuiPopups() {
+        miuiPopupsOff = !ai.manina.agent.run.BackgroundStart.allowed(app)
+        popupsAsk = ai.manina.agent.run.BackgroundStart.asks(app)
+    }
 
     /** The one-time ask for that permission, shown once a board is paired (not in a run). */
     var miuiAsked by mutableStateOf(app.store.flag(MIUI_ASKED))

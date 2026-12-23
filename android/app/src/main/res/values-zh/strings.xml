@@ -92,6 +92,7 @@
     <string name="miui_popups_off">让 Manina 直接打开应用：点这里，打开「后台弹出界面」。不开的话，它要在桌面上找应用图标（更慢）。</string>
     <string name="miui_popups_ask_title">让 Manina 打开应用</string>
     <string name="miui_popups_ask">小米手机默认不允许应用在后台打开其他应用。请在下一页为 Manina 打开「后台弹出界面」，任务就能直接打开应用。不开的话，Manina 会回到桌面去点应用图标，会慢一些。</string>
+    <string name="popups_ask">有些手机不允许应用在后台打开其他应用。请在下一页为 Manina 允许「后台弹出界面」（在它的权限里，有时在「其他权限」下），任务就能直接打开应用。不允许的话，Manina 会回到桌面去点应用图标，会慢一些。</string>
     <string name="miui_popups_ask_open">去打开权限</string>
     <string name="miui_popups_ask_later">以后再说</string>
     <string name="pair_failed">连不上板子。它通电了吗？离手机近吗？</string>

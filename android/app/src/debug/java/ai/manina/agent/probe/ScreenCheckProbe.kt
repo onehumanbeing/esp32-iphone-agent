@@ -42,7 +42,7 @@ class ScreenCheckProbe : BroadcastReceiver() {
                 }.onFailure { log("overlay: ${it.javaClass.simpleName}") }
                 val from = if (intent.getBooleanExtra("service", false)) (src as? Context ?: context) else context
                 val r = runCatching { from.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }
-                log("open: before=$before started=${r.isSuccess} ${r.exceptionOrNull()?.javaClass?.simpleName ?: ""} miuiAllowed=${ai.manina.agent.run.Miui.backgroundStartAllowed(context)}")
+                log("open: before=$before started=${r.isSuccess} ${r.exceptionOrNull()?.javaClass?.simpleName ?: ""} miuiAllowed=${ai.manina.agent.run.BackgroundStart.allowed(context)}")
                 Handler(Looper.getMainLooper()).postDelayed({ log("open: after 2 s front=${src?.foreground()} wanted=$pkg overlay=${overlay != null}"); overlay?.let { wm.removeView(it) } }, 2000)
             }
             "ime" -> {

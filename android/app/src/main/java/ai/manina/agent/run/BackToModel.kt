@@ -37,6 +37,8 @@ internal object BackToModel {
         "Perform this gesture yourself." ->
             "This precise gesture can't be drawn on this phone. Do it another way (taps, buttons, a menu)."
         "Check the field." -> "Nothing was typed: the field already had text. Clear it or tap another field."
+        SECRET_TEXT -> "Nothing was typed: this text looks like a password, a code or a number the task doesn't give. Type only text the task or the plan gives."
+        SECRET_FIELD -> "Nothing was typed: the field is for a password or code, or the screen asks for one and no cursor confirmed the field. Tap the field you mean (a search box), or go on without typing."
         TYPE_CHARS -> "Nothing was typed: the board types only letters, digits, spaces, '-' and '.' into a field here. Type a simpler text."
         PART_TYPED -> "Typing stopped part way: the field didn't show the text typed so far. Part of it may be in the field: look at it."
         "unsure" -> "Nothing was done: that step was too unsure to take. Check what the screen shows now (an empty result, a wrong page, a dialog) and pick the action that fits it."
@@ -47,6 +49,12 @@ internal object BackToModel {
 
     /** Text with characters the board doesn't type into a field (Delivery.enter, Safety.safeQuery). */
     const val TYPE_CHARS = "The board can't type some of this text's characters: enter it yourself."
+
+    /** Text near a password, code or card, or digits the task doesn't give (Safety.sensitive): never typed. */
+    const val SECRET_TEXT = "Enter this text yourself: it looks like a password, a code or a number the task doesn't give."
+
+    /** A password or code field, or one named on a screen whose field no caret confirmed: never typed into. */
+    const val SECRET_FIELD = "Enter the password or code yourself."
 
     /** Typing stopped between chunks: the field didn't show what was typed so far. */
     const val PART_TYPED = "Typing stopped part way: the field didn't show the text typed so far."

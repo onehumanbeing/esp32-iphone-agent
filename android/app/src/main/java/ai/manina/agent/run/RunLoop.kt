@@ -751,12 +751,18 @@ class RunLoop(
             end("done", listed.ifEmpty { "done" }); return false
         }
         // Manina's own screen in front (it didn't step aside, or a tap brought it back): never tap or type in it. It
-        // gets a moment to step aside, then Home, and the model looks again.
+        // gets a moment to step aside, then Home, and the model looks again. The model's Back is the board's Back key
+        // there (it leaves a Manina page such as its settings, as the person would).
         if (d.kind in setOf("tap", "type", "swipe", "back") && phone.selfInFront()) {
             delay(LEAVE_MS)
             if (phone.selfInFront()) {
-                phone.home(); record(Action("home"))
-                history += "Manina's own screen was in front, so nothing was done on it; went Home. Look at the new screen."
+                if (d.kind == "back") {
+                    phone.back(); record(Action("back"))
+                    history += "Manina's own screen was in front; pressed Back. Look at the new screen."
+                } else {
+                    phone.home(); record(Action("home"))
+                    history += "Manina's own screen was in front, so nothing was done on it; went Home. Look at the new screen."
+                }
             }
             return true
         }
@@ -845,7 +851,11 @@ class RunLoop(
                 if (!allowed(text)) return true
                 record(tap(s, d.x, d.y, text))
             }
-            "swipe" -> { phone.swipe(s, d.direction); record(Action("swipe", direction = d.direction)) }
+            "swipe" -> {
+                // SWIPE_DOWN for the notification shade or quick settings: from the top edge (the middle only scrolls)
+                val direction = if (d.direction == "down") ai.manina.agent.board.Coords.downFor(text) else d.direction
+                phone.swipe(s, direction); record(Action("swipe", direction = direction))
+            }
             "back" -> { phone.back(); record(Action("back")) }
         }
         return true
@@ -857,7 +867,7 @@ class RunLoop(
      */
     internal suspend fun replayOpen(app: String, before: Shot, stayed: BooleanArray? = null): Boolean {
         if (app.isBlank() || app.length > 160 || !phone.open(app)) return false
-        if (phone.checksLaunch && phone.shows(app) != true && !shownOrUnsure(before, stayed)) {
+        if (phone.checksLaunch && phone.shows(app) != true && !startShown(before, stayed)) {
             // Nothing showed: the start was dropped (Android can drop an app start from the background) or never came.
             // The app's icon on this screen is tapped by its name once, as the person would, and the screen looked at again.
             val at = openByIcon(app) ?: return false
@@ -875,6 +885,17 @@ class RunLoop(
         if (e.message != OPEN_HELP || phone.selfInFront()) throw e
         history += "The app's screen couldn't be confirmed after the open; look at the screen."
         true
+    }
+
+    /**
+     * [shownOrUnsure], with a start that left Manina's own screen in front taken as not shown: [openFailed] then goes
+     * Home with the board's key and taps the app's icon (a phone can drop a start Manina makes from its own screen).
+     */
+    private suspend fun startShown(before: Shot, stayed: BooleanArray?): Boolean = try {
+        shownOrUnsure(before, stayed)
+    } catch (e: CheckAction) {
+        if (e.message != OPEN_HELP || !phone.selfInFront()) throw e
+        false
     }
 
     /** Opens that failed in this run (iOS AgentLoop.openStuckAfter): the person is asked at BackToModel.ASK_AFTER. */

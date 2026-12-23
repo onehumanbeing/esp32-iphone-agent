@@ -720,8 +720,13 @@ class InputSafetyTest {
                 { if (stale) throw StaleFrame() else calls += "launch" },
             )
         }
+        // Manina's own screen in front: the board's key first too, the launcher only when the screen didn't change
         home(true, false, false, false)
-        assertEquals(listOf("launch"), calls)
+        assertEquals(listOf("key", "launch"), calls)
+        home(true, true, true, false)
+        assertEquals(listOf("key", "frame"), calls)
+        home(true, true, false, false)
+        assertEquals(listOf("key", "frame", "launch"), calls)
         home(false, true, false, true)
         assertEquals(listOf("key", "frame", "launch"), calls)
         home(false, true, true, false)
