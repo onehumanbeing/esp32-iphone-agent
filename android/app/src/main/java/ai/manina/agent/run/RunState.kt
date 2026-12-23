@@ -26,6 +26,8 @@ data class Step(
     val t: Double? = null,
     /** Where its time went (iOS "timing"); null for old runs and rows that aren't steps. */
     val timing: StepTiming? = null,
+    /** Its model calls (ModelCalls.line: route, request id, UTC time); empty for old runs. */
+    val calls: List<String> = emptyList(),
 )
 
 /** status: running, done, needs, error, stopped, max_steps, secure, board, capture. For error: [error] has the API's kind. */

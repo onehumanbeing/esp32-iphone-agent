@@ -14,6 +14,15 @@ import kotlinx.coroutines.ensureActive
 
 internal class RequestGuard(val phone: Phone) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
     companion object Key : kotlin.coroutines.CoroutineContext.Key<RequestGuard>
+
+    /** The step being run, for ModelCalls' log line. */
+    @Volatile var step = 0
+    private val calls = mutableListOf<String>()
+
+    fun called(line: String) = synchronized(calls) { calls += line }
+
+    /** The calls since the last take, for the step that made them. */
+    fun take(): List<String> = synchronized(calls) { calls.toList().also { calls.clear() } }
 }
 
 /** A step not done. [person]: only the person may do it (a password or code, a system prompt, a setting to turn on);
@@ -29,6 +38,20 @@ internal class Delivery(
     private val keyboard: ai.manina.agent.keyboard.ManinaKeyboard? = null,
 ) : Phone by device {
     private data class Pending(val action: Action, val before: Shot, val receipt: Long)
+    /** The action the row at [lastRow] answers. */
+    private var answered: Action? = null
+
+    /**
+     * The run's own answer for [a] once the screen settled (RunLoop: a swipe compared at rest): the row the model reads
+     * says the same. The first frame after a swipe can be on the way back from a list's end, read as "changed".
+     */
+    fun settledAs(a: Action, changed: Boolean) {
+        val mine = answered ?: return
+        answered = null
+        if (mine.action != a.action || mine.direction != a.direction || lastRow !in rows.indices) return
+        val row = historyLine(mine, changed)
+        if (rows[lastRow] != row) rows[lastRow] = row
+    }
     @Volatile private var pending: Pending? = null
     @Volatile private var dispatching = false
 
@@ -96,9 +119,10 @@ internal class Delivery(
                 // changed the screen. Any other new capture is no answer about the action.
                 val turned = p.before.rotation != now.rotation || p.before.frameW != now.frameW || p.before.frameH != now.frameH
                 if (!turned && !p.before.sameDisplay(now) || p.receipt > 0 && now.sequence <= p.receipt) throw StaleFrame()
-                val changed = turned || Shot.changed(p.before.gray, now.gray)
+                val changed = turned || Shot.changed(p.before.gray, now.gray, device.arrows().map { it.cells(now.frameW, now.frameH) })
                 rows += historyLine(p.action, changed)
                 lastRow = rows.lastIndex
+                answered = p.action
                 pending = null
                 if (p.action.drag != null && !changed) throw CheckAction("Check the stroke.")
             }

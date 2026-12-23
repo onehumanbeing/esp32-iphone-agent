@@ -183,7 +183,9 @@ class RunLoop(
     internal fun end(status: String, message: String, error: ApiError? = null, fault: String = "") =
         emit(state.copy(status = status, message = message, error = error, fault = fault, plan = plan))
 
-    suspend fun run(): RunState = kotlinx.coroutines.withContext(RequestGuard(phone)) { execute() }
+    private val guard = RequestGuard(phone)
+
+    suspend fun run(): RunState = kotlinx.coroutines.withContext(guard) { execute() }
 
     private suspend fun execute(): RunState {
         val ctx = currentCoroutineContext()
@@ -362,7 +364,8 @@ class RunLoop(
     /** Between steps: SETTLE_MS, or with Look ahead until the screen is nearly still. */
     internal suspend fun settle() {
         try {
-            if (lookAhead) settled = LookAhead.settle(phone) else delay(SETTLE_MS)
+            if (action?.action == "swipe") settled = LookAhead.still(phone, phone.arrows())
+            else if (lookAhead) settled = LookAhead.settle(phone) else delay(SETTLE_MS)
         } catch (e: BoardError) {
             recover(e)
         } catch (e: StaleFrame) {
@@ -508,14 +511,30 @@ class RunLoop(
         }
     }
 
+    /**
+     * Whether the screen changed after [a]: [before] against [after], leaving out where the mouse arrow was left by
+     * this move and the one before it (the frames show the arrow; on its own it isn't a change).
+     */
+    private fun moved(before: Shot, after: Shot, a: Action): Boolean {
+        if (!before.sameDisplay(after)) return true
+        val skip = phone.arrows().map { it.cells(after.frameW, after.frameH) }
+        val share = Shot.movedShare(before.gray, after.gray, skip)
+        if (a.action in Moves.HELD) android.util.Log.i("Manina", String.format(java.util.Locale.US,
+            "change: %s %.2f%% (%.2f%% with the arrow)", a.action, share * 100, Shot.movedShare(before.gray, after.gray) * 100))
+        return share > Shot.CHANGE_LINE
+    }
+
     /** The last step with a frame learns whether the screen changed after it. */
     private fun markChanged(changed: Boolean) {
         val i = state.steps.indexOfLast { it.n > 0 }.takeIf { it >= 0 } ?: return
         emit(state.copy(steps = state.steps.toMutableList().also { it[i] = it[i].copy(changed = changed) }))
     }
 
-    internal fun addStep(st: Step) =
-        emit(state.copy(steps = state.steps + if (st.n > 0 && st.timing == null) st.copy(t = clock.t, timing = clock.timing()) else st, plan = plan))
+    internal fun addStep(st: Step) {
+        val timed = if (st.n > 0 && st.timing == null) st.copy(t = clock.t, timing = clock.timing()) else st
+        val calls = if (st.n > 0) guard.take() else emptyList()
+        emit(state.copy(steps = state.steps + if (calls.isEmpty()) timed else timed.copy(calls = timed.calls + calls), plan = plan))
+    }
 
     /** One /act call, timed as the step's model part. */
     private suspend fun askModel(s: Shot) = clock.model {
@@ -528,6 +547,7 @@ class RunLoop(
 
     private suspend fun step(n: Int): Boolean {
         clock = StepClock()
+        guard.step = n
         val still = settled.also { settled = null }
         val s = takeSteering() ?: still ?: clock.frame { phone.shot() }
         if (brain.nativePlan) PlanInput.goal(goalText())
@@ -537,9 +557,10 @@ class RunLoop(
         val a = action
         val lines = clock.check { screenText(s) }
         if (last != null && a != null) {
-            val changed = !last!!.sameDisplay(s) || Shot.changed(last!!.gray, s.gray)
+            val changed = moved(last!!, s, a)
             same = if (changed) 0 else same + 1
             if (a.action == "wait") history += historyLine(a, changed)
+            phone.settledAs(a, changed)
             if (a.action == "swipe") Feed.reached(lines, seenLines)?.let { history[phone.lastRow] += "; " + Feed.result(it) }
             markChanged(changed)
             prev = a.action; action = null

@@ -34,6 +34,11 @@ class ApiClient(private val auth: Auth) : Brain {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "application/json")
                     kotlin.coroutines.coroutineContext[ai.manina.agent.run.RequestGuard]?.phone?.checkReady()
+                    if (path in MODEL_PATHS) {
+                        val requestId = ai.manina.agent.run.ModelCalls.newId()
+                        conn.setRequestProperty("X-Request-ID", requestId)
+                        ai.manina.agent.run.ModelCalls.note(ai.manina.agent.run.ModelCalls.route(conn.url, body.optString("kind")), requestId)
+                    }
                     conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 }
                 val code = conn.responseCode
@@ -88,4 +93,9 @@ class ApiClient(private val auth: Auth) : Brain {
     }
 
     private fun nullable(s: String): Any = if (s.isEmpty()) JSONObject.NULL else s
+
+    private companion object {
+        /** The model's calls: each is logged with its request id (ModelCalls). */
+        val MODEL_PATHS = setOf("/api/playground/plan", "/api/playground/act")
+    }
 }

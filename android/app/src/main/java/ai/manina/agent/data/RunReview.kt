@@ -87,6 +87,7 @@ object TraceFormat {
         s.changed?.let { o.put("changed", it) }
         if (s.op == ai.manina.agent.run.RunLoop.REPLAY) o.put("replay", true)
         s.timing?.let { o.put("timing", it.json()).put("think_s", it.llm / 1000.0).put("act_s", it.hid / 1000.0) }
+        if (s.calls.isNotEmpty()) o.put("calls", org.json.JSONArray(s.calls))
         return o
     }
 
@@ -105,6 +106,7 @@ object TraceFormat {
             changed = if (o.has("changed") && !o.isNull("changed")) o.optBoolean("changed") else null,
             t = if (o.has("t") && !o.isNull("t")) o.optDouble("t").takeIf { !it.isNaN() } else null,
             timing = ai.manina.agent.run.StepTiming.from(o.optJSONObject("timing")),
+            calls = o.optJSONArray("calls")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
         )
     }
 
