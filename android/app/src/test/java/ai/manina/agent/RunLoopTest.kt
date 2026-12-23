@@ -208,6 +208,64 @@ class RunLoopTest {
         assertEquals(listOf("home", "tap"), phone.did)
     }
 
+    /** An open started from Manina's own screen that never shows: Home with the board, the icon looked for (was: the model told only). */
+    @Test fun anOpenFromManinasScreenGoesHome() = runTest {
+        var front = true
+        val phone = object : Phone by DroppedLaunches() {
+            val did = mutableListOf<String>()
+            override fun selfInFront() = front
+            override suspend fun open(app: String): Boolean { did += "open $app"; return true }
+            override suspend fun home() { did += "home"; front = false }
+        }
+        val brain = FakeBrain(mutableListOf(
+            """{"op":"OPEN","op_prob":1,"step":"step 1","step_text":"Open Pebble","app":"Pebble"}""",
+            """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+        ))
+        assertEquals("done", RunLoop(brain, phone, "Open Pebble", steps = "Open Pebble").run().status)
+        assertEquals(listOf("open Pebble", "home"), phone.did)
+    }
+
+    /** Back on Manina's own screen (one of its settings pages): the board's Back key, not Home. */
+    @Test fun backOnManinasScreenIsTheBackKey() = runTest {
+        var front = true
+        val phone = object : Phone by DroppedLaunches() {
+            val did = mutableListOf<String>()
+            override fun selfInFront() = front
+            override suspend fun back() { did += "back"; front = false }
+            override suspend fun home() { did += "home" }
+        }
+        val brain = FakeBrain(mutableListOf(
+            """{"op":"BACK","op_prob":0.9,"step":"step 1","step_text":"Go back"}""",
+            """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+        ))
+        assertEquals("done", RunLoop(brain, phone, "Leave the page", steps = "Go back").run().status)
+        assertEquals(listOf("back"), phone.did)
+    }
+
+    @Test fun aShadeSwipeStartsAtTheTop() = runTest {
+        val phone = FakePhone()
+        val brain = FakeBrain(mutableListOf(
+            """{"op":"SWIPE_DOWN","op_prob":0.9,"step":"step 1","step_text":"Open the notification shade"}""",
+            """{"op":"SWIPE_DOWN","op_prob":0.9,"step":"step 2","step_text":"Scroll down the list"}""",
+            """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+        ))
+        assertEquals("done", RunLoop(brain, phone, "Look at the shade", steps = "Open the notification shade\nScroll down the list").run().status)
+        assertEquals(listOf("swipe shade", "swipe down"), phone.did)
+    }
+
+    /** Text that looks like a code goes back to the model, never typed; the person only at the third time. */
+    @Test fun secretTextGoesBackToTheModel() = runTest {
+        val reply = """{"op":"TYPE","op_prob":1,"step":"step 1","step_text":"Enter the code","text":"tulip"}"""
+        val phone = FakePhone()
+        val once = RunLoop(FakeBrain(mutableListOf(reply, """{"op":"DONE","op_prob":0.9,"step":"done"}""")), phone,
+            "type my password tulip", steps = "Enter the code").run()
+        assertEquals("done", once.status)
+        assertTrue(phone.did.none { it.startsWith("type") })
+        val again = RunLoop(FakeBrain(MutableList(ai.manina.agent.run.BackToModel.ASK_AFTER) { reply }), FakePhone(),
+            "type my password tulip", steps = "Enter the code").run()
+        assertEquals("needs", again.status)
+    }
+
     @Test fun conflictingNamesNeverLaunch() = runTest {
         val phone = DroppedLaunches()
         val reply = """{"op":"OPEN","op_prob":1,"step":"item","step_text":"Open Slate","app":"Pebble"}"""

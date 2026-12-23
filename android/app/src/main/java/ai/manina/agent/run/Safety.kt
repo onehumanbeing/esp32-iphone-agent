@@ -18,8 +18,8 @@ internal object Safety {
     )
     private val sensitive = Regex(
         """(?i)password|passcode|verification code|one.time|private key|secret|recovery phrase|security code|\b(pin|otp|cvv)\b|""" +
-            """密码|密碼|验证码|驗證碼|私钥|私鑰|密钥|金鑰|银行卡|銀行卡|口令|候选|候選|注音|suggestions|composing"""
-    )
+            """密码|密碼|验证码|驗證碼|私钥|私鑰|密钥|金鑰|银行卡|銀行卡|口令"""
+    ) // not a keyboard's candidate bar ("候选", "suggestions"): a search page shows one, and nothing there is secret
     private val pen = Regex("""(?i)\b(stylus|digital pen|pen input|handwriting)\b""")
     private val invite = Regex("""(?i)\b(try|practice|start|explore|learn|enable|set up|discover|give .{1,20} a try)\b""")
     private val search = Regex(

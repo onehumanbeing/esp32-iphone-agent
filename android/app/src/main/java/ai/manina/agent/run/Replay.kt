@@ -31,7 +31,7 @@ object Replay {
 
     /** A swipe's direction: its own, or from x1, y1 to x2, y2 (iOS records the path). "up" moves the content up. */
     fun direction(a: JSONObject): String {
-        a.optString("direction").takeIf { it in setOf("up", "down", "left", "right") }?.let { return it }
+        a.optString("direction").takeIf { it in setOf("up", "down", "left", "right", "shade", "quick") }?.let { return it }
         if (!a.has("x1") || !a.has("y2")) return ""
         val dx = a.optDouble("x2") - a.optDouble("x1")
         val dy = a.optDouble("y2") - a.optDouble("y1")

@@ -31,6 +31,31 @@ class BackToModelTest {
         assertTrue(Safety.sensitive("hello", "type my password"))
     }
 
+    /** A keyboard's candidate bar or a search page's suggestions are no secret: the text is still typed. */
+    @Test fun suggestionWordsAreNoSecret() {
+        assertFalse(Safety.sensitive("pebble", "Suggestions 候选 composing"))
+        assertFalse(Safety.secretWords("Suggestions"))
+        assertTrue(Safety.secretWords("Verification code"))
+    }
+
+    @Test fun skinsThatBlockBackgroundStarts() {
+        val b = ai.manina.agent.run.BackgroundStart
+        assertTrue(b.skin("Xiaomi") == ai.manina.agent.run.BackgroundStart.Skin.MIUI)
+        for (m in listOf("OPPO", "realme", "OnePlus")) assertTrue(m, b.skin(m) == ai.manina.agent.run.BackgroundStart.Skin.COLOROS)
+        assertTrue(b.skin("vivo") == ai.manina.agent.run.BackgroundStart.Skin.VIVO)
+        assertTrue(b.skin("Google") == ai.manina.agent.run.BackgroundStart.Skin.OTHER)
+    }
+
+    @Test fun aShadeSwipeStartsAtTheTopEdge() {
+        val c = ai.manina.agent.board.Coords
+        assertTrue(c.downFor("Open the notification shade") == "shade")
+        assertTrue(c.downFor("下拉通知栏") == "shade")
+        assertTrue(c.downFor("Open quick settings") == "quick")
+        assertTrue(c.downFor("Scroll down the list") == "down")
+        assertTrue(c.downFor("打开通知设置并往下滑") == "down") // a Settings page about notifications scrolls
+        assertTrue(c.swipePath("shade")!![1] == 0.0 && c.swipePath("quick")!![1] == 0.0)
+    }
+
     @Test fun aSmallPartMovingUnderATapDoesNotRefuseIt() {
         val before = shot()
         val hint = ByteArray(n) { 60 }.also { g -> for (y in 5..7) for (x in 2..12) g[y * Shot.THUMB_W + x] = 200.toByte() }

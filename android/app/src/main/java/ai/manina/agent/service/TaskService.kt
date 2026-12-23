@@ -540,7 +540,7 @@ class TaskService : Service() {
 fun instructionText(context: Context, ins: Instruction): String = when (ins.kind) {
     "tap" -> context.getString(R.string.guide_tap, ins.detail)
     "swipe" -> context.getString(
-        when (ins.detail) { "up" -> R.string.guide_swipe_up; "down" -> R.string.guide_swipe_down; "left" -> R.string.guide_swipe_left; else -> R.string.guide_swipe_right },
+        when (ins.detail) { "up" -> R.string.guide_swipe_up; "down", "shade", "quick" -> R.string.guide_swipe_down; "left" -> R.string.guide_swipe_left; else -> R.string.guide_swipe_right },
     )
     "back" -> context.getString(R.string.guide_back)
     "home" -> context.getString(R.string.guide_home)

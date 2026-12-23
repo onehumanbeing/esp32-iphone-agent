@@ -143,7 +143,8 @@ object TrialWire {
      * the process ended ([exit], [exitKind]) as `error`, and the steps it had done. It had been sent as "other" with 0
      * steps, which read as an unexplained failure even when the person had swiped the app away.
      */
-    private val TYPING_MESSAGES = setOf(ai.manina.agent.run.RunLoop.KEYBOARD_HINT, ai.manina.agent.run.RunLoop.TYPE_MANUAL)
+    private val TYPING_MESSAGES = setOf(ai.manina.agent.run.RunLoop.KEYBOARD_HINT, ai.manina.agent.run.RunLoop.TYPE_MANUAL,
+        ai.manina.agent.run.BackToModel.SECRET_TEXT, ai.manina.agent.run.BackToModel.SECRET_FIELD)
 
     /** One word the gateway keeps (validation NEW_WORD: [a-z][a-z0-9_]{0,23}), or null. */
     private fun word(s: String): String? = s.lowercase().replace(Regex("[^a-z0-9_]+"), "_").trim('_').take(24).trimEnd('_')

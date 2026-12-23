@@ -720,8 +720,13 @@ class InputSafetyTest {
                 { if (stale) throw StaleFrame() else calls += "launch" },
             )
         }
-        home(true, false, false, false)
-        assertEquals(listOf("launch"), calls)
+        // Manina's own screen in front: the launcher, checked by Manina having left; a dropped start gets the board's key
+        for (gone in listOf(true, false)) {
+            calls.clear()
+            ai.manina.agent.run.goHome(true, { calls += "key"; true }, { calls += "frame"; true }, { false },
+                { calls += "launch" }, left = { calls += "left"; gone })
+            assertEquals(if (gone) listOf("launch", "left") else listOf("launch", "left", "key"), calls)
+        }
         home(false, true, false, true)
         assertEquals(listOf("key", "frame", "launch"), calls)
         home(false, true, true, false)

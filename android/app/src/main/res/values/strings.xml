@@ -91,6 +91,7 @@
     <string name="miui_popups_off">Let Manina open apps: tap here, then turn on "Display pop-up windows while running in the background". Without it, it finds each app on the Home screen (slower).</string>
     <string name="miui_popups_ask_title">Let Manina open apps</string>
     <string name="miui_popups_ask">Xiaomi phones block apps from opening other apps in the background. Turn on "Display pop-up windows while running in the background" for Manina on the next page, so tasks open apps directly. Without it, Manina goes to the Home screen and taps each app\'s icon, which is slower.</string>
+    <string name="popups_ask">Some phones block apps from opening other apps in the background. On the next page, allow Manina to show pop-up windows in the background (in its permissions, sometimes under Other permissions), so tasks open apps directly. Without it, Manina goes to the Home screen and taps the app\'s icon, which is slower.</string>
     <string name="miui_popups_ask_open">Open permissions</string>
     <string name="miui_popups_ask_later">Not now</string>
     <string name="pair_failed">Couldn\'t connect to the board. Is it powered on and near the phone?</string>
