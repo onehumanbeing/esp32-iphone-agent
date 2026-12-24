@@ -181,6 +181,7 @@ class RunLoop(
     /** The app the plan's last line opens was just opened: the next step plans afresh (planEndsWithOpen). */
     private var planOut = false
     private var pingHeldAt: Int? = null
+    private var cycleHeldAt: Int? = null
     private val noProgress = NoProgress()
     private var noProgressTold = false
     private var seenLines = emptyList<String>()
@@ -471,7 +472,7 @@ class RunLoop(
             emit(state.copy(help = reason, takingOver = takingOver))
             val answer = clock.waiting { control.help(reason, takingOver) }
             emit(state.copy(help = "", takingOver = false))
-            moves.clear(); pingHeldAt = null; noProgress.reset(); noProgressTold = false; moveChanged = true // the person may have changed the screen
+            moves.clear(); pingHeldAt = null; cycleHeldAt = null; noProgress.reset(); noProgressTold = false; moveChanged = true // the person may have changed the screen
             if (answer != "takeover") return answer
             runCatching { phone.reset() }
             takingOver = true
@@ -635,7 +636,7 @@ class RunLoop(
         if (res.op in KEPT) return keep(n, res)
         var d = decide(res, AUTO_MIN_OP_PROB)
         var why = guard(d, s)
-        if (why == PingPong.STUCK) return handBack(why)
+        if (why == PingPong.STUCK || why == TapCycle.STUCK) return handBack(why)
         for (round in 0 until 2) { // held back: the model is asked again on this screen, a repeat once more plainly
             if (why == null) break
             blocked(why)
@@ -703,14 +704,20 @@ class RunLoop(
         else -> null
     }
 
-    /** Why [d] isn't sent as it is (Guards.kt), or null; [PingPong.STUCK]: asking the model again won't help. */
+    /** Why [d] isn't sent as it is (Guards.kt), or null; [PingPong.STUCK], [TapCycle.STUCK]: asking the model again won't help. */
     private fun guard(d: Decision, s: Shot): String? {
         val c = candidate(d, s) ?: return null
         if (RepeatGuard.repeated(c, moves.lastOrNull(), moveChanged)) return RepeatGuard.reason(c.action)
-        if (!PingPong.repeated(moves, c, pingHeldAt)) return null
-        if (PingPong.again(moves, c, pingHeldAt)) return PingPong.STUCK
-        pingHeldAt = moves.size
-        return PingPong.REASON
+        if (PingPong.repeated(moves, c, pingHeldAt)) {
+            if (PingPong.again(moves, c, pingHeldAt)) return PingPong.STUCK
+            pingHeldAt = moves.size
+            return PingPong.REASON
+        }
+        val rounds = TapCycle.rounds(goal)
+        if (!TapCycle.repeated(moves, c, cycleHeldAt, rounds)) return null
+        if (TapCycle.again(moves, c, cycleHeldAt, rounds)) return TapCycle.STUCK
+        cycleHeldAt = moves.size
+        return TapCycle.REASON
     }
 
     /** The screen's text when the run reads text (OCR), else none: for RateLimit and Feed. */

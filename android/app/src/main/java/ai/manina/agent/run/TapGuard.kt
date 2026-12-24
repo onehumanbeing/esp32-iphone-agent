@@ -12,10 +12,11 @@ internal class TapGuard(private val limit: Int = 4) {
     companion object {
         private val count = Regex("""(?i)(?<![0-9])([0-9]{1,3})\s*(?:times\b|次)""")
 
-        fun budget(goal: String): Int {
-            val requested = count.find(goal)?.groupValues?.get(1)?.toIntOrNull()
-            return requested?.coerceIn(1, 50) ?: if (Regex("""(?i)\btwice\b|两次""").containsMatchIn(goal)) 2 else 4
-        }
+        /** How many times the goal asks for something ("3 times", "twice"), or null. */
+        fun requested(goal: String): Int? = count.find(goal)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 50)
+            ?: if (Regex("""(?i)\btwice\b|两次""").containsMatchIn(goal)) 2 else null
+
+        fun budget(goal: String): Int = requested(goal) ?: 4
 
         fun nearby(lines: List<TextLine>, x: Double, y: Double, width: Int, height: Int): List<Int?> =
             lines.filter { abs(it.cx - x) <= width * 0.25 && abs(it.cy - y) <= height * 0.10 }
