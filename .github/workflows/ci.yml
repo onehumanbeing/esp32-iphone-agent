@@ -170,9 +170,21 @@ jobs:
           mkdir -p "$HOME/.local/bin"
           tar -xzf "/tmp/$f" -C "$HOME/.local/bin" arduino-cli
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # The ESP32 core is about 1 GB of downloads: keep it between runs, and retry a download that breaks
+      # (finished archives stay in arduino-cli's staging folder, so a retry only fetches the rest).
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-${{ runner.os }}-${{ runner.arch }}-esp32-3.3.12-nimble-2.5.1-m5unified-0.2.29-m5gfx-0.2.36
       - run: |
           arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          arduino-cli core install esp32:esp32@3.3.12 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          for try in 1 2 3; do
+            arduino-cli core install esp32:esp32@3.3.12 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::ESP32 core download broke (try $try of 3), trying again"
+          done
           arduino-cli lib install "NimBLE-Arduino@2.5.1"
           arduino-cli lib install --no-deps "M5Unified@0.2.29" "M5GFX@0.2.36"  # --stopwatch; 0.3.0 changed the rotation
       - name: Build
