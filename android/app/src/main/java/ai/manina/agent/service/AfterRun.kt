@@ -28,7 +28,8 @@ object AfterRun {
 
     /** The saved plan to start from; none when the person wrote the steps, or Reuse Plan is off. */
     fun cachedPlan(app: App, owner: Owner, steps: String): String =
-        if (steps.isNotBlank() || !owner.reuse) "" else app.plans.entry(owner.id, owner.prompt)?.file?.plan.orEmpty()
+        if (steps.isNotBlank() || !owner.reuse) "" else
+            app.plans.entry(owner.id, owner.prompt)?.file?.plan.orEmpty().takeIf { !ai.manina.agent.act.planStopsShort(it, owner.prompt) }.orEmpty()
 
     /** The intent's recorded steps with their reference screens, for Replay. */
     fun replaySteps(app: App, intent: SavedIntent?): List<ReplayStep> = intent?.recorded.orEmpty().mapNotNull { r ->
@@ -45,7 +46,7 @@ object AfterRun {
         val learnOn = app.settings.learnFromRuns
         val outcome = IntentLearner.outcome(s.status)
         val cachedKept = app.plans.entry(owner.id, owner.prompt) != null
-        when (val next = PlanJudge.next(owner.reuse, learnOn, firstPlan, usedCached, cachedKept, outcome)) {
+        when (val next = PlanJudge.next(owner.reuse, learnOn, firstPlan, usedCached, cachedKept, outcome, owner.prompt)) {
             PlanJudge.Next.Keep -> app.plans.save(firstPlan, owner.id, owner.name, owner.prompt, s.id).also { Log.i(TAG, "plan cache: run ${s.id} finished; plan kept") }
             PlanJudge.Next.Drop -> app.plans.drop(owner.id).also { Log.i(TAG, "plan cache: run ${s.id} used the saved plan and failed; dropped") }
             is PlanJudge.Next.Judge -> judge(app, owner, s, next.plan)

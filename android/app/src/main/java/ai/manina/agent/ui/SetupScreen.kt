@@ -77,7 +77,9 @@ fun SetupScreen(vm: AppViewModel, page: SetupPage, single: Boolean, a: SetupActi
                 }
             }
             Spacer(Modifier.weight(1f))
-            if (single || page != SetupPage.Welcome) Text(
+            // One Done on the board page: its bottom button says it once the board is in (the two did the same).
+            val bottomDone = single && page == SetupPage.Board && vm.boardAddress != null && vm.pairing !in setOf("scanning", "bonding", "connecting")
+            if ((single || page != SetupPage.Welcome) && !bottomDone) Text(
                 stringResource(if (single) R.string.setup_done else R.string.setup_later), style = if (single) Type.headline else Type.body,
                 color = p.accent, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { if (single) finish() else advance() }.padding(Space.xs),
             )

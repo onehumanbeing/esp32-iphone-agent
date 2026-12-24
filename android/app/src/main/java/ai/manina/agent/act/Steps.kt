@@ -204,6 +204,30 @@ internal fun openSubject(step: String) = OPEN_STEP.find(step.trim())?.groupValue
 
 private val STEP_REST = Regex("""[，,。；;]""")
 
+/** What follows an app's name when a line does more than open it: "Settings and show …", "设置并查看…". */
+private val MORE_THAN_OPEN = Regex("""(?i)[，,。；;:：]|\s(?:and|then|to|for|in|on|with|›|>)\s|并|然后|然後|再|查看|看看""")
+
+/** The app a line that only opens one names ("Open Settings", "打开设置"), or null: nothing comes after the name. */
+fun onlyOpens(line: String): String? {
+    val name = OPEN_STEP.find(line.trim())?.groupValues?.get(1)?.trim()?.trimEnd('」', '"', '”') ?: return null
+    return name.takeIf { it.isNotEmpty() && !MORE_THAN_OPEN.containsMatchIn(it) }
+}
+
+/**
+ * A plan with nothing past opening an app: every line only opens one. Kept and reused, it left the next run of the task
+ * with no line past the open (on our test phone two Settings tasks then swiped about until the step limit).
+ */
+fun planOnlyOpens(plan: String): Boolean = planLines(plan).let { lines -> lines.isNotEmpty() && lines.all { onlyOpens(it) != null } }
+
+/** [plan] stops at opening the app while [goal] asks for more than that ("Open Pebble" as the whole task is complete). */
+fun planStopsShort(plan: String, goal: String): Boolean = planOnlyOpens(plan) && !planOnlyOpens(goal)
+
+/** The plan runs out with [opened] just opened: its last line only opens that app. */
+fun planEndsWithOpen(plan: String, opened: String, key: (String) -> String = { it.lowercase() }): Boolean {
+    val app = planLines(plan).lastOrNull()?.let(::onlyOpens) ?: return false
+    return opened.isNotBlank() && key(app) == key(opened)
+}
+
 /** The text a step like 输入"你好" / Type "hello" quotes; unquoted only at the start. */
 fun textFromStep(step: String): String {
     val text = STEP_NUMBER.replace(step.trim(), "")
