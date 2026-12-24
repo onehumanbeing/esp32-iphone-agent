@@ -266,6 +266,30 @@ class RunLoopTest {
         assertEquals("needs", again.status)
     }
 
+    /**
+     * Text that didn't reach the field with the Manina keyboard off (another field had focus, the keyboard held it):
+     * the model is told and types again, the person only at the third time, never "turn on the Manina keyboard".
+     */
+    @Test fun untypedTextGoesBackToTheModel() = runTest {
+        val reply = """{"op":"TYPE","op_prob":1,"step":"step 1","step_text":"Type the note","text":"Buy milk 牛奶"}"""
+        var misses = 1
+        val phone = object : Phone by FakePhone() {
+            override suspend fun type(text: String) {
+                if (misses-- > 0) throw ai.manina.agent.run.CheckAction(ai.manina.agent.run.BackToModel.NOT_TYPED)
+            }
+        }
+        val goal = "Create a note with the text: Buy milk 牛奶"
+        val once = RunLoop(FakeBrain(mutableListOf(reply, reply, """{"op":"DONE","op_prob":0.9,"step":"done"}""")), phone,
+            goal, steps = "Type the note").run()
+        assertEquals("done", once.status)
+        assertEquals(-1, misses) // typed again after the model was told
+        misses = ai.manina.agent.run.BackToModel.ASK_AFTER
+        val again = RunLoop(FakeBrain(MutableList(ai.manina.agent.run.BackToModel.ASK_AFTER) { reply }), phone,
+            goal, steps = "Type the note").run()
+        assertEquals("needs", again.status)
+        assertTrue(again.message != RunLoop.KEYBOARD_HINT)
+    }
+
     @Test fun conflictingNamesNeverLaunch() = runTest {
         val phone = DroppedLaunches()
         val reply = """{"op":"OPEN","op_prob":1,"step":"item","step_text":"Open Slate","app":"Pebble"}"""

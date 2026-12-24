@@ -247,6 +247,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markMiuiAsked() { app.store.setFlag(MIUI_ASKED, true); miuiAsked = true }
 
+    /** The one-time tip about the Manina keyboard, shown on Home (never in a run) while it is off in Android. */
+    var keyboardTipShown by mutableStateOf(app.store.flag(KEYBOARD_TIP))
+        private set
+
+    fun markKeyboardTip() { app.store.setFlag(KEYBOARD_TIP, true); keyboardTipShown = true }
+
     fun refreshPointerMode() {
         pointerMode = PointerModes.detect(app, boardName)
         mouseCal = app.mouseCalibration()
@@ -385,6 +391,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         const val DISCLOSURE = "disclosure_v1"
         private const val ONBOARDED = "onboarded_v1"
         private const val MIUI_ASKED = "miui_popups_asked"
+        private const val KEYBOARD_TIP = "keyboard_tip_shown"
 
         /** What a finished run means for the person, in their language. */
         fun describe(context: Context, status: String, message: String, steps: Int, error: ApiError? = null): String = when (status) {
@@ -422,6 +429,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (res != null) return context.getString(res)
             if (msg == RunLoop.KEYBOARD_HINT) return context.getString(R.string.kb_hint_turn_on)
+            if (msg == ai.manina.agent.run.BackToModel.NOT_TYPED) return context.getString(R.string.why_not_typed)
             val step = msg.substringAfter(" (", "").removeSuffix(")")
             return when {
                 msg.startsWith(RunLoop.TYPE_HELP + " (") -> context.getString(R.string.why_type, step)

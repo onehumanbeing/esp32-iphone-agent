@@ -112,6 +112,7 @@ class TrialTest {
         assertEquals("typing", hint.getString("error"))
         assertEquals("typing", TrialWire.runEnd("needs", 3, "x", ai.manina.agent.run.RunLoop.TYPE_MANUAL).getString("error"))
         assertEquals("open", TrialWire.runEnd("needs", 3, "x", "open the app").getString("error"))
+        assertEquals("typing", TrialWire.runEnd("needs", 3, "x", ai.manina.agent.run.BackToModel.NOT_TYPED).getString("error"))
         assertFalse(TrialWire.runEnd("done", 3, "x", ai.manina.agent.run.RunLoop.TYPE_MANUAL).has("error"))
     }
 

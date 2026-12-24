@@ -20,4 +20,7 @@
     <string name="ua_about">Optional. With usage access, a task asks Android which app came to the front after it opened one, instead of waiting for the screen to hold still. Manina reads only that, only during a task, and keeps and sends nothing.</string>
     <string name="ua_turn_on">Allow in Android settings</string>
     <string name="ua_manage">Android usage access settings</string>
+    <string name="kb_tip_title">Typing in tasks</string>
+    <string name="kb_tip">Manina types through the board with your keyboard: letters, digits and common symbols, and other text your task spells out. Turn on the Manina keyboard to type any language and emoji exactly. You can do it later in Settings › Keyboard.</string>
+    <string name="kb_tip_open">Set up</string>
 </resources>

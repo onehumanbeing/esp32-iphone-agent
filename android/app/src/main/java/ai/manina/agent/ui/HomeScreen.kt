@@ -147,6 +147,7 @@ fun HomeScreen(vm: AppViewModel, run: RunState?, instruction: Instruction, instr
             DemoBanner(vm)
             if (vm.miuiPopupsOff && vm.boardAddress != null && !running) MiuiPopupsHint()
             if (vm.popupsAsk && vm.boardAddress != null && !running && !vm.miuiAsked) MiuiPopupsAsk(vm)
+            else if (vm.boardAddress != null && !running && !vm.keyboardTipShown) KeyboardTip(vm)
             vm.notice?.let { Notice(it, vm.noticeOk) }
             if (rec.busy || rec.error != null) {
                 val app = vm.getApplication<ai.manina.agent.App>()
@@ -471,4 +472,26 @@ private fun RunOptions(report: () -> Unit, delete: (() -> Unit)?) {
             if (delete != null) MenuItem(stringResource(R.string.delete_run), Icons.Filled.Delete, destructive = true) { open = false; delete() }
         }
     }
+}
+
+/**
+ * Once, on Home after pairing, while the Manina keyboard is off in Android: the board types with the phone's own
+ * keyboard, and the Manina keyboard is offered for exact text in any language. Never asked in a run.
+ */
+@Composable
+private fun KeyboardTip(vm: AppViewModel) {
+    val context = LocalContext.current
+    val on = androidx.compose.runtime.remember { ai.manina.agent.keyboard.ManinaKeyboard(context).installed() }
+    if (on) { androidx.compose.runtime.LaunchedEffect(Unit) { vm.markKeyboardTip() }; return }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { vm.markKeyboardTip() }, containerColor = p.surface, titleContentColor = p.ink, textContentColor = p.muted,
+        title = { Text(stringResource(R.string.kb_tip_title), style = Type.headline) },
+        text = { Text(stringResource(R.string.kb_tip), style = Type.subheadline) },
+        confirmButton = {
+            androidx.compose.material3.TextButton({ vm.markKeyboardTip(); vm.push(Route.Settings(SettingsPage.Keyboard)) }) {
+                Text(stringResource(R.string.kb_tip_open), style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = p.accent)
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton({ vm.markKeyboardTip() }) { Text(stringResource(R.string.miui_popups_ask_later), style = Type.body, color = p.accent) } },
+    )
 }
