@@ -111,6 +111,15 @@ class RunLoop(
         /** Home at the start, tried again while Manina's own screen still moves: 6 tries, 400 ms apart, ~5 s in all. */
         const val START_TRIES = 6
         const val START_RETRY_MS = 400L
+        /**
+         * The longest a run asks the model again after a call timed out or the connection dropped: 5 minutes, about half
+         * of a model outage seen on our test phone (9 min). Waits 2, 4, 8 s, then every 15 s. The person can stop it.
+         */
+        const val MODEL_WAIT_MS = 300_000L
+        val MODEL_RETRY_MS = listOf(2_000L, 4_000L, 8_000L)
+        const val MODEL_RETRY_EVERY_MS = 15_000L
+        /** No answer: the call timed out or never reached the server. Anything the server said is final. */
+        fun noAnswer(e: ApiError) = e.status == 0 && (e.kind == "offline" || (e.kind == "unavailable" && e.code == "timeout"))
         /** The board can't type this text and the Manina keyboard is off: where to turn it on (shown localized). */
         const val KEYBOARD_HINT = "Turn on Settings › Keyboard to type this text."
         /** A typing step that couldn't be confirmed in the field: the person enters the text. */
@@ -182,6 +191,29 @@ class RunLoop(
     private fun actPlan() = if (recorder?.on == true) Record.forActor(plan) else plan
 
     private fun emit(s: RunState) { state = s; update(s) }
+
+    /** [call] asked again while the model doesn't answer ([noAnswer]), for up to [MODEL_WAIT_MS]; then its error. */
+    private suspend fun <T> patient(what: String, call: suspend () -> T): T {
+        var waited = 0L
+        var tries = 0
+        while (true) {
+            val t0 = System.currentTimeMillis()
+            try {
+                return call().also { if (state.waitingSince != 0L) emit(state.copy(waitingSince = 0)) }
+            } catch (e: ApiError) {
+                waited += System.currentTimeMillis() - t0
+                val pause = MODEL_RETRY_MS.getOrElse(tries++) { MODEL_RETRY_EVERY_MS }
+                if (!noAnswer(e) || waited + pause > MODEL_WAIT_MS) {
+                    if (state.waitingSince != 0L) emit(state.copy(waitingSince = 0))
+                    throw e
+                }
+                if (state.waitingSince == 0L) emit(state.copy(waitingSince = System.currentTimeMillis()))
+                android.util.Log.w("Manina", "$what: no answer (${e.message}), asking again in ${pause / 1000} s (${waited / 1000} s so far)")
+                delay(pause)
+                waited += pause
+            }
+        }
+    }
     internal fun end(status: String, message: String, error: ApiError? = null, fault: String = "") =
         emit(state.copy(status = status, message = message, error = error, fault = fault, plan = plan))
 
@@ -462,7 +494,7 @@ class RunLoop(
         if (!auto && !always) return ""
         return try {
             phone.checkReady()
-            clock.model { brain.plan(planGoal(), s.base64, state.id, ask) }
+            clock.model { patient("planner ${ask.kind}") { brain.plan(planGoal(), s.base64, state.id, ask) } }
         } catch (e: ApiError) {
             android.util.Log.w("Manina", "planner ${ask.kind}: ${e.status} ${e.kind} ${e.code} ${e.detail.take(200)}") // else an empty plan says nothing
             // Out for today, or no balance for the planner: carry on with what we have, ask no more this run.
@@ -542,7 +574,7 @@ class RunLoop(
     private suspend fun askModel(s: Shot) = clock.model {
         currentCoroutineContext().ensureActive()
         phone.checkReady()
-        brain.act(goalText(), s.base64, actPlan(), historyText(history), state.id).also {
+        patient("act") { brain.act(goalText(), s.base64, actPlan(), historyText(history), state.id) }.also {
             if (it.op == "MANUAL") throw CheckAction("Perform this step yourself.", person = true) // the model's own ask
         }
     }

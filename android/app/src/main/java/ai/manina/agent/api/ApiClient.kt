@@ -21,7 +21,12 @@ data class Ask(val kind: String, val plan: String = "", val history: String = ""
 class ApiClient(private val auth: Auth) : Brain {
 
     private suspend fun call(method: String, path: String, body: JSONObject?, timeoutMs: Int = 30_000): String {
-        val token = auth.bearer()
+        // The token refresh is a call too: no answer there is the same as no answer from the model (RunLoop asks again).
+        val token = try { auth.bearer() } catch (e: SocketTimeoutException) {
+            throw ApiError(0, "unavailable", "timeout")
+        } catch (e: java.io.IOException) {
+            throw ApiError(0, "offline", "network", e.message.orEmpty())
+        }
         return withContext(Dispatchers.IO) {
             val conn = URL(auth.env.api + path).openConnection() as HttpURLConnection
             try {

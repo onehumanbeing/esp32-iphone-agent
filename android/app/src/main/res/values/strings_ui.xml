@@ -6,6 +6,7 @@
     <string name="agent_name">Manina</string>
 
     <string name="greet_working">Working on it. Stop me anytime, here or in the notification.</string>
+    <string name="greet_waiting_model">Waiting for the model… %1$s. It hasn\'t answered yet; I keep asking for up to 5 minutes. Stop me anytime.</string>
     <string name="greet_help">I need your help with one step.</string>
     <string name="greet_done">Done! Open Runs to replay what I did.</string>
     <string name="greet_failed">That did not work out. The replay shows where I got stuck.</string>
