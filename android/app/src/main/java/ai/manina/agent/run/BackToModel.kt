@@ -40,6 +40,7 @@ internal object BackToModel {
         SECRET_TEXT -> "Nothing was typed: this text looks like a password, a code or a number the task doesn't give. Type only text the task or the plan gives."
         SECRET_FIELD -> "Nothing was typed: the field is for a password or code, or the screen asks for one and no cursor confirmed the field. Tap the field you mean (a search box), or go on without typing."
         TYPE_CHARS -> "Nothing was typed: the board types only letters, digits, spaces, '-' and '.' into a field here. Type a simpler text."
+        NOT_TYPED -> "Nothing reached the field: the text isn't in it (another field may have had focus, or the keyboard held it as a suggestion). Tap the field you mean, then type again."
         PART_TYPED -> "Typing stopped part way: the field didn't show the text typed so far. Part of it may be in the field: look at it."
         "unsure" -> "Nothing was done: that step was too unsure to take. Check what the screen shows now (an empty result, a wrong page, a dialog) and pick the action that fits it."
         "lost" -> "Nothing was done: the plan's step doesn't fit this screen. Read what it shows and act on it (a search that found nothing: other words, in the phone's language)."
@@ -57,6 +58,8 @@ internal object BackToModel {
     const val SECRET_FIELD = "Enter the password or code yourself."
 
     /** Typing stopped between chunks: the field didn't show what was typed so far. */
+    const val NOT_TYPED = "The text didn't reach the field: check the field and enter the text yourself."
+
     const val PART_TYPED = "Typing stopped part way: the field didn't show the text typed so far."
 
     /** The typed text wasn't read back in the field (iOS HanTyper.trustedNote): the model looks before going on. */

@@ -20,4 +20,7 @@
     <string name="ua_about">可选。允许后，任务打开 App 时直接向 Android 询问前台是哪个 App，不用再等画面静止。Manina 只在任务中读取这一项，不保存、不发送任何内容。</string>
     <string name="ua_turn_on">在 Android 设置中允许</string>
     <string name="ua_manage">Android 使用情况访问设置</string>
+    <string name="kb_tip_title">任务里打字</string>
+    <string name="kb_tip">Manina 通过板子用你的键盘打字：字母、数字和常用符号，以及任务里写明的其他文字。打开 Manina 键盘，就能准确输入任何语言和表情。也可以以后在 设置 › 键盘 里打开。</string>
+    <string name="kb_tip_open">去设置</string>
 </resources>

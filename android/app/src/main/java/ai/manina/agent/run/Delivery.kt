@@ -204,23 +204,18 @@ internal class Delivery(
     override suspend fun back() { send(Action("back")) { device.back(); true } }
     override suspend fun key(name: String) { send(Action("key", text = name)) { device.key(name); true } }
     suspend fun enter(text: String, context: String) {
-        // Text the board can't type (Chinese, emoji) with the Manina keyboard off: say where to turn it on, which
-        // types it exactly, rather than only "enter it yourself".
-        fun manual(why: String = RunLoop.TYPE_MANUAL): Nothing {
-            val off = text.isNotEmpty() && !ai.manina.agent.board.HidCommands.isTypable(text) && keyboard?.usable() != true
-            throw CheckAction(if (off) RunLoop.KEYBOARD_HINT else why, person = off)
-        }
-        // The text didn't reach the field as typed (a Chinese keyboard can hold the board's letters as pinyin, or
-        // swallow the paste): with the Manina keyboard off, say where to turn it on rather than only "check the field".
-        fun notTyped(): Nothing = if (keyboard?.usable() == true) manual() else throw CheckAction(RunLoop.KEYBOARD_HINT, person = true)
+        fun manual(why: String = RunLoop.TYPE_MANUAL): Nothing = throw CheckAction(why)
+        // The text didn't reach the field as typed (a tap on another field, a Chinese keyboard holding the board's
+        // letters as pinyin, a paste swallowed). With the Manina keyboard off the board types with the phone's own
+        // keyboard, as before that keyboard existed: the model is told and tries again (the person is asked only
+        // after BackToModel.ASK_AFTER), never told mid-run to turn the Manina keyboard on (a one-time tip on Home).
+        fun notTyped(): Nothing = if (keyboard?.usable() == true) manual() else throw CheckAction(BackToModel.NOT_TYPED)
         if (text.isEmpty() || text.length > 500) manual()
         // A password, a code or digits the task doesn't give: never typed, and the model is told (the person is asked
         // only when it comes back to the same text, BackToModel.ASK_AFTER).
         if (Safety.sensitive(text, context)) throw CheckAction(BackToModel.SECRET_TEXT)
         val kb = keyboard?.takeIf { device.checksLaunch && it.usable() }
         if (kb != null && Safety.keyboardText(text, context) && withKeyboard(kb, text)) return
-        if (kb == null && !ai.manina.agent.board.HidCommands.isTypable(text) && !context.contains(text) && keyboard?.installed() == false)
-            throw CheckAction(RunLoop.KEYBOARD_HINT, person = true)
         if (!device.checksLaunch) {
             send(Action("type", text = text)) { device.type(text); true }
             return

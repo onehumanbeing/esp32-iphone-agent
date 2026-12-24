@@ -692,6 +692,7 @@
     <string name="why_unsure">Manina 不确定这一步怎么做</string>
     <string name="why_offscreen">Manina 要点的东西不在屏幕上</string>
     <string name="why_lost">Manina 在这个画面迷路了</string>
+    <string name="why_not_typed">文字没有输进输入框。请自己输入，然后继续。</string>
     <string name="why_type">输入文字（%1$s）</string>
     <string name="why_open">打开应用（%1$s）</string>
     <string name="why_secure">这个画面不让屏幕共享看到（密码、受保护的应用，或系统自带的录屏保护）。请你自己完成这一步，再点继续。</string>
