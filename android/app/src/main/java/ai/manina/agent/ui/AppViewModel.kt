@@ -430,6 +430,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (res != null) return context.getString(res)
             if (msg == RunLoop.KEYBOARD_HINT) return context.getString(R.string.kb_hint_turn_on)
             if (msg == ai.manina.agent.run.BackToModel.NOT_TYPED) return context.getString(R.string.why_not_typed)
+            if (msg == ai.manina.agent.run.TapCycle.STUCK) return context.getString(R.string.why_cycle)
             val step = msg.substringAfter(" (", "").removeSuffix(")")
             return when {
                 msg.startsWith(RunLoop.TYPE_HELP + " (") -> context.getString(R.string.why_type, step)

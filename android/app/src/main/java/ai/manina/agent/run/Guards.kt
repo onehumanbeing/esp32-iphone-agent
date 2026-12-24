@@ -108,6 +108,43 @@ object PingPong {
 }
 
 /**
+ * A longer round of taps (or Back) done again and again: [LENGTHS] moves, such as C, 1, 2, +, 3 on a calculator, the screen
+ * changing each time but the run going nowhere (our test phone: a 100-step Calculator run). PingPong covers two moves.
+ * After [ROUNDS] rounds in a row the model is told once ([REASON]); when the round goes on after that, the run plans
+ * again once and then asks the person ([STUCK]), as PingPong does. ROUNDS = 4: retyping a sequence once or twice is a
+ * normal retry, four times in a row is not; a goal that asks for N times gets N + 1 rounds.
+ */
+object TapCycle {
+    const val ROUNDS = 4
+    val LENGTHS = 3..8
+
+    val REASON = "Not done: you have done the same sequence of taps $ROUNDS times in a row. The screen changes, " +
+        "but you are not getting closer to the goal. If the screen already shows what the task asked for, answer DONE; " +
+        "otherwise choose a different way, or ask for help."
+    const val STUCK = "stuck: did the same sequence of taps again after being told"
+
+    fun rounds(goal: String): Int = TapGuard.requested(goal)?.let { maxOf(ROUNDS, it + 1) } ?: ROUNDS
+
+    /** [next] would complete the [rounds]-th round of one sequence among [sent] since the last hold ([heldAt]). */
+    fun repeated(sent: List<Action>, next: Action, heldAt: Int?, rounds: Int = ROUNDS): Boolean =
+        LENGTHS.any { l -> periodic((sent.drop(heldAt ?: 0) + next).takeLast(l * rounds).takeIf { it.size == l * rounds }, l) }
+
+    /** Held before, and the same sequence went on ever since: asking the model again won't help. */
+    fun again(sent: List<Action>, next: Action, heldAt: Int?, rounds: Int = ROUNDS): Boolean {
+        val at = heldAt ?: return false
+        return LENGTHS.any { l -> periodic(sent.take(at).takeLast(l * rounds - 1) + sent.drop(at) + next, l) }
+    }
+
+    /** [run] is one sequence of [l] moves over and over, with at least three different moves in it. */
+    private fun periodic(run: List<Action>?, l: Int): Boolean {
+        if (run == null || run.size < l * 2 || !run.all { it.action == "tap" || it.action == "back" }) return false
+        val round = run.take(l)
+        if (round.filterIndexed { i, a -> round.take(i).none { Moves.same(it, a) } }.size < 3) return false
+        return run.indices.all { Moves.same(run[it], run[it % l]) }
+    }
+}
+
+/**
  * Rounds that repeat the last move and leave the screen unchanged. After [LIMIT] repeats in a row the model is told,
  * after [LIMIT] more the run asks for help: a replan that keeps choosing the same move would otherwise go on to the step limit.
  */
