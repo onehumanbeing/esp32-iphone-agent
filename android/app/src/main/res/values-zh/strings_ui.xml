@@ -5,6 +5,7 @@
     <string name="agent_name">Manina</string>
 
     <string name="greet_working">正在做。随时可以在这里或通知里让我停下。</string>
+    <string name="greet_waiting_model">正在等模型回复…已等 %1$s。它还没回答，我会接着问，最多 5 分钟。随时可以让我停下。</string>
     <string name="greet_help">有一步需要你帮忙。</string>
     <string name="greet_done">完成了！去“记录”回放我做了什么。</string>
     <string name="greet_failed">没成功。回放里能看到我卡在了哪里。</string>

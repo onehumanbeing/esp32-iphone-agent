@@ -197,6 +197,15 @@ fun HomeScreen(vm: AppViewModel, run: RunState?, instruction: Instruction, instr
     }, onCancel = { naming = false })
 }
 
+/** "0:42": how long the model hasn't answered, counted on each second. */
+@Composable
+private fun waitedFor(since: Long): String {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(since) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    val s = ((now - since) / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Hero(vm: AppViewModel, run: RunState?, block: Blocker?, editing: Boolean, instruction: Instruction, name: String) {
@@ -226,7 +235,8 @@ private fun Hero(vm: AppViewModel, run: RunState?, block: Blocker?, editing: Boo
         verticalArrangement = Arrangement.spacedBy(Space.m)) {
         UpdateBanners(vm, busy = running)
         AgentFace(mood, Modifier.size(width = 128.dp, height = 143.dp))
-        Text(if (greeting != null) stringResource(greeting) else stringResource(R.string.greet_hello_named, name), style = Type.subheadline, color = p.muted, textAlign = TextAlign.Center,
+        val since = run?.waitingSince?.takeIf { running && it > 0 && run.help.isEmpty() && !run.paused }
+        Text(if (since != null) stringResource(R.string.greet_waiting_model, waitedFor(since)) else if (greeting != null) stringResource(greeting) else stringResource(R.string.greet_hello_named, name), style = Type.subheadline, color = p.muted, textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = Space.xl))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.padding(horizontal = Space.l)) {

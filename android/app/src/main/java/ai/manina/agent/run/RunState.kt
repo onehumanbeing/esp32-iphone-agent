@@ -45,6 +45,8 @@ data class RunState(
     val help: String = "",
     val takingOver: Boolean = false,
     val paused: Boolean = false,
+    /** While running: when the model stopped answering (ms since 1970) and the run began asking again (0 = it answers). */
+    val waitingSince: Long = 0,
     /** What the run found for the person: the DONE step's answer ("" when it gave none). */
     val answer: String = "",
 )
