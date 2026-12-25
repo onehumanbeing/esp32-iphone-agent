@@ -1001,20 +1001,53 @@ class RunLoop(
         return true
     }
 
+    /** Looks (250 ms apart) for the chooser to hold still after the icon's tap: up to 1.5 s, after its slide-in. */
+    private val CHOOSER_LOOKS = 6
+
     /** How many opens went through the app's icon on screen (openByIcon) in this run. */
     internal var iconOpens = 0
         private set
 
-    /** The app's label on the current screen (a Home screen, a folder) tapped once: the frame it was tapped on, or null when it isn't there. */
+    /**
+     * The app's label on the current screen (a Home screen, a folder) tapped once: the frame it was tapped on, or null
+     * when it isn't there or the phone's chooser between it and its dual-app copy didn't open it ([mainCopy]).
+     */
     private suspend fun openByIcon(app: String): Shot? {
         val s = look()
         if (phone.selfInFront()) return null
         val label = phone.label(app) ?: return null
-        val at = ai.manina.agent.ocr.TapText.find(label, phone.words(s), s.width, s.height) as? ai.manina.agent.ocr.TapText.Found.At
-            ?: return null
+        val lines = phone.words(s)
+        // The app and its dual-app copy on one Home page: the first is the app itself.
+        val at = ai.manina.agent.ocr.TapText.find(label, lines, s.width, s.height) as? ai.manina.agent.ocr.TapText.Found.At
+            ?: DualChooser.main(label, lines, s.width, s.height) ?: return null
         history += "The launch of $label didn't show; tapped its icon on the screen."
         tap(s, at.x, at.y, label)
-        return s
+        return if (mainCopy(app, label)) s else null
+    }
+
+    /**
+     * After the icon's tap: a chooser between the app and its dual-app copy (Xiaomi's 应用双开) is tapped once on its
+     * first, the main copy, when the screen holds still (a tap on the sheet while it slides in closes it). False when
+     * the chooser's tap didn't bring the app to the front: the model is told and looks.
+     */
+    private suspend fun mainCopy(app: String, label: String): Boolean {
+        // The app in front (Android says so as soon as it is): no chooser, nothing more to wait for.
+        if (phone.shows(app) == true || phone.selfInFront()) return true
+        var still = look()
+        for (i in 1..CHOOSER_LOOKS) {
+            delay(250)
+            val next = try { phone.fresh(still) } catch (e: CancellationException) { throw e } catch (e: Exception) { break }
+            val held = still.sameDisplay(next) && Shot.similar(still.gray, next.gray)
+            still = next
+            if (held) break
+        }
+        val at = DualChooser.main(label, phone.words(still), still.width, still.height) ?: return true // no chooser
+        history += "The phone asked which copy of $label to open; tapped the first one (the app itself, not its dual-app copy)."
+        android.util.Log.i("Manina", "open $label: dual-app chooser, tapped the first copy")
+        tap(still, at.x, at.y, label)
+        if (phone.shows(app) != false) return true
+        history += "The chooser's tap didn't bring $label to the front; look at the screen."
+        return false
     }
 
     /**

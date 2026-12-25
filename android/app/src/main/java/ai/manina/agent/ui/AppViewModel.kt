@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -86,10 +85,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var boardName by mutableStateOf(app.store.get("board_name"))
         private set
+    /** A sign-in waiting for the browser; [signInContinue]: past LoginWait.WAIT_MS, offered as "continue signing in". */
     var signingIn by mutableStateOf(false)
         private set
-    private var signInJob: Job? = null
-    private var login: LoginServer? = null
+    var signInContinue by mutableStateOf(false)
+        private set
 
     var disclosureAccepted by mutableStateOf(app.store.flag(DISCLOSURE))
         private set
@@ -323,47 +323,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Starts the CLI's handoff; [open] shows the sign-in page (a Custom Tab). Tapped again while it waits, it opens the
-     * same page again: a new port and state would turn the page already open in the browser into a dead link.
+     * Starts the CLI's handoff, or continues one that is pending; [open] shows the sign-in page (a Custom Tab, else the
+     * browser). The wait itself is app-wide (api/LoginWait.kt): it outlives this screen, a switch to the browser and a
+     * restart of the app.
      */
     fun signIn(open: (String) -> Unit) {
-        val waiting = login
-        if (signingIn && waiting != null && waiting.isOpen && signInJob?.isActive == true) { open(signInUrl(waiting)); return }
-        cancelSignIn()
-        val server = LoginServer().also { login = it }
+        notice = null
+        val server = app.login.begin()
         if (ai.manina.agent.BuildConfig.DEBUG) android.util.Log.d("Manina", "signin: port ${server.port} state ${server.state}")
-        signingIn = true
-        signInJob = viewModelScope.launch {
-            try {
-                val cb = server.await()
-                app.auth.saveAccount(cb)
-                credentials = app.auth.credentials()
-                notice = null
-                // Checks the token now, not at the first task. A refused one signs out again; a slow or unreachable
-                // network keeps the account (the first task asks again): a request that hung used to leave the screen
-                // saying "not signed in" although the account was saved.
-                try { app.auth.bearer() } catch (e: ai.manina.agent.api.SignedOut) {
-                    app.auth.signOut(); credentials = null; throw e
-                } catch (e: java.io.IOException) { /* kept */ }
-            } catch (e: Exception) {
-                // Cancel closes the waiting server, which ends with "Socket closed": not an error to show.
-                if (e !is kotlinx.coroutines.CancellationException && isActive) notice = e.message
-            } finally {
-                server.close()
-                signingIn = false
-            }
-        }
         open(signInUrl(server))
     }
 
     private fun signInUrl(server: LoginServer) = server.url(env, ai.manina.agent.api.InstallSource.of(app),
         zh = java.util.Locale.getDefault().language == "zh")
 
-    fun cancelSignIn() {
-        signInJob?.cancel() // first, so the closed socket below reads as a cancel
-        login?.close()
-        signingIn = false
-    }
+    fun cancelSignIn() = app.login.cancel()
 
     fun saveKey(key: String): Boolean {
         if (!Credentials.isKey(key.trim())) return false
@@ -378,13 +352,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
+        viewModelScope.launch {
+            app.login.status.collect { st ->
+                signingIn = st is ai.manina.agent.api.LoginWait.Status.Waiting || st is ai.manina.agent.api.LoginWait.Status.Continue
+                signInContinue = st is ai.manina.agent.api.LoginWait.Status.Continue
+                if (st is ai.manina.agent.api.LoginWait.Status.Failed) notice = st.message
+                if (!signingIn) credentials = app.auth.credentials()
+            }
+        }
         viewModelScope.launch { app.trial.enrolled.collect { freeEnrolled = it } }
         // the system may have cleared the cache (demo runs live there) since the last launch
         if (demo) viewModelScope.launch { withContext(Dispatchers.IO) { ai.manina.agent.mock.MockRunner.seed(app) }; reloadRuns() }
     }
 
     override fun onCleared() {
-        login?.close()
     }
 
     companion object {

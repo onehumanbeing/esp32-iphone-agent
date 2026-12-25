@@ -19,11 +19,14 @@ import java.security.SecureRandom
  */
 data class LoginCallback(val email: String, val apiKey: String, val refreshToken: String, val maninaSession: Boolean = false)
 
-class LoginServer {
-    val state: String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+/**
+ * [port] and [state]: a pending sign-in's own when it is bound again (after the app restarted, or for "continue signing
+ * in"), so the page already open in the browser still reaches it. A port that is taken throws.
+ */
+class LoginServer(port: Int = 0, val state: String = newState()) {
     // No accept timeout: a sign-in on a slow network can take longer than any fixed wait, and a server that stopped
     // turns Allow into "can't reach this page". It ends when the post arrives or the app closes it (Cancel, a new sign-in).
-    private val socket = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
+    private val socket = ServerSocket(port, 4, InetAddress.getByName("127.0.0.1"))
     val port: Int get() = socket.localPort
 
     /**
@@ -60,6 +63,8 @@ class LoginServer {
     fun close() = runCatching { socket.close() }
 
     companion object {
+        fun newState(): String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
         private const val SIGNED_IN = "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">" +
             "<title>Manina</title><body style=\"font:16px system-ui;margin:15vh auto;max-width:28em;text-align:center\">" +
             "<h1>Signed in</h1><p>Go back to the Manina app.</p>"
