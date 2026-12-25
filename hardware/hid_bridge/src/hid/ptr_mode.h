@@ -20,3 +20,29 @@ static inline int ptr_mode_map_revision(bool abs) { return abs ? 3 : 2; }
 static inline bool ptr_mode_map_changed(int last, bool abs) {
   return last != ptr_mode_map_revision(abs);
 }
+
+typedef struct {
+  bool ble;
+  bool abs;
+  bool changed;
+  bool clear_changed;
+  bool save_blemap;
+  int blemap;
+} ptr_mode_boot_t;
+
+// Compute boot mode and pending NVS updates. "changed" and "blemap" stay untouched in NVS until
+// hid_mode_told() sends Service Changed on reconnect, so an extra reboot before reconnect keeps the refresh.
+static inline ptr_mode_boot_t ptr_mode_boot_state(
+    bool ble, bool abs_saved, bool abs_val, bool stored_changed, int last_blemap) {
+  bool abs = ptr_mode_abs_at_boot(abs_saved, abs_val, ble);
+  bool map_changed = ble && ptr_mode_map_changed(last_blemap, abs);
+  ptr_mode_boot_t s = {
+    ble,
+    abs,
+    stored_changed || map_changed,
+    stored_changed,
+    map_changed,
+    ptr_mode_map_revision(abs),
+  };
+  return s;
+}

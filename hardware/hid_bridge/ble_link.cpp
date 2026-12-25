@@ -66,6 +66,7 @@ struct Command {
   uint32_t hidSession;
 #endif
   char origin;
+  bool tooLong;
   uint32_t recv;  // millis() when it came in, so a slow reply can say where its time went
   char line[CMD_MAX - 1];
 };
@@ -746,12 +747,9 @@ void ble_push_cmd(char origin, const char *line, size_t n) {
 #endif
   if (!n) return;
   cmd.recv = millis();
-  memcpy(cmd.line, line, n < sizeof(cmd.line) - 1 ? n : sizeof(cmd.line) - 1);
-  size_t payload = unicode_payload(line, n);
-  if (payload <= n && (n >= sizeof(cmd.line) || memchr(line, 0, n))) {
-    // Never turn a truncated payload into valid shorter text. Queue an invalid UTF-8 payload instead.
-    if (payload + 1 < sizeof(cmd.line)) { cmd.line[payload] = char(0xFF); cmd.line[payload + 1] = 0; }
-    else return;
+  if (!unicode_queue_line(line, n, cmd.line, sizeof(cmd.line))) {
+    // Oversized or malformed `utype` header: still enqueue so the loop replies rather than dropping it.
+    cmd.tooLong = n >= sizeof(cmd.line);
   }
   lastCmdMs = millis();
   xQueueSend(cmdQueue, &cmd, 0);  // full queue: the sender times out and retries
@@ -763,7 +761,7 @@ static bool popStale;  // the last popped command was queued for an earlier HID 
 bool ble_cmd_stale() { return popStale; }
 #endif
 
-bool ble_pop_cmd(String &line, char &origin, uint32_t wait_ms, uint32_t *recv) {
+bool ble_pop_cmd(String &line, char &origin, uint32_t wait_ms, uint32_t *recv, bool *tooLong) {
   Command cmd;
   if (xQueueReceive(cmdQueue, &cmd, pdMS_TO_TICKS(wait_ms)) != pdTRUE) return false;
 #ifdef HID_TRANSPORT_BLE
@@ -773,6 +771,7 @@ bool ble_pop_cmd(String &line, char &origin, uint32_t wait_ms, uint32_t *recv) {
 #endif
   origin = cmd.origin;
   if (recv) *recv = cmd.recv;
+  if (tooLong) *tooLong = cmd.tooLong;
   line = cmd.line;
   return true;
 }

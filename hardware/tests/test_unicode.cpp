@@ -108,5 +108,68 @@ int main() {
   for (const std::string &other : {"", "42 type hi", "1 utypeX A", "1 utyp A", "utype A", "1", "1 \t"})
     assert(unicode_payload(other.data(), other.size()) > other.size());
   assert(unicode_payload("42 utype  hi  ", 14) == 9);
-  puts("Unicode: all 1,112,063 non-NUL scalars, invalid UTF-8, 100-unit bounds, report/failure sequences passed");
+
+  // Command queue normalization (ble_push_cmd): keep length vs UTF-8 errors and never drop overlong headers.
+  char queued[511];
+  auto queueAndClassify = [&](const std::string &wire) {
+    memset(queued, 0xCC, sizeof queued);
+    bool ok = unicode_queue_line(wire.data(), wire.size(), queued, sizeof queued);
+    return ok;
+  };
+  // Overlong valid UTF-8 utype (> 510 B) becomes UNICODE_TOO_LONG, never UNICODE_INVALID.
+  const std::string overAscii = "42 utype " + std::string(520, 'a');
+  assert(queueAndClassify(overAscii));
+  std::string q(queued);
+  assert(q.rfind("42 utype ", 0) == 0);
+  reports.clear();
+  assert(record(q.substr(unicode_payload(q.data(), q.size())), reports).stop == UNICODE_TOO_LONG && reports.empty());
+
+  std::string overCjk = "7 utype ";
+  for (int i = 0; i < 180; ++i) overCjk += u8"好";  // 548 bytes > 511
+  assert(queueAndClassify(overCjk));
+  q = queued;
+  assert(q.rfind("7 utype ", 0) == 0);
+  reports.clear();
+  assert(record(q.substr(unicode_payload(q.data(), q.size())), reports).stop == UNICODE_TOO_LONG && reports.empty());
+
+  // NUL or invalid UTF-8 inside the first 100 units still classifies as UNICODE_INVALID even when overlong.
+  const std::string overNul = "9 utype " + std::string(10, 'x') + std::string("\0", 1) + std::string(520, 'y');
+  assert(queueAndClassify(overNul));
+  q = queued;
+  assert(q.rfind("9 utype ", 0) == 0);
+  reports.clear();
+  assert(record(q.substr(unicode_payload(q.data(), q.size())), reports).stop == UNICODE_INVALID && reports.empty());
+
+  const std::string shortNul = "9 utype " + std::string("A\0B", 3);
+  assert(queueAndClassify(shortNul));
+  q = queued;
+  reports.clear();
+  assert(record(q.substr(unicode_payload(q.data(), q.size())), reports).stop == UNICODE_INVALID && reports.empty());
+
+  // Excessive header whitespace that pushes payload past buffer still keeps ID + exact error/text instead of dropping.
+  const std::string paddedLong = std::string(505, ' ') + "12 utype " + std::string(101, 'b');
+  assert(queueAndClassify(paddedLong));
+  q = queued;
+  assert(q.rfind("12 utype ", 0) == 0);
+  reports.clear();
+  assert(record(q.substr(unicode_payload(q.data(), q.size())), reports).stop == UNICODE_TOO_LONG && reports.empty());
+
+  const std::string paddedOk = std::string(505, ' ') + "12 utype hi";
+  assert(queueAndClassify(paddedOk));
+  assert(std::string(queued) == "12 utype hi");
+
+  // Header whose ID itself cannot fit or contains NUL returns false with empty buffer so caller replies with an error.
+  const std::string hugeIdShortText = std::string(505, '1') + " utype hi";
+  assert(!queueAndClassify(hugeIdShortText) && queued[0] == 0);
+  const std::string hugeIdLongText = std::string(450, '1') + " utype " + std::string(101, 'a');
+  assert(!queueAndClassify(hugeIdLongText) && queued[0] == 0);
+  const std::string nulId = std::string("1\0", 2) + " utype hi";
+  assert(!queueAndClassify(nulId) && queued[0] == 0);
+
+  // Leading request ID extraction used by both serial overflow replies and command normalization.
+  size_t idStart = 0, idEnd = 0;
+  assert(unicode_request_id("  42\tutype hi", 13, &idStart, &idEnd) && idStart == 2 && idEnd == 4);
+  assert(!unicode_request_id("   ", 3, &idStart, &idEnd));
+  assert(!unicode_request_id("1\0a hi", 6, &idStart, &idEnd));
+  puts("Unicode: all 1,112,063 non-NUL scalars, invalid UTF-8, 100-unit bounds, queue normalization & failure sequences passed");
 }

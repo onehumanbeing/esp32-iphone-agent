@@ -903,7 +903,17 @@ void loop() {
   // USB serial takes the same `<id> <command>` lines, for debugging from a Mac. Never wait for the rest of a line:
   // bytes without a newline (esptool's sync, say) held the loop until the watchdog reset the board.
   // cli_usb.cpp's task reads USB serial: the web Playground's records go to the CLI link, typed lines come here.
-  if (cli_usb_line(line)) {
+  bool serialOverflow = false;
+  if (cli_usb_line(line, &serialOverflow)) {
+    if (serialOverflow) {
+      size_t idStart = 0, idEnd = 0;
+      bool validId = unicode_request_id(line.c_str(), line.length(), &idStart, &idEnd) &&
+                     idEnd < line.length() && idEnd - idStart <= 16;
+      for (size_t i = idStart; validId && i < idEnd; ++i)
+        validId = line[i] >= '0' && line[i] <= '9';
+      cli_usb_print(validId ? line.substring(idStart, idEnd) + " err line too long" : "err line too long");
+      return;
+    }
     if (line.endsWith("\r")) line.remove(line.length() - 1);  // serial CRLF framing
     size_t payload = unicode_payload(line.c_str(), line.length());
     bool unicode = payload <= line.length();
@@ -938,7 +948,8 @@ void loop() {
   }
   char who;
   uint32_t recv = 0;
-  if (!ble_pop_cmd(line, who, 50, &recv)) return;
+  bool cmdTooLong = false;
+  if (!ble_pop_cmd(line, who, 50, &recv, &cmdTooLong)) return;
   uint32_t popped = millis();
   int sp = line.indexOf(' ');
   String id = sp < 0 ? line : line.substring(0, sp);
@@ -952,11 +963,12 @@ void loop() {
 #if DEBUG_SERIAL
   unsigned long started = millis();
 #endif
-  String reply = id.toInt() || id == "0" ? board(rest, id, who) : "err missing request id";
+  String reply = cmdTooLong ? String("err line too long")
+                            : (id.toInt() || id == "0" ? board(rest, id, who) : String("err missing request id"));
   if (reply.length()) {
-    if (!rest.startsWith("result")) keepReply(id, reply, who);
+    if (id.length() && !rest.startsWith("result")) keepReply(id, reply, who);
     ble_reply_timing(recv, popped - recv, millis() - popped);
-    ble_reply(id + " " + reply, who);
+    ble_reply(id.length() ? id + " " + reply : reply, who);
   }
 #if DEBUG_SERIAL
   Serial.printf("%s -> %s (%lu ms)\n", line.c_str(), reply.c_str(), millis() - started);
