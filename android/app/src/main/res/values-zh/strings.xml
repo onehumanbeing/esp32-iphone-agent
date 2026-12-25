@@ -9,6 +9,9 @@
     <string name="not_signed_in">未登录</string>
     <string name="sign_in">用 manina.ai 账号登录</string>
     <string name="signing_in">请在浏览器里完成登录…</string>
+    <string name="sign_in_continue">继续登录</string>
+    <string name="sign_in_continue_hint">仍在等待浏览器</string>
+    <string name="signing_in_notice">Manina 保持打开，等登录页面完成。点这里回到 Manina。</string>
     <string name="sign_out">退出登录</string>
     <string name="paste_key">使用密钥</string>
     <string name="key_hint">hsk_live_…</string>

@@ -16,6 +16,11 @@ class App : Application() {
     val store by lazy { SecureStore(this) }
     val auth by lazy { Auth(store, BuildConfig.DEBUG) }
     val api by lazy { ApiClient(auth) }
+    /** A manina.ai sign-in waiting for the browser (website build): outlives the screen and a restart. */
+    val login by lazy {
+        ai.manina.agent.api.LoginWait({ store.secret(LOGIN) }, { store.putSecret(LOGIN, it) }, scope, ::signedIn,
+            { on -> ai.manina.agent.service.LoginService.set(this, on) })
+    }
     /** Manina AI Free on the gateway (play build: Play Integrity enrollment); unavailable in the oss build. */
     val trial by lazy { ai.manina.agent.trial.Trial(store, ai.manina.agent.trial.Attestors.create(this), scope) }
     val board by lazy { BoardLink(this) }
@@ -50,7 +55,17 @@ class App : Application() {
         demoOn = store.flag(DEMO)
         ai.manina.agent.service.RemoteLog.start(this) // polls only once Settings › Developer › Remote debug log is set
         ai.manina.agent.net.ExtraRoots.install(this) // Android 6 only; 7+ reads res/xml/network_security_config.xml
+        if (BuildConfig.ACCOUNTS) login.resume()
         trial.attach(enroll = store.flag(ai.manina.agent.ui.AppViewModel.DISCLOSURE), lastExit = ::lastExit)
+    }
+
+    /**
+     * The page's answer: the account saved and its token checked now, not at the first task. A refused one signs out
+     * again; a slow or unreachable network keeps the account (the first task asks again).
+     */
+    private suspend fun signedIn(cb: ai.manina.agent.api.LoginCallback) {
+        auth.saveAccount(cb)
+        try { auth.bearer() } catch (e: ai.manina.agent.api.SignedOut) { auth.signOut(); throw e } catch (e: java.io.IOException) { /* kept */ }
     }
 
     /** How this app's previous process ended (Android 11+), for a lease it left mid-run (Trial.attach). */
@@ -71,6 +86,7 @@ class App : Application() {
     fun saveMouseCalibration(c: MouseCalibration, profile: String) = store.put(profile, MouseCalibration.encode(c))
 
     private companion object {
+        private const val LOGIN = "login_pending"
         const val DEMO = "demo_mode_v1"
     }
 }

@@ -9,6 +9,9 @@
     <string name="not_signed_in">Not signed in</string>
     <string name="sign_in">Sign in with manina.ai</string>
     <string name="signing_in">Finish signing in in the browser…</string>
+    <string name="sign_in_continue">Continue signing in</string>
+    <string name="sign_in_continue_hint">Still waiting for the browser</string>
+    <string name="signing_in_notice">Manina stays open for the sign-in page. Tap to go back to Manina.</string>
     <string name="sign_out">Sign out</string>
     <string name="paste_key">Use a Manina key</string>
     <string name="key_hint">hsk_live_…</string>

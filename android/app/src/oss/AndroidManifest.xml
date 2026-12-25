@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- GitHub build only: the read-only screen check (probe/ScreenCheckService.kt). The Play build has no accessibility service. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The sign-in's notice while the page is open in the browser (service/LoginService.kt): manina.ai sign-in is this build's only. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <application>
+        <service android:name=".service.LoginService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- Repeated from src/main (the merge keeps one): lint's ForegroundServiceType check reads this flavor manifest
              alone and otherwise reports main's media-projection services as missing their type. -->
         <service android:name=".service.TaskService" android:foregroundServiceType="mediaProjection|connectedDevice" />
