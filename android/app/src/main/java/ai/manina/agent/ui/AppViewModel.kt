@@ -56,7 +56,7 @@ sealed interface Route {
 }
 
 /** Pages pushed from the Settings tab (iOS SettingsView's NavigationLinks). */
-enum class SettingsPage { Model, Board, Diagnostics, Developer, Privacy, About, Acknowledgements, Disclaimer, Logs, Tools, Jev }
+enum class SettingsPage { Model, Board, DealRadar, Diagnostics, Developer, Privacy, About, Acknowledgements, Disclaimer, Logs, Tools, Jev }
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as App

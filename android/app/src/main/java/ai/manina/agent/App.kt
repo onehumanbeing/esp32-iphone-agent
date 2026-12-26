@@ -19,6 +19,8 @@ class App : Application() {
     /** Manina AI Free on the gateway (play build: Play Integrity enrollment); unavailable in the oss build. */
     val trial by lazy { ai.manina.agent.trial.Trial(store, ai.manina.agent.trial.Attestors.create(this), scope) }
     val board by lazy { BoardLink(this) }
+    /** DealRadar NocoCRM connector bridge (independent of Manina runs). */
+    val dealRadarBridge by lazy { ai.manina.agent.dealradar.DealRadarBridge(this) }
     /** Board firmware updates (Settings › Board): app-wide so an update outlives the page. */
     val firmware by lazy { ai.manina.agent.board.FirmwareUpdater(this) }
     /** The person's runs; [runs] is the demo's own store while demo mode is on (MockRunner), so the two never mix. */

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TrackChanges
@@ -93,6 +94,9 @@ fun SettingsScreen(vm: AppViewModel, a: SettingsActions) {
                     board?.let { n -> settings.boardFirmware?.let { "$n · $it" } ?: n } ?: stringResource(R.string.s_not_set_up),
                     onClick = { vm.push(Route.Settings(SettingsPage.Board)) })
                 CalibrationRow(vm)
+                SettingsRow("DealRadar 货源雷达连接器", Icons.Filled.Radar, Orange,
+                    ai.manina.agent.dealradar.DealRadarConfig(app).let { c -> if (c.configured && c.enabled) "运行中" else if (c.configured) "已配置" else "未配置" },
+                    onClick = { vm.push(Route.Settings(SettingsPage.DealRadar)) })
                 a.language?.let { LinkRow(stringResource(R.string.language), Icons.Filled.Language, Indigo, onClick = it) }
             }
             RunsSections(vm, a)
@@ -206,6 +210,7 @@ private fun RunsSections(vm: AppViewModel, a: SettingsActions) {
 fun SettingsPageScreen(vm: AppViewModel, page: SettingsPage, a: SettingsActions) = when (page) {
     SettingsPage.Model -> ModelSettingsScreen(vm, a)
     SettingsPage.Board -> BoardSettingsScreen(vm, a)
+    SettingsPage.DealRadar -> ai.manina.agent.dealradar.DealRadarSettingsScreen(onBack = { vm.pop() })
     SettingsPage.Diagnostics -> DiagnosticsScreen(vm)
     SettingsPage.Developer -> DeveloperScreen(vm)
     SettingsPage.Privacy -> PrivacyScreen(vm, a)

@@ -17,6 +17,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- ML Kit's OCR (ocr/MlKitOcr.kt) brings Google's datatransport usage logging. Its backend is removed below, so
          nothing is queued or sent (DefaultScheduler drops events with no backend) and its network permission isn't needed. -->
@@ -95,6 +96,31 @@
                 <data android:scheme="manina" />
             </intent-filter>
         </activity>
+
+        <!-- DealRadar share target: text/links to leads, images to Haixia quote capture. -->
+        <activity
+            android:name=".dealradar.DealRadarShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".dealradar.DealRadarService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Home-screen widget (iOS AgentStatusWidget). -->
         <receiver
