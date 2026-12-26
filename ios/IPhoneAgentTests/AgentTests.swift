@@ -495,6 +495,57 @@ import XCTest
         }
     }
 
+    func testFlickReleasesWithoutEndHoldWhilePlainPathAndSwipeHold() async throws {
+        let flickPath = try Actions.parseCommand("path 500 800 500 200 flick")
+        XCTAssertEqual(flickPath["points"], .arr([.arr([.int(500), .int(800)]), .arr([.int(500), .int(200)])]))
+        XCTAssertEqual(flickPath["flick"], .bool(true))
+
+        let plainPath = try Actions.parseCommand("path 500 800 500 200")
+        XCTAssertNil(plainPath["flick"])
+
+        let flickSwipe = try Actions.parseCommand("swipe 500 800 500 200 flick")
+        XCTAssertEqual(flickSwipe["flick"], .bool(true))
+        XCTAssertNil(flickSwipe["hold"])
+
+        let holdSwipe = try Actions.parseCommand("swipe 500 200 500 720 hold")
+        XCTAssertEqual(holdSwipe["hold"], .bool(true))
+        XCTAssertNil(holdSwipe["flick"])
+
+        let phone = FakeGestures()
+        let agent = AgentLoop(phone: phone, screen: FakeScreen(), actor: nil, planner: nil, trace: nil)
+        try await agent.perform(flickPath)
+        try await agent.perform(plainPath)
+        XCTAssertEqual(phone.drags.count, 2)
+        XCTAssertEqual(phone.drags[0].points, [CGPoint(x: 0.5, y: 0.8), CGPoint(x: 0.5, y: 0.2)])
+        XCTAssertFalse(phone.drags[0].hold)
+        XCTAssertEqual(phone.drags[1].points, [CGPoint(x: 0.5, y: 0.8), CGPoint(x: 0.5, y: 0.2)])
+        XCTAssertTrue(phone.drags[1].hold)
+
+        try await agent.perform(flickSwipe)
+        try await agent.perform(try Actions.parseCommand("swipe 500 800 500 200"))
+        XCTAssertEqual(phone.swipes.count, 2)
+        XCTAssertFalse(phone.swipes[0].hold)
+        XCTAssertTrue(phone.swipes[1].hold)
+    }
+
+    func testHoldSwipeReachesPressDragUnclampedEvenInVideoFeedGoal() async throws {
+        for span in [399, 401, 520, 599, 600, 601] {
+            let phone = FakeGestures(), screen = FakeScreen()
+            screen.frame = Self.jpeg()
+            let reply = "THINK: move row\nDO: swipe 500 200 500 \(200 + span) hold"
+            let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in reply }, planner: nil, trace: nil)
+            agent.task = "watch videos"
+            agent.scrollGain = 2
+            _ = try await agent.step()
+            XCTAssertEqual(phone.pressDrags.count, 1, "span \(span)")
+            XCTAssertEqual(phone.pressDrags[0].from.x, 0.5, accuracy: 1e-9)
+            XCTAssertEqual(phone.pressDrags[0].from.y, 0.2, accuracy: 1e-9)
+            XCTAssertEqual(phone.pressDrags[0].to.x, 0.5, accuracy: 1e-9)
+            XCTAssertEqual(phone.pressDrags[0].to.y, Double(200 + span) / 1000, accuracy: 1e-9, "span \(span)")
+            XCTAssertNil(agent.steps.last?["result"], "span \(span)")
+        }
+    }
+
     func testATapThatChangedNothingIsPressedOnceMoreWithThePointerChecked() async throws {
         let phone = FakeGestures(), screen = FakeScreen()
         phone.landed = CGPoint(x: 0.56, y: 0.5)  // seen, off the target
@@ -1024,10 +1075,22 @@ import XCTest
     var onSlide: (() -> Void)?
     func slideClick() async throws { calls.append("slide"); onSlide?() }
     func longPress(_ x: Double, _ y: Double) async throws { calls.append("longpress") }
-    func pressDrag(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) async throws { calls.append("pressdrag") }
+    var pressDrags: [(from: CGPoint, to: CGPoint)] = []
+    func pressDrag(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) async throws {
+        calls.append("pressdrag")
+        pressDrags.append((CGPoint(x: x1, y: y1), CGPoint(x: x2, y: y2)))
+    }
     func switchApp() async throws { calls.append("switch") }
-    func swipe(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, hold: Bool) async throws { calls.append("swipe") }
-    func drag(_ points: [CGPoint], hold: Bool) async throws { calls.append("drag") }
+    var swipes: [(from: CGPoint, to: CGPoint, hold: Bool)] = []
+    func swipe(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, hold: Bool) async throws {
+        calls.append("swipe")
+        swipes.append((CGPoint(x: x1, y: y1), CGPoint(x: x2, y: y2), hold))
+    }
+    var drags: [(points: [CGPoint], hold: Bool)] = []
+    func drag(_ points: [CGPoint], hold: Bool) async throws {
+        calls.append("drag")
+        drags.append((points, hold))
+    }
     var typeNote: String?
     func type(_ text: String) async throws -> String? { calls.append("type"); return typeNote }
     var typeRest: String?  // with typeNote: what the typer says may be pasted (HanTyper.Stop.rest)

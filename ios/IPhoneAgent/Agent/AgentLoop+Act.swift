@@ -179,12 +179,12 @@ extension AgentLoop {
             if Self.moveAsideForStrokes { try await moveAssistiveButton(awayFrom: [CGPoint(x: p("x1"), y: p("y1")), CGPoint(x: p("x2"), y: p("y2"))]) }
             try await phone.pressDrag(p("x1"), p("y1"), p("x2"), p("y2"))
         case "switch": try await phone.switchApp()
-        case "swipe": try await phone.swipe(p("x1"), p("y1"), p("x2"), p("y2"), hold: true)
+        case "swipe": try await phone.swipe(p("x1"), p("y1"), p("x2"), p("y2"), hold: a["flick"]?.bool != true)
         // a drawing's stroke under the button (Notes' canvas, 2026-12-04 user runs) starts on it or runs into it
         case "path":
             let line = points(a).map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }
             if Self.moveAsideForStrokes { try await moveAssistiveButton(awayFrom: line) }
-            try await phone.drag(line, hold: true)
+            try await phone.drag(line, hold: a["flick"]?.bool != true)
         case "circle":
             let ring = circle(p("x"), p("y"), p("r"), aspect: geometry?.screenAspect ?? screen?.aspect ?? 9 / 19.5)
             if Self.moveAsideForStrokes { try await moveAssistiveButton(awayFrom: ring) }
@@ -420,6 +420,12 @@ enum AlreadyOpen {
 enum SwipeClamp {
     static let limit = 400.0, floor = 300.0, page = 600.0, edge = 80.0  // Control Center swipes start ~50 from the top
 
+    /// A press-and-drag swipe (`hold`) moves an icon or list row to a chosen destination rather than scrolling a list,
+    /// and an explicit `flick` keeps its full stroke too: neither is rewritten or shortened.
+    static func exempt(_ a: JObject) -> Bool {
+        a["hold"]?.bool == true || a["flick"]?.bool == true
+    }
+
     /// The limit on a phone whose lists glide `gain` times as far as the swipe.
     static func limit(gain: Double) -> Double { max(floor, limit / max(1, gain)) }
 
@@ -436,6 +442,7 @@ enum SwipeClamp {
     /// never left the first video; the one of 700 did, and the run named the second video's author as the fifth's.
     static let turn = 250.0
     static func pageTurn(_ a: inout JObject) {
+        guard !exempt(a) else { return }
         let x1 = a["x1"]?.double ?? 0, y1 = a["y1"]?.double ?? 0, x2 = a["x2"]?.double ?? 0, y2 = a["y2"]?.double ?? 0
         let (dx, dy) = (x2 - x1, y2 - y1)
         let fromEdge = x1 < edge || x1 > 1000 - edge || y1 < edge || y1 > 1000 - edge
@@ -458,6 +465,7 @@ enum SwipeClamp {
     /// glide on (ScrollMeter.gain).
     static func end(_ a: JObject, limit: Double = limit) -> (x: Double, y: Double, cut: Bool) {
         let x1 = a["x1"]?.double ?? 0, y1 = a["y1"]?.double ?? 0, x2 = a["x2"]?.double ?? 0, y2 = a["y2"]?.double ?? 0
+        guard !exempt(a) else { return (x2, y2, false) }
         let length = hypot(x2 - x1, y2 - y1)
         let fromEdge = x1 < edge || x1 > 1000 - edge || y1 < edge || y1 > 1000 - edge
         guard length > limit, length < page, !fromEdge else { return (x2, y2, false) }
