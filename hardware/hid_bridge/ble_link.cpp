@@ -12,6 +12,7 @@
 #include "ble_hid_target.h"
 #include "ble_slots.h"
 #include "hid_mode.h"
+#include "src/hid/unicode.h"
 #include <atomic>
 #include <utility>
 #include <esp_heap_caps.h>
@@ -65,6 +66,7 @@ struct Command {
   uint32_t hidSession;
 #endif
   char origin;
+  bool tooLong;
   uint32_t recv;  // millis() when it came in, so a slow reply can say where its time went
   char line[CMD_MAX - 1];
 };
@@ -233,7 +235,7 @@ void ble_hid_subscribe(uint16_t handle, bool on) {
   if (slot < 0) return;
   hidSubscribed[slot] = on;
   if (on) ble_hid_claim(handle, true);
-  else ble_hid_disconnected(handle);
+  else ble_hid_release_target(handle);
 }
 #endif
 
@@ -362,7 +364,7 @@ class CharCb : public NimBLECharacteristicCallbacks {
     if (hid_ble() && !ble_hid_allows(ci.getConnHandle())) return;
 #endif
     if (c == netChar) { net_request(v); return; }
-    v.trim();
+    if (unicode_payload(v.c_str(), v.length()) > v.length()) v.trim();
     if (appWorks(v)) appSeenMs = millis() | 1;
     ble_push_cmd(FROM_APP, v.c_str(), v.length());
   }
@@ -745,7 +747,10 @@ void ble_push_cmd(char origin, const char *line, size_t n) {
 #endif
   if (!n) return;
   cmd.recv = millis();
-  memcpy(cmd.line, line, n < sizeof(cmd.line) - 1 ? n : sizeof(cmd.line) - 1);
+  if (!unicode_queue_line(line, n, cmd.line, sizeof(cmd.line))) {
+    // Oversized or malformed `utype` header: still enqueue so the loop replies rather than dropping it.
+    cmd.tooLong = n >= sizeof(cmd.line);
+  }
   lastCmdMs = millis();
   xQueueSend(cmdQueue, &cmd, 0);  // full queue: the sender times out and retries
 }
@@ -756,7 +761,7 @@ static bool popStale;  // the last popped command was queued for an earlier HID 
 bool ble_cmd_stale() { return popStale; }
 #endif
 
-bool ble_pop_cmd(String &line, char &origin, uint32_t wait_ms, uint32_t *recv) {
+bool ble_pop_cmd(String &line, char &origin, uint32_t wait_ms, uint32_t *recv, bool *tooLong) {
   Command cmd;
   if (xQueueReceive(cmdQueue, &cmd, pdMS_TO_TICKS(wait_ms)) != pdTRUE) return false;
 #ifdef HID_TRANSPORT_BLE
@@ -766,6 +771,7 @@ bool ble_pop_cmd(String &line, char &origin, uint32_t wait_ms, uint32_t *recv) {
 #endif
   origin = cmd.origin;
   if (recv) *recv = cmd.recv;
+  if (tooLong) *tooLong = cmd.tooLong;
   line = cmd.line;
   return true;
 }
