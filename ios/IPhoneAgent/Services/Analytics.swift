@@ -202,3 +202,52 @@ extension AppModel {
             .merging(["mirror_hint_shown": mirrorHintShown]) { $1 }
     }
 }
+
+/// How far setup and the first task got, as anonymous usage stats (only with "Share anonymous usage stats" on):
+/// one `first_run` event per step the first time it is reached, and per kind of stop the first time it happens,
+/// until the first task ends done. Each event carries only `step` and, for a stop, a coarse `error` kind from a fixed
+/// list (run_blocked reasons, StartupFailure kinds, a run's outcome): never screen content, task text, names or ids.
+@MainActor
+enum FirstRun {
+    enum Step: String, CaseIterable {
+        case setupOpened = "setup_opened", boardConnected = "board_connected", screenShared = "screen_shared",
+             pointerReady = "pointer_ready", modelReady = "model_ready", runStarted = "run_started", runDone = "run_done"
+        // stops: each sent with an error kind
+        case runBlocked = "run_blocked", startFailed = "start_failed", runNotDone = "run_not_done"
+    }
+
+    static let doneKey = "firstRunDone"
+    static let sentKey = "firstRunSent"
+    static let seenKey = "firstRunSeen"
+
+    /// At launch: an install that finished setup before this event existed is past its first run; it sends nothing.
+    static func begin(onboarded: Bool, defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: seenKey) else { return }
+        defaults.set(true, forKey: seenKey)
+        if onboarded { defaults.set(true, forKey: doneKey) }
+    }
+
+    /// Sends `step` (with `error` for a stop) once per install while the first task hasn't ended done.
+    /// `send` and `defaults` stand in for Analytics and UserDefaults in tests.
+    @discardableResult
+    static func record(_ step: Step, error: String? = nil, enabled: Bool? = nil, defaults: UserDefaults = .standard,
+                       send: (([String: Any]) -> Void)? = nil) -> Bool {
+        guard enabled ?? Analytics.enabled, !defaults.bool(forKey: doneKey) else { return false }
+        let key = error.map { "\(step.rawValue):\($0)" } ?? step.rawValue
+        var sent = Set(defaults.stringArray(forKey: sentKey) ?? [])
+        guard sent.insert(key).inserted else { return false }
+        defaults.set(Array(sent).sorted(), forKey: sentKey)
+        var props: [String: Any] = ["step": step.rawValue]
+        if let error { props["error"] = error }
+        if let send { send(props) } else { Analytics.capture("first_run", props) }
+        if step == .runDone {
+            defaults.set(true, forKey: doneKey)
+            defaults.removeObject(forKey: sentKey)
+            Analytics.flush()
+        }
+        return true
+    }
+
+    static func reached(_ step: Step) { record(step) }
+    static func stopped(_ step: Step, _ error: String) { record(step, error: error) }
+}

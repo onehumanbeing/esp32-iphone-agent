@@ -70,4 +70,59 @@ import XCTest
         XCTAssertEqual(wait(true, true, busy: true), .none, "calibrating: nothing to wait for")
         XCTAssertEqual(wait(false, false, calibrated: true), .none)
     }
+
+    // FirstRun: where setup and the first task stop, as usage stats
+
+    private func firstRun(_ step: FirstRun.Step, _ error: String? = nil, enabled: Bool = true,
+                          into sent: inout [[String: Any]]) {
+        var got: [[String: Any]] = []
+        FirstRun.record(step, error: error, enabled: enabled, defaults: defaults) { got.append($0) }
+        sent += got
+    }
+
+    func testFirstRunSendsEachStepOnceWithOnlyStepAndErrorKind() {
+        var sent: [[String: Any]] = []
+        firstRun(.boardConnected, into: &sent)
+        firstRun(.boardConnected, into: &sent)
+        firstRun(.runBlocked, "not_calibrated", into: &sent)
+        firstRun(.runBlocked, "not_calibrated", into: &sent)
+        firstRun(.runBlocked, "mouse_not_ready", into: &sent)
+        XCTAssertEqual(sent.map { $0 as? [String: String] }, [
+            ["step": "board_connected"],
+            ["step": "run_blocked", "error": "not_calibrated"],
+            ["step": "run_blocked", "error": "mouse_not_ready"],
+        ], "once per step and kind, nothing but the step and the kind")
+    }
+
+    func testFirstRunNothingWithStatsOff() {
+        var sent: [[String: Any]] = []
+        firstRun(.setupOpened, enabled: false, into: &sent)
+        XCTAssertTrue(sent.isEmpty)
+        firstRun(.setupOpened, into: &sent)
+        XCTAssertEqual(sent.count, 1, "turned on later: the step is sent when next reached")
+    }
+
+    func testFirstRunEndsAtTheFirstDoneTask() {
+        var sent: [[String: Any]] = []
+        firstRun(.runStarted, into: &sent)
+        firstRun(.runNotDone, "stall", into: &sent)
+        firstRun(.runDone, into: &sent)
+        firstRun(.runStarted, into: &sent)
+        firstRun(.runNotDone, "model_fail", into: &sent)
+        XCTAssertEqual(sent.compactMap { $0["step"] as? String }, ["run_started", "run_not_done", "run_done"])
+        XCTAssertNil(defaults.stringArray(forKey: FirstRun.sentKey), "nothing left behind once done")
+    }
+
+    func testFirstRunSkipsInstallsSetUpBeforeIt() {
+        var sent: [[String: Any]] = []
+        FirstRun.begin(onboarded: true, defaults: defaults)
+        firstRun(.boardConnected, into: &sent)
+        XCTAssertTrue(sent.isEmpty, "set up before this version: not a first run")
+
+        UserDefaults().removePersistentDomain(forName: suite)
+        FirstRun.begin(onboarded: false, defaults: defaults)
+        FirstRun.begin(onboarded: true, defaults: defaults)  // a later launch after finishing setup
+        firstRun(.boardConnected, into: &sent)
+        XCTAssertEqual(sent.count, 1, "a new install keeps counting after its own setup")
+    }
 }

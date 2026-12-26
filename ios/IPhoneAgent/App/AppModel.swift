@@ -59,7 +59,9 @@ import os
     @Published var modelTestSeconds: Double?
     @Published var modelFirstTokenSeconds: Double?
     @Published var modelResponseSeconds: Double?
-    @Published var modelOK: Bool?  // last LLM ping result
+    @Published var modelOK: Bool? {  // last LLM ping result
+        didSet { if modelOK == true { FirstRun.reached(.modelReady) } }
+    }
     @Published var hotspotSSID: String?
     @Published var otherWiFi: String?  // the phone is on this network, not the board's
     /// The character's mood during and right after a run; nil = resting (idle or sleeping, see `mood`).
@@ -114,7 +116,8 @@ import os
     @Published var askDiagnostics = false  // "Send diagnostics?" from a trouble notification
     /// A short line over Home when Start can't go ahead (the free line is busy, …); the Start button shakes.
     @Published var toast: Toast?
-    struct Toast: Equatable { let id = UUID(); let text: String }
+    /// `fix`: the setup page that fixes it; the toast then says so, stays longer and opens that page on a tap.
+    struct Toast: Equatable { let id = UUID(); let text: String; var fix: SetupPage? = nil }
     @Published var departing = false  // the character's take-off before a run
     /// The last openByScheme went through iOS's "Open in …?" prompt (only an app's first scheme open).
     var schemePrompted = false
@@ -334,7 +337,7 @@ import os
             self?.feed.frozen = frozen
             self?.feed.boardStatus(lost: s.lost, up: s.up, overflows: s.ovf, frozen: frozen)
             self?.feed.askResumeIfFrozen { self?.wifiVideo.resume() }
-            if s.ap == "streaming" { Analytics.captureOnce("mirroring_started") }
+            if s.ap == "streaming" { Analytics.captureOnce("mirroring_started"); FirstRun.reached(.screenShared) }
             if started { DebugLog.write("mirroring started"); self?.prewarmStream() }  // a pre-warm at link-up fails until mirroring runs
             if s.ap == "streaming", self?.networkSwitched == true { self?.networkSwitched = false }
             #if DEBUG
@@ -351,6 +354,7 @@ import os
         board.onLinkUp = { [weak self] in
             guard let self else { return }
             Analytics.captureOnce("board_connected")
+            FirstRun.reached(.boardConnected)
             // a status read while linking (onStatus has not run for it): the CLI may hold the board before onStatus says so
             noteCLISession(BoardYield.cliSession(owner: board.status?.owner), from: "status at link-up")
             mirrorDisplayAsked = false

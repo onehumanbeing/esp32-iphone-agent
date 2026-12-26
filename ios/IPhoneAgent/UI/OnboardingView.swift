@@ -52,6 +52,7 @@ struct OnboardingView: View {
         .background(Palette.grouped.ignoresSafeArea())
         .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.9), value: page)
         .onValueChange(of: page, initial: true) { _, now in Analytics.capture("setup_page", ["page": "\(now)"]) }
+        .onAppear { FirstRun.reached(.setupOpened) }
         .onValueChange(of: pageDone) { _, done in
             guard done, page != .welcome, page != .brain else { return }
             let from = page

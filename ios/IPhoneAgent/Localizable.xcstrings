@@ -11,12 +11,32 @@
         }
       }
     },
+    "No model is set up yet. Choose one and test the connection." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有设置模型。请选择一个模型并测试连接。"
+          }
+        }
+      }
+    },
     "Not English? Try this" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "不是英文？试试这个"
+          }
+        }
+      }
+    },
+    "Tap to fix it in setup" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点这里去设置中修复"
           }
         }
       }
@@ -67,6 +87,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在任意输入框里按住 🌐，选一次 Manina，这里就能看到它已开启。"
+          }
+        }
+      }
+    },
+    "The board's mouse isn't ready yet. Open the pointer setup to see what is missing." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "板子的鼠标还没就绪。打开指针设置，看看还缺哪一步。"
+          }
+        }
+      }
+    },
+    "The pointer isn't calibrated yet. Open the pointer setup and tap Calibrate." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指针还没有校准。打开指针设置，点“校准”。"
           }
         }
       }

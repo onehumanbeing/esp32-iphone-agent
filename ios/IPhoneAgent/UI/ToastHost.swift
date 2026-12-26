@@ -10,14 +10,17 @@ struct ToastHost: ViewModifier {
         content
             .overlay(alignment: .bottom) {
                 if let toast = app.toast {
-                    ToastView(text: toast.text)
+                    ToastView(text: toast.text, fixable: toast.fix != nil)
                         .padding(.bottom, above)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .task(id: toast.id) {
-                            try? await Task.sleep(nanoseconds: 3_500_000_000)
+                        .task(id: toast.id) {  // one with a fix stays long enough to read and tap
+                            try? await Task.sleep(nanoseconds: toast.fix == nil ? 3_500_000_000 : 8_000_000_000)
                             if app.toast?.id == toast.id { app.toast = nil }
                         }
-                        .onTapGesture { app.toast = nil }
+                        .onTapGesture {
+                            app.toast = nil
+                            if let page = toast.fix { app.setupPage = page }
+                        }
                 }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: app.toast)

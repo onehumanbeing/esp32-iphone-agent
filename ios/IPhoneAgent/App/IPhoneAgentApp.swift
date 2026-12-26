@@ -23,6 +23,7 @@ struct IPhoneAgentApp: App {
         CrashTrace.install()
         _ = AppModel.shared  // also on a background launch for an App Intent, which shows no scene
         CrashReports.shared.start()
+        FirstRun.begin(onboarded: AppModel.shared.settings.onboarded)
         Analytics.start()
         Pointer.warmUpTypeable()
     }

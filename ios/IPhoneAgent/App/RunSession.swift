@@ -102,11 +102,16 @@ extension AppModel {
         await withTaskCancellationHandler(operation: { await job.value }, onCancel: { job.cancel() })
     }
 
-    /// Start couldn't go ahead: log it and say so over Home (the Start button shakes).
-    private func blocked(_ text: String) {
+    /// Start couldn't go ahead: log it and say so over Home (the Start button shakes). `fix`: the setup page that
+    /// fixes it, opened by a tap on the note. `reason`: the coarse kind for usage stats (run_blocked, FirstRun).
+    private func blocked(_ text: String, fix: SetupPage? = nil, reason: String? = nil) {
+        if let reason {
+            Analytics.capture("run_blocked", ["reason": reason])
+            FirstRun.stopped(.runBlocked, reason)
+        }
         say(text)
         Haptics.failure()
-        toast = Toast(text: text)
+        toast = Toast(text: text, fix: fix)
         healthCheck.afterTrouble("start held back")
     }
 
@@ -120,14 +125,15 @@ extension AppModel {
         }
         guard !Task.isCancelled else { return }
         guard settings.isConfigured else {
-            Analytics.capture("run_blocked", ["reason": "model_not_set"])
-            blocked(String(localized: "Set up the model in Settings first."))
+            blocked(String(localized: "No model is set up yet. Choose one and test the connection."), fix: .brain,
+                    reason: "model_not_set")
             return
         }
         runModelRevision = settings.configurationRevision
         let pending = settings.pendingConsent
         guard !pending.model, !pending.jev else {
             Analytics.capture("run_blocked", ["reason": "ai_consent"])
+            FirstRun.stopped(.runBlocked, "ai_consent")
             aiConsentRun = task
             return
         }
@@ -136,17 +142,19 @@ extension AppModel {
         if board.connected, board.status?.needsUSBHost == true {
             try? await board.refreshStatus()  // the last status may be older than the plug
             if board.connected, board.status?.needsUSBHost == true {
-                Analytics.capture("run_blocked", ["reason": "usb_off"])
-                blocked(String(localized: "The board has power, but it isn't plugged into this iPhone. Plug it into this iPhone's USB-C port and try again."))
+                blocked(String(localized: "The board has power, but it isn't plugged into this iPhone. Plug it into this iPhone's USB-C port and try again."),
+                        fix: .connect, reason: "usb_off")
                 return
             }
         }
         if board.connected && board.status?.inputState == nil {
-            blocked(String(localized: "Waiting for the mouse…"))
+            blocked(String(localized: "The board's mouse isn't ready yet. Open the pointer setup to see what is missing."),
+                    fix: .act, reason: "mouse_not_ready")
             return
         }
         if board.status?.needsWirelessPointer == true {
-            blocked(String(localized: "Pair the Bluetooth pointer on this iPhone in AssistiveTouch settings."))
+            blocked(String(localized: "Pair the Bluetooth pointer on this iPhone in AssistiveTouch settings."), fix: .act,
+                    reason: "wireless_pointer")
             return
         }
         // No Start block on UIAccessibility.isAssistiveTouchRunning: on the 13 Pro (iOS 27) it says false with
@@ -158,12 +166,10 @@ extension AppModel {
         if onDeviceCapture {
             do {
                 try await prepareLocalCapture()
+                FirstRun.reached(.screenShared)
                 startupDeadline = now() + Recovery.limit
             } catch {
-                if !(error is CancellationError) {
-                    Analytics.capture("run_blocked", ["reason": "screen_capture"])
-                    blocked(error.localizedDescription)
-                }
+                if !(error is CancellationError) { blocked(error.localizedDescription, reason: "screen_capture") }
                 return
             }
         }
@@ -171,8 +177,8 @@ extension AppModel {
         usedInput = calibrator.busy || (!pointer.calibrated && calibrator.boardReady)
         let calibrating = now()
         guard await calibrator.ensureCalibrated() else {
-            Analytics.capture("run_blocked", ["reason": "not_calibrated"])
-            blocked(String(localized: "The pointer isn't calibrated yet."))
+            blocked(String(localized: "The pointer isn't calibrated yet. Open the pointer setup and tap Calibrate."), fix: .act,
+                    reason: "not_calibrated")
             return
         }
         let calibrated = now() - calibrating
@@ -204,11 +210,10 @@ extension AppModel {
         } catch is CancellationError {
             return  // Cancel while waiting for the free line
         } catch {
-            Analytics.capture("run_blocked", ["reason": "model_client"])
             say("LLM: \(error.localizedDescription)")
-            if (error as? TrialError)?.ownText == true { blocked(error.localizedDescription) }
-            else if settings.provider == .handsyTrial { blocked(TrialError.busy.localizedDescription) }  // the line's side
-            else { blocked(error.localizedDescription) }
+            if (error as? TrialError)?.ownText == true { blocked(error.localizedDescription, reason: "model_client") }
+            else if settings.provider == .handsyTrial { blocked(TrialError.busy.localizedDescription, reason: "model_client") }  // the line's side
+            else { blocked(error.localizedDescription, fix: .brain, reason: "model_client") }  // the endpoint or key
             return
         }
         guard !Task.isCancelled else { return }
@@ -232,6 +237,7 @@ extension AppModel {
         Analytics.capture("run_started", settings.analyticsModel.merging(
             ["from_intent": currentIntent != nil, "frame_mode": FrameMode.current == .snap ? "snap" : "stream",
              "plan_cached": agent.cachedPlan != nil]) { $1 }.merging(BoardStatus.analytics(board.status)) { $1 })
+        FirstRun.reached(.runStarted)
         startVideo()
         FrameMode.fallback = nil  // each run starts in the chosen mode
         // Henry 2026-11-13: asked from the island, Siri or the quick sheet while another app is in front: the run
@@ -383,7 +389,11 @@ extension AppModel {
                                            inFront: !appIsBackgrounded)
             var end = RunEnd(reason: cancelled ? .userStop : .startFailed, stage: .startup, firmware: board.status?.fw?.plain)
             end.step = step.rawValue
-            if !cancelled { end.error = kind; healthCheck.afterTrouble("start failed: \(kind)") }
+            if !cancelled {
+                end.error = kind
+                healthCheck.afterTrouble("start failed: \(kind)")
+                FirstRun.stopped(.startFailed, kind)
+            }
             if cancelled { end.by = stopBy ?? "unknown" }
             await lease.settle()  // a claim on its way lands first, so the line gets it back now
             Trial.shared.end(end)  // free line
@@ -560,6 +570,7 @@ extension AppModel {
                                                                "plan_cached": agent.usedCachedPlan, "plan_kept": plan.step.telemetry,
                                                                "steered": agent.steps.filter { $0["action"]?.str == "steer" }.count]) { $1 }
                                     .merging(runHealthProps) { $1 })
+        if outcome == .done { FirstRun.reached(.runDone) } else { FirstRun.stopped(.runNotDone, runEnd.reason.rawValue) }
         Analytics.flush()
         DebugLog.write("run usage: \(runUsage.summaryLine)")
         runMood = outcome.mood
