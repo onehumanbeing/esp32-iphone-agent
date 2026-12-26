@@ -12,6 +12,9 @@ void hid_dual_begin();  // after hid_mode_load(), before USB.begin()
 bool hid_abs();
 // Keeps the pointer for the next boot (both modes). false when NVS fails.
 bool hid_set_abs(bool on);
+// The USB Unicode report (unicode_hid.h, `utype`, status "uni":1): USB mode only, Bluetooth has none yet.
+bool hid_unicode();
+bool hid_unicode_send(uint16_t unit);  // false when the report did not go out
 
 class DualMouse {
 public:
