@@ -23,9 +23,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: scripts/check-public.sh
 
-  # PRs only run the jobs whose inputs changed. Skipping is done with `if:` (not on.paths) so the
-  # required checks `ios` / `firmware` still report "skipped" = success instead of staying pending.
-  # Branch pushes run everything.
+  # PRs only run the jobs whose inputs changed. Skipping is done with `if:` (not on.paths) so every
+  # job still reports and `ci-ok` (the one required check) can sum them up. Branch pushes run everything.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -237,3 +236,22 @@ jobs:
       - run: uv pip install -e ".[dev]"
       - run: ruff check .
       - run: pytest -q
+
+  # The only required check on main. A skipped matrix job reports one check under the job's bare
+  # name (`ios`), a run one reports one per leg (`ios (iPhone)`, `ios (iPad)`), so no fixed list
+  # of job checks fits both firmware-only and iOS PRs. This job always reports under one name.
+  # Skipped counts as OK: a job is only skipped when `changes` found none of its inputs changed
+  # (and `changes` itself is checked here, so a broken filter fails this job).
+  ci-ok:
+    needs: [public, changes, ios, firmware, server]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in failure|cancelled) echo "a needed job ended: $r"; exit 1 ;; esac
+          done
