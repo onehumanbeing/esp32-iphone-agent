@@ -2,6 +2,10 @@
 
 Full changelog with board firmware and every channel: [manina.ai/docs/changelog](https://manina.ai/docs/changelog?ref=github).
 
+## Firmware (next, from main)
+
+- Board-level Unicode typing: `utype` sends any language and emoji as HID Unicode (report 11) over USB and BLE, and `status` advertises `"uni":1` (#282). BLE-only images (`--ble-hid`, Note 4, StopWatch) do not refresh the report map on an existing bond: forget the board on the phone and pair again before `utype` works there.
+
 ## CLI npm `esp32agent` 0.1.11 (binary cli-v0.1.9, dsh plugin 0.1.9)
 
 - npm: the postinstall checks the downloaded binary against the SHA-256 written into the package's own
