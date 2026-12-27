@@ -156,36 +156,12 @@ enum DeviceInfo {
     }()
 }
 
-/// A run's typing fallbacks for run_ended: counts and fixed reasons only, never the text.
+/// A run's typing trouble for run_ended: counts only, never the text.
 struct TypeStats: Equatable {
-    var pinyinStops = 0  // the pinyin keyboard stopped part way, the rest went to the paste path
-    var pasteOK = 0
-    var pasteFailed: [String: Int] = [:]  // reason → count
+    var spacesRetyped = 0  // a Latin type's spaces were missing and the one retype brought them (SpaceCheck)
+    var spacesEaten = 0  // still missing after it: the user was asked to turn Full Keyboard Access off
 
-    /// One paste fallback; `note` is pasteInstead's result (nil: pasted and read back).
-    mutating func pasted(_ note: String?, pinyin: Bool) {
-        if pinyin { pinyinStops += 1 }
-        guard let note else { pasteOK += 1; return }
-        pasteFailed[Self.reason(note), default: 0] += 1
-    }
-
-    /// pasteInstead's sentence as a fixed kind.
-    static func reason(_ note: String) -> String {
-        if note.contains("clipboard is not available") { return "no_clipboard" }
-        if note.contains("could not be put on the clipboard") { return "clipboard_write" }
-        if note.contains("did not open again") { return "reopen" }
-        if note.contains("open the target app again") { return "no_app" }
-        if note.contains("text is not seen") { return "not_seen" }
-        if note.contains("not pasted") { return "not_pasted" }  // no carried text, the clipboard changed or other text
-        return "other"
-    }
-
-    var props: [String: Any] {
-        var p: [String: Any] = ["pinyin_stops": pinyinStops, "paste_ok": pasteOK,
-                                "paste_failed": pasteFailed.values.reduce(0, +)]
-        for (reason, n) in pasteFailed { p["paste_failed_" + reason] = n }
-        return p
-    }
+    var props: [String: Any] { ["spaces_retyped": spacesRetyped, "spaces_eaten": spacesEaten] }
 }
 
 /// A run's video trouble for run_ended: the board's GOP filling up (fz), the user asked to (re)start mirroring,
@@ -225,4 +201,53 @@ extension AppModel {
                                        backgroundDecodeErrors: metrics.backgroundDecodeErrors)) { $1 }
             .merging(["mirror_hint_shown": mirrorHintShown]) { $1 }
     }
+}
+
+/// How far setup and the first task got, as anonymous usage stats (only with "Share anonymous usage stats" on):
+/// one `first_run` event per step the first time it is reached, and per kind of stop the first time it happens,
+/// until the first task ends done. Each event carries only `step` and, for a stop, a coarse `error` kind from a fixed
+/// list (run_blocked reasons, StartupFailure kinds, a run's outcome): never screen content, task text, names or ids.
+@MainActor
+enum FirstRun {
+    enum Step: String, CaseIterable {
+        case setupOpened = "setup_opened", boardConnected = "board_connected", screenShared = "screen_shared",
+             pointerReady = "pointer_ready", modelReady = "model_ready", runStarted = "run_started", runDone = "run_done"
+        // stops: each sent with an error kind
+        case runBlocked = "run_blocked", startFailed = "start_failed", runNotDone = "run_not_done"
+    }
+
+    static let doneKey = "firstRunDone"
+    static let sentKey = "firstRunSent"
+    static let seenKey = "firstRunSeen"
+
+    /// At launch: an install that finished setup before this event existed is past its first run; it sends nothing.
+    static func begin(onboarded: Bool, defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: seenKey) else { return }
+        defaults.set(true, forKey: seenKey)
+        if onboarded { defaults.set(true, forKey: doneKey) }
+    }
+
+    /// Sends `step` (with `error` for a stop) once per install while the first task hasn't ended done.
+    /// `send` and `defaults` stand in for Analytics and UserDefaults in tests.
+    @discardableResult
+    static func record(_ step: Step, error: String? = nil, enabled: Bool? = nil, defaults: UserDefaults = .standard,
+                       send: (([String: Any]) -> Void)? = nil) -> Bool {
+        guard enabled ?? Analytics.enabled, !defaults.bool(forKey: doneKey) else { return false }
+        let key = error.map { "\(step.rawValue):\($0)" } ?? step.rawValue
+        var sent = Set(defaults.stringArray(forKey: sentKey) ?? [])
+        guard sent.insert(key).inserted else { return false }
+        defaults.set(Array(sent).sorted(), forKey: sentKey)
+        var props: [String: Any] = ["step": step.rawValue]
+        if let error { props["error"] = error }
+        if let send { send(props) } else { Analytics.capture("first_run", props) }
+        if step == .runDone {
+            defaults.set(true, forKey: doneKey)
+            defaults.removeObject(forKey: sentKey)
+            Analytics.flush()
+        }
+        return true
+    }
+
+    static func reached(_ step: Step) { record(step) }
+    static func stopped(_ step: Step, _ error: String) { record(step, error: error) }
 }

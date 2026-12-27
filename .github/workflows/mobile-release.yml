@@ -1,0 +1,71 @@
+name: Mobile release notes
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  link:
+    if: >-
+      github.repository == 'onehumanbeing/esp32-iphone-agent' &&
+      github.repository_id == '1414685342' &&
+      (startsWith(github.event.release.tag_name, 'android-app-') ||
+       startsWith(github.event.release.tag_name, 'v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    concurrency: mobile-notes-${{ github.event.release.id }}
+    steps:
+      - name: Append the API link to the published notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, re, subprocess, time
+
+          with open(os.environ["GITHUB_EVENT_PATH"]) as event:
+              release = json.load(event)["release"]
+          tag = release["tag_name"]
+          if re.fullmatch(r"android-app-[0-9]+\.[0-9]+\.[0-9]+", tag):
+              platform = "android"
+          # v0 tags include board firmware. iOS builds can use a fourth number or -buildN.
+          elif re.fullmatch(r"v[1-9][0-9]*\.[0-9]+\.[0-9]+(?:\.[0-9]+|-build[0-9]+)?", tag):
+              platform = "ios"
+          else:
+              raise SystemExit(0)
+
+          endpoint = f"repos/onehumanbeing/esp32-iphone-agent/releases/{int(release['id'])}"
+
+          def api(*args, data=None):
+              return json.loads(subprocess.check_output(["gh", "api", endpoint, *args], input=data))
+
+          def read_body():
+              current = api()
+              if (current["draft"] or not current["published_at"] or
+                      any(current[key] != release[key] for key in ("id", "tag_name", "published_at"))):
+                  raise SystemExit("Release no longer matches the publication event")
+              return current["body"] or ""
+
+          # Let the publisher finish editing. GitHub has no conditional PATCH for releases.
+          body = read_body()
+          for _ in range(3):
+              if re.search(r"utm_content=esp32-iphone-agent-en-(?:android-|ios-)?notes\b", body):
+                  raise SystemExit(0)
+              time.sleep(2)
+              latest = read_body()
+              if latest == body:
+                  break
+              body = latest
+          else:
+              raise SystemExit("Notes are still changing. Retry after edits finish.")
+
+          link = ("[Try the Manina Locate and Act APIs](https://manina.ai/llm?"
+                  f"utm_source=github&utm_medium=release&utm_content=esp32-iphone-agent-en-{platform}-notes)")
+          notes = body + ("\n\n" if body else "") + link
+          result = api("--method", "PATCH", "--input", "-", data=json.dumps({"body": notes}).encode())
+          if result["body"] != notes:
+              raise SystemExit("Unexpected release body after update")
+          PY

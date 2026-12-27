@@ -4,7 +4,7 @@
     "esp32agent": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "esp32agent@0.1.5", "mcp"],
+      "args": ["-y", "esp32agent@0.1.11", "mcp"],
       "env": { "ESP32AGENT_DEVICE": "${ESP32AGENT_DEVICE}" }
     }
   }

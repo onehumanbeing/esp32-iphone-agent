@@ -142,3 +142,26 @@ func TestAndroidScreenAndPen(t *testing.T) {
 		t.Fatalf("after the app took over: %+v", r)
 	}
 }
+
+func TestAndroidStatus(t *testing.T) {
+	for _, tc := range []struct {
+		status  string
+		android bool
+	}{
+		{`{"fw":"0.3.0","abs":1,"ap":"idle","src":"","hid":"ok"}`, true},                                // the Android build
+		{`{"fw":"0.3.0","abs":1,"ap":"idle"}`, true},                                                    // an older Android build
+		{`{"fw":"0.2.18","abs":1,"ap":"streaming","src":"iPhone10,6","hidm":"usb","ptr":"abs"}`, false}, // standard image, USB absolute pointer
+		{`{"fw":"0.2.18","abs":1,"ap":"idle","src":"","hidm":"usb","ptr":"abs"}`, false},                // the same before AirPlay connects
+		{`{"fw":"0.2.18","ap":"streaming","src":"iPhone10,6","hidm":"ble","ptr":"rel"}`, false},         // relative pointer
+		{`{"fw":"0.2.18","abs":1,"ap":"streaming","src":"iPad13,4"}`, false},                            // the old USB-only --abs image
+		{`{"fw":"0.2.18","ap":"idle"}`, false},
+	} {
+		var st map[string]any
+		if err := json.Unmarshal([]byte(tc.status), &st); err != nil {
+			t.Fatal(err)
+		}
+		if got := androidStatus(st); got != tc.android {
+			t.Errorf("androidStatus(%s) = %v, want %v", tc.status, got, tc.android)
+		}
+	}
+}

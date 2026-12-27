@@ -299,11 +299,11 @@ func (p *Pointer) frameAspect() (float64, bool) {
 	return 0, false
 }
 
-// ErrNotFound: calibration could not see the pointer on screen.
-// The second half is the common cause when the pointer is on screen but never moves (#200, #199): the board's
-// Bluetooth mouse went to another bonded device (an iPad, a Mac or PC) when the board powered up.
-var ErrNotFound = errors.New("calibration: pointer not found on screen (is the mouse pointer visible, AssistiveTouch on, Screen Mirroring on? " +
-	"If the pointer shows but doesn't move, the board's mouse is likely connected to another device: forget the board in that device's Bluetooth settings or turn its Bluetooth off, then replug the board)")
+var (
+	ErrNotFound = errors.New("calibration: pointer not found reliably. Check AssistiveTouch and the Bluetooth connection if the pointer does not move. Retry on a plain, still screen")
+	ErrNoFrame  = errors.New("calibration: missing a fresh video frame. Check Screen Mirroring and retry")
+	ErrBadFit   = errors.New("calibration: pointer positions do not fit the screen. Try a slower tracking speed on a plain, still screen")
+)
 
 // ErrAimNotFound: aim could not see the pointer. A strict tap is then not sent; otherwise it taps at the calibrated
 // position, as before, and Seen stays false (#194: it used to look like a checked tap).
@@ -312,6 +312,39 @@ var ErrAimNotFound = errors.New("aim: pointer not found near the target, so the 
 // Calibrate finds the pointer on screen at two known distances from the corner and fits the mapping from both.
 func (p *Pointer) Calibrate(ctx context.Context) error {
 	p.pos = nil
+	// Keep the last fit on disk and in memory until both probes and a separate
+	// check succeed. fit builds its own samples before learning anything.
+	candidate := *p
+	if err := candidate.fit(ctx); err != nil {
+		return err
+	}
+	for _, target := range [...]Point{{0.5, 0.62}, {0.38, 0.48}} {
+		moved := time.Now()
+		if err := candidate.Point(ctx, target.X, target.Y, false); err != nil {
+			return err
+		}
+		pt, ok, err := candidate.findPointer(ctx, moved, float64(Nudge)/float64(candidate.Span.W))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		miss := math.Max(math.Abs(pt.X-target.X), math.Abs(pt.Y-target.Y))
+		if miss > RejectAbove {
+			return fmt.Errorf("%w (check missed by %.1f%%, limit %.0f%%)", ErrBadFit, miss*100, RejectAbove*100)
+		}
+		candidate.Quality = &miss
+		if err := candidate.save(); err != nil {
+			return err
+		}
+		*p = candidate
+		return nil
+	}
+	return ErrNotFound
+}
+
+func (p *Pointer) fit(ctx context.Context) error {
 	stops := CalibrationStops
 	found, err := p.probeStops(ctx, stops)
 	for err == nil && !calibrationOK(found, len(stops)) && stops[0]/2 >= ShortestStop && p.screen != nil && p.screen.Live() {
@@ -326,14 +359,14 @@ func (p *Pointer) Calibrate(ctx context.Context) error {
 		return ErrNotFound
 	}
 	a, b := found[0], found[1]
-	if b.x == a.x || b.y == a.y {
-		return ErrNotFound
+	if !calibrationOK(found, len(stops)) || b.x <= a.x || b.y <= a.y {
+		return ErrBadFit
 	}
 	s := Span{int(math.RoundToEven(float64(b.units-a.units) / (b.x - a.x))), int(math.RoundToEven(float64(b.units-a.units) / (b.y - a.y)))}
 	// Two sightings of one spot (a stale frame) give a huge span, and the check move after it then took the board
 	// 20 s: its watchdog reset it (2026-11-06). A real span is a few hundred to a few thousand units.
 	if s.W < 100 || s.H < 100 || s.W > 5000 || s.H > 5000 {
-		return ErrNotFound
+		return ErrBadFit
 	}
 	p.Span = &s
 	// the corner home leaves the pointer in is not exactly (0, 0): fit it from the same two stops (Pointer.swift)
@@ -349,7 +382,7 @@ func (p *Pointer) Calibrate(ctx context.Context) error {
 		p.remember("y", [2]float64{float64(f.units)/float64(s.H) + o[1], f.y})
 	}
 	p.Log(fmt.Sprintf("calibration: span %d x %d, offset %.3f / %.3f", s.W, s.H, o[0], o[1]))
-	return p.save()
+	return nil
 }
 
 type stop struct {
@@ -381,15 +414,16 @@ func (p *Pointer) probeStops(ctx context.Context, stops []int) ([]stop, error) {
 		if len(found) > 0 {
 			step = units - found[len(found)-1].units
 		}
+		moved := time.Now()
 		if err := p.moveXY(ctx, step, step); err != nil {
 			return nil, err
 		}
 		if p.screen == nil || !p.screen.Live() {
-			break
+			return nil, ErrNoFrame
 		}
-		pt, ok, err := p.findPointer(ctx)
-		if err == nil && !ok { // once more: a frame lost or a late one
-			pt, ok, err = p.findPointer(ctx)
+		pt, ok, err := p.findPointer(ctx, moved, 0.025)
+		if (err == nil && !ok) || errors.Is(err, ErrNoFrame) { // once more for delayed video
+			pt, ok, err = p.findPointer(ctx, moved, 0.025)
 		}
 		if err != nil {
 			return nil, err
@@ -403,7 +437,15 @@ func (p *Pointer) probeStops(ctx context.Context, stops []int) ([]stop, error) {
 }
 
 // findPointer wiggles the pointer and finds it anywhere on screen (the span may still be unknown).
-func (p *Pointer) findPointer(ctx context.Context) (Point, bool, error) {
+func (p *Pointer) findPointer(ctx context.Context, moved time.Time, shift float64) (Point, bool, error) {
+	// A reconnect can replay an entire GOP. Wait for the move to reach the
+	// screen before comparing the outward and return frames.
+	if p.screen.Fresh(ctx, moved, FreshWait) == nil {
+		if ctx.Err() != nil {
+			return Point{}, false, ctx.Err()
+		}
+		return Point{}, false, ErrNoFrame
+	}
 	// iOS glides the pointer to a new spot over ~1 s, and the first frames arrive ~0.2 s late: a shorter wait took
 	// a frame from before the stop's move as "before" (2026-11-06).
 	p.screen.Settled(ctx, 400*time.Millisecond, 800*time.Millisecond, 3*time.Second)
@@ -425,7 +467,13 @@ func (p *Pointer) findPointer(ctx context.Context) (Point, bool, error) {
 		p.screen.Settled(ctx, 150*time.Millisecond, 100*time.Millisecond, 600*time.Millisecond)
 		back = p.screen.Frame()
 	}
-	pt, ok := LocateBack(before, after, back, Point{0.5, 0.5}, 0.025, Point{0.5, 0.5})
+	if err := ctx.Err(); err != nil {
+		return Point{}, false, err
+	}
+	if before == nil || after == nil || back == nil {
+		return Point{}, false, ErrNoFrame
+	}
+	pt, ok := LocateBack(before, after, back, Point{0.5, 0.5}, shift, Point{0.5, 0.5})
 	if !ok || pt.X <= 0.03 || pt.X >= 0.97 || pt.Y <= 0.03 || pt.Y >= 0.97 {
 		return Point{}, false, nil
 	}
@@ -549,20 +597,6 @@ func (p *Pointer) measure(ctx context.Context, x, y float64) (Point, bool, error
 	}
 	pt, ok := Locate(before, after, Point{0.5, 0.5}, shift, Point{0.5, 0.5})
 	return pt, ok, nil
-}
-
-// Verify moves to a known point and measures the miss (fraction of the screen); ok=false: pointer not found.
-func (p *Pointer) Verify(ctx context.Context, x, y float64) (float64, bool, error) {
-	if err := p.Point(ctx, x, y, false); err != nil {
-		return 0, false, err
-	}
-	found, ok, err := p.measure(ctx, x, y)
-	if err != nil || !ok {
-		return 0, false, err
-	}
-	e := math.Max(math.Abs(found.X-x), math.Abs(found.Y-y))
-	p.Quality = &e
-	return e, true, p.save()
 }
 
 // Drift is how far the learned correction has moved targets away from the plain calibration.

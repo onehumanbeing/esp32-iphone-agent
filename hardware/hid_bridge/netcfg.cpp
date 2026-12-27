@@ -241,9 +241,11 @@ void net_poll() {
     delay(300);  // the status and log lines out first
     ESP.restart();
   }
+  // WiFi.disconnect(true) can destroy the interfaces that mDNS still uses to join multicast groups.
+  airplay_stop_advertising();
   startWifi();
   changedAt = millis();
-  readvertise = mode == "sta";
+  readvertise = mode != "off";
 }
 
 bool net_set_owner(uint32_t ip) {

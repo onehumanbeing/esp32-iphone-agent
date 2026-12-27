@@ -37,6 +37,19 @@ object Coords {
         "down" -> doubleArrayOf(0.5, 0.3, 0.5, 0.72)
         "left" -> doubleArrayOf(0.8, 0.5, 0.2, 0.5)
         "right" -> doubleArrayOf(0.2, 0.5, 0.8, 0.5)
+        // From the top edge: the notification shade, on the left where a skin splits it from its control centre
+        "shade" -> doubleArrayOf(0.3, 0.0, 0.3, 0.6)
+        "quick" -> doubleArrayOf(0.75, 0.0, 0.75, 0.6) // quick settings / control centre: the right half
         else -> null
+    }
+
+    private val quick = Regex("""(?i)quick settings|control cent(er|re)|控制中心|快捷(设置|开关)""")
+    private val shade = Regex("""(?i)notification (shade|panel|cent(er|re)|bar|drawer|list)|status bar|(pull|swipe|drag) down (the )?notifications|通知(栏|中心|面板)|下拉通知|状态栏""")
+
+    /** A SWIPE_DOWN whose step names the notification shade or quick settings starts at the top edge; others scroll. */
+    fun downFor(step: String): String = when {
+        quick.containsMatchIn(step) -> "quick"
+        shade.containsMatchIn(step) -> "shade"
+        else -> "down"
     }
 }

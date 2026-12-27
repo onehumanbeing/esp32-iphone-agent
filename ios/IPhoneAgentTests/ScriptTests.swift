@@ -41,6 +41,7 @@ import XCTest
     /// over the whole task instead).
     func testAMissedMoveIsRepairedAndTheScriptGoesOn() async {
         let screen = FakeScreen(); screen.frame = ReplayTests.screen(CGRect(x: 0.3, y: 0.3, width: 0.5, height: 0.5))
+        screen.freshFrames = [ReplayTests.screen(CGRect(x: 0.3, y: 0.3, width: 0.5, height: 0.5))]  // newer, unchanged
         let phone = ScriptedPhone { _ in }
         let model = FakeModel { n in
             switch n {

@@ -5,11 +5,28 @@ import SwiftUI
 struct IntentFileLabel: View {
     let entry: AgentFileEntry
     let file: URL
+    var flat = false  // Activity's flat rows: a filled tile, the intent's name, its words under it
     @State private var first: IntentArchive.Item?
     @State private var second: IntentArchive.Item?
     @State private var more = 0
 
     var body: some View {
+        if flat { flatRow.task(id: file) { await load() } } else { label }
+    }
+
+    private var flatRow: some View {
+        HStack(spacing: Space.m) {
+            ZStack {
+                if let second { tile(second, size: 36).offset(x: 5, y: -4).opacity(0.55) }
+                tile(first, size: 44).offset(x: second == nil ? 0 : -2, y: second == nil ? 0 : 2)
+            }
+            .frame(width: 44, height: 44)
+            FlatTitle(title: (first?.name ?? entry.title) + (more > 0 ? "  +\(more)" : ""),
+                      detail: first.map { $0.prompt.replacingOccurrences(of: "\n", with: " ") } ?? entry.detail)
+        }
+    }
+
+    private var label: some View {
         Label {
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: Space.xs) {

@@ -189,6 +189,63 @@ final class PadKeyboardTests: XCTestCase {
     }
 }
 
+/// iPad with no Home key: a flick that left the app in front (the Dock came up) is followed by a push past the bottom
+/// edge, then cmd+h; a flick that left it sends nothing more.
+@MainActor final class PadHomeTests: XCTestCase {
+    private var wasPad = false
+    override func setUp() { super.setUp(); wasPad = DeviceKind.isPad; DeviceKind.isPad = true }
+    override func tearDown() { DeviceKind.isPad = wasPad; super.tearDown() }
+
+    static func page(_ lines: [String]) -> Data {
+        let size = CGSize(width: 600, height: 420)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            UIColor.white.setFill(); UIRectFill(CGRect(origin: .zero, size: size))
+            for (i, line) in lines.enumerated() {
+                (line as NSString).draw(at: CGPoint(x: 40, y: 40 + 60 * i), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 30)])
+            }
+        }.jpegData(compressionQuality: 0.9)!
+    }
+
+    /// `leavesOn`: the command after whose `nth` sending the screen shows the Home Screen.
+    private func home(leavesOn: String?, nth: Int = 1) async throws -> [String] {
+        let device = FakeDevice(), screen = FakeScreen()
+        screen.frame = Self.page(["Weather forecast", "Tomorrow cloudy", "Humidity percent", "Sunrise morning"])
+        var seen = 0
+        device.onSend = { command in
+            guard let leavesOn, command.hasPrefix(leavesOn) else { return }
+            seen += 1
+            if seen == nth { screen.frame = Self.page(["Search"]) }
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let pointer = Pointer(device: device, calibrationFile: file, screen: screen)
+        pointer.finishCalibration(x: 0.5, y: 0.25)
+        pointer.swipeHome = true
+        device.sent.removeAll()
+        try await pointer.goHome()
+        return device.sent
+    }
+
+    func testAFlickThatLeftTheAppIsAllThatGoesOut() async throws {
+        let sent = try await home(leavesOn: "flick")
+        XCTAssertFalse(sent.contains("key cmd+h"), "\(sent)")
+        XCTAssertEqual(sent.last?.hasPrefix("flick"), true, "\(sent)")
+    }
+
+    func testAFlickThatLeftTheAppInFrontPushesPastTheEdgeThenCmdH() async throws {
+        let sent = try await home(leavesOn: nil)
+        let flick = try XCTUnwrap(sent.firstIndex { $0.hasPrefix("flick") }, "\(sent)")
+        let push = sent[flick - 1]  // the flick's own push past the edge
+        XCTAssertTrue(push.hasPrefix("move 0 "), "\(sent)")
+        XCTAssertEqual(Array(sent.suffix(3)), [push, push, "key cmd+h"], "home bar, Dock, Home; then cmd+h")
+    }
+
+    func testPastTheEdgeThatGoesHomeNeedsNoCmdH() async throws {
+        let sent = try await home(leavesOn: "move 0 80", nth: 3)  // the flick's own push, then the Dock, then Home
+        XCTAssertFalse(sent.contains("key cmd+h"), "\(sent)")
+    }
+}
+
 /// iPad: another app's keyboard (Spotlight's, during a run) keeps no room in this app's layout; its own does, and an
 /// iPhone's always does.
 final class LocalKeyboardTests: XCTestCase {
@@ -197,5 +254,26 @@ final class LocalKeyboardTests: XCTestCase {
         XCTAssertTrue(LocalKeyboard.avoids(pad: false, localShown: true))
         XCTAssertTrue(LocalKeyboard.avoids(pad: true, localShown: true), "iPad: a field of its own")
         XCTAssertFalse(LocalKeyboard.avoids(pad: true, localShown: false), "iPad: Spotlight's keyboard")
+    }
+}
+
+/// A sideways stream (a portrait UI sent turned 90° in a landscape frame): the run does not start, the user is told
+/// to turn the iPad. Built from a portrait frame turned a quarter; not checked on an iPad.
+final class FrameTurnTests: XCTestCase {
+    /// A portrait frame (an iPhone 13 Pro's 1170x2532 shape) turned 90° counter-clockwise: what a sideways stream looks like.
+    private func turned(_ portrait: CGSize) -> CGSize { CGSize(width: portrait.height, height: portrait.width) }
+
+    func testAPortraitScreenInATurnedFrameIsSideways() {
+        let iPadMini = 1488.0 / 2266.0  // portrait UI
+        XCTAssertTrue(FrameTurn.sideways(ScreenGeometry(screenAspect: iPadMini, frameAspect: 1280.0 / 840.0, orientation: 1)))
+        let phone = CGSize(width: 1170, height: 2532), sideways = turned(phone)
+        XCTAssertTrue(FrameTurn.sideways(ScreenGeometry(screenAspect: phone.width / phone.height,
+                                                        frameAspect: sideways.width / sideways.height, orientation: 1)))
+        // upright: the same shape either way round, or a landscape UI in a landscape frame
+        XCTAssertFalse(FrameTurn.sideways(ScreenGeometry(screenAspect: iPadMini, frameAspect: 840.0 / 1280.0, orientation: 1)))
+        XCTAssertFalse(FrameTurn.sideways(ScreenGeometry(screenAspect: 1 / iPadMini, frameAspect: 1280.0 / 840.0, orientation: 3)))
+        // a portrait screen letterboxed in a 16:9 display, bars not cropped: not its turned shape
+        XCTAssertFalse(FrameTurn.sideways(ScreenGeometry(screenAspect: iPadMini, frameAspect: 16.0 / 9.0, orientation: 1)))
+        XCTAssertTrue(FrameTurn.reason.contains("Rotation Lock"))
     }
 }

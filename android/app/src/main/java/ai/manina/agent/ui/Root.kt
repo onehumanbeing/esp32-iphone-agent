@@ -78,7 +78,7 @@ fun Root(vm: AppViewModel, run: RunState?, instruction: Instruction, instruction
                 Box(Modifier.weight(1f)) {
                     when (vm.tab) {
                         Tab.Agent -> HomeScreen(vm, run, instruction, instructionText, a.home)
-                        Tab.Runs -> RunsScreen(vm, run?.takeIf { running }?.id)
+                        Tab.Runs -> RunsScreen(vm, run?.takeIf { running })
                         Tab.Files -> FilesScreen(vm, "")
                         Tab.Settings -> SettingsScreen(vm, a.settings)
                     }

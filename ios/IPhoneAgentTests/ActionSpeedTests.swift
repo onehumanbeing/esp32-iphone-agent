@@ -118,9 +118,27 @@ import XCTest
         XCTAssertTrue(near.measured(target, far, pixels: pixels, confirmed: true))
         XCTAssertFalse(near.pending)
 
-        var single = Recalibration()  // one reading only (not past maxMiss): as before
+        var single = Recalibration()  // one reading only, within `fraction`: aims the next tap; the same again calibrates
+        XCTAssertFalse(single.measured(target, CGPoint(x: 0.2, y: 0.26), pixels: pixels))
+        XCTAssertFalse(single.pending)
+        XCTAssertEqual(single.aimLeft, 1)
         XCTAssertFalse(single.measured(target, CGPoint(x: 0.2, y: 0.26), pixels: pixels))
         XCTAssertTrue(single.pending)
+    }
+
+    /// A landing pinned at the screen's edge for a target well inside: calibrate again at the next tap, even right
+    /// after the last calibration. A target at the edge itself is no sign of anything.
+    func testALandingPinnedAtTheEdgeCalibratesAtTheNextTap() {
+        XCTAssertTrue(Recalibration.pinned(CGPoint(x: 0.068, y: 0.088), CGPoint(x: -0.012, y: 0.073)))
+        XCTAssertTrue(Recalibration.pinned(CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.5, y: 1.0)))
+        XCTAssertFalse(Recalibration.pinned(CGPoint(x: 0.02, y: 0.5), CGPoint(x: 0.0, y: 0.5)), "aimed at the edge")
+        XCTAssertFalse(Recalibration.pinned(CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.45, y: 0.5)))
+        var r = Recalibration()
+        XCTAssertFalse(r.tap())
+        r.measured(CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.2, y: 0.3), pixels: CGSize(width: 1000, height: 2000))
+        XCTAssertTrue(r.tap())  // calibrated at tap 2
+        r.pinnedAtEdge()
+        XCTAssertTrue(r.tap(), "pinned: again at once, not after `every` taps")
     }
 
     /// Far the same way twice soon after a calibration: calibrate again after a few taps, not 15.

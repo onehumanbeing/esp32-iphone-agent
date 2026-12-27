@@ -17,6 +17,7 @@ class OcrRunner(
     private val ocr: Ocr,
     /** Waits while the run is paused (RunControl.gate). */
     private val gate: suspend () -> Unit = {},
+    private val dispatch: suspend (Shot, Double, Double, String) -> Unit = phone::tap,
     private val settleMs: Long = RunLoop.SETTLE_MS,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -113,7 +114,7 @@ class OcrRunner(
             }
             dry = 0
             eachDone += card.key
-            phone.tap(s, card.x, card.y, step.anchor)
+            dispatch(s, card.x, card.y, step.anchor)
             delay(settleMs)
             var item = phone.shot()
             if (!Shot.changed(s.gray, item.gray)) { end = "tapping the item did not open anything"; break }
@@ -144,7 +145,7 @@ class OcrRunner(
     /** `open "X"` of an each line: tap X on the item's page (it unfolds details); not there: read what shows. */
     private suspend fun expand(words: String, s: Shot): Shot {
         val at = place(words, s) as? TapText.Found.At ?: return s
-        phone.tap(s, at.x, at.y, words)
+        dispatch(s, at.x, at.y, words)
         delay(settleMs)
         return phone.shot()
     }

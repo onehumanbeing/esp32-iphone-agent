@@ -197,9 +197,15 @@ final class StepReport: @unchecked Sendable {
     private var repliedAt: Double?
     /// This run's pointer trouble so far: landings found past Pointer.maxMiss, and recalibrations tried. Counts only,
     /// sent with the timing (`far=`, `recal=`) so a run that tapped wrong for long shows why.
-    private var far = 0, recal = 0
+    private var far = 0, recal = 0, back = 0
     func farLanding() { lock.withLock { far += 1 } }
     func recalibrated() { lock.withLock { recal += 1 } }
+    /// A mid-run calibration was undone (its first aimed taps landed far): `back=`.
+    func calibrationUndone() { lock.withLock { back += 1 } }
+    /// The span the pointer moves by (mouse units across the screen), sent with the trouble counts (`spw=`, `sph=`) so
+    /// a run that tapped wrong shows the calibration it used. Counts only, like the rest.
+    private var span: (w: Int, h: Int)?
+    func pointerSpan(w: Int, h: Int) { lock.withLock { span = (w, h) } }
     /// The run's start, sent once with its first request: seconds from the Run tap (`start`) and of them the app
     /// opened by name before the first look (`open`). 2026-11-25: the claim-to-first-call wait was 23 s for one run
     /// in ten and no record said where it went.
@@ -222,7 +228,7 @@ final class StepReport: @unchecked Sendable {
     func replied(at t: Double = now()) { lock.withLock { repliedAt = t } }
     /// The step after that reply is over.
     func finished(_ step: Metrics.Step) { lock.withLock { pending = step } }
-    func clear() { lock.withLock { (pending, repliedAt, far, recal, upload, connect) = (nil, nil, 0, 0, nil, nil) } }
+    func clear() { lock.withLock { (pending, repliedAt, far, recal, back, upload, connect) = (nil, nil, 0, 0, 0, nil, nil) } }
 
     /// The header for the next request, once per step.
     func take(at t: Double = now()) -> [String: String] {
@@ -241,7 +247,11 @@ final class StepReport: @unchecked Sendable {
             }
             guard let pending, let repliedAt else { return [:] }
             var value = pending.header(gap: t - repliedAt)
-            if far + recal > 0 { value += ",far=\(far),recal=\(recal)" }  // an old gateway drops unknown keys
+            if far + recal > 0 {  // an old gateway drops unknown keys
+                value += ",far=\(far),recal=\(recal)"
+                if back > 0 { value += ",back=\(back)" }
+                if let span { value += ",spw=\(span.w),sph=\(span.h)" }
+            }
             var parts = pending.parts
             let net = [upload.map { "up=" + String(format: "%.1f", Self.clamp($0)) },
                        connect.map { "conn=" + String(format: "%.1f", Self.clamp($0)) }].compactMap { $0 }

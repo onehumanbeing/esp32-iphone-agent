@@ -5,6 +5,7 @@ import ai.manina.agent.api.ApiError
 import ai.manina.agent.api.Ask
 
 interface Brain {
+    val nativePlan: Boolean get() = false
     suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String
     suspend fun act(goal: String, image: String, plan: String, history: String, runId: String): ActResult
 }
@@ -25,6 +26,8 @@ data class Step(
     val t: Double? = null,
     /** Where its time went (iOS "timing"); null for old runs and rows that aren't steps. */
     val timing: StepTiming? = null,
+    /** Its model calls (ModelCalls.line: route, request id, UTC time); empty for old runs. */
+    val calls: List<String> = emptyList(),
 )
 
 /** status: running, done, needs, error, stopped, max_steps, secure, board, capture. For error: [error] has the API's kind. */
@@ -36,10 +39,14 @@ data class RunState(
     val steps: List<Step> = emptyList(),
     val message: String = "",
     val error: ApiError? = null,
+    /** For error: what failed when it wasn't the API (TrialWire.faultOf: pointer, stale_frame, ...); "" otherwise. */
+    val fault: String = "",
     /** While running: why Manina waits for the person ("" = it doesn't), whether they hold the phone, paused. */
     val help: String = "",
     val takingOver: Boolean = false,
     val paused: Boolean = false,
+    /** While running: when the model stopped answering (ms since 1970) and the run began asking again (0 = it answers). */
+    val waitingSince: Long = 0,
     /** What the run found for the person: the DONE step's answer ("" when it gave none). */
     val answer: String = "",
 )

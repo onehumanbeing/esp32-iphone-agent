@@ -24,6 +24,10 @@ object RunReview {
     /** A step the model wasn't sure of, or one it handed back: "Next unsure" jumps to these. */
     fun unsure(s: Step) = (s.confidence != null && s.confidence < AUTO_MIN_OP_PROB) || (s.action.isEmpty() && s.op != "DONE")
 
+    /** [run]'s steps so far when [live] is that run going on, else null: shown as they come, not edited. */
+    fun liveSteps(run: SavedRun, live: ai.manina.agent.run.RunState?): List<DraftStep>? =
+        live?.takeIf { it.id == run.id && it.status == "running" }?.steps?.map { DraftStep(it, uncertain = unsure(it)) }
+
     /** The edited steps if there are edits, else the run's own. */
     fun load(run: SavedRun): List<DraftStep> {
         val f = File(run.dir, FILE)
@@ -83,6 +87,7 @@ object TraceFormat {
         s.changed?.let { o.put("changed", it) }
         if (s.op == ai.manina.agent.run.RunLoop.REPLAY) o.put("replay", true)
         s.timing?.let { o.put("timing", it.json()).put("think_s", it.llm / 1000.0).put("act_s", it.hid / 1000.0) }
+        if (s.calls.isNotEmpty()) o.put("calls", org.json.JSONArray(s.calls))
         return o
     }
 
@@ -101,6 +106,7 @@ object TraceFormat {
             changed = if (o.has("changed") && !o.isNull("changed")) o.optBoolean("changed") else null,
             t = if (o.has("t") && !o.isNull("t")) o.optDouble("t").takeIf { !it.isNaN() } else null,
             timing = ai.manina.agent.run.StepTiming.from(o.optJSONObject("timing")),
+            calls = o.optJSONArray("calls")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
         )
     }
 

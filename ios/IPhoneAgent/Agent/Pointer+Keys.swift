@@ -7,15 +7,14 @@ extension Pointer {
     /// The board types printable ASCII (one key per character). Chinese goes in as toneless pinyin through
     /// the pinyin keyboard, word by word, each committed and read back (HanTyper); accented Latin letters
     /// through Option keys (Accents); emoji are dropped. Other scripts (kana, Hangul, Cyrillic …) are not typed at
-    /// all: the agent pastes them (Scripts, AgentLoop.pasteInstead). The clipboard is no route from here: iOS
-    /// refuses a background app's write (a Mac's Universal Clipboard text got pasted instead, 2026-10-20).
+    /// all, and never pasted (no clipboard).
     /// Returns nil when all went in, else a note for the model (what did not, and what is left).
     @discardableResult
     func type(_ text: String) async throws -> String? {
         try await typeStop(text)?.note
     }
 
-    /// `type`, with what is left to paste when the pinyin keyboard could not give a word (HanTyper.Stop.rest).
+    /// `type`, with what is left when the pinyin keyboard could not give a word (HanTyper.Stop.rest).
     func typeStop(_ text: String) async throws -> HanTyper.Stop? {
         if Scripts.needsPaste(text) { return .init(note: "nothing typed: the board cannot type this script; \"\(text)\" is left") }
         let han = HanTyper.isHan(text)
@@ -31,30 +30,10 @@ extension Pointer {
             guard let screen = self?.screen, screen.live else { return nil }
             await screen.settled(quiet: 0.3, least: 0.5, most: 2.0)
             guard let image = screen.frame.flatMap(Vision.image) else { return nil }
-            return HanTyper.Seen(words: await UITreeOCR.lines(image, cells: true), height: image.height)
+            return HanTyper.Seen(words: await UITreeOCR.lines(image, cells: true), height: image.height, width: image.width)
         })
+        typer.tap = { [self] x, y in try await tap(x, y) }
         typer.source = InputSource.shared
-        typer.grab = { [weak self] in
-            guard let screen = self?.screen, screen.live else { return nil }
-            await screen.settled(quiet: 0.25, least: 0.4, most: 1.2)
-            return screen.frame
-        }
-        typer.read = { jpeg in
-            guard let image = Vision.image(jpeg) else { return nil }
-            return HanTyper.Seen(words: await UITreeOCR.lines(image), height: image.height)
-        }
-        // only what changed between the frames before and after the keys (the field wherever the keyboard pushed
-        // it, and the bar): a read in about a second, not ~3 s for the whole screen (Henry 2026-11-23: confirm in
-        // seconds). nil when the change is not one small area.
-        typer.readNew = { before, after in
-            let rects = await Vision.off { Vision.motion(before, after) }
-            guard let first = rects.first, let image = Vision.image(after) else { return nil }
-            let box = rects.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: 0, dy: -0.02)
-                .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-            let w = Double(image.width), h = Double(image.height)
-            guard let cut = image.cropping(to: CGRect(x: 0, y: box.minY * h, width: w, height: box.height * h)) else { return nil }
-            return HanTyper.Seen(words: await UITreeOCR.lines(cut), height: cut.height)
-        }
         // English text only needs the check that its letters did not stay pinyin when the keyboard was not seen
         let stop = try await typer.attempt(text, checkLetters: han || layout == .none)
         if let stop { log("type: \(stop.note)") }
@@ -212,10 +191,21 @@ extension Pointer {
     }
 
     func goHome(again: Bool = false) async throws {
-        if AssistiveButton.viaMenu(noHomeKey: absolute || swipeHome), try await assistiveHome() { return }
+        homeMissed = false
+        let noHomeKey = absolute || swipeHome
+        // A Bluetooth HID board on an iPhone: iOS ignores AC Home over Bluetooth (2026-11-19), and one unchecked flick
+        // in an app that holds the bottom-edge gesture only showed its home bar, or scrolled the page; the step still
+        // said "screen changed". Checked now: a second flick, then the AssistiveTouch menu's Home.
+        if noHomeKey, !DeviceKind.isPad {
+            homeMissed = !(try await checkedHome(menu: AssistiveButton.viaMenu(noHomeKey: true)))
+            return
+        }
+        if AssistiveButton.viaMenu(noHomeKey: noHomeKey), try await assistiveHome() { return }
         // An absolute mouse (#99): iOS ignored AC Home there, and an animated screen (Weather) looked like it worked.
-        // A Bluetooth HID board: iOS ignores AC Home over Bluetooth too (2026-11-19).
-        if absolute || swipeHome { return try await flickHome() }
+        if noHomeKey {
+            guard DeviceKind.isPad, let screen, screen.live, let before = screen.frame else { return try await flickHome() }
+            return try await padHome(before: before, screen: screen)
+        }
         let before = screen?.live == true ? screen?.frame : nil
         let sent = now()
         do {
@@ -250,6 +240,68 @@ extension Pointer {
         try await flickHome(full: true)
         await screen.settled(quiet: 0.2, least: 0.3, most: 1.0)
         log(await Self.sameApp(before, screen.frame) ? "home: still in the app after two flicks" : "home: the second flick left the app")
+    }
+
+    /// iPad, no Home key: the flick, checked. A pointer parked on the bottom edge raises the Dock, and a flick from
+    /// there can move the Dock and leave the app in front (landscape). Still the app's words: past the bottom edge
+    /// again with the Dock up (iPadOS goes Home), then cmd+h, the iPad's Home shortcut.
+    private func padHome(before: Data, screen: ScreenSource) async throws {
+        try await flickHome()
+        await screen.settled(quiet: 0.2, least: 0.3, most: 1.0)
+        guard await Self.sameApp(before, screen.frame) else { return }
+        if !absolute, let span {
+            log("home (iPad): the flick left the app's words on screen (the Dock up?); past the bottom edge again")
+            try await pushPastBottomEdge(span)
+            await screen.settled(quiet: 0.2, least: 0.3, most: 1.0)
+            guard await Self.sameApp(before, screen.frame) else { return log("home (iPad): past the edge left the app") }
+        }
+        log("home (iPad): still in the app; cmd+h")
+        try await key("cmd+h")
+        await screen.settled(quiet: 0.2, least: 0.3, most: 1.0)
+        log(await Self.sameApp(before, screen.frame) ? "home (iPad): still in the app after cmd+h" : "home (iPad): cmd+h left the app")
+    }
+
+    /// Home over a link with no Home key, checked on the screen: the first way (the AssistiveTouch menu when `menu`,
+    /// else the flick); still in the app, a second flick at full speed at once (an app that holds the edge gesture
+    /// shows only its home bar on the first); still there, the AssistiveTouch menu's Home. False = still in the app.
+    /// True when it left, when it started on the Home Screen, or with no live screen to tell.
+    func checkedHome(menu: Bool, full: Bool = false, before: Data? = nil) async throws -> Bool {
+        let before = before ?? (screen?.live == true ? screen?.frame : nil)
+        guard let screen, let before, !(await Self.onHomeScreen(before)) else {
+            if menu, try await assistiveHome() { return true }
+            try await flickHome(full: full)
+            return true
+        }
+        let menuFirst = menu ? try await assistiveHome() : false
+        if !menuFirst { try await flickHome(full: full) }
+        if await Self.left(before, on: screen) { return true }
+        log("home: still in the app; flicking again at full speed (an app holding the edge gesture shows only its home bar first)")
+        try await flickHome(full: true)
+        if await Self.left(before, on: screen) {
+            log("home: the second flick left the app")
+            return true
+        }
+        if !menuFirst, try await assistiveHome(), await Self.left(before, on: screen) {
+            log("home: the AssistiveTouch menu's Home left the app")
+            return true
+        }
+        log("home: still in the app after two flicks and the AssistiveTouch menu")
+        return false
+    }
+
+    /// After a Home gesture: a big change within 1.5 s, or the app's words gone (`stillIn`).
+    static func left(_ before: Data, on screen: ScreenSource) async -> Bool {
+        if await leftApp(before, on: screen, since: now(), within: 1.5) { return true }
+        return !(await stillIn(before, screen.frame))
+    }
+
+    /// The same app is still in front: most of its words are still there; with too few words to tell (a video, a
+    /// game), the picture did not change much.
+    static func stillIn(_ before: Data?, _ after: Data?) async -> Bool {
+        guard let before, let image = Vision.image(before) else { return false }
+        let words = await UITreeOCR.lines(image).filter { $0.text.count >= 4 }.count
+        if words >= 3 { return await sameApp(before, after) }
+        return await !Vision.off({ Vision.bigChange(before, after) })
     }
 
     /// The Home Screen's Search button (the low "Search" / "搜索" label), tapped precisely; false = not on screen.

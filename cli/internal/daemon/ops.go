@@ -37,7 +37,7 @@ func staleVideo(age time.Duration) error {
 
 // whyNotFound turns "pointer not found" into the real cause when the video stalled since t.
 func whyNotFound(c *Conn, t time.Time, err error) error {
-	if errors.Is(err, pointer.ErrNotFound) {
+	if errors.Is(err, pointer.ErrNotFound) || errors.Is(err, pointer.ErrNoFrame) {
 		if age, ok := c.stalled(t); ok {
 			return fmt.Errorf("calibration: no fresh video to find the pointer in: %w", staleVideo(age))
 		}
@@ -110,7 +110,10 @@ func (s *Server) frame(ctx context.Context, c *Conn) (image.Image, error) {
 	if st, _ := c.Status(); num(st["fz"]) == 1 {
 		return nil, errFrozen
 	}
-	return c.Frame(), nil
+	if img := c.Frame(); img != nil {
+		return img, nil
+	}
+	return nil, errors.New("video disconnected before a fresh frame arrived; try again")
 }
 
 func encode(img image.Image, format string, quality int, scale float64, maxSize int) ([]byte, image.Rectangle, error) {
@@ -252,21 +255,11 @@ func (s *Server) calibrate(ctx context.Context, c *Conn) Response {
 	if _, pen := c.pen(); pen {
 		return ok(map[string]any{"pen": true, "message": "the Android pen lands where it points: nothing to calibrate"})
 	}
-	previous, started := p.Snapshot(), time.Now()
+	started := time.Now()
 	if err := p.Calibrate(ctx); err != nil {
 		return fail(whyNotFound(c, started, err))
 	}
-	out := map[string]any{"span": map[string]int{"w": p.Span.W, "h": p.Span.H}}
-	switch e, found, err := p.Verify(ctx, 0.5, 0.62); {
-	case err == nil && found && e > pointer.RejectAbove: // wrong (the app's #96); the previous one may still be good
-		p.Restore(previous)
-		return fail(fmt.Errorf("calibration rejected: its check point missed by %.1f%% (over %.0f%%), so the previous "+
-			"calibration was kept; run esp32agent calibrate again", e*100, pointer.RejectAbove*100))
-	case err == nil && found:
-		out["error"] = e // miss at a check point, fraction of the screen
-	default:
-		out["warning"] = "the check point was not found, so this calibration is unverified; taps with --aim check it"
-	}
+	out := map[string]any{"span": map[string]int{"w": p.Span.W, "h": p.Span.H}, "error": *p.Quality}
 	c.mu.Lock()
 	c.lastAction = time.Now()
 	c.mu.Unlock()

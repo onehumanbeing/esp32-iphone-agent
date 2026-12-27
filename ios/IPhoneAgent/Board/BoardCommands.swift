@@ -61,6 +61,8 @@ extension BoardTransport {
     /// far from the harness's small ones, and drop replies to ids we did not send.
     private var nextID = Int.random(in: 100_000...800_000)
     private var logTimes: [Double] = []
+    /// The board's own log lines (`blog`), e.g. "cli: session up" (BoardYield).
+    var onBoardLog: ((String) -> Void)?
     /// "app <command>" lines relayed from the Mac harness.
     var onAppCommand: ((String) -> Void)?
     private var pending: [Int: CheckedContinuation<BoardReply, Error>] = [:]
@@ -129,7 +131,9 @@ extension BoardTransport {
         if text.hasPrefix("btn ") { return button(String(text.dropFirst(4))) }
         if text.hasPrefix("blog ") {  // the board's AirPlay log: "blog <board ms> <line>"
             let parts = text.dropFirst(5).split(separator: " ", maxSplits: 1)
-            return DebugLog.write("board: " + (parts.count > 1 ? String(parts[1]) : ""))
+            let board = parts.count > 1 ? String(parts[1]) : ""
+            DebugLog.write("board: " + board)
+            return onBoardLog?(board) ?? ()
         }
         guard let reply = BoardReply.parse(line), let c = pending.removeValue(forKey: reply.id) else { return }
         c.resume(returning: reply)

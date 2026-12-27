@@ -44,12 +44,14 @@ struct BoardStatus: Codable, Equatable {
     var vage: Int?     // ms since the board's last frame from AirPlay (firmware 0.2.1+)
     var ovf: Int?      // times the board's GOP buffer filled up (0.2.2+)
     var fz: Int?       // 1: GOP full, no new frame until mirroring sends a keyframe (0.2.2+; nil = 0)
+    var lost: Int?     // AirPlay video packets the board dropped for good since boot (0.2.5+): frames after one may smear
     var ble: BLE?
     var udp: UDP?
     var own: Int?      // LAN lock (LanAuth): 1 = on a home network with an owner, only it may mirror; nil = no lock
     var ui: Int?       // 1: the board has a screen that shows the run (`ui` lines, StopWatchUI); nil: no screen
     var ota: Int?      // 1: the OTA listener starts on `ota on` (a StopWatch, a USB+BLE board); in every status
     var name: String?  // its Bluetooth name ("Manina02 6AD5"), full status only; nil: older firmware
+    var owner: String? // app | cli | none: who drives the phone; in every status, so not carried; nil: older firmware
 
     var isWirelessHID: Bool { hid != nil }
     /// Mouse and keyboard go over Bluetooth now: a Bluetooth board, or a --dual-hid one switched to it.
@@ -115,6 +117,7 @@ struct BoardStatus: Codable, Equatable {
         m.ui = n.ui ?? ui
         m.w = n.w ?? w; m.h = n.h ?? h; m.kbps = n.kbps ?? kbps; m.fps = n.fps ?? fps; m.idr = n.idr ?? idr
         m.gop = n.gop ?? gop; m.vage = n.vage ?? vage; m.ovf = n.ovf ?? ovf; m.fz = n.fz ?? fz
+        m.lost = n.lost ?? lost
         let a = ble ?? BLE(), b = n.ble ?? BLE()
         m.ble = BLE(mtu: b.mtu ?? a.mtu, phy: b.phy ?? a.phy, kbps: b.kbps ?? a.kbps, drop: b.drop ?? a.drop)
         m.udp = n.udp ?? udp
@@ -144,5 +147,44 @@ struct BoardReply: Equatable {
             .map(String.init)
         guard parts.count >= 2, let id = Int(parts[0]), parts[1] == "ok" || parts[1] == "err" else { return nil }
         return BoardReply(id: id, ok: parts[1] == "ok", text: parts.count > 2 ? parts[2] : "")
+    }
+}
+
+/// A computer CLI (`esp32agent`) holding a session on the same board. Every real command from the app (`stream on`,
+/// `release`, `home`, `pace`, a move) makes the board drop the CLI's session (the app wins, hid_bridge.ino), and the
+/// idle pointer wiggle shifts the CLI's relative pointer. So while a CLI session is up and the app runs nothing,
+/// the app keeps its hands off; a run started in the app takes the board as before.
+enum BoardYield {
+    /// What a board log line ("cli: session up (wifi)", "cli: wifi link down") says: true up, false down, nil nothing.
+    static func cliSession(log line: String) -> Bool? {
+        if line.hasPrefix("cli: session up") { return true }
+        if line.hasPrefix("cli: wifi link down") { return false }
+        return nil
+    }
+
+    /// What the status's owner says. "cli": a session up and the app idle; "app" or "none": no CLI holds the board
+    /// (an active app makes the board drop it); nil (older firmware): nothing.
+    static func cliSession(owner: String?) -> Bool? { owner.map { $0 == "cli" } }
+
+    static func shouldYield(cliSession: Bool, appRunning: Bool) -> Bool { cliSession && !appRunning }
+}
+
+/// The board serves its Wi-Fi video to one device at a time and logs "wv: <address> owns the board on this network"
+/// when a device takes it. An address that is not one of this iPhone's own means another device holds the picture,
+/// and this iPhone gets none over Wi-Fi until that device lets go.
+enum VideoOwner {
+    static let prefix = "wv: ", suffix = " owns the board on this network"
+
+    /// The address a board log line names as the video's owner; nil for any other line.
+    static func owner(log line: String) -> String? {
+        guard line.hasPrefix(prefix), line.hasSuffix(suffix) else { return nil }
+        let address = line.dropFirst(prefix.count).dropLast(suffix.count)
+        return address.isEmpty || address.contains(" ") ? nil : String(address)
+    }
+
+    /// The owner when it is another device (not one of `mine`, this iPhone's addresses); nil when it is us or unknown.
+    static func elsewhere(_ owner: String?, mine: [String]) -> String? {
+        guard let owner, !mine.contains(owner) else { return nil }
+        return owner
     }
 }

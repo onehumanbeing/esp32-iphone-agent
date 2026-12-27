@@ -13,6 +13,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/proto"
@@ -40,7 +41,7 @@ type phoneLink struct {
 }
 
 // android: this board's screen comes from the Android app. ESP32AGENT_SCREEN=airplay|android overrides the board's
-// own word (an Android build says "abs":1 in its status).
+// own word (androidStatus).
 func (c *Conn) android() bool {
 	switch os.Getenv("ESP32AGENT_SCREEN") {
 	case "airplay":
@@ -49,7 +50,21 @@ func (c *Conn) android() bool {
 		return true
 	}
 	st, _ := c.Status()
-	return num(st["abs"]) == 1
+	return androidStatus(st)
+}
+
+// androidStatus: the Android build says "abs":1 in its status. So does an iPhone board on the absolute pointer:
+// the standard image switches it as a setting and says which ("ptr"), the old USB-only --abs image does not, but
+// its AirPlay source is then the iPhone or iPad itself.
+func androidStatus(st map[string]any) bool {
+	if num(st["abs"]) != 1 {
+		return false
+	}
+	if _, ok := st["ptr"]; ok {
+		return false
+	}
+	src, _ := st["src"].(string)
+	return !strings.HasPrefix(src, "iPhone") && !strings.HasPrefix(src, "iPad") && !strings.HasPrefix(src, "iPod")
 }
 
 func (c *Conn) phoneUp() bool {

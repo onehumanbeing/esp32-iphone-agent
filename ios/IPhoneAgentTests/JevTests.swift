@@ -255,6 +255,11 @@ import XCTest
             let answer = try JSONDecoder().decode(JevAnswer.self, from: json)
             XCTAssertTrue(answer.userSideMessage?.contains("Manina AI") == true, reason)  // no TypeSafe key set
         }
+        func message(_ reason: String) -> String? {
+            try? JSONDecoder().decode(JevAnswer.self, from: Data(#"{"accept":false,"reason":"\#(reason)"}"#.utf8)).userSideMessage
+        }
+        XCTAssertNotEqual(message("key_limit"), message("key_balance"), "a spending limit is not an empty balance")
+        XCTAssertTrue(message("key_limit")?.contains("spending limit") == true)
     }
 
     // MARK: client
@@ -366,5 +371,22 @@ import XCTest
         XCTAssertTrue(AgentLoop.modelLooksNext(["tap", "swipe"]), "several gestures: the plan is behind")
         XCTAssertFalse(AgentLoop.modelLooksNext(["tap"]))
         XCTAssertFalse(AgentLoop.modelLooksNext(["note"]), "nothing moved")
+    }
+}
+
+/// Jev is retired as a name (1.0.21 gate: the Model page said "Jev takes the plain steps…" under a row titled
+/// "Manina AI"): every footer on the Model page names Manina AI.
+@MainActor final class ModelPageCopyTests: XCTestCase {
+    func testModelPageFootersSayManinaAINotJev() {
+        let modes: [Deciders.Mode] = [.jevFirst, .modelFirst, .jevOnly, .modelOnly]
+        for mode in modes {
+            for freeLine in [false, true] {
+                let text = DecidersPanel.footer(mode, freeLine: freeLine)
+                XCTAssertFalse(text.contains("Jev"), "\(mode) freeLine=\(freeLine): \(text)")
+            }
+        }
+        XCTAssertTrue(DecidersPanel.footer(.jevFirst, freeLine: true).hasPrefix("Manina AI takes the plain steps"))
+        XCTAssertFalse(DecidersPanel.askBothNote.contains("Jev"))
+        XCTAssertTrue(DecidersPanel.askBothNote.contains("Manina AI"))
     }
 }

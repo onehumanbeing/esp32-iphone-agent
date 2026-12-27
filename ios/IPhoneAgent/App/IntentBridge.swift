@@ -75,6 +75,11 @@ extension AppModel {
         await run(task, intent: intent)
     }
 
+    /// Siri's answer when a call waits for the call setup guide (it opens with the app).
+    static var callGuideWaits: String {
+        String(localized: "Open \(AppName.current) first: before a call it shows how to set up Live Speech and Live Captions.")
+    }
+
     /// The first hint of a run started while another app was in front.
     nonisolated static let hereHint = "The run starts on the screen the user had open when they asked; the task is " +
         "about it. Work from this screen; do not go to the Home Screen first."
@@ -111,7 +116,7 @@ extension AppModel {
             openReview(run: run.id)
             return String(localized: "Showing the run: \(run.task)")
         case .quickAsk:
-            quickAsk = true
+            presentWhenClear("quick ask") { [weak self] in self?.quickAsk = true }
             return ""
         }
     }
@@ -138,6 +143,8 @@ extension AppModel {
         await run(task, intent: intent, unattended: unattended)
         publishWidget()
         if agent.running { return String(localized: "Started: \(task)") }
+        // a call waits for its setup guide, which shows only with the app in front (CallGuide.shown)
+        if CallGuide.shared.pending != nil { return Self.callGuideWaits }
         return String(localized: "Could not start: \(log.last?.text ?? "")")
     }
 

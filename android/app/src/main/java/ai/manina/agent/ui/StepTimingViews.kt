@@ -58,10 +58,11 @@ fun StepDetails(step: Step) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         HorizontalDivider(Modifier.padding(vertical = Space.xs), thickness = 0.5.dp, color = p.line)
         if (step.text.isNotEmpty()) DetailRow("THINK", step.text)
-        val doing = TraceFormat.action(step).apply { listOf("thought", "n", "op", "confidence", "changed", "timing", "think_s", "act_s", "replay").forEach { remove(it) } }
+        val doing = TraceFormat.action(step).apply { listOf("thought", "n", "op", "confidence", "changed", "timing", "think_s", "act_s", "replay", "calls").forEach { remove(it) } }
         DetailRow("DO", doing.toString())
         step.changed?.let { DetailRow("CHANGED", if (it) "yes" else "no") }
         step.timing?.let { DetailRow("TIME", String.format(Locale.US, "model %.1f s · action %.1f s", it.llm / 1000.0, it.hid / 1000.0)) }
+        if (step.calls.isNotEmpty()) DetailRow("CALLS", step.calls.joinToString("\n"))
     }
 }
 

@@ -24,8 +24,8 @@ struct ReviewView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index = 0
     @State private var playing = false
-    @AppStorage("blurScreens") private var blurScreens = true
-    @State private var revealed = false  // tapped once: this review shows its screens
+    @AppStorage("blurScreens") private var blurScreens = false
+    @State private var flipped = false  // a tap on a screen: hides them (or shows them, with Blur screens on)
     @State private var speed = 1.0
     @State private var showVideo = false
     @State private var videoTime = 0.0
@@ -225,8 +225,8 @@ struct ReviewView: View {
     private var media: some View {
         TabView(selection: $index) {
             ForEach(Array(steps.enumerated()), id: \.element.id) { i, s in
-                StepFrame(step: s, active: i == index, hidden: blurScreens && !revealed).tag(i).padding(.horizontal, Space.l)
-                    .onTapGesture { revealed = true }
+                StepFrame(step: s, active: i == index, hidden: blurScreens != flipped).tag(i).padding(.horizontal, Space.l)
+                    .onTapGesture { flipped.toggle() }
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))

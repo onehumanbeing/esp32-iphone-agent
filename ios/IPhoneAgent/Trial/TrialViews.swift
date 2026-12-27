@@ -41,7 +41,7 @@ struct TrialPanel: View {
                 Button { Task { await trial.probeRegion(); _ = await trial.refresh() } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless).accessibilityLabel("Check again")
             }
-            Text("Free to try with limited capacity: a few runs per phone, each up to 60 minutes. When it's busy, try again in a minute or add your own model.")
+            Text("Free to try with limited capacity: up to 200 runs per phone a day, each up to 4 hours (30 minutes while others wait in line). When it's busy, try again in a minute or add your own model.")
                 .font(.footnote).foregroundStyle(.secondary)
             if let route = trial.route {  // the region picked by latency (GatewayRouter)
                 Label { Text("Server: \(route)") } icon: { Image(systemName: "network") }

@@ -46,6 +46,10 @@ class ActTest {
         assertEquals("""{"action": "tap", "x": 500, "y": 500} -> screen changed""", historyLine(tapAction(270.0, 600.0, 540.0, 1200.0), true))
         assertEquals("""{"action": "type", "text": "你好"} -> unknown""", historyLine(Action("type", text = "你好"), null))
         assertEquals("""{"action": "open", "app": "设置"} -> screen did NOT change""", historyLine(Action("open", app = "设置"), false))
+        // a Back or Home key the screen ignored: the model hears where the on-screen buttons are
+        assertTrue(historyLine(Action("back"), false).contains("Back button of the navigation bar"))
+        assertTrue(historyLine(Action("home"), false).contains("Home button of the navigation bar"))
+        assertEquals("""{"action": "back"} -> screen changed""", historyLine(Action("back"), true))
         assertEquals("2\n3\n4\n5\n6", historyText((1..6).map { "$it" }))
         assertEquals("", historyText(emptyList()))
     }

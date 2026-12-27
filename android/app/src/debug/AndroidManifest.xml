@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: adb checks of the screen check (probe/ScreenCheckProbe.kt). Never in a release build. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver android:name=".probe.ScreenCheckProbe" android:exported="true" />
+    </application>
+</manifest>

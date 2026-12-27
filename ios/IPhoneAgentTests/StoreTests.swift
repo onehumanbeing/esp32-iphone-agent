@@ -82,6 +82,27 @@ import XCTest
         XCTAssertEqual(try Actions.parseCommand("say \"你好，我是助手\""), ["action": .str("say"), "text": .str("你好，我是助手")])
     }
 
+    /// A call asked for while the app was in the background (Siri, Shortcuts, a widget): the guide waits and goes up
+    /// only once the app is active. Our test iPhone X: the sheet presented from the background crashed UIKit.
+    func testTheCallGuideWaitsForTheAppToBeActive() {
+        let seen = CallGuide.seen
+        defer { CallGuide.seen = seen }
+        CallGuide.seen = false
+        let guide = CallGuide()
+        XCTAssertTrue(guide.holds("打电话给妈妈", intent: nil))
+        XCTAssertNotNil(guide.pending)
+        XCTAssertNil(guide.shown, "nothing is presented while it only waits")
+        guide.show(active: false)
+        XCTAssertNil(guide.shown, "not from the background")
+        guide.show(active: true)
+        XCTAssertEqual(guide.shown?.task, "打电话给妈妈")
+        guide.closed()
+        XCTAssertNil(guide.shown)
+        XCTAssertNil(guide.pending, "dismissed: nothing waits any more")
+        guide.show(active: true)
+        XCTAssertNil(guide.shown)
+    }
+
     func testDeletingRunRemovesRecordingAndPersistsAfterReload() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

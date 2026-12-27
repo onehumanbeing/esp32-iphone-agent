@@ -22,6 +22,12 @@ struct TouchCheck {
     /// This run showed the pointer works: a pointer round changed the screen a lot, a landing saw it on the target,
     /// or the probe found it. Evidence for PointerProof where nothing else gives any (the absolute mouse).
     private(set) var works = false
+    /// The last pointer round changed the screen a little (not enough to call it proof).
+    private var smallChange = false
+    /// A probe after such a round found no pointer: one more pointer round decides. A small change can be something
+    /// moving by itself (a clock), but it can also be the tap's own effect where the probe can't see the pointer: on the
+    /// iPhone X a Calculator key tap changed only the display, and the gray pointer on the dark key was not found.
+    private(set) var secondLook = false
 
     /// After a round: its last step (action, changed, landed) and whether the round changed the screen a lot.
     /// Only a big change or the pointer seen on the target shows it works: a small change may be something moving
@@ -30,6 +36,9 @@ struct TouchCheck {
         guard armed, let action = step["action"]?.str, Self.pointerActions.contains(action),
               step["changed"]?.bool != nil else { return .wait }
         if big || Self.landedOnTarget(step) { (armed, works) = (false, true); return .wait }  // the pointer works
+        smallChange = step["changed"]?.bool == true
+        // the second pointer round in a row that changed the screen: taps land, the probe just could not see the pointer
+        if secondLook && smallChange { armed = false; return .wait }
         unchanged += 1
         return unchanged >= Self.rounds ? .probe : .wait
     }
@@ -47,10 +56,15 @@ struct TouchCheck {
     /// The probe's answer: true = the pointer is not reaching the iPhone (stop and say so); nil = could not tell.
     /// `changedLate`: the screen changed a lot by the time the probe was done, so the tap did land: a page drawn after
     /// the early look, with iOS hiding the pointer once a text field took focus (2026-12-02, Notes' new note: #1447).
-    mutating func probed(_ seen: Bool?, changedLate: Bool = false) -> Bool {
+    /// `atTarget`: the screen changed where the tap aimed, so it landed (TouchCheck never fails on that).
+    mutating func probed(_ seen: Bool?, changedLate: Bool = false, atTarget: Bool = false) -> Bool {
+        if seen == false && !changedLate && !atTarget && smallChange && !secondLook {
+            secondLook = true  // still armed: the next pointer round decides
+            return false
+        }
         armed = false  // one verdict per run (re-armed when the user says to go on)
-        if seen == true || changedLate { works = true }
-        return seen == false && !changedLate
+        if seen == true || changedLate || atTarget { works = true }
+        return seen == false && !changedLate && !atTarget
     }
 
     /// Armed again (a new run). Not after the user's Keep Going: one diagnosis per run.

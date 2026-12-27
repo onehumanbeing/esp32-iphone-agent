@@ -12,7 +12,9 @@ extension AppModel {
     var runID: String { traces.dir?.lastPathComponent ?? "" }
 
     /// Start a task (or a saved intent: its checklist goes to the actor as hints).
-    func run(_ task: String, intent: SavedTask? = nil, unattended: Bool = false) async {
+    /// plan: steps agreed in the chat (IntentDraft.plan); the run starts from them instead of planning.
+    /// words: the user's own words when the task is not (a chat's card, written by the chat's model); nil = the task is.
+    func run(_ task: String, intent: SavedTask? = nil, unattended: Bool = false, plan: String? = nil, words: String? = nil) async {
         guard !startingAgent, !agent.running, !recorder.busy else {
             return say("run not started: " + (startingAgent ? "the last start is still going" : agent.running ? "a run is going" : "recording"))
         }
@@ -32,6 +34,7 @@ extension AppModel {
             resume = canResume && agent.task == task  // its plan and steps are still here: go on from its screen
         }
         lastTask = task
+        if !resume { agent.userWords = words }  // a resumed run keeps its own
         agent.chatContext = ChatContext.render(threads.current.turns)
         agent.hints = intent?.checklist ?? []
         // A template (FillBlanksSheet) runs with this run's words each time: no saved plan or recorded steps of an
@@ -39,6 +42,19 @@ extension AppModel {
         let template = intent?.unfilled == true
         agent.cachedPlan = resume || template || intent?.reusesPlan == false ? nil  // PlanCache (Reuse Plan off: afresh)
             : intent.flatMap { planCache.reload(); return planCache.entry(for: $0)?.plan }
+        // the chat's agreed steps, unless the intent plans afresh each time (Reuse Plan off) or is a template
+        // They were written before anyone saw the screen, so they are a sketch: the planner checks them on the first
+        // round, as it makes the plan of a run typed without the chat. An intent's kept plan from a run that worked
+        // still skips that round. (2026-12-07: a chat's steps ran as a kept plan, the planner never looked, and the
+        // actor tapped a tab that was already open and gave up.)
+        agent.planSketch = false
+        if let plan, !plan.isEmpty, !resume, !template, intent?.reusesPlan != false {
+            let proven = intent.flatMap { planCache.entry(for: $0) }.map { !$0.run.isEmpty && $0.plan == plan } ?? false
+            agent.cachedPlan = plan
+            agent.planSketch = !proven
+        } else if let intent, let entry = planCache.entry(for: intent), entry.run.isEmpty, agent.cachedPlan != nil {
+            agent.planSketch = true  // bookmarked from a chat card and not run yet
+        }
         agent.replay = template ? Replay() : intent.map(Replay.init(intent:)) ?? Replay()
         pointer.overlayStays = Calls.isCall(task, kind: intent?.kind)
         if agent.replay.steps.isEmpty, Calls.isCall(task, kind: intent?.kind) {  // a call: the fast scripted way (Calls.script)
@@ -86,11 +102,16 @@ extension AppModel {
         await withTaskCancellationHandler(operation: { await job.value }, onCancel: { job.cancel() })
     }
 
-    /// Start couldn't go ahead: log it and say so over Home (the Start button shakes).
-    private func blocked(_ text: String) {
+    /// Start couldn't go ahead: log it and say so over Home (the Start button shakes). `fix`: the setup page that
+    /// fixes it, opened by a tap on the note. `reason`: the coarse kind for usage stats (run_blocked, FirstRun).
+    private func blocked(_ text: String, fix: SetupPage? = nil, reason: String? = nil) {
+        if let reason {
+            Analytics.capture("run_blocked", ["reason": reason])
+            FirstRun.stopped(.runBlocked, reason)
+        }
         say(text)
         Haptics.failure()
-        toast = Toast(text: text)
+        toast = Toast(text: text, fix: fix)
         healthCheck.afterTrouble("start held back")
     }
 
@@ -104,14 +125,15 @@ extension AppModel {
         }
         guard !Task.isCancelled else { return }
         guard settings.isConfigured else {
-            Analytics.capture("run_blocked", ["reason": "model_not_set"])
-            blocked(String(localized: "Set up the model in Settings first."))
+            blocked(String(localized: "No model is set up yet. Choose one and test the connection."), fix: .brain,
+                    reason: "model_not_set")
             return
         }
         runModelRevision = settings.configurationRevision
         let pending = settings.pendingConsent
         guard !pending.model, !pending.jev else {
             Analytics.capture("run_blocked", ["reason": "ai_consent"])
+            FirstRun.stopped(.runBlocked, "ai_consent")
             aiConsentRun = task
             return
         }
@@ -120,17 +142,19 @@ extension AppModel {
         if board.connected, board.status?.needsUSBHost == true {
             try? await board.refreshStatus()  // the last status may be older than the plug
             if board.connected, board.status?.needsUSBHost == true {
-                Analytics.capture("run_blocked", ["reason": "usb_off"])
-                blocked(String(localized: "The board has power, but it isn't plugged into this iPhone. Plug it into this iPhone's USB-C port and try again."))
+                blocked(String(localized: "The board has power, but it isn't plugged into this iPhone. Plug it into this iPhone's USB-C port and try again."),
+                        fix: .connect, reason: "usb_off")
                 return
             }
         }
         if board.connected && board.status?.inputState == nil {
-            blocked(String(localized: "Waiting for the mouse…"))
+            blocked(String(localized: "The board's mouse isn't ready yet. Open the pointer setup to see what is missing."),
+                    fix: .act, reason: "mouse_not_ready")
             return
         }
         if board.status?.needsWirelessPointer == true {
-            blocked(String(localized: "Pair the Bluetooth pointer on this iPhone in AssistiveTouch settings."))
+            blocked(String(localized: "Pair the Bluetooth pointer on this iPhone in AssistiveTouch settings."), fix: .act,
+                    reason: "wireless_pointer")
             return
         }
         // No Start block on UIAccessibility.isAssistiveTouchRunning: on the 13 Pro (iOS 27) it says false with
@@ -142,20 +166,19 @@ extension AppModel {
         if onDeviceCapture {
             do {
                 try await prepareLocalCapture()
+                FirstRun.reached(.screenShared)
                 startupDeadline = now() + Recovery.limit
             } catch {
-                if !(error is CancellationError) {
-                    Analytics.capture("run_blocked", ["reason": "screen_capture"])
-                    blocked(error.localizedDescription)
-                }
+                if !(error is CancellationError) { blocked(error.localizedDescription, reason: "screen_capture") }
                 return
             }
         }
+        await loadOwedPace()
         usedInput = calibrator.busy || (!pointer.calibrated && calibrator.boardReady)
         let calibrating = now()
         guard await calibrator.ensureCalibrated() else {
-            Analytics.capture("run_blocked", ["reason": "not_calibrated"])
-            blocked(String(localized: "The pointer isn't calibrated yet."))
+            blocked(String(localized: "The pointer isn't calibrated yet. Open the pointer setup and tap Calibrate."), fix: .act,
+                    reason: "not_calibrated")
             return
         }
         let calibrated = now() - calibrating
@@ -167,7 +190,7 @@ extension AppModel {
             if settings.provider == .handsyTrial { try await Trial.shared.precheck() }  // free line: open? (lease later)
             let actor = try await settings.client("actor")
             let jev = settings.jevActor(around: actor)  // Jev on, asked from the app
-            jev?.onNotice = { [weak self] in self?.notice = $0 }
+            jev?.onNotice = { [weak self] in self?.tell($0) }
             // fetched now, not inside the first step; beside the rest of the start (leaving the app takes seconds), not before it
             if jev != nil, !JevConfig.ownActive { Task { _ = try? await Trial.shared.jevTicket() } }
             agent.actor = jev ?? actor
@@ -187,11 +210,10 @@ extension AppModel {
         } catch is CancellationError {
             return  // Cancel while waiting for the free line
         } catch {
-            Analytics.capture("run_blocked", ["reason": "model_client"])
             say("LLM: \(error.localizedDescription)")
-            if (error as? TrialError)?.ownText == true { blocked(error.localizedDescription) }
-            else if settings.provider == .handsyTrial { blocked(TrialError.busy.localizedDescription) }  // the line's side
-            else { blocked(error.localizedDescription) }
+            if (error as? TrialError)?.ownText == true { blocked(error.localizedDescription, reason: "model_client") }
+            else if settings.provider == .handsyTrial { blocked(TrialError.busy.localizedDescription, reason: "model_client") }  // the line's side
+            else { blocked(error.localizedDescription, fix: .brain, reason: "model_client") }  // the endpoint or key
             return
         }
         guard !Task.isCancelled else { return }
@@ -215,6 +237,7 @@ extension AppModel {
         Analytics.capture("run_started", settings.analyticsModel.merging(
             ["from_intent": currentIntent != nil, "frame_mode": FrameMode.current == .snap ? "snap" : "stream",
              "plan_cached": agent.cachedPlan != nil]) { $1 }.merging(BoardStatus.analytics(board.status)) { $1 })
+        FirstRun.reached(.runStarted)
         startVideo()
         FrameMode.fallback = nil  // each run starts in the chosen mode
         // Henry 2026-11-13: asked from the island, Siri or the quick sheet while another app is in front: the run
@@ -223,6 +246,7 @@ extension AppModel {
         if !onDeviceCapture && startedAway && !(feed.live && !feed.broken) { FrameMode.fallback = .snap }
         let snapMode = !onDeviceCapture && FrameMode.current == .snap
         live.start(task: task, runID: runID, limit: agent.stepLimit(for: task))
+        progressNote(String(localized: "Starting…"), first: true)
         mark("Live Activity requested")
         var step = StartupFailure.Step.stream  // where a failed start stopped (run_ended)
         do {
@@ -276,8 +300,6 @@ extension AppModel {
             let frameBoundary = StartupFrameBoundary(requestedAt: requestedAt)
             step = .leaveApp
             var openedAtStart: String?
-            // No clipboard carry (Henry 2026-11-20): cmd+v into another app asks "Allow Paste" first, so typing stays
-            // the way; carryClipboard and the paste path stay for later.
             if !resume || agent.guides.isEmpty { AppGuides.shared.prefetch() }  // answered while the app opens and the first frame comes
             if let schemeApp, await openByScheme(schemeApp) {
                 openedAtStart = schemeApp
@@ -296,8 +318,13 @@ extension AppModel {
             phase("leave")
             if let prewarm = prewarmJob { await prewarm.value; mark("pre-warm done") }  // its snap holds the board
             step = .firstFrame
-            let frameSource = try await waitForStartupFrame(boundary: frameBoundary, snapMode: snapMode)
+            var frameSource = try await waitForStartupFrame(boundary: frameBoundary, snapMode: snapMode)
             try Task.checkCancellation()
+            if !appIsBackgrounded {  // back in front just as the frame came: wait for the Home Screen, then a new frame
+                try await waitForReturnHome()
+                frameSource = try await waitForStartupFrame(boundary: frameBoundary, snapMode: snapMode)
+                try Task.checkCancellation()
+            }
             guard appIsBackgrounded,
                   frameBoundary.accepts(capturedAt: screen.capturedAt, backgroundEnteredAt: backgroundEnteredAt) else {
                 if !appIsBackgrounded { throw onScreenError() }
@@ -335,7 +362,11 @@ extension AppModel {
             launchUnattended = false
             agent.startsOnHome = !resume && !startedAway  // leaveForRun went to the Home Screen
             agent.openedAtStart = openedAtStart  // or the scheme went straight to the task's app
-            if !resume { agent.resultName = currentIntent?.name }  // names the folder the notes go to (LiveNotes)
+            if !resume {
+                agent.resultName = currentIntent?.name
+                // a chat card that is not kept yet: its name, not the task's first words
+                agent.folderTitle = threads.current.notes?.last { $0.draft?.prompt == task }?.draft?.name
+            }  // names the folder the notes go to (LiveNotes)
             if !resume { pointer.forgetPosition() }  // the first gesture homes the pointer
             if startedAway { agent.hints.insert(Self.hereHint, at: 0) }
             step = .agentStart
@@ -358,7 +389,11 @@ extension AppModel {
                                            inFront: !appIsBackgrounded)
             var end = RunEnd(reason: cancelled ? .userStop : .startFailed, stage: .startup, firmware: board.status?.fw?.plain)
             end.step = step.rawValue
-            if !cancelled { end.error = kind; healthCheck.afterTrouble("start failed: \(kind)") }
+            if !cancelled {
+                end.error = kind
+                healthCheck.afterTrouble("start failed: \(kind)")
+                FirstRun.stopped(.startFailed, kind)
+            }
             if cancelled { end.by = stopBy ?? "unknown" }
             await lease.settle()  // a claim on its way lands first, so the line gets it back now
             Trial.shared.end(end)  // free line
@@ -374,6 +409,7 @@ extension AppModel {
             saveVideoFrame(screen.frame)
             videoDir = nil
             live.end(cancelled ? (.idle, String(localized: "Stopped")) : (.failure, error.localizedDescription))
+            notifier.clearProgress()
             endBackgroundTask()
             if !onDeviceCapture {  // Screen Recording: the defer above stops the sharing
                 await Task { try? await self.feed.stream(false) }.value
@@ -392,6 +428,7 @@ extension AppModel {
 
     /// Wait for whichever task owns input to finish cleanup ("Stopping…" until then).
     func stopAgent(by: String = "app") async {
+        DebugLog.write("stop: asked by \(by) (running \(agent.running), starting \(startingAgent))")
         if stopBy == nil { stopBy = by }
         stopping = true
         defer { stopping = false }
@@ -417,6 +454,7 @@ extension AppModel {
         defer { returningInput = false }
         let deadline = ContinuousClock.now + .seconds(30)
         let link = board.commands.links
+        await pointer.restoreKeyboardAfterManina()  // a switch back to the user's keyboard that failed during the run
         let handoff = InputHandoff(device: board.commands, checkKeyboard: checkKeyboard,
                                    userCancelled: { self.stopping || !self.settings.restoreKeyboardAfterRun },
                                    log: { self.say($0) },
@@ -435,9 +473,9 @@ extension AppModel {
                 }
             }
         }
-        if let message = result.release?.notice(on: link, lastShown: &lastPartialReleaseNoticeLink) { notice = message }
+        if let message = result.release?.notice(on: link, lastShown: &lastPartialReleaseNoticeLink) { tell(message) }
         let typed = agent.steps.contains { ["type", "key", "clear", "say"].contains($0["action"]?.str ?? "") }
-        if let message = result.notice, InputHandoff.tells(result, typed: typed) { notice = message }
+        if let message = result.notice, InputHandoff.tells(result, typed: typed) { tell(message) }
     }
 
     /// A run began: the character thinks, the Live Activity appears, the video starts.
@@ -451,6 +489,7 @@ extension AppModel {
         runUsage = ModelUsage()
         if !early {
             live.start(task: task, runID: runID, limit: agent.stepLimit(for: task))
+        progressNote(String(localized: "Starting…"), first: true)
             if !MockMode.on { startVideo() }  // always: the review needs it, even for a run that stops at once
         }
         runs.reload()
@@ -463,6 +502,7 @@ extension AppModel {
         let moved = !StepText.notMoves.contains(last["action"]?.str ?? "")
         runMood = moved ? .acting : .thinking
         let count = agent.notebook.count.flatMap { c in c.total.map { (done: c.done, total: $0) } }
+        progressNote(StepText.line(last))
         live.update(mood: runMood ?? .thinking, step: moveCount, line: StepText.line(last), phase: paused ? .paused : .running,
                     count: count)
         if moved {
@@ -500,8 +540,10 @@ extension AppModel {
     /// The run ended: outcome on the character, Live Activity and a notification; then the review opens.
     func ended() {
         RunMarker.clear()
-        var runEnd = RunEnd(steps: agent.steps, moves: moveCount, calls: runUsage.calls, firmware: board.status?.fw?.plain)
-        runEnd.transport = board.status?.hidTransport
+        let seen = board.status ?? board.lastStatus  // the board may be gone by now (board_lost): what it last said
+        var runEnd = RunEnd(steps: agent.steps, moves: moveCount, calls: runUsage.calls, firmware: seen?.fw?.plain)
+        runEnd.transport = seen?.hidTransport
+        runEnd.note(network: phoneHostsBoard ? "phone_hotspot" : lanMode ? "lan" : "ap")
         if runEnd.outcome == "stopped" {  // a question's own stop says user or policy; a cancel, where it came from
             runEnd.by = stopBy ?? agent.steps.last(where: { $0["action"]?.str == "stopped" })?["by"]?.str ?? "unknown"
         }
@@ -517,6 +559,7 @@ extension AppModel {
         recovering = nil
         notifier.clearHelp()
         notifier.clearLinkAsks()
+        speaker.stop()  // an ask still being read out
         let last = agent.steps.last
         let outcome = Outcome(last: last?["action"]?.str, running: false)
         let seconds = Date().timeIntervalSince(runStarted)
@@ -527,10 +570,12 @@ extension AppModel {
                                                                "plan_cached": agent.usedCachedPlan, "plan_kept": plan.step.telemetry,
                                                                "steered": agent.steps.filter { $0["action"]?.str == "steer" }.count]) { $1 }
                                     .merging(runHealthProps) { $1 })
+        if outcome == .done { FirstRun.reached(.runDone) } else { FirstRun.stopped(.runNotDone, runEnd.reason.rawValue) }
         Analytics.flush()
         DebugLog.write("run usage: \(runUsage.summaryLine)")
         runMood = outcome.mood
         live.end((outcome.mood, last.map(StepText.line) ?? ""), asksVerdict: outcome == .done)
+        notifier.clearProgress()
         if outcome == .done, let answer = last?["answer"]?.str ?? last?["message"]?.str, !answer.isEmpty {
             board.commands.sendAnswer(answer)  // a StopWatch shows it (StopWatchUI); other boards: nothing
         }
@@ -541,9 +586,11 @@ extension AppModel {
             Haptics.success()
             let answer = last?["answer"]?.str ?? agent.task
             notifier.post(.done, title: String(localized: "Done: \(answer)"), body: summary, run: runID)
+            speak(String(localized: "Done: \(answer)"))
         case .failed:
             let why = last?["reason"]?.str ?? ""
             notifier.post(.failed, title: String(localized: "Not finished: \(why)"), body: summary, run: runID)
+            speak(String(localized: "Not finished: \(why)"))
         default: break
         }
         if let intent = currentIntent {
@@ -555,12 +602,16 @@ extension AppModel {
         }
         threads.append(ChatTurn(ask: agent.task, run: runID, outcome: last?["action"]?.str ?? "stopped",
                                 answer: last?["answer"]?.str ?? last?["reason"]?.str ?? "",
-                                items: agent.notebook.items,
+                                // what it listed and what it noted: the chat shows every row, whatever the answer says
+                                items: agent.notebook.items + agent.notebook.notes,
+                                folder: agent.liveNotes.folder ?? agent.runFolder,
                                 summary: outcome == .done ? "" : ChatContext.stopSummary(steps: agent.steps, plan: agent.plan,
                                                                                          notebook: agent.notebook),
                                 stats: Run.statsText(steps: moveCount, seconds: seconds, calls: runUsage.calls,
                                                      tokens: runUsage.tokens)))
-        if outcome != .stopped || UIApplication.shared.applicationState == .active { openReview(run: runID) }
+        // Back on the chat, where the run's card and the agent's answer are; the replay opens from
+        // the card, the notification or the Runs list. Before, the replay came up over the chat by itself.
+        if review == nil { tab = .agent }
         moodReset?.cancel()
         moodReset = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -597,13 +648,18 @@ extension AppModel {
         // the review of a stopped run showed for ~1 s, then Home).
         if let open = review, reviewShown, open.runID == id, open.steps.count == run.steps.count { return }
         let draft = ReviewDraft(run: run, intent: intents.intent(of: run))
-        guard review != nil, !reviewShown else { review = draft; return }
+        let show: @MainActor () -> Void = { [weak self] in self?.review = draft }
+        guard review != nil else { presentWhenClear("review", show); return }
+        // Never swap the item of a cover on screen: SwiftUI presents the new one from the old one's dismissal, which
+        // iOS 16 aborts. Close it, and open the new one once it has gone.
+        let shown = reviewShown
+        review = nil
+        if shown { presentWhenClear("review", show); return }
         // set with no cover up (set in the background): cleared first, so the cover presents again
         DebugLog.write("review: a review was set with no cover up; opening \(id) again")
-        review = nil
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 300_000_000)
-            self?.review = draft
+            self?.presentWhenClear("review", show)
         }
     }
 
@@ -653,22 +709,31 @@ extension AppModel {
         let body = confirm ? String(localized: "\(shown) Press and hold for Continue, Skip or Stop.")
                            : String(localized: "\(shown) Press and hold for Take Over, Skip or Stop.")
         notifier.post(kind, title: title, body: body, run: runID)
-        notifier.remind(Self.reminders(title: title, body: body, leaseEnds: Trial.shared.leaseEnds), kind: kind, run: runID)
+        speak(line)
+        notifier.remind(Self.reminders(title: title, body: body, leaseEnds: Trial.shared.leaseEnds, keyIdle: Trial.shared.keyRunIdle),
+                        kind: kind, run: runID)
         helpSince = Date()
         return await withCheckedContinuation { helpWait = $0 }
     }
 
-    /// The ask again at 2, 10 and 30 minutes, and on the free line 10 minutes before its 60-minute end (#1395).
-    nonisolated static func reminders(title: String, body: String, leaseEnds: Date?, now: Date = Date())
-        -> [(after: TimeInterval, title: String, body: String)] {
+    /// The ask again at 2, 10 and 30 minutes, and on the free line 10 minutes before its lease ends (#1395).
+    /// `keyIdle`: a Manina AI key run, which the gateway closes after this long without a model call: warned 2 minutes
+    /// before (about 58 minutes into the wait), and no reminder after it, when the run is closed anyway.
+    nonisolated static func reminders(title: String, body: String, leaseEnds: Date?, keyIdle: TimeInterval? = nil,
+                                      now: Date = Date()) -> [(after: TimeInterval, title: String, body: String)] {
         var out = [120.0, 600, 1800].map { (after: $0, title: title, body: body) }
+        if let keyIdle {
+            out = out.filter { $0.after < keyIdle - 180 }
+            out.append((keyIdle - 120, String(localized: "Run pauses in 2 minutes"),
+                        String(localized: "It's waiting for you: \(body) A run with no answer for 60 minutes is paused; Continue goes on after that.")))
+        }
         if let leaseEnds {
             let left = leaseEnds.timeIntervalSince(now)
             out = out.filter { $0.after < left - 60 }  // past the end the run is paused anyway
             let warn = left - 600
             if warn > 0 {
                 out.append((warn, String(localized: "Free run ends in 10 minutes"),
-                            String(localized: "It's waiting for you: \(body) A free run stops after 60 minutes; Continue goes on after that.")))
+                            String(localized: "It's waiting for you: \(body) A free run stops at its time limit; Continue goes on after that.")))
             }
         }
         return out.sorted { $0.after < $1.after }
@@ -680,9 +745,11 @@ extension AppModel {
         guard helpWait != nil else { return }
         say("free line ended the lease while waiting for the user: \(reason)")
         notifier.clearHelp()
-        let message = LLMError.leaseEnded(reason).message
+        let keyed = Trial.shared.keyed
+        let message = LLMError.leaseEnded(reason, keyed: keyed).message
         live.update(mood: .idle, step: moveCount, line: message, phase: .help, status: board.commands.uiConfirm ? .confirm : .help)
-        notifier.post(board.commands.uiConfirm ? .confirm : .help, title: String(localized: "Free run paused"), body: message, run: runID)
+        notifier.post(board.commands.uiConfirm ? .confirm : .help,
+                      title: keyed ? String(localized: "Run paused") : String(localized: "Free run paused"), body: message, run: runID)
     }
 
     func answerHelp(_ choice: AgentLoop.HelpChoice) {
@@ -692,6 +759,7 @@ extension AppModel {
         helpWait = nil
         helpSince = nil
         help = nil
+        speaker.stop()  // answered: the ask being read out is stale
         takingOver = false
         notifier.clearHelp()
         runMood = choice == .stop ? .idle : .thinking
@@ -723,18 +791,14 @@ extension AppModel {
         }
     }
 
-    /// Notification actions; tapping the notification itself opens the review.
+    /// Notification actions; tapping the notification itself opens the chat (the Review action opens the replay).
     func notificationAction(_ action: Notifier.Action?, run: String, kind: Notifier.Kind? = nil) {
         if action == .report || (action == nil && kind == .trouble) {
             // the confirmation sits on the root view: asked once the review cover is gone. Both in one tick, iOS 16
             // presented it from the cover's dismissal and could abort (Organizer, 1.0.13 (29), iPhone X 16.7.12: an
             // NSException in -presentViewController run from a transition's completion)
-            guard reviewShown else { review = nil; askDiagnostics = true; return }
             review = nil
-            Task { @MainActor [weak self] in
-                for _ in 0..<20 where self?.reviewShown == true { try? await Task.sleep(nanoseconds: 100_000_000) }
-                self?.askDiagnostics = true
-            }
+            presentWhenClear("diagnostics") { [weak self] in self?.askDiagnostics = true }
             return
         }
         switch action {
@@ -744,8 +808,10 @@ extension AppModel {
         case .takeOver?: takeOver()
         case .retry?: Task { await self.run(lastTask, intent: currentIntent) }
         case .report?: break  // handled above
-        case .review?, nil:
+        case .review?:
             if agent.running { tab = .agent } else if !run.hasPrefix("rec-") && review == nil { openReview(run: run) }
+        case nil:  // a tap on the notification itself: the chat, where the run's card and the answer are
+            if !run.hasPrefix("rec-") { tab = .agent }
         }
     }
 
@@ -788,7 +854,7 @@ extension AppModel {
         guard Trial.available else { notice = String(localized: "Diagnostics can't be sent from this build."); return }
         startingAgent = true
         defer { startingAgent = false }
-        notice = await DiagnosticReport.send(self)
+        tell(await DiagnosticReport.send(self))
     }
 }
 

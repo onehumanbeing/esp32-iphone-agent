@@ -212,16 +212,16 @@ struct MiniPhone<Screen: View>: View {
     }
 }
 
-/// A home screen of colored app icons.
+/// A quiet home screen behind the system controls.
 private struct HomeGrid: View {
-    private let colors: [Color] = [.blue, .green, .orange, .pink, .purple, .teal, .yellow, .red, .indigo, .mint, .cyan, .gray]
+    private let shades: [Double] = [0.88, 0.48, 0.7, 0.58, 0.55, 0.85, 0.43, 0.77, 0.72, 0.6, 0.9, 0.52]
 
     var body: some View {
-        LinearGradient(colors: [.indigo.opacity(0.7), .teal.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [Color(white: 0.09), Color(white: 0.35)], startPoint: .topLeading, endPoint: .bottomTrailing)
             .overlay(alignment: .top) {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(20), spacing: 9), count: 4), spacing: 10) {
                     ForEach(0..<12, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 5, style: .continuous).fill(colors[i]).frame(width: 20, height: 20)
+                        RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(white: shades[i])).frame(width: 20, height: 20)
                     }
                 }
                 .padding(.top, 34)

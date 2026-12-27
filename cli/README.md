@@ -48,7 +48,7 @@ never by the OS, so stale Bluetooth bonds don't matter. Keys live in the user co
 | `device info` | board status: `ap` (mirroring), `fz` (video frozen), `busy` (the app holds the phone), `usb`, `ble` |
 | `calibrate` | measure the pointer (runs by itself on the first tap, and again when the calibration no longer fits; kept per phone; needs the pointer visible) |
 | `net` | the CLI's link (`via`: `ble` or `wifi`) and the board's Wi-Fi. With this computer on the board's network (same Wi-Fi, or its hotspot) commands and video go over Wi-Fi; BLE stays as the way back |
-| `net join` | asks for your Wi-Fi's name and password (not echoed), sends them to the board over the Bluetooth session, and waits until the link moves to Wi-Fi. `net join SSID [PASSWORD]` does it without asking. The iPhone mirrors over that Wi-Fi too |
+| `net join` | asks for your Wi-Fi's name and password (not echoed), sends them to the board over the Bluetooth session, and waits until the link moves to Wi-Fi. `net join SSID [PASSWORD]` does it without asking. On the iPhone, join the same Wi-Fi and select the board again in Control Center > Screen Mirroring |
 | `net hotspot` | the board opens its own hotspot again |
 | `net via auto\|ble` | `ble` keeps the session on BLE (also `ESP32AGENT_TRANSPORT=ble`) |
 | `listen` | what the iPhone played in the last 30 s (a video, a call, an app's voice) as words, or why it can't be heard |
@@ -186,7 +186,10 @@ ESP32AGENT_SIM=$PWD/hardware/tests/sim/cli_sim esp32agent screenshot   # the CLI
 ```
 
 Release: push a tag `cli-vX.Y.Z`; `.github/workflows/cli.yml` builds darwin (cgo, CoreBluetooth), linux and
-windows (pure Go) for amd64/arm64 and uploads the archives with `checksums.txt`. It also leaves a `versions.json`
+windows (pure Go) for amd64/arm64, attests their build provenance (`gh attestation verify <archive> -R
+onehumanbeing/esp32-iphone-agent`) and uploads the archives with `checksums.txt`. The npm package carries the
+archives' SHA-256 in `cli/npm/package.json` `binarySha256` (the release log prints it; CI checks it against the
+release) and its postinstall checks the download against that, not against the release. It also leaves a `versions.json`
 artifact ([format](install/versions.example.json)); merging it into `https://manina.ai/cli/versions.json` is
 manual. `ESP32AGENT_VERSIONS_URL` points `upgrade` and the installers at another list (tests). Installer testing:
 `ESP32AGENT_ARCHIVE=/path/esp32agent_darwin_arm64.tar.gz sh cli/install/install.sh` (checksums.txt next to it).

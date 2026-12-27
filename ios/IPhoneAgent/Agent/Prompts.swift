@@ -20,6 +20,23 @@ enum Prompts {
 
     static let actor = actor(for: .current)
 
+    /// The actor's rules with the Manina keyboard ready (Pointer.typesAnyScript): `type` enters any script, so the
+    /// lines that say the board types only English, Chinese and accented Latin are replaced. 2026-12-15 on our test
+    /// iPhone X: asked for a greeting in eleven languages, the model typed the Chinese and English ones and asked for
+    /// help for the rest, as those lines told it.
+    static func anyScript(_ prompt: String) -> String {
+        anyScriptLines.reduce(prompt) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+
+    static let anyScriptLines: [(String, String)] = [
+        ("type TEXT                 (English, Chinese or accented Latin; emoji are dropped; tap the input field first)",
+         "type TEXT                 (any language or script: English, Chinese, Japanese, Korean, Arabic, Thai …; emoji are\n"
+            + "                             dropped; tap the input field first)"),
+        ("A type with text the board cannot type (Japanese, Korean, Cyrillic …) types nothing; the result says so.",
+         "type enters text in any language or script (Japanese, Korean, Cyrillic, Arabic, Thai …) in one go; type each"
+            + " text as it should read, never transliterated."),
+    ]
+
     static func actor(for device: Device) -> String {
         shared("actor", for: device) + "\n" + shared("app-rules", for: device) + tail("ipad", for: device) + language
     }

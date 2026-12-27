@@ -11,8 +11,9 @@
 <p align="center"><img src="docs/cover.png" alt="Manina AI 安卓版" width="640"></p>
 
 <p align="center">
-  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.7/manina-ai-android-0.2.7-oss.apk"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-0.2.7-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
-  <sub>开源版，Android 6.0 及以上，需要配你自己的模型服务商 key（设置 › 模型）。不用 key 的 Google Play 版正在审核。</sub>
+  <a href="https://play.google.com/store/apps/details?id=ai.manina.agent"><img src="https://img.shields.io/badge/Google%20Play-Manina%20AI-111111?style=for-the-badge&logo=googleplay&logoColor=white" alt="Google Play 下载"></a>
+  <a href="https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.19/manina-ai-android-0.2.19-oss.apk"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20APK-0.2.19-111111?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a><br>
+  <sub>Google Play 版（Android 7.0+）：内置 Manina AI Free，免账号、不用 key。开源版 APK（Android 6.0+）：配你自己的模型服务商 key（设置 › 模型）。</sub>
 </p>
 
 <p align="center">
@@ -20,7 +21,7 @@
   &nbsp;<a href="https://github.com/onehumanbeing/esp32-iphone-agent/stargazers"><img src="https://img.shields.io/github/stars/onehumanbeing/esp32-iphone-agent?style=flat-square&color=111111&logo=github" alt="GitHub stars"></a>
 </p>
 
-> 安卓版由 AI 编程助手基于 iOS 版几乎一次移植出来，再在真机上测试。遇到 bug 请开 issue 并附上那次运行的 trace（记录 › 某次运行 › ⋯ › 导出 trace），我们来分析。Google Play 版正在审核。
+> 安卓版由 AI 编程助手基于 iOS 版几乎一次移植出来，再在真机上测试。遇到 bug 请开 issue 并附上那次运行的 trace（记录 › 某次运行 › ⋯ › 导出 trace），我们来分析。已正式上架 [Google Play](https://play.google.com/store/apps/details?id=ai.manina.agent)。
 
 ## 这是什么
 
@@ -56,7 +57,7 @@
 
 ## 快速上手
 
-1. [下载 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.7/manina-ai-android-0.2.7-oss.apk)，在手机上打开安装（系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。Google Play 版上架后也可以直接装。
+1. 在 **[Google Play](https://play.google.com/store/apps/details?id=ai.manina.agent)** 安装 **Manina AI**（Android 7.0+，免 key），或[下载开源版 APK](https://github.com/onehumanbeing/esp32-iphone-agent/releases/download/android-app-0.2.19/manina-ai-android-0.2.19-oss.apk)（Android 6.0+，系统问时允许浏览器安装应用），或者自己构建（见[构建](#构建)）。
 2. 打开它，阅读说明后点 **同意并继续**。
 3. **设置 › 模型**：选一个服务商，填它的 key（Play 版不需要）。
 4. **设置 › 板子 › 配对板子**：在手机旁打开板子，在 Android 的列表里选中并确认。App 会检查 Android 是否把它连接成指针和键盘。
@@ -92,6 +93,9 @@ Keystore 加密，只存在这台手机上。
 4. **首页** 有四个标签：*开发板*、*录屏*、*指针*、*模型*。灰色的就是还没完成的，点它去补上。
 5. **小米 / 红米 / POCO**：MIUI 默认不让应用在后台打开别的应用。点首页上的提示（或 设置 › 应用设置 › Manina AI › 其他权限），
    打开 **后台弹出界面**，Manina 就能直接打开应用，不用在桌面上找图标。
+6. **键盘**（可选）：设置 › 键盘 › **在安卓设置中打开**，再打开 **Manina 键盘**。之后任务里的输入会经它原样填入
+   （任何语言、emoji）：Manina 只在这一步切到它，读回输入框确认，再切回你的键盘。密码框里从不使用。不开的话由板子输入
+   字母、数字和常用符号。MIUI 上同样需要上面的后台弹出界面权限。
 
 ## 日常使用
 

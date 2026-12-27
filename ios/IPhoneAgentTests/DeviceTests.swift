@@ -762,6 +762,9 @@ import XCTest
         XCTAssertTrue(pointer.calibrated, "an older calibration fits a USB board")
         pointer.boardInput = "ble"
         XCTAssertTrue(pointer.calibrated, "and a Bluetooth-only board: it was made over Bluetooth, no recalibration")
+        pointer.linkSwitchable = true  // a USB+BLE board: the older calibration is of either link
+        XCTAssertFalse(pointer.calibrated, "made again once, rather than every tap landing short")
+        pointer.linkSwitchable = false
         pointer.boardInput = "usb"
         pointer.finishCalibration(x: 0.5, y: 0.25)  // now made over USB, and kept so
         XCTAssertTrue(pointer.calibrated)
@@ -1216,8 +1219,10 @@ import XCTest
         try await pointer.type("hello world")
         try await pointer.type("卫生纸 3卷")
         try await pointer.type("café 👋")
-        XCTAssertEqual(device.sent, ["type hello world", "type weishengzhi", "key space", "type  3", "type juan", "key space",
-                                     "type caf", "key alt+e", "type e "])  // é through Option+e, the emoji dropped
+        // words go in as separate pieces (HanTyper.steps); the spaces at their edges as the space key, since the
+        // board trims each command line
+        XCTAssertEqual(device.sent, ["type hello", "key space", "type world", "type weishengzhi", "key space", "key space", "type 3",
+                                     "type juan", "key space", "type caf", "key alt+e", "type e", "key space"])  // é through Option+e, the emoji dropped
     }
 
     func testShortStatusNotifyIsMergedWithTheFullRead() throws {
@@ -1572,4 +1577,22 @@ import XCTest
         XCTAssertFalse(Pointer.plausible(Pointer.Span(w: 3498, h: 374), aspect: nil))
     }
 
+}
+
+/// Several boards nearby: none is paired without asking; the list puts the nearest first.
+@MainActor final class BoardPickTests: XCTestCase {
+    private func board(_ name: String, _ rssi: Int) -> BoardLink.Found { .init(id: UUID(), name: name, rssi: rssi) }
+
+    func testALoneBoardIsPairedOnlyAfterTheScanListened() {
+        let one = [board("Manina 1A2B", -60)]
+        XCTAssertNil(BoardPick.sole(one, scanAge: 0.1), "the first board heard: others may still show up")
+        XCTAssertEqual(BoardPick.sole(one, scanAge: BoardPick.settle)?.name, "Manina 1A2B")
+        XCTAssertNil(BoardPick.sole(one + [board("Manina 3C4D", -50)], scanAge: 60), "several: the user picks")
+        XCTAssertNil(BoardPick.sole([], scanAge: 60))
+    }
+
+    func testNearestFirstAndAnUnknownSignalLast() {
+        let found = [board("Manina 5E6F (connected)", 0), board("Far", -88), board("Near", -48)]
+        XCTAssertEqual(BoardPick.ordered(found).map(\.name), ["Near", "Far", "Manina 5E6F (connected)"])
+    }
 }

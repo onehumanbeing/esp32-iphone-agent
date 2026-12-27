@@ -62,10 +62,11 @@ struct ModelLaunchConfiguration {
 ///   iphoneagent://bench?kb=256             iphoneagent://snap
 ///   iphoneagent://intent?name=<n>&prompt=<p>  (adds a saved intent at the top)
 ///   iphoneagent://probe?label=board          (Settings › Developer › Input probe, docs/input-probe.md)
-///   iphoneagent://tab?name=runs              (a tab: agent, runs, files, settings)
+///   iphoneagent://tab?name=runs              (a tab: agent, intents, runs, files, settings)
+///   iphoneagent://say?text=<urlencoded>      (words into the chat, as if typed and sent)
 ///   iphoneagent://display?try=1040x720,1440x1000   (Debug: advertise each size for one mirroring session, log what
 ///                                                  iOS streams, then go back to the default; ?reset=1 stops)
-/// or launch arguments: -run "<task>", -calibrate, -manualcal, -bench 256, -snap, -probe [label] (Debug also -harness-ota <dir>, HarnessOTA.swift; -hid "<cmd>; …")
+/// or launch arguments: -run "<task>", -say "<words>", -tab <name>, -calibrate, -manualcal, -bench 256, -snap, -probe [label] (Debug also -harness-ota <dir>, HarnessOTA.swift; -hid "<cmd>; …")
 /// (e.g. `xcrun devicectl device process launch --device <id> <bundle id> -run "Open Clock"`).
 /// Commands that need the board wait up to 30 s for it (and mirroring, for a run) before giving up.
 /// The URL commands exist in Debug builds only: in a release any web page could open them.
@@ -97,11 +98,22 @@ extension AppModel {
             intents.add(name: arg("name") ?? "", prompt: prompt)
         case "line":  // iphoneagent://line?free=1: runs go out on the free line (the Manina AI key kept, off); free=0: on the key
             Trial.shared.setKeyOn(arg("free") != "1")
+        case "say":  // iphoneagent://say?text=…: words into the chat, as if typed and sent (filming, harness)
+            guard let words = arg("text"), !words.isEmpty else { return false }
+            review = nil
+            tab = .agent
+            Task { await chat.send(words) }
         case "tab":  // iphoneagent://tab?name=runs|files|settings|agent: a tab, for filming the app after a run
-            guard let tab = ["agent": AppTab.agent, "runs": .runs, "files": .files, "settings": .settings][arg("name") ?? ""]
+            let name = arg("name") ?? ""
+            guard let tab = ["agent": AppTab.agent, "intents": .intents, "runs": self.tab, "files": .runs, "results": .runs,
+                             "chats": self.tab, "settings": self.tab][name]
             else { return false }
             review = nil  // a run's review covers the tabs
             self.tab = tab
+            if let part = ActivityPart(rawValue: name) { activityPart = part }
+            if let part = SidebarPart(rawValue: name) { sidebarPart = part }
+            showSidebar = SidebarPart(rawValue: name) != nil
+            showSettings = name == "settings"
         case "callguide":  // shows the call setup guide before calls again (undoes Don't Show Again)
             CallGuide.seen = false
         case "bench":
@@ -151,6 +163,12 @@ extension AppModel {
                 self.say(self.audio.summary + "\n" + self.audio.heard(within: 60))
             }
         case "log": relayHistory(Int(rest) ?? 50)
+        #if DEBUG
+        case "kbtest":  // "kbtest <after s> <count> <text>": text into the focused field through the Manina keyboard
+            let args = rest.split(separator: " ", maxSplits: 2).map(String.init)
+            guard args.count == 3, let after = Double(args[0]), let count = Int(args[1]) else { return say("kbtest <after> <count> <text>") }
+            ManinaKeyboardLink.test(text: args[2], after: after, count: count) { [weak self] in self?.say($0) }
+        #endif
         case "probe": inputProbeCommand(rest)
         case "ota":  // a test build staged in Documents/<rest or firmware>, sent over Wi-Fi like Update Board does
             if !rest.isEmpty { Firmware.localDir = rest }
@@ -271,11 +289,17 @@ extension AppModel {
         if args.contains("-test-model") { Task { await pingLLM() } }
         if let dir = value(after: "-harness-ota") { harnessOTA(dir) }  // harness/fw.sh
         if let commands = value(after: "-hid") { harnessHID(commands) }  // harness/hid.sh
+        if let spec = value(after: "-kbtest") { handleAppCommand("kbtest " + spec) }  // "-kbtest '8 4 text'" (exp keyboard)
         if let source = value(after: "-tree-source").flatMap(TreeSource.init(rawValue:)) { setTreeSource(source) }
         if args.contains("-treebench") { treeBench(Int(value(after: "-treebench") ?? "") ?? 30) }
         #endif
+        #if DEBUG || HARNESS
+        handleHarnessArguments(args)
+        #endif
         if let task = value(after: "-run") { debugCommand("run", task: task) }
         if args.contains("-calibrate") { debugCommand("calibrate") }
+        if let words = value(after: "-say") { tab = .agent; Task { await chat.send(words) } }  // the chat, as if typed and sent
+        if let name = value(after: "-tab"), let url = URL(string: "iphoneagent://tab?name=\(name)") { handleDebug(url) }
         if args.contains("-manualcal") { debugCommand("manualcal") }  // "Tap the pointer yourself" on the board
         if args.contains("-stop") { debugCommand("stop") }
         // harness/answer.sh: the run's question (confirm or help) answered as a tap on Yes / No / Stop would, the app
@@ -370,7 +394,7 @@ extension AppModel {
         }
     }
 
-    #if DEBUG
+    #if DEBUG || HARNESS
     /// harness/lib.sh drops `Documents/developer/harness-inbox/<time>.json` = ["-run", "<task>"] (launch arguments): iOS
     /// often restores the app for Bluetooth first, and devicectl's launch then only brings it to the front, without
     /// the arguments. Checked every second; each file is handled once and removed.
@@ -390,7 +414,9 @@ extension AppModel {
             handleLaunchArguments(["harness"] + args)
         }
     }
+    #endif
 
+    #if DEBUG
     /// harness/live.py on the Mac: the same commands as the inbox, over the network (HarnessLink).
     func startHarnessLink() {
         HarnessLink.shared.onCommand = { [weak self] args in

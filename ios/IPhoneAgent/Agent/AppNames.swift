@@ -167,20 +167,28 @@ enum AppNames {
     /// The one app the task's first step names, as the task writes it, so a run can open it before the first look
     /// rather than page the Home Screen for it. nil when the first step names none or more than one (the task
     /// may start in an app the table does not know).
-    static func only(in task: String) -> String? {
+    static func only(in task: String, opened: Bool = false) -> String? {
         let firstStep = stepEnds.reduce(task) { head, end in
             head.range(of: end, options: .caseInsensitive).map { String(head[..<$0.lowerBound]) } ?? head
         }
         // the first step's app, whatever the rest names: "打开美团外卖，…整理成带截图的结果文件" names Files (文件)
         // later, and the run used to start on the Home Screen and Spotlight instead of the scheme (2026-11-17)
-        return named(in: firstStep)
+        return named(in: firstStep, opened: opened)
     }
 
-    private static func named(in task: String) -> String? {
+    /// Words that open an app: right after them a loose name is the app ("打开设置" is Settings, "设置一个" is not).
+    static let openWords = ["打开", "进入", "open ", "launch ", "go to "]
+
+    /// opened: a loose name counts too where an open word stands right before it.
+    private static func named(in task: String, opened: Bool = false) -> String? {
         var found: [(row: Int, name: String)] = []
         for (i, row) in table.enumerated() {
             let hit = row.first { name in
-                guard name.count >= 2, !loose.contains(name) else { return false }
+                guard name.count >= 2 else { return false }
+                if loose.contains(name) {
+                    guard opened, openWords.contains(where: { task.range(of: $0 + name, options: .caseInsensitive) != nil })
+                    else { return false }
+                }
                 if name.allSatisfy(\.isASCII) {
                     let pattern = "(?<![A-Za-z])" + NSRegularExpression.escapedPattern(for: name) + "(?![A-Za-z])"
                     return task.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
@@ -234,6 +242,12 @@ enum AppNames {
             alone = true
         }
         return alone
+    }
+
+    /// Two names of one app ("备忘录" and "Notes"), or the same name when the table knows neither.
+    static func same(_ a: String, _ b: String) -> Bool {
+        guard let i = rowIndex[norm(a)], let j = rowIndex[norm(b)] else { return norm(a) == norm(b) }
+        return i == j
     }
 
     /// The table's row for `name` (any of its names, localized ones included).

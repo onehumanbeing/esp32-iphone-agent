@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +41,8 @@ fun ExportRunData(vm: AppViewModel) {
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { vm.reloadRuns() }
-    val live = ai.manina.agent.service.TaskBus.run.value?.takeIf { it.status == "running" }?.id
+    val active by ai.manina.agent.service.TaskBus.run.collectAsState()
+    val live = active?.takeIf { it.status == "running" }?.id
     val runs = vm.runs.filter { !it.imported && it.id != live }
     Section(stringResource(R.string.rv_export_run_data)) {
         runs.forEachIndexed { i, run ->
@@ -66,7 +68,7 @@ fun ExportRunData(vm: AppViewModel) {
         } else ActionRow(stringResource(R.string.rv_prepare_export), first = true, busy = working, enabled = picked.isNotEmpty(), icon = Icons.Filled.FolderZip) {
             working = true
             error = null
-            val list = vm.runs.filter { it.id in picked }
+            val list = runs.filter { it.id in picked }
             scope.launch {
                 runCatching { vm.exportRuns(list) }.onSuccess { file = it }.onFailure { error = it.message ?: it.toString() }
                 working = false

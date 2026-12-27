@@ -33,6 +33,16 @@ import UIKit
         XCTAssertTrue(lines.contains { $0.contains("时钟") }, "\(lines)")
     }
 
+    /// The bar offers clock emoji for a time (liangdian: 两点 🕑 两点半 🕗 亮点 on our test iPhone X): Vision reads them
+    /// as symbols inside a word, which cut it; the Han around them are still candidates.
+    func testEmojiInTheCandidateBarCutTheWord() async {
+        let words = await UITreeOCR.lines(Self.screen([["两点半🕑亮点"]], points: 30), cells: true).map(\.text)
+        XCTAssertTrue(words.contains("两点半") && words.contains("亮点"), "\(words)")
+        XCTAssertFalse(words.contains { $0.contains(where: UITreeOCR.isSymbol) }, "\(words)")
+        XCTAssertTrue(UITreeOCR.isSymbol("◎") && UITreeOCR.isSymbol("①") && UITreeOCR.isSymbol("〇") && UITreeOCR.isSymbol("🕑"))
+        XCTAssertFalse(UITreeOCR.isSymbol("，") || UITreeOCR.isSymbol("a") || UITreeOCR.isSymbol("两") || UITreeOCR.isSymbol("3"))
+    }
+
     /// Small candidate-bar-sized words, read with the explicit languages the typer uses.
     func testSmallChineseWordsReadWithExplicitLanguages() async {
         let lines = await UITreeOCR.lines(Self.screen([["今天", "金天", "今", "进"]], points: 15)).map(\.text)

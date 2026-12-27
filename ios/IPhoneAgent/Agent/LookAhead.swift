@@ -137,8 +137,8 @@ extension AgentLoop {
     /// The actor's user prompt, without taking queued steering. Speculative and the real look must match.
     func actorUserPrompt() -> String {
         let hidden: Set<String> = ["t", "plan", "plan_zh", "think_s", "act_s", "shot", "thought", "thought_zh", "changed",
-                                   "replay", "jev", "planner", "landed", "opened", "typed", "again", "demo", "sure", "cached",
-                                   "timing", "repaired", "stale", "recorded", "still", "noframe"]
+                                   "replay", "jev", "planner", "landed", "opened", "typed", "again", "slide", "demo", "sure", "cached",
+                                   "timing", "repaired", "stale", "recorded", "still", "noframe", HeldDone.field]
         let history = steps.suffix(8).filter {
             $0["plan"] == nil && $0["action"]?.str != Self.steerAction && $0["action"]?.str != Self.checkpointAction
         }.map { s -> String in
@@ -156,10 +156,13 @@ extension AgentLoop {
         return "Goal: \(task)\(steeredSection)\(guide)\n\nPlan:\n\(plan.isEmpty ? "(none yet: write one)" : plan)\n\nRecent actions:\n"
             + (history.isEmpty ? "(none)" : history) + pinned + collected + (sound.isEmpty ? "" : "\n\n" + sound)
             // no frame after the last action (an iPad's held frames, or a stalled stream: confirmStill)
-            + (steps.last?["stale"] == .bool(true) || steps.last?["noframe"] == .bool(true) ? Self.staleNote : "")
+            // a black screen the user chose to go on over: not a stall, so no "prefer wait" (ProtectedScreen)
+            + (protectedAsked ? ProtectedScreen.note
+               : steps.last?["stale"] == .bool(true) || steps.last?["noframe"] == .bool(true) ? Self.staleNote : "")
             + (handedBack ? HandBack.note(saved: savedInRunFolder()) : "")
             + recordHint
             + StillRepeat.hint(steps)
+            + HeldDone.hint(steps)  // the held done's answer, in full (a history line is cut at 300)
             + "\n\n" + Self.replyFormat
     }
 
@@ -268,16 +271,23 @@ extension AgentLoop {
             if !(error is CancellationError) { DebugLog.write("speculative look dropped: \(error.localizedDescription)") }
             return nil
         }
-        let pointer = pointerAt
-        if let frame, let nowFrame = screen?.frame,
-           await Vision.off({ Vision.changed(frame, nowFrame, ignore: [pointer]) }) {
-            specCancelled = true
-            trace?.write(kind: "llm_cancelled", ["reason": .str("screen moved")])
-            return nil
-        }
         var acts: [JObject]
         do { acts = try Actions.parseActions(text) } catch { return nil }
         guard !acts.isEmpty else { return nil }
+        let pointer = pointerAt
+        if let frame, let nowFrame = screen?.frame,
+           await Vision.off({ Vision.changed(frame, nowFrame, ignore: [pointer]) }) {
+            // A done sends nothing, so a screen that moved after the look cannot make it miss. Dropped, it was asked
+            // again and came back done every time on the test phone: the
+            // run sat at its end and a person who saw the goal done stopped it first. Taken now (Actions.onlyDone).
+            guard Actions.onlyDone(acts) else {
+                specCancelled = true
+                trace?.write(kind: "llm_cancelled", ["reason": .str("screen moved")])
+                return nil
+            }
+            DebugLog.write("speculative look: its done is taken though the screen moved after it (a done sends nothing)")
+            trace?.write(kind: "spec_done_kept", ["reason": .str("screen moved")])
+        }
         // a tap whose only change was beside its target can be the pointer's hover highlight, the press not taken:
         // a run ended "done" reading the screen from before it (Calculator's "=", 2026-12-07, harness on the test
         // phone). The look after the full settle and the tap's landing check decides instead; only this case waits.

@@ -49,11 +49,14 @@ struct RecordingPanel: View {
             } else if let error = recorder.error {
                 Label { Text(verbatim: error) } icon: { Image(systemName: "exclamationmark.triangle") }
                     .foregroundStyle(.secondary)
+                // borderless: the chat's list has a tap gesture of its own, and a plain row button lost its tap to it
                 if recorder.canRetry {
                     Button(recorder.hasDraft ? "Review Draft" : "Create Draft Again") { Task { await recorder.retry() } }
+                        .buttonStyle(.borderless)
                     Button("Discard Recording", role: .destructive) { Task { await recorder.cancel() } }
+                        .buttonStyle(.borderless)
                 } else {
-                    Button("OK") { recorder.error = nil }
+                    Button("OK") { recorder.error = nil }.buttonStyle(.borderless)
                 }
             }
         } header: {

@@ -5,7 +5,7 @@ package ai.manina.agent.act
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-private val OPS = setOf("TAP", "TYPE", "SWIPE_UP", "SWIPE_DOWN", "SWIPE_LEFT", "SWIPE_RIGHT", "HOME", "BACK", "WAIT", "DONE", "OPEN")
+private val OPS = setOf("TAP", "TYPE", "KEY", "SWIPE_UP", "SWIPE_DOWN", "SWIPE_LEFT", "SWIPE_RIGHT", "HOME", "BACK", "WAIT", "DONE", "OPEN")
 
 /** One /act answer. Pixels are those of the image that was sent. */
 data class ActResult(
@@ -21,9 +21,14 @@ data class ActResult(
     val freeCreditMicroUsd: Double? = null,
     /** DONE: what the run found for the person; REMEMBER / LEARN (own model only): the line to keep. */
     val answer: String = "",
+    val argument: String = "",
+    val drag: Drag? = null,
 ) {
     val text: String get() = stepText ?: ""
 }
+
+internal fun extendedGesture(j: JSONObject) =
+    listOf("hold", "path", "points", "count", "x1", "y1", "x2", "y2", "to_box", "duration").any { !j.isNull(it) }
 
 class InvalidAnswer : Exception("invalid_answer")
 
@@ -39,9 +44,15 @@ fun readAct(body: String): ActResult {
     val opProb = j.optDouble("op_prob", Double.NaN)
     val step = j.optString("step")
     if (op !in OPS || opProb.isNaN() || opProb < 0 || opProb > 1 || (step.isEmpty() && op != "DONE")) throw InvalidAnswer()
+    if (op == "TYPE" && j.has("text") && j.opt("text") !is String ||
+        op == "OPEN" && j.has("app") && j.opt("app") !is String) throw InvalidAnswer()
+    if ((op == "TAP" || op.startsWith("SWIPE_")) && extendedGesture(j)) throw InvalidAnswer()
     val box = j.optJSONArray("box")?.let { a -> (0 until a.length()).map { a.getDouble(it) } }
     if (box != null && box.size != 4) throw InvalidAnswer()
-    val point = j.optJSONObject("point")?.let { it.getDouble("x") to it.getDouble("y") }
+    val point = j.optJSONObject("point")?.let {
+        if (extendedGesture(it)) throw InvalidAnswer()
+        it.getDouble("x") to it.getDouble("y")
+    }
     val r = ActResult(
         op = op, opProb = opProb, step = step,
         stepText = if (j.isNull("step_text")) null else j.optString("step_text"),
@@ -51,6 +62,8 @@ fun readAct(body: String): ActResult {
         balanceMicroUsd = j.optDoubleOrNull("balanceMicroUsd"),
         freeCreditMicroUsd = j.optDoubleOrNull("freeCreditMicroUsd"),
         answer = j.optString("answer"),
+        argument = (j.opt(when (op) { "TYPE" -> "text"; "KEY" -> "key"; else -> "app" }) as? String).orEmpty()
+            .ifEmpty { if (op == "KEY") j.optString("combo") else "" },
     )
     if (!r.presentProb.probOk() || !r.confidence.probOk() || !j.optDoubleOrNull("step_prob").probOk()) throw InvalidAnswer()
     return r
@@ -74,7 +87,9 @@ fun decide(r: ActResult, threshold: Double): Decision = when {
     r.step == "other" -> Decision("handback", reason = "lost")
     r.op == "TYPE" -> Decision("type")
     r.op == "OPEN" -> Decision("open")
+    r.op == "KEY" -> Decision("key")
     r.opProb < threshold -> Decision("handback", reason = "unsure")
+    r.op == "DRAG_V1" && r.drag != null -> Decision("drag")
     r.op == "HOME" -> Decision("handback", reason = "home")
     r.op == "WAIT" -> Decision("handback", reason = "wait")
     r.op == "BACK" -> Decision("back")
@@ -91,6 +106,7 @@ data class Action(
     val direction: String = "",
     val text: String = "",
     val app: String = "",
+    val drag: Drag? = null,
 )
 
 fun tapAction(x: Double, y: Double, width: Double, height: Double): Action {
@@ -104,19 +120,46 @@ private fun jsonString(s: String): String = JSONObject.quote(s)
 fun historyLine(a: Action, changed: Boolean?): String {
     val parts = mutableListOf("\"action\": \"${a.action}\"")
     if (a.x != null && a.y != null) parts += listOf("\"x\": ${a.x}", "\"y\": ${a.y}")
+    a.drag?.let { parts += "\"points\": [[${it.x1},${it.y1}],[${it.x2},${it.y2}]]" }
     if (a.direction.isNotEmpty()) parts += "\"direction\": \"${a.direction}\""
     if (a.action == "type") parts += "\"text\": " + jsonString(a.text)
+    if (a.action == "key") parts += "\"key\": " + jsonString(a.text)
     if (a.action == "open") parts += "\"app\": " + jsonString(a.app)
     val outcome = when (changed) {
         null -> "unknown"
         true -> "screen changed"
-        false -> "screen did NOT change"
+        false -> "screen did NOT change" + (KEY_MISSED[a.action] ?: "")
     }
     return "{" + parts.joinToString(", ") + "} -> " + outcome
 }
 
+/**
+ * Back and Home are keys from the board, and some screens never see them (an app keeps Escape for itself, a vendor skin
+ * maps no Home key). The buttons on the screen still work: the model is pointed at them.
+ */
+private val KEY_MISSED = mapOf(
+    "back" to " (the Back key did nothing here: tap the app's own back arrow, or the Back button of the navigation bar at the bottom if the phone shows one)",
+    "home" to " (the Home key did nothing here: tap the Home button of the navigation bar at the bottom if the phone shows one)",
+)
+
 /** What the model gets: the last five lines, oldest first, or "" before the first action. */
-fun historyText(lines: List<String>): String = lines.takeLast(5).joinToString("\n")
+fun historyText(lines: List<String>): String {
+    val rows = lines.map { it.replace(Regex("""[\r\n\u2028\u2029]+"""), " ").trim() }
+    val recent = rows.indexOfLast { DEVICE_ROW.containsMatchIn(it) }
+    val held = rows.indexOfLast { it.startsWith("{\"action\": \"blocked\"") }
+    val chosen = mutableSetOf<Int>()
+    var left = 4000
+    for (i in sequenceOf(recent, held) + rows.indices.reversed().asSequence()) {
+        if (i < 0 || i in chosen || rows[i].isEmpty()) continue
+        if (rows[i].length > left) continue
+        chosen += i
+        left -= rows[i].length + 1
+        if (chosen.size == 5) break
+    }
+    return chosen.sorted().joinToString("\n") { rows[it] }
+}
+
+private val DEVICE_ROW = Regex("""^\{"action": "(tap|swipe|path|home|back|open|type|clock|submit)"[},]""")
 
 private val NUMBERED = Regex("""^\d+[.)、]\s*""")
 

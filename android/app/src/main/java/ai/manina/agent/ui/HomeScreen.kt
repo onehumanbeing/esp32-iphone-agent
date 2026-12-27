@@ -100,7 +100,7 @@ class HomeActions(
 /** The first thing missing before a run, and what fixes it. */
 data class Blocker(val text: Int, val fix: () -> Unit)
 
-fun blocker(vm: AppViewModel): Blocker? = when {
+fun blocker(vm: AppViewModel, guide: Boolean = false): Blocker? = when {
     vm.demo -> null // nothing is needed for the scripted run
     !vm.disclosureAccepted -> Blocker(R.string.blocker_disclosure) { vm.push(Route.Setup(SetupPage.Welcome, true)) }
     // Your own model (Settings › Model) needs no Manina sign-in, nor Manina AI Free on an enrolled install.
@@ -108,7 +108,9 @@ fun blocker(vm: AppViewModel): Blocker? = when {
         if (ai.manina.agent.BuildConfig.ACCOUNTS) Blocker(R.string.blocker_sign_in) { vm.push(Route.Setup(SetupPage.Account, true)) }
         else Blocker(R.string.blocker_model) { vm.push(Route.Settings(SettingsPage.Model)) }
     needsAiConsent(vm) -> Blocker(R.string.blocker_ai_consent) { vm.push(Route.Settings(SettingsPage.Model)) }
+    guide -> null
     vm.boardAddress == null -> Blocker(R.string.blocker_board) { vm.push(Route.Setup(SetupPage.Board, true)) }
+    !vm.hidPresent -> Blocker(R.string.input_missing) { vm.push(Route.Setup(SetupPage.Board, true)) }
     vm.needsCalibration -> Blocker(R.string.blocker_calibrate) { vm.push(Route.Calibrate) }
     else -> null
 }
@@ -144,6 +146,8 @@ fun HomeScreen(vm: AppViewModel, run: RunState?, instruction: Instruction, instr
             Hero(vm, run, block, editing, instruction, name)
             DemoBanner(vm)
             if (vm.miuiPopupsOff && vm.boardAddress != null && !running) MiuiPopupsHint()
+            if (vm.popupsAsk && vm.boardAddress != null && !running && !vm.miuiAsked) MiuiPopupsAsk(vm)
+            else if (vm.boardAddress != null && !running && !vm.keyboardTipShown) KeyboardTip(vm)
             vm.notice?.let { Notice(it, vm.noticeOk) }
             if (rec.busy || rec.error != null) {
                 val app = vm.getApplication<ai.manina.agent.App>()
@@ -168,11 +172,11 @@ fun HomeScreen(vm: AppViewModel, run: RunState?, instruction: Instruction, instr
                 }
                 else -> {
                     val ready = vm.goal.isNotBlank() && block == null && !rec.busy
-                    val guideOnly = vm.boardAddress == null && vm.credentials != null && vm.disclosureAccepted
+                    val guideOnly = blocker(vm, guide = true) == null && !rec.busy
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         BigButton(stringResource(R.string.start), Icons.Filled.PlayArrow, { a.start(vm.goal.trim(), "", false) },
                             enabled = ready, modifier = Modifier.weight(1f))
-                        if (vm.boardAddress == null && !vm.demo) TintedButton(stringResource(R.string.without_board), Icons.Filled.PanTool,
+                        if ((vm.boardAddress == null || !vm.hidPresent) && !vm.demo) TintedButton(stringResource(R.string.without_board), Icons.Filled.PanTool,
                             { a.start(vm.goal.trim(), "", true) }, enabled = guideOnly && vm.goal.isNotBlank(), modifier = Modifier.weight(1f))
                     }
                     if (block != null) Row(
@@ -194,6 +198,15 @@ fun HomeScreen(vm: AppViewModel, run: RunState?, instruction: Instruction, instr
     }, onCancel = { naming = false })
 }
 
+/** "0:42": how long the model hasn't answered, counted on each second. */
+@Composable
+private fun waitedFor(since: Long): String {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(since) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    val s = ((now - since) / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Hero(vm: AppViewModel, run: RunState?, block: Blocker?, editing: Boolean, instruction: Instruction, name: String) {
@@ -213,7 +226,7 @@ private fun Hero(vm: AppViewModel, run: RunState?, block: Blocker?, editing: Boo
         running && run!!.paused -> R.string.greet_paused
         running -> R.string.greet_working
         run != null && outcome(run.status) == Outcome.Done -> R.string.greet_done
-        run != null && outcome(run.status) == Outcome.Failed -> R.string.greet_failed
+        run != null && outcome(run.status) == Outcome.Failed -> if (run.steps.none { it.n > 0 }) R.string.greet_failed_no_steps else R.string.greet_failed
         vm.demo -> R.string.demo_greet
         vm.boardAddress == null && vm.credentials != null -> R.string.greet_no_board
         block != null -> R.string.greet_setup
@@ -223,7 +236,8 @@ private fun Hero(vm: AppViewModel, run: RunState?, block: Blocker?, editing: Boo
         verticalArrangement = Arrangement.spacedBy(Space.m)) {
         UpdateBanners(vm, busy = running)
         AgentFace(mood, Modifier.size(width = 128.dp, height = 143.dp))
-        Text(if (greeting != null) stringResource(greeting) else stringResource(R.string.greet_hello_named, name), style = Type.subheadline, color = p.muted, textAlign = TextAlign.Center,
+        val since = run?.waitingSince?.takeIf { running && it > 0 && run.help.isEmpty() && !run.paused }
+        Text(if (since != null) stringResource(R.string.greet_waiting_model, waitedFor(since)) else if (greeting != null) stringResource(greeting) else stringResource(R.string.greet_hello_named, name), style = Type.subheadline, color = p.muted, textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = Space.xl))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.padding(horizontal = Space.l)) {
@@ -257,11 +271,34 @@ fun Notice(text: String, ok: Boolean = false) = Row(Modifier.fillMaxWidth().padd
 @Composable
 private fun MiuiPopupsHint() {
     val context = LocalContext.current
-    Row(Modifier.fillMaxWidth().clickable { ai.manina.agent.run.Miui.openPermissions(context) }
+    Row(Modifier.fillMaxWidth().clickable { ai.manina.agent.run.BackgroundStart.openPermissions(context) }
         .padding(horizontal = Space.xl, vertical = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
         Icon(Icons.Filled.ErrorOutline, null, tint = p.warning, modifier = Modifier.size(17.dp).padding(top = 1.dp))
         Text(stringResource(R.string.miui_popups_off), style = Type.footnote, color = p.accent)
     }
+}
+
+/**
+ * Once after pairing, on a skin that can block opens from the background (Xiaomi while it is off; ColorOS, vivo):
+ * ask for the permission up front rather than learning mid-run that opens are blocked.
+ */
+@Composable
+private fun MiuiPopupsAsk(vm: AppViewModel) {
+    val context = LocalContext.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { vm.markMiuiAsked() }, containerColor = p.surface, titleContentColor = p.ink, textContentColor = p.muted,
+        title = { Text(stringResource(R.string.miui_popups_ask_title), style = Type.headline) },
+        text = {
+            val xiaomi = ai.manina.agent.run.BackgroundStart.skin() == ai.manina.agent.run.BackgroundStart.Skin.MIUI
+            Text(stringResource(if (xiaomi) R.string.miui_popups_ask else R.string.popups_ask), style = Type.subheadline)
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton({ vm.markMiuiAsked(); ai.manina.agent.run.BackgroundStart.openPermissions(context) }) {
+                Text(stringResource(R.string.miui_popups_ask_open), style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = p.accent)
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton({ vm.markMiuiAsked() }) { Text(stringResource(R.string.miui_popups_ask_later), style = Type.body, color = p.accent) } },
+    )
 }
 
 @Composable
@@ -276,7 +313,7 @@ private fun LiveSection(vm: AppViewModel, run: RunState, running: Boolean, instr
             delete = if (running) null else ({ TaskBus.run.value = null; vm.deleteRun(run.id) }),
         )
     }) {
-        Row(Modifier.fillMaxWidth().clickable(enabled = !running) { vm.push(Route.Review(run.id)) }.padding(Space.m),
+        Row(Modifier.fillMaxWidth().clickable { vm.push(Route.Review(run.id)) }.padding(Space.m), // during the run too: its steps so far
             horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             Thumb(frame, Modifier.size(width = 64.dp, height = 138.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -435,4 +472,26 @@ private fun RunOptions(report: () -> Unit, delete: (() -> Unit)?) {
             if (delete != null) MenuItem(stringResource(R.string.delete_run), Icons.Filled.Delete, destructive = true) { open = false; delete() }
         }
     }
+}
+
+/**
+ * Once, on Home after pairing, while the Manina keyboard is off in Android: the board types with the phone's own
+ * keyboard, and the Manina keyboard is offered for exact text in any language. Never asked in a run.
+ */
+@Composable
+private fun KeyboardTip(vm: AppViewModel) {
+    val context = LocalContext.current
+    val on = androidx.compose.runtime.remember { ai.manina.agent.keyboard.ManinaKeyboard(context).installed() }
+    if (on) { androidx.compose.runtime.LaunchedEffect(Unit) { vm.markKeyboardTip() }; return }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { vm.markKeyboardTip() }, containerColor = p.surface, titleContentColor = p.ink, textContentColor = p.muted,
+        title = { Text(stringResource(R.string.kb_tip_title), style = Type.headline) },
+        text = { Text(stringResource(R.string.kb_tip), style = Type.subheadline) },
+        confirmButton = {
+            androidx.compose.material3.TextButton({ vm.markKeyboardTip(); vm.push(Route.Settings(SettingsPage.Keyboard)) }) {
+                Text(stringResource(R.string.kb_tip_open), style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = p.accent)
+            }
+        },
+        dismissButton = { androidx.compose.material3.TextButton({ vm.markKeyboardTip() }) { Text(stringResource(R.string.miui_popups_ask_later), style = Type.body, color = p.accent) } },
+    )
 }

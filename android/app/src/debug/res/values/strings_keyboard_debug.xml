@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds: a name of its own in Android's keyboard list, so a phone with both builds' keyboards on has two rows a typing step can tell apart. -->
+<resources>
+    <string name="kb_name">Manina keyboard (debug build)</string>
+</resources>

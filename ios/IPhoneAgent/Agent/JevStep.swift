@@ -45,8 +45,10 @@ struct JevAnswer: Decodable, Equatable {
             return String(localized: "Jev isn't available in your region, so your model takes every step of this run.")
         case "key_invalid" where !JevConfig.ownActive:  // our gateway: the Manina AI key (store builds)
             return String(localized: "Manina AI refused your key, so your model takes every step of this run.")
-        case "key_balance", "key_limit":
+        case "key_balance":
             return String(localized: "Your Manina AI key is out of credit, so your model takes every step of this run.")
+        case "key_limit":
+            return String(localized: "Your Manina AI key reached its spending limit, so your model takes every step of this run.")
         case "key_invalid":
             return String(localized: "TypeSafe refused your Jev key. Check it in Settings; your model takes every step of this run.")
         case "no_credit":

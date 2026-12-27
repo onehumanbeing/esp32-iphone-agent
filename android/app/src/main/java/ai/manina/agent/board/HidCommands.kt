@@ -37,6 +37,8 @@ object HidCommands {
 
     /** Paste what the app put on the clipboard (non-ASCII text: Chinese, emoji). Firmware keys: `ctrl`, single chars. */
     val PASTE = key("ctrl+v")
+    /** Select all in the focused field, so the next text replaces what is there. */
+    val SELECT_ALL = key("ctrl+a")
 
     /**
      * Back: Escape (Android's Generic.kcm turns it into BACK; measured on the Mi Note). Options tried in order until
@@ -45,11 +47,13 @@ object HidCommands {
     val BACK: List<String> = listOf(key("esc"))
 
     /**
-     * Home: Meta+Enter (measured on the Mi Note, Android 6, BLE HID). The consumer `homescreen` key is refused over
-     * Bluetooth HID by the firmware, so it isn't sent. Tried in order until one answers ok; after that the app starts
-     * the launcher itself.
+     * Home: Alt+Escape. Android's Generic.kcm falls back to HOME for Escape with Alt (or Meta) held; checked on our
+     * test phone (Android 13). Never the Meta (Windows/Command) key: newer Android versions and vendor skins give it
+     * system actions of their own (the assistant, all apps, the keyboard shortcut help). The consumer `homescreen`
+     * key is refused over Bluetooth HID by the firmware, so it isn't sent. Tried in order until one answers ok;
+     * after that the app starts the launcher itself.
      */
-    val HOME: List<String> = listOf(key("cmd+enter"))
+    val HOME: List<String> = listOf(key("alt+esc"))
 
     /** ASCII the board's US keyboard can type (printable 0x20..0x7e). Anything else goes through the clipboard. */
     fun isTypable(text: String) = text.isNotEmpty() && text.all { it in ' '..'~' }
@@ -62,4 +66,11 @@ object HidCommands {
 
     /** `err typed N of M: budget|asleep` (firmware 0.2.6+): how many bytes went out before it stopped. */
     fun typedCount(reply: String): Int? = Regex("""typed (\d+) of \d+""").find(reply)?.groupValues?.get(1)?.toIntOrNull()
+
+    /** A partial receipt authorizes only the remaining suffix of this exact chunk. */
+    fun partial(reply: String, length: Int): Int? {
+        val match = Regex("""err typed (\d+) of (\d+): budget""").matchEntire(reply) ?: return null
+        if (match.groupValues[2].toIntOrNull() != length) return null
+        return match.groupValues[1].toIntOrNull()?.takeIf { it in 1..length }
+    }
 }

@@ -120,6 +120,7 @@ class GuardsTest {
         val s = RunLoop(brain, StillPhone(), "x", steps = "x", control = c).run()
         assertEquals("needs", s.status)
         assertEquals(listOf(NoProgress.REASON), asked)
+        assertTrue(brain.histories.any { "changed nothing" in it }) // the model was told once before the person
     }
 
     @Test fun appRateLimitOnScreenStops() = runTest {

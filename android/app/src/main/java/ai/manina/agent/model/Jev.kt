@@ -226,6 +226,10 @@ class TypeSafeJev(baseUrl: String = DEFAULT_BASE_URL, private val apiKey: String
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Authorization", "Bearer $apiKey")
             conn.setRequestProperty("TypeSafe-Danger-Zone-Images", "true") // the body carries a screenshot
+            kotlin.coroutines.coroutineContext[ai.manina.agent.run.RequestGuard]?.phone?.checkReady()
+            val requestId = ai.manina.agent.run.ModelCalls.newId()
+            conn.setRequestProperty("X-Request-ID", requestId)
+            ai.manina.agent.run.ModelCalls.note(ai.manina.agent.run.ModelCalls.route(conn.url), requestId)
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             code to ((if (code >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty())

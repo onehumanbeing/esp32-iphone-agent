@@ -26,6 +26,15 @@ struct Checkpoints {
         + "result file is written, yet the run went on with another gesture): compare the result with the goal. If "
         + "nothing is missing, say done with the answer; else say in THINK what is still missing and get only that.\n\n"
 
+    static let sketchNote = "The PLAN below was agreed with the user in a chat, before anyone saw the phone's screen. "
+        + "Check it against the screen now: keep the steps that fit, and write the PLAN again where the app works "
+        + "differently (a tab already open, a detail that is only on another page). The goal is what counts, not the "
+        + "sketch. Then give the next action.\n\n"
+    static let giveUpNote = "The actor wanted to stop here without reaching the goal (the stronger model looks before "
+        + "a run gives up). Look at the screen and the recent actions: if there is another way to reach the goal "
+        + "(another tab or page, opening an item to read what the list does not show, scrolling, search), write the "
+        + "new PLAN and give the next action. Say fail only when the goal cannot be reached on this phone.\n\n"
+
     /// Once per run: a gesture after the progress count was reached and the result written (2026-11-22: runs that
     /// had all their rows and README kept tapping until the step limit instead of saying done).
     static func reached(_ steps: [JObject], count: (done: Int, total: Int?)?, wrote: Bool) -> Bool {
@@ -104,7 +113,8 @@ extension AgentLoop {
             if reason == "reached" { checkpoints.reachedAsked = true }
             DebugLog.write("checkpoint (\(reason)): asking \(planner.model)")
             do {
-                let asked = reason == "review" ? Checkpoints.reviewNote + prompt
+                let asked = reason == "first round" && sketched ? Checkpoints.sketchNote + prompt
+                    : reason == "review" ? Checkpoints.reviewNote + prompt
                     : reason == "revisit" ? Checkpoints.revisitNote + prompt
                     : reason == "reached" ? Checkpoints.reachedNote + prompt : prompt
                 let reply = try await ask("actor", planner, actorPrompt, asked, temperature: temperature)
@@ -120,6 +130,21 @@ extension AgentLoop {
     /// The actor said done (and the planner hasn't answered this round): the planner looks at the same screen.
     /// Its reply stands, whether it confirms done (often with a fuller answer) or goes on. nil = keep the actor's.
     func confirmDone(_ acts: [JObject], _ prompt: String) async throws -> (String, Double, Data?)? {
+        // The actor giving up goes to the planner first, once a run: it makes a new plan and goes on, or agrees
+        // (2026-12-07: a run stopped where a new plan would have finished it). A run that works never pays for this.
+        if let planner = checkpointModel, !gaveUpAsked, acts.contains(where: { $0["action"]?.str == "fail" }) {
+            gaveUpAsked = true
+            checkpoints.used(at: steps.count)
+            DebugLog.write("checkpoint (giving up): asking \(planner.model)")
+            do {
+                let reply = try await ask("actor", planner, actorPrompt, Checkpoints.giveUpNote + prompt)
+                checkpoints.answered = true
+                return reply
+            } catch let e where !(e is CancellationError) && !Task.isCancelled {
+                DebugLog.write("checkpoint: \(planner.model) failed (\(e.localizedDescription)); the actor's fail stands")
+                return nil
+            }
+        }
         guard Checkpoints.doneCheck, let planner = checkpointModel, acts.contains(where: { $0["action"]?.str == "done" }) else { return nil }
         if Self.doneIsShown(notebook.count, wrote: resultWritten) {
             // 2026-11-18: progress 3/3, README written, and the check still took 19 s to say done

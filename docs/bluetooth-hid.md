@@ -41,7 +41,9 @@ reports. It can be flashed directly, because the stock Android flow has no AirPl
 - `move` and `home` drive the mouse; `press`, `release` and `click` after them click at the cursor. This is for old
   kernels (Android 6 on a Mi Note, kernel 3.10), which see the pen as a touchpad. There the mapping is linear
   (about 1.9 px per unit on a 1080x1920 Mi Note after `home`), so the app calibrates it once.
-- Back is `key esc`, Home is `key cmd+enter`. `homescreen` is refused over Bluetooth HID.
+- Back is `key esc`, Home is `key alt+esc` (Generic.kcm falls back to HOME). Never Meta: newer Android versions and
+  vendor skins give it system actions of their own (assistant, all apps, shortcut help). `homescreen` is refused
+  over Bluetooth HID.
 - The multitouch touch-screen descriptor is not used: kernels without `hid-multitouch` bind no driver to it at all,
   keyboard included. The mouse report is created second because Android 6 subscribed only the first three input
   reports.

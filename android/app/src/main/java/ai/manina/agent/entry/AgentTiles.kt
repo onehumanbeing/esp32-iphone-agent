@@ -12,14 +12,13 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.annotation.RequiresApi
+import androidx.core.service.quicksettings.PendingIntentActivityWrapper
+import androidx.core.service.quicksettings.TileServiceCompat
 
 @RequiresApi(24)
 private fun TileService.openApp(intent: Intent) {
-    if (Build.VERSION.SDK_INT >= 34) {
-        startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-    } else {
-        @Suppress("DEPRECATION") startActivityAndCollapse(intent)
-    }
+    val action = PendingIntentActivityWrapper(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT, false)
+    TileServiceCompat.startActivityAndCollapse(this, action)
 }
 
 /** Opens the app with the quick task sheet (iOS QuickTaskControl). */

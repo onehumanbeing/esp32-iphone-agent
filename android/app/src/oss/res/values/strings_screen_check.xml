@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_title">Screen check</string>
+    <string name="sc_service_name">Manina screen check</string>
+    <string name="sc_service_summary">Lets a Manina task check which app is open and what a text field holds. It never taps or types.</string>
+    <string name="sc_service_description">While a Manina task runs, this service tells the app which app is in front, which text field has focus, what it holds and whether it is a password field, so the task can check that an app opened and that its text arrived. It performs no taps, gestures or typing (the board does those), it doesn\'t read anything outside a running task\'s checks, and it keeps and sends nothing. On Android 11 and newer it also switches to the Manina keyboard for a typing step and back to yours. You can turn it off here at any time.</string>
+    <string name="sc_about">Optional. With the screen check on, a task asks Android which app opened and what a text field holds, instead of reading it off the screen picture, and switches to the Manina keyboard without the keyboard list. It never taps or types, and keeps and sends nothing.</string>
+    <string name="sc_turn_on">Turn on in Android settings</string>
+    <string name="sc_manage">Android accessibility settings</string>
+    <string name="sc_disclosure_title">Turn on the screen check?</string>
+    <string name="sc_disclosure">Manina screen check uses Android\'s accessibility service. While a task runs it reads which app is in front, the text field that has focus and what it holds, and whether a keyboard is up, to check that the task\'s steps worked. It doesn\'t tap, type or change anything, doesn\'t read password fields\' contents, and nothing it reads is stored or sent anywhere. Android will warn that the service can see the screen. You can turn it off at any time.</string>
+    <string name="sc_agree">Agree and open settings</string>
+</resources>

@@ -36,6 +36,9 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import ai.manina.agent.board.BoardError
+import ai.manina.agent.board.HidCommands
+import ai.manina.agent.board.Pairing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,6 +74,8 @@ class TaskService : Service() {
         private const val CHANNEL_GUIDE = RunNotices.CHANNEL_GUIDE
         private const val ID_RUNNING = 1
         private const val ID_JEV = 5 // 2 finished, 3 health (RunNotices), 4 recording ready
+        private const val ID_RESHARE = 7
+        const val ACTION_RESHARE = "ai.manina.agent.RESHARE"
         const val EXTRA_GOAL = "goal"
         const val EXTRA_NO_BOARD = "no_board"
         const val EXTRA_STEPS = "steps"
@@ -93,6 +98,13 @@ class TaskService : Service() {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
         }
 
+        /** The person shared the screen again after it stopped mid-task: the run goes on with this consent. */
+        fun reshare(context: Context, resultCode: Int, data: Intent) {
+            val i = Intent(context, TaskService::class.java).setAction(ACTION_RESHARE)
+                .putExtra(EXTRA_RESULT_CODE, resultCode).putExtra(EXTRA_RESULT_DATA, data)
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
+        }
+
         fun stop(context: Context) {
             context.startService(Intent(context, TaskService::class.java).setAction(ACTION_STOP))
         }
@@ -111,7 +123,27 @@ class TaskService : Service() {
     /** Why the run was cancelled from outside the loop: board, capture (else the person's Stop). */
     @Volatile private var cause = ""
     private var loop: RunLoop? = null
+    @Volatile private var capture: ScreenCapture? = null
+    /** Unattended: how long a stopped share may wait for the person before the run ends blind. */
+    private var shareTimeout: Job? = null
     private var health: HealthWatch? = null
+
+    /** Steps in the last run.json written; -1 before the run's first save. */
+    private var savedSteps = -1
+
+    /**
+     * A step or the end, as the loop sees it. run.json follows each new step and the end before the UI hears of it,
+     * so Runs and a reopened run show the steps so far (and a run killed mid-way keeps them); finished() adds the result.
+     */
+    private fun publish(s: RunState) {
+        if (s.steps.size != savedSteps || s.status != "running") {
+            savedSteps = s.steps.size
+            (application as App).runs.save(s, startedAt, noBoard, intentId, previous)
+            (application as App).trial.progress(s.steps.size) // the step count a lease left mid-run is given back with
+        }
+        TaskBus.run.value = s
+        ai.manina.agent.entry.AgentWidget.update(this)
+    }
 
     /** Pause holds the run before its next step; the notification and the run card both toggle it. */
     fun setPaused(p: Boolean) {
@@ -133,18 +165,17 @@ class TaskService : Service() {
         }
         override fun steering(): List<String> = generateSequence { TaskBus.steer.tryReceive().getOrNull() }.toList()
         override suspend fun recover(e: Exception): Boolean {
-            if (noBoard || e !is ai.manina.agent.board.BoardError) return false
+            if (noBoard || e !is ai.manina.agent.board.BoardError || e.unavailable || e.uncertain) return false
             val app = application as App
-            val device = app.store.get("board")?.let { BoardPicker.device(this@TaskService, it) } ?: return false
-            Log.i(TAG, "board lost mid-run (${e.message}); reconnecting")
+            val screen = capture ?: return false
             notifyRunning(getString(R.string.recover_title))
-            // No cap: the person sees why it waits and can Stop; a board back in range resumes the run.
-            while (true) {
-                try { app.board.connect(device); break } catch (x: ai.manina.agent.board.BoardError) { kotlinx.coroutines.delay(3000) }
+            val back = recovery.reconnect {
+                activeBoard = null
+                activeBoard = connectBoard(app, app.board, screen)
+                screen.refresh()
             }
-            Log.i(TAG, "board back; the run goes on")
-            notifyRunning(getString(R.string.notif_running))
-            return true
+            if (back) notifyRunning(getString(R.string.notif_running))
+            return back
         }
 
         override suspend fun help(reason: String, takingOver: Boolean): String {
@@ -176,6 +207,7 @@ class TaskService : Service() {
             ACTION_NEXT -> { TaskBus.next.trySend(Unit); return START_NOT_STICKY }
             ACTION_PAUSE -> { setPaused(!TaskBus.paused.value); return START_NOT_STICKY }
             ACTION_ANSWER -> { TaskBus.answer.trySend(intent.getStringExtra(EXTRA_ANSWER) ?: "resume"); return START_NOT_STICKY }
+            ACTION_RESHARE -> { reshare(intent); return START_NOT_STICKY }
         }
         val g = intent?.getStringExtra(EXTRA_GOAL)
         @Suppress("DEPRECATION")
@@ -188,6 +220,7 @@ class TaskService : Service() {
         intentId = intent.getStringExtra(EXTRA_INTENT)
         previous = intent.getStringExtra(EXTRA_PREVIOUS)
         startedAt = System.currentTimeMillis()
+        savedSteps = -1
         channels()
         val n = notification(getString(R.string.notif_running), goal)
         if (Build.VERSION.SDK_INT >= 29) {
@@ -205,14 +238,19 @@ class TaskService : Service() {
         val projection = (getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).getMediaProjection(code, data)
         val capture = projection?.let { ScreenCapture(this, it) }
         val board = app.board
+        recovery = ai.manina.agent.run.Recovery()
         var phone: Phone? = null
-        val ocr = capture?.let { c -> runCatching { ai.manina.agent.ocr.MlKitOcr { c.freshFrame(0) } }.onFailure { Log.w(TAG, "no OCR", it) }.getOrNull() }
+        val ocr = capture?.let { c ->
+            runCatching { ai.manina.agent.ocr.MlKitOcr { c.original(it) } }.getOrNull()
+        }
         var final: RunState? = null
         var video: kotlinx.coroutines.Job? = null
         TaskBus.shots.clear()
         try {
             if (capture == null) throw IllegalStateException("screen capture wasn't allowed")
-            capture.onStop = { cause = "capture"; job?.cancel() }
+            this.capture = capture
+            capture.allowReshare = true
+            capture.onStop = ::shareStopped
             capture.start()
             phone = if (noBoard) guidePhone(capture) else boardPhone(app, board, capture)
             val nm = getSystemService(NotificationManager::class.java)
@@ -225,7 +263,7 @@ class TaskService : Service() {
             val intent = intentId?.let { id -> app.intents.list().firstOrNull { it.id == id } }
             val cached = AfterRun.cachedPlan(app, AfterRun.owner(intent, goal), steps)
             val lookers = ai.manina.agent.model.lookers(app) // RECORD runs: own model only
-            val loop = RunLoop(ai.manina.agent.model.brainFor(app, ::jevNotice), phone, goal, steps, update = { TaskBus.run.value = it; ai.manina.agent.entry.AgentWidget.update(this) }, trace = { n, s ->
+            val loop = RunLoop(ai.manina.agent.model.brainFor(app, ::jevNotice), phone, goal, steps, update = ::publish, trace = { n, s ->
                 TaskBus.shots[n] = s.jpeg
                 app.runs.frame(runId, n, s.jpeg)
                 tracer.frame(n, s.jpeg)
@@ -235,7 +273,8 @@ class TaskService : Service() {
                 cachedPlan = cached, recorded = AfterRun.replaySteps(app, intent),
                 until = intent?.until, maxLoops = intent?.maxLoops ?: ai.manina.agent.run.ScriptRun.DEFAULT_LOOPS, judge = lookers?.planner,
                 copy = ::copyText, lookAhead = app.settings.lookAhead,
-                reader = lookers?.reader, auditor = lookers?.planner)
+                reader = lookers?.reader, auditor = lookers?.planner,
+                keyboard = if (noBoard) null else ai.manina.agent.keyboard.ManinaKeyboard(this))
             this.loop = loop
             runId = loop.state.id
             TaskBus.run.value = loop.state
@@ -245,13 +284,16 @@ class TaskService : Service() {
             final = loop.run()
         } catch (e: Exception) {
             if (e !is CancellationException) Log.w(TAG, "task failed", e)
-            val s = TaskBus.run.value?.takeIf { it.status == "running" } ?: RunState(java.util.UUID.randomUUID().toString(), goal)
+            // the loop's own state: a cancel (sharing stopped) already marked it "stopped", and its steps still count
+            val s = loop?.state ?: TaskBus.run.value?.takeIf { it.status == "running" } ?: RunState(java.util.UUID.randomUUID().toString(), goal)
             final = if (e is CancellationException) s.copy(status = "stopped", message = "stopped")
-            else s.copy(status = "error", message = e.message ?: e.toString())
+            else if (e is BoardError) s.copy(status = "board", message = e.message.orEmpty())
+            else if (e is ai.manina.agent.api.ApiError) s.copy(status = "error", message = e.message.orEmpty(), error = e)
+            else s.copy(status = "error", message = e.message ?: e.toString(), fault = ai.manina.agent.trial.TrialWire.faultOf(e))
         } finally {
-            withContext(NonCancellable) { phone?.reset() } // let go of every key and button
+            withContext(NonCancellable) { withTimeoutOrNull(1500) { phone?.reset() } } // let go of every key and button
             final = final?.let { if (cause.isNotEmpty() && it.status == "stopped") it.copy(status = cause) else it }
-            app.trial.end(final?.status, final?.steps?.size ?: 0) // Manina AI Free: the run's lease back, with why it ended
+            app.trial.end(final?.status, final?.steps?.size ?: 0, final?.message, final?.fault.orEmpty(), final?.error?.kind) // Manina AI Free: the run's lease back, with why it ended
             val ended = loop
             // saved and learned from before the UI hears it ended, so it reloads the intent with what was learned
             final?.let { finished(it) }
@@ -263,13 +305,65 @@ class TaskService : Service() {
             health = null
             TaskBus.paused.value = false
             video?.cancel()
+            shareTimeout?.cancel(); shareTimeout = null
+            RunNotices.cancel(this@TaskService, ID_RESHARE)
+            this@TaskService.capture = null
             capture?.stop()
             runCatching { ocr?.close() }
+            activeBoard = null
             if (!noBoard) board.close()
             job = null
             @Suppress("DEPRECATION") stopForeground(true)
             stopSelf()
         }
+    }
+
+    /**
+     * Sharing stopped mid-task (the phone locked while the run waited, or the person ended it): the run waits for the
+     * person to share again (a tap on the notification) instead of ending blind. Unattended it waits as long as a
+     * question does, then ends as before.
+     */
+    private fun shareStopped() {
+        val c = capture ?: return
+        if (job == null) { c.awaitingShare = false; return }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val again = PendingIntent.getActivity(this, 7, Intent(this, MainActivity::class.java).setAction(ACTION_RESHARE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
+        val detail = getString(R.string.reshare_detail)
+        val b = RunNotices.builder(this, CHANNEL_GUIDE).setSmallIcon(R.drawable.ic_notification).setContentTitle(getString(R.string.reshare_title))
+            .setContentText(detail).setStyle(Notification.BigTextStyle().bigText(detail)).setContentIntent(again).setAutoCancel(true)
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH)
+        getSystemService(NotificationManager::class.java)?.notify(ID_RESHARE, b.build())
+        notifyRunning(getString(R.string.reshare_title))
+        shareTimeout?.cancel()
+        if ((application as App).settings.unattended) shareTimeout = scope.launch {
+            kotlinx.coroutines.delay(UNATTENDED_WAIT_MS)
+            c.awaitingShare = false
+            cause = "capture"
+            job?.cancel()
+        }
+    }
+
+    private fun reshare(intent: Intent) {
+        val c = capture
+        @Suppress("DEPRECATION")
+        val data = intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
+        if (c == null || data == null || job == null) return
+        // Android 14+: a new consent goes with the service in front again as a screen capture.
+        if (Build.VERSION.SDK_INT >= 29) {
+            val type = if (noBoard) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            else ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            startForeground(ID_RUNNING, notification(getString(R.string.notif_running), goal), type)
+        }
+        val p = runCatching {
+            (getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).getMediaProjection(intent.getIntExtra(EXTRA_RESULT_CODE, 0), data)
+        }.onFailure { Log.w(TAG, "sharing again failed", it) }.getOrNull() ?: return
+        shareTimeout?.cancel(); shareTimeout = null
+        RunNotices.cancel(this, ID_RESHARE)
+        c.restart(p)
+        c.awaitingShare = false
+        notifyRunning(getString(R.string.notif_running))
     }
 
     /** A list read to its end (each, collect): README.md in a result folder named after the goal, like iOS saveListResult. */
@@ -292,21 +386,68 @@ class TaskService : Service() {
         "${folder.name}/README.md"
     }.getOrNull()
 
+    private var recovery = ai.manina.agent.run.Recovery()
+    @Volatile private var activeBoard: BleBoard? = null
+
     private suspend fun boardPhone(app: App, board: BoardLink, capture: ScreenCapture): Phone {
         Boards.sim?.let { return BoardPhone(this, it, capture) } // instrumentation tests only (board/Board.kt)
+        val initial = recovery.initial { connectBoard(app, board, capture) }
+        activeBoard = initial
+        return BoardPhone(this, initial, capture) {
+            activeBoard ?: throw BoardError(getString(R.string.board_disconnected))
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private suspend fun connectBoard(app: App, board: BoardLink, capture: ScreenCapture): BleBoard {
         val address = app.store.get("board") ?: throw IllegalStateException(getString(R.string.err_no_board))
+        if (runCatching { BoardPicker.adapter(this)?.isEnabled }.getOrNull() != true)
+            throw BoardError(getString(R.string.board_disconnected), unavailable = true)
         val device = BoardPicker.device(this, address) ?: throw IllegalStateException(getString(R.string.err_no_board))
+        if (runCatching { device.bondState }.getOrNull() != android.bluetooth.BluetoothDevice.BOND_BONDED)
+            throw BoardError(getString(R.string.input_missing), unavailable = true)
+        board.close()
         board.connect(device)
-        // The board dropping mid-task pauses it at the next board command and reconnects (control.recover).
-        val pointer: PointerMode = when (PointerModes.detect(this, app.store.get("board_name"))) {
+        board.ok(HidCommands.PING)
+        val session = board.session
+        val name = app.store.get("board_name")
+        val hid = Pairing.waitHid(board, ms = 3_000)
+        if (ai.manina.agent.board.CommandReply.busy(board.status.value))
+            throw BoardError("Input is busy.", unavailable = true)
+        if (hid != null && hid != "ok") throw BoardError(getString(R.string.input_missing), unavailable = true)
+        val mode = withTimeoutOrNull(2_000) {
+            var source = PointerModes.active(this@TaskService, name)
+            while (source == null && board.connected) {
+                kotlinx.coroutines.delay(100)
+                source = PointerModes.active(this@TaskService, name)
+            }
+            source
+        }
+        if (mode == null) throw BoardError(getString(R.string.input_missing), unavailable = true)
+        run {
+            val result = board.send(HidCommands.RESET)
+            if (result.startsWith("err unknown")) board.ok(HidCommands.RELEASE)
+            else if (!ai.manina.agent.board.CommandReply.accepted(result)) throw BoardError("Reset failed.")
+        }
+        val profile = app.mouseProfile()
+        val pointer: PointerMode = when (mode) {
             "mouse" -> MousePointer(
-                board, app.mouseCalibration() ?: throw IllegalStateException(getString(R.string.need_calibration)),
-                frame = { capture.freshFrame() }, arrowScale = resources.displayMetrics.densityDpi / 480f,
+                board, app.mouseCalibration(profile) ?: throw IllegalStateException(getString(R.string.need_calibration)),
+                frame = { capture.freshFrame(requireNew = true, seen = it) },
+                frameNumber = { capture.frameCount }, arrowScale = resources.displayMetrics.densityDpi / 480f,
             )
             else -> AbsPointer(board)
         }
-        Log.i(TAG, "pointer mode: ${pointer.name}")
-        return BoardPhone(this, BleBoard(this, board, pointer), capture)
+        return BleBoard(this, board, pointer) {
+            if (ai.manina.agent.board.CommandReply.busy(board.status.value))
+                throw BoardError("Input is busy.", unavailable = true)
+            val current = Pairing.hid(board.status.value)
+            if (!board.connected || board.session != session || !board.currentDevice(address) || app.store.get("board") != address ||
+                (current != null && current != "ok") || (hid == "ok" && current != "ok") ||
+                (board.status.value != null && !board.freshStatus()) ||
+                PointerModes.active(this, name) != mode || (mode == "mouse" && profile != app.mouseProfile())
+            ) throw BoardError(getString(R.string.input_missing))
+        }
     }
 
     private fun guidePhone(capture: ScreenCapture) = GuidePhone(this, capture, show = { ins ->
@@ -399,7 +540,7 @@ class TaskService : Service() {
 fun instructionText(context: Context, ins: Instruction): String = when (ins.kind) {
     "tap" -> context.getString(R.string.guide_tap, ins.detail)
     "swipe" -> context.getString(
-        when (ins.detail) { "up" -> R.string.guide_swipe_up; "down" -> R.string.guide_swipe_down; "left" -> R.string.guide_swipe_left; else -> R.string.guide_swipe_right },
+        when (ins.detail) { "up" -> R.string.guide_swipe_up; "down", "shade", "quick" -> R.string.guide_swipe_down; "left" -> R.string.guide_swipe_left; else -> R.string.guide_swipe_right },
     )
     "back" -> context.getString(R.string.guide_back)
     "home" -> context.getString(R.string.guide_home)

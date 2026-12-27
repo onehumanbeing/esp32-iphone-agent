@@ -129,6 +129,74 @@ import XCTest
         XCTAssertFalse(sent.contains("key enter"), "Return would open whatever matched instead")
     }
 
+    /// Home could not leave the app in front: no cmd+space over it (it typed the name into the app and burnt the
+    /// whole budget before), and the result says so instead of "Spotlight stayed up".
+    func testAnOpenStuckInAnAppDoesNotTypeOverIt() async throws {
+        var sent: [String] = []
+        var queue: [Data?] = [app, app]
+        let opener = AppOpener(home: { sent.append("home"); throw AppOpener.StuckInApp() }, key: { sent.append("key \($0)") },
+                               type: { sent.append("type \($0)") }, look: { queue.isEmpty ? nil : queue.removeFirst() },
+                               read: { _ in ["Cart", "Checkout"] }, same: { $0 == $1 }, pause: { _ in })
+        let result = try await opener.open("Notes")
+        XCTAssertEqual(result, .stuckInApp)
+        XCTAssertEqual(sent, ["home"])
+        XCTAssertTrue(AgentLoop.effect(["changed": .bool(false), "app": .str("Notes"), "opened": .str(result.rawValue)])
+            .contains("Home did not leave the app in front"))
+        XCTAssertTrue(OpenRetry.failed.contains(result.rawValue))
+    }
+
+    func testLateHomeScreenOnTheFirstOrSecondGestureCheckCanOpenNotes() async throws {
+        for retry in [false, true] {
+            var sent: [String] = []
+            var phone = opener(retry ? [home, home, spotlight, app] : [home, spotlight, app]) { sent.append($0) }
+            var foreground = true
+            phone.ownAppInFront = { foreground }
+            phone.home = {
+                let first = foreground
+                foreground = false
+                if !first || !retry { throw AppOpener.StuckInApp() }
+            }
+            if retry {
+                phone.glance = { [home] in home }
+                phone.searchButton = { sent.append("search"); return true }
+            }
+            phone.freshAfter = { [home] _ in home }
+            phone.readBoxes = { [home] frame in
+                XCTAssertEqual(frame, home)
+                return ([("Search", [435, 1645, 565, 1690])], CGSize(width: 1000, height: 2000))
+            }
+            let result = try await phone.open("Notes")
+            XCTAssertEqual(result, .opened)
+            XCTAssertEqual(sent, ["key cmd+space"] + (retry ? ["search"] : []) +
+                           ["key cmd+a", "key backspace", "type Notes", "key enter"])
+        }
+    }
+
+    func testStuckHomeNeedsFreshEvidenceBeforeSendingAnyKeys() async throws {
+        for (start, end, fresh, x) in [(true, false, false, 500), (true, true, true, 500),
+                                        (false, false, true, 500), (true, false, true, 180)] {
+            var sent: [String] = []
+            var phone = opener([home, spotlight, app]) { sent.append($0) }
+            var foreground = start
+            phone.ownAppInFront = { foreground }
+            phone.home = { foreground = end; throw AppOpener.StuckInApp() }
+            phone.freshAfter = { [home] _ in fresh ? home : nil }
+            phone.readBoxes = { _ in ([("Search", [x - 65, 1645, x + 65, 1690])], CGSize(width: 1000, height: 2000)) }
+            let result = try await phone.open("Notes")
+            XCTAssertEqual(result, .stuckInApp)
+            XCTAssertTrue(sent.isEmpty)
+        }
+    }
+
+    /// Spotlight never came up on either try: not_up, with its own words (it read "Spotlight stayed up" before).
+    func testSpotlightThatNeverCameUpSaysSo() async throws {
+        var sent: [String] = []
+        let result = try await opener([home, home, home, home], lines: []) { sent.append($0) }.open("Notes")
+        XCTAssertEqual(result, .notUp)
+        XCTAssertFalse(AgentLoop.effect(["changed": .bool(false), "app": .str("Notes"), "opened": .str(result.rawValue)])
+            .contains("Spotlight stayed up"))
+    }
+
     func testStillOnSpotlightAfterReturnRetriesOnceThenGivesUp() async throws {
         var sent: [String] = []
         let frames = [home, spotlight, spotlight, home, spotlight, home]  // try 1: Return did nothing; try 2: back home
@@ -167,11 +235,91 @@ import XCTest
         XCTAssertFalse(AppOpener.suggesting(["Q Search", "Reminders"]))
     }
 
-    /// The results list the app: its row is tapped, never Return (Wiki #1007 N1; 2026-11-20 Pocket Chess). The
-    /// search field (the same text) is tapped first when it is on top and changes nothing; opened once Spotlight is gone.
+    func testJapaneseLabelWithAnEnglishQueryAndSharedContent() async throws {
+        for name in ["メモ", "Notes"] {
+            var sent: [String] = [], taps: [CGPoint] = []
+            var ja = opener([home, spotlight, app], lines: ["Notes", "メモ", "Packing list"], homeLines: [],
+                            appLines: ["メモ", "すべてのメモ", "Packing list"]) { sent.append($0) }
+            ja.language = "ja"
+            ja.readBoxes = { _ in ([("Notes", [120, 160, 300, 200]), ("メモ", [140, 560, 260, 600])],
+                                    CGSize(width: 1000, height: 2000)) }
+            ja.tapAt = { taps.append($0) }
+            let result = try await ja.open(name)
+            XCTAssertEqual(result, .opened)
+            XCTAssertEqual(sent, ["home", "key cmd+space", "key cmd+a", "key backspace", "type Notes"])
+            XCTAssertEqual(taps.map(\.y), [0.29])
+        }
+    }
+
+    func testQueryDoesNotHideATopHitOrAWebOnlyResult() {
+        let size = CGSize(width: 1000, height: 2000)
+        let field = ("Notes", [120, 160, 300, 200])
+        let row = ("メモ", [140, 560, 260, 600])
+        let labels = ["Notes", "メモ"]
+        let top = AppOpener.resultRows([field, ("トップヒット", [40, 300, 400, 340]), row], labels: labels, size: size)
+        XCTAssertTrue(AppOpener.isTopHit(top))
+        let web = [field, ("候補", [40, 300, 400, 340]), row]
+        XCTAssertTrue(AppOpener.onlyOnTheWeb(web, labels: labels, size: size))
+        XCTAssertTrue(AppOpener.resultSpots(web, labels: labels, size: size).isEmpty)
+    }
+
+    func testAppSectionBeatsAnEarlierSiriSearchWithTheSameName() async throws {
+        let boxes: [(text: String, box: [Int])] = [
+            ("Siriからの提案", [25, 150, 380, 190]), ("Files", [160, 380, 260, 420]),
+            ("App", [25, 500, 125, 540]), ("ファイル", [260, 660, 440, 700]),
+            ("設定", [25, 840, 130, 880]), ("Files", [140, 1190, 240, 1230])
+        ]
+        var sent: [String] = [], taps: [CGPoint] = []
+        var ja = opener([home, spotlight, app], lines: boxes.map(\.text), homeLines: [],
+                        appLines: ["ブラウズ", "最近使った項目"]) { sent.append($0) }
+        ja.language = "ja"
+        ja.readBoxes = { _ in (boxes, CGSize(width: 1000, height: 2000)) }
+        ja.tapAt = { taps.append($0) }
+        let result = try await ja.open("ファイル")
+        XCTAssertEqual(result, .opened)
+        XCTAssertTrue(sent.contains("type Files"))
+        XCTAssertFalse(sent.contains("key enter"))
+        XCTAssertEqual(taps, [CGPoint(x: 0.35, y: 0.34)])
+    }
+
+    func testSiriSearchWithoutAnAppRowIsNotTapped() {
+        let size = CGSize(width: 1000, height: 2000)
+        let siri = [("Siri Suggestions", [25, 150, 380, 190]), ("Files", [160, 380, 260, 420])]
+        XCTAssertTrue(AppOpener.resultSpots(siri, labels: ["Files"], size: size).isEmpty)
+        let apps = [("Apps", [25, 500, 125, 540]), ("Files", [260, 660, 440, 700])]
+        XCTAssertEqual(AppOpener.resultSpots(siri + apps, labels: ["Files"], size: size), [CGPoint(x: 0.35, y: 0.34)])
+    }
+
+    func testAQueryAndAPartialTitleDoNotOpenAnything() async throws {
+        var sent: [String] = []
+        var ja = opener([home, spotlight], lines: ["Notes", "Notes for Friday"], homeLines: []) { sent.append($0) }
+        ja.language = "ja"
+        ja.readBoxes = { _ in ([("Notes", [120, 160, 300, 200]), ("Notes for Friday", [140, 520, 580, 560])],
+                                CGSize(width: 1000, height: 2000)) }
+        ja.tapAt = { _ in XCTFail("Unexpected tap") }
+        let result = try await ja.open("メモ")
+        XCTAssertEqual(result, .notFound)
+        XCTAssertFalse(sent.contains("key enter"))
+    }
+
+    func testUnconfirmedSpotlightGetsNoSecondInput() async throws {
+        for last in [app, spotlight] {
+            var sent: [String] = [], taps = 0
+            var test = opener([home, spotlight, spotlight, last], lines: ["Notes", "Notes"], homeLines: [],
+                              appLines: ["Notes", "Notes", "Folders"]) { sent.append($0) }
+            test.readBoxes = { _ in ([("Notes", [140, 500, 340, 540]), ("Notes", [140, 700, 340, 740])],
+                                      CGSize(width: 1000, height: 2000)) }
+            test.tapAt = { _ in taps += 1 }
+            let result = try await test.open("Notes")
+            XCTAssertEqual(result, last == app ? .opened : .spotlightStayed)
+            XCTAssertEqual(taps, 1)
+            XCTAssertFalse(sent.contains("key enter"))
+        }
+    }
+
     func testAListedResultIsTappedNotReturn() async throws {
-        for (field, taps) in [(false, 1), (true, 2)] {
-            var queue: [Data?] = field ? [home, spotlight, spotlight, app] : [home, spotlight, app]
+        for field in [false, true] {
+            var queue: [Data?] = [home, spotlight, app]
             var tapped: [CGPoint] = [], sent: [String] = []
             var opener = AppOpener(home: {}, key: { sent.append($0) }, type: { _ in }, look: { queue.isEmpty ? nil : queue.removeFirst() },
                                    read: { [home, app] in $0 == home ? [] : $0 == app ? ["Shopping list"] : ["Notes", "Notes"] },
@@ -186,7 +334,7 @@ import XCTest
             let result = try await opener.open("Notes")
             XCTAssertEqual(result, .opened)
             XCTAssertFalse(sent.contains("enter"), "Return commits pinyin letters instead of opening the top hit")
-            XCTAssertEqual(tapped.count, taps)
+            XCTAssertEqual(tapped.count, 1)
             XCTAssertEqual(Double(tapped.last!.y), 0.31, accuracy: 0.001, "the result row, never the line that only contains the name")
             XCTAssertEqual(logs.last, "open Notes via Spotlight: typed, result row read at (0.20,0.31) → tapped")
         }
@@ -333,19 +481,17 @@ import XCTest
         XCTAssertTrue(logs.contains("open Settings via Spotlight: it came up after all"), "\(logs)")
     }
 
-    /// Pinyin keyboard on (2026-11-20): the typed letters are still composing, only the field reads the name and a
-    /// tap there does nothing. Return commits them, Spotlight stays (a new frame, its words still there), and the
-    /// result row read then is tapped.
+    /// Return commits composing letters. Tap the result only after Spotlight lists it.
     func testComposingLettersAreCommittedThenTheResultTapped() async throws {
         let composing = Data([4]), committed = Data([5])
-        var queue: [Data?] = [home, composing, composing, committed, committed, committed, committed, app]  // + the looks before each tap
+        var queue: [Data?] = [home, composing, committed, committed, app]
         var sent: [String] = [], tapped: [CGPoint] = []
         var opener = AppOpener(home: { sent.append("home") }, key: { sent.append("key \($0)") }, type: { sent.append("type \($0)") },
                                look: { queue.isEmpty ? nil : queue.removeFirst() },
                                read: { [home, composing, app] in
                                    $0 == home ? [] : $0 == app ? ["Level 1", "Play"]
                                        : $0 == composing ? ["Pocket Chess", "pocket chess", "Apps"]
-                                       : ["Pocket Chess", "Pocket Chess", "Apps"] },
+                                       : ["Pocket Chess", "Pocket Chess", "Top Hit"] },
                                same: { $0 == $1 }, pause: { _ in })
         opener.readBoxes = { [composing] frame in
             let field: (text: String, box: [Int]) = ("Pocket Chess", [100, 200, 500, 240])
@@ -356,9 +502,9 @@ import XCTest
         opener.log = { logs.append($0) }
         let result = try await opener.open("Pocket Chess")
         XCTAssertEqual(result, .opened)
-        XCTAssertEqual(sent, ["home", "key cmd+space", "key cmd+a", "key backspace", "type Pocket Chess", "tap", "key enter", "tap", "tap"])
+        XCTAssertEqual(sent, ["home", "key cmd+space", "key cmd+a", "key backspace", "type Pocket Chess", "key enter", "tap"])
         XCTAssertEqual(Double(tapped.last!.y), 0.31, accuracy: 0.001)
-        XCTAssertTrue(logs.contains("open Pocket Chess via Spotlight: still on Spotlight → enter"), "\(logs)")
+        XCTAssertTrue(logs.contains("open Pocket Chess via Spotlight: not listed → enter"), "\(logs)")
     }
 
     /// The device run of 2026-11-20: Return changed the frame but Spotlight still listed the app. Not "opened".
@@ -371,7 +517,7 @@ import XCTest
         var logs: [String] = []
         opener.log = { logs.append($0) }
         let result = try await opener.open("Pocket Chess")
-        XCTAssertEqual(result, .notOpened)
+        XCTAssertEqual(result, .spotlightStayed)
         XCTAssertEqual(logs.filter { $0 == "open Pocket Chess via Spotlight: not listed → enter" }.count, AppOpener.tries)
         XCTAssertEqual(logs.last, "open Pocket Chess via Spotlight: still on Spotlight")
         XCTAssertTrue(AgentLoop.effect(["changed": .bool(true), "app": .str("Pocket Chess"), "opened": .str(result.rawValue)])
@@ -425,7 +571,7 @@ import XCTest
         opener.tapAt = { _ in sent.append("tap") }
         opener.log = { logs.append($0) }
         let result = try await opener.open("备忘录")
-        XCTAssertEqual(result, .notOpened)
+        XCTAssertEqual(result, .spotlightStayed)
         XCTAssertFalse(sent.contains("tap"), "nothing of 备忘录 left to tap: \(sent)")
         XCTAssertTrue(logs.contains { $0.hasPrefix("open 备忘录 via Spotlight: still up (the name gone") }, "\(logs)")
         XCTAssertFalse(AgentLoop.effect(["changed": .bool(true), "app": .str("备忘录"), "opened": .str(result.rawValue)]).contains("is open"))
@@ -585,6 +731,107 @@ import XCTest
         XCTAssertTrue(line.contains("Spotlight lists no app named Notes"), line)
     }
 
+    /// Home that stayed in the app says so on the step, instead of "screen changed" alone.
+    func testAHomeThatStayedInTheAppSaysSo() async throws {
+        let phone = FakeGestures(), screen = FakeScreen()
+        phone.homeMissed = true
+        let actor = FakeModel { _ in "THINK: leave\nDO: home" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: actor, planner: nil, trace: nil)
+        _ = try await agent.step()
+        let line = AgentLoop.effect(try XCTUnwrap(agent.steps.last))
+        XCTAssertTrue(line.contains("Home did NOT reach the Home Screen"), line)
+    }
+
+    /// The third open in a run that fails on the iPhone side (any apps): Home and the icon once more, then the user
+    /// is asked. Stop ends the run as open_stuck (a stall), never done; Continue lets the model go on.
+    func testThreeStuckOpensStopForHelpAndEndAsOpenStuck() async throws {
+        let phone = FakeGestures(), screen = FakeScreen()
+        phone.openResults = [.stuckInApp, .notUp, .spotlightStayed]
+        var n = 0
+        let actor = FakeModel { _ in
+            n += 1
+            return n <= 3 ? "THINK: next app\nDO: open App\(n)" : "THINK: skipped them\nDO: done all done"
+        }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: actor, planner: nil, trace: nil)
+        var asked: [String] = []
+        agent.onHelp = { asked.append($0); return .stop }
+        await agent.run()
+        XCTAssertEqual(asked, [AgentLoop.openStuckReason])
+        XCTAssertEqual(phone.calls.filter { $0.hasPrefix("open") }, ["open App1", "open App2", "open App3"])
+        XCTAssertEqual(agent.steps.last?["action"], .str("fail"))
+        let end = RunEnd(steps: agent.steps, moves: 3, calls: 3, firmware: nil)
+        XCTAssertEqual(end.reason, .stall)
+        XCTAssertEqual(end.json["error"] as? String, AgentLoop.openStuckCause)
+    }
+
+    func testContinueAfterTheOpenStuckAskGoesOnAndCountsAgain() async throws {
+        let phone = FakeGestures(), screen = FakeScreen()
+        phone.openResults = [.stuckInApp, .stuckInApp, .stuckInApp, .opened]
+        var n = 0
+        let actor = FakeModel { _ in
+            n += 1
+            return n <= 4 ? "THINK: next app\nDO: open App\(n)" : "THINK: there\nDO: done ok"
+        }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: actor, planner: nil, trace: nil)
+        var asked = 0
+        agent.onHelp = { _ in asked += 1; return .resume }
+        await agent.run()
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(agent.steps.last?["action"], .str("done"))
+        XCTAssertEqual(AgentLoop.failedOpens(agent.steps, from: agent.openStuckFrom), 0, "counted again after Continue")
+    }
+
+    /// No Pinyin through ctrl+space (a third-party keyboard and English, back and forth): the model is told once to
+    /// switch with the globe key's menu, the user is not asked yet.
+    func testNoPinyinFirstHasTheModelSwitchWithTheGlobeKey() async throws {
+        let phone = FakeGestures(), screen = FakeScreen()
+        phone.typeNote = "no pinyin"
+        phone.noPinyin = true
+        let actor = FakeModel { _ in "THINK: type it\nDO: type 你好" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: actor, planner: nil, trace: nil)
+        var asked = 0
+        agent.onHelp = { _ in asked += 1; return .resume }
+        _ = try await agent.step()
+        XCTAssertEqual(asked, 0)
+        XCTAssertTrue(agent.globeSwitchTold)
+        let line = AgentLoop.effect(try XCTUnwrap(agent.steps.last))
+        XCTAssertTrue(line.contains("tap and hold the globe key"), line)
+        XCTAssertTrue(line.contains("简体拼音"), line)
+    }
+
+    /// Still no Pinyin after the model's switch: the user is asked; Continue types the rest again.
+    func testNoPinyinAsksTheUserAndTypesAgainAfterContinue() async throws {
+        let phone = FakeGestures(), screen = FakeScreen()
+        phone.typeNote = "no pinyin"
+        var typed = 0
+        phone.onType = { typed += 1; if typed == 2 { phone.typeNote = nil } }
+        let actor = FakeModel { _ in "THINK: type it\nDO: type 你好" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: actor, planner: nil, trace: nil)
+        var asked: [String] = []
+        agent.onHelp = { asked.append($0); return .resume }
+        phone.noPinyin = true
+        agent.globeSwitchTold = true
+        _ = try await agent.step()
+        XCTAssertEqual(asked, [AgentLoop.noPinyinReason])
+        XCTAssertEqual(typed, 2)
+        XCTAssertEqual(agent.steps.last?["result"], .str(AgentLoop.typedWhole))
+    }
+
+    /// Stop at that ask (the second miss, after the globe key) ends the run as no_pinyin (a stall), not as the model's fail.
+    func testStopAtTheNoPinyinAskEndsAsNoPinyin() async throws {
+        let phone = FakeGestures(), screen = FakeScreen()
+        phone.typeNote = "no pinyin"
+        phone.noPinyin = true
+        var n = 0
+        let actor = FakeModel { _ in n += 1; return n <= 2 ? "THINK: type it\nDO: type 你好" : "THINK: x\nDO: done ok" }
+        let agent = AgentLoop(phone: phone, screen: screen, actor: actor, planner: nil, trace: nil)
+        agent.onHelp = { _ in .stop }
+        await agent.run()
+        let end = RunEnd(steps: agent.steps, moves: 1, calls: 1, firmware: nil)
+        XCTAssertEqual(end.reason, .stall)
+        XCTAssertEqual(end.json["error"] as? String, AgentLoop.noPinyinCause)
+    }
+
     func testTheModelSeesWhatTypingCouldNotType() async throws {
         let phone = FakeGestures(), screen = FakeScreen()
         phone.typeNote = "\"龘\" is not among the candidates for da (cleared)"
@@ -678,7 +925,7 @@ import XCTest
         XCTAssertEqual(sent.filter { $0 == "search button" }.count, 0)
     }
 
-    /// Past the budget no new try starts: the model gets not_opened and decides.
+    /// Past the budget no new try starts: the model gets why the last try failed (here not_up) and decides.
     func testAnOpenStopsTryingAfterItsBudget() async throws {
         var t = 0.0
         var queue: [Data?] = [home, home, home, home, home, home]
@@ -687,7 +934,7 @@ import XCTest
                                read: { _ in [] }, same: { $0 == $1 }, pause: { _ in })
         opener.clock = { t }
         let result = try await opener.open("Notes")
-        XCTAssertEqual(result, .notOpened)
+        XCTAssertEqual(result, .notUp)
         XCTAssertEqual(t, 16, "one try only: the second would start past 15 s")
     }
 
@@ -695,10 +942,10 @@ import XCTest
     /// (2026-11-27 case 22: Safari listed, the tap at the screen's edge did nothing, the open gave up).
     func testAMissedRowTapPastTheBudgetStillGetsReturn() async throws {
         var t = 0.0
-        var queue: [Data?] = [home, spotlight, spotlight, app]
+        var queue: [Data?] = [home, spotlight, spotlight, spotlight, app]
         var sent: [String] = []
         var opener = AppOpener(home: {}, key: { sent.append($0) }, type: { _ in }, look: { queue.isEmpty ? nil : queue.removeFirst() },
-                               read: { [home, app] in $0 == home ? [] : $0 == app ? ["Shopping list"] : ["Notes", "Notes"] },
+                               read: { [home, app] in $0 == home ? [] : $0 == app ? ["Shopping list"] : ["Notes", "Notes", "Top Hit"] },
                                same: { $0 == $1 }, pause: { _ in })
         opener.clock = { t }
         opener.readBoxes = { _ in ([("Notes", [100, 600, 300, 640])], CGSize(width: 1000, height: 2000)) }

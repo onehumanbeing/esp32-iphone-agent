@@ -95,6 +95,51 @@ final class VideoTests: XCTestCase {
         XCTAssertFalse(H264Decoder.retryNeeded(attempt: 2, replaysAtFirstTry: 3, replays: 4), "the decode path replayed it")
     }
 
+    /// A decode failure breaks the reference chain until any IDR; a packet the board lost, only until an IDR stamped
+    /// after it (the GOP resent from the older IDR has the same hole). Frames are held back while it is broken.
+    func testTheReferenceChainBreaksAndMendsOnlyOnAKeyframeFromAfterTheLoss() {
+        var chain = RefChain()
+        XCTAssertTrue(chain.whole)
+        XCTAssertTrue(chain.breakOff("decode failed -12909"))
+        XCTAssertFalse(chain.whole)
+        XCTAssertFalse(chain.breakOff("decode callback status -12909"), "already broken: not a new break")
+        XCTAssertEqual(chain.why, "decode failed -12909")
+        XCTAssertTrue(chain.idr(at: 10), "any IDR mends a decode failure")
+        XCTAssertTrue(chain.whole)
+        XCTAssertFalse(chain.idr(at: 20), "whole: nothing to mend")
+
+        XCTAssertTrue(chain.breakOff("the board lost 1 AirPlay video packet", after: 5_000, lastIDR: 1_000))
+        XCTAssertFalse(chain.idr(at: 1_000), "the board's GOP from its older IDR still has the hole")
+        XCTAssertFalse(chain.idr(at: 5_000))
+        XCTAssertFalse(chain.breakOff("the board lost 2 AirPlay video packets", after: 7_000, lastIDR: 1_000))
+        XCTAssertEqual(chain.after, 7_000, "a later loss needs an IDR after it too")
+        XCTAssertFalse(chain.idr(at: 6_000))
+        XCTAssertTrue(chain.idr(at: 7_500))
+        XCTAssertTrue(chain.whole)
+    }
+
+    /// The loss may be from before an IDR decoded since the previous status: that IDR mended it, so no break (holding
+    /// the picture until the next IDR would cost minutes on a still screen). No IDR yet, or an older one: a break.
+    func testABoardLossBeforeTheNewestKeyframeIsNoBreak() {
+        var chain = RefChain()
+        XCTAssertFalse(chain.breakOff("lost", after: 5_000, lastIDR: 5_200))
+        XCTAssertTrue(chain.whole)
+        XCTAssertTrue(chain.breakOff("lost", after: 5_000, lastIDR: nil))
+        var other = RefChain()
+        XCTAssertTrue(other.breakOff("lost", after: nil, lastIDR: 9_000), "no time for the loss: break, any IDR mends")
+        XCTAssertTrue(other.idr(at: 1))
+    }
+
+    /// The board's `lost` going up between statuses is a loss; the first status, a missing field or a board that
+    /// restarted (counting from 0 again) is not.
+    func testTheBoardsLostCountGoingUpIsALoss() {
+        XCTAssertTrue(VideoFeed.boardLost(previous: 3, now: 4))
+        XCTAssertFalse(VideoFeed.boardLost(previous: 4, now: 4))
+        XCTAssertFalse(VideoFeed.boardLost(previous: nil, now: 4), "the first status")
+        XCTAssertFalse(VideoFeed.boardLost(previous: 4, now: nil), "older firmware, or a status without it")
+        XCTAssertFalse(VideoFeed.boardLost(previous: 9, now: 0), "the board restarted")
+    }
+
     func testReplaySkipsOnlyUnreferencedSlices() {
         let start: [UInt8] = [0, 0, 0, 1]
         func unit(_ headers: [UInt8]) -> Data { Data(headers.flatMap { start + [$0, 0x88, 0x84] }) }
@@ -266,6 +311,75 @@ final class VideoTests: XCTestCase {
             stopped.fulfill()
         }
         await fulfillment(of: [stopped], timeout: 1)
+    }
+}
+
+/// The harness's `-freeze-video SECONDS [stall|frozen|black]` (debug builds only): how each mode stops the video, so
+/// FrameLag's frozen ask and BlackStall can be reproduced on a test phone.
+/// `-video-reconnect` counts the frames shown after it that are not the still screen before it.
+final class HarnessReconnectTests: XCTestCase {
+    func testOnlyFramesOtherThanTheScreenBeforeCount() {
+        let before = Data([1]), same = Data([1]), older = Data([2])
+        XCTAssertEqual(HarnessReconnect.summary(before: before, shown: [] , changed: { $0 != $1 }), "0 frames shown, 0 of them not the screen before")
+        XCTAssertEqual(HarnessReconnect.summary(before: before, shown: [older, same], changed: { $0 != $1 }),
+                       "2 frames shown, 1 of them not the screen before")
+    }
+}
+
+@MainActor final class HarnessFreezeTests: XCTestCase {
+    override func tearDown() { VideoFeed.harnessFreeze = .init(); super.tearDown() }
+
+    func testStallDropsFramesButSnapsStillGoToTheBoard() async {
+        let device = FrameDevice(), feed = VideoFeed()
+        feed.device = device
+        feed.show(Data([1]), width: 10, height: 20)
+        feed.harnessFreeze(60, mode: .stall)
+        var sent: [String] = []
+        device.onSend = { sent.append($0) }
+        feed.show(Data([2]), width: 10, height: 20)
+        XCTAssertEqual(feed.frame, Data([1]), "a decoded frame is dropped")
+        _ = try? await feed.snap(decodeWait: 0.02)
+        XCTAssertEqual(sent, ["snap"])
+        XCTAssertFalse(feed.frozen)
+    }
+
+    func testFrozenRefusesTheFirstSnapAndStaysFrozenUntilTheEnd() async {
+        let device = FrameDevice(), feed = VideoFeed()
+        feed.device = device
+        feed.show(Data([1]), width: 10, height: 20)
+        feed.harnessFreeze(60, mode: .frozen)
+        XCTAssertFalse(feed.frozen, "only a snap finds the buffer frozen")
+        var sent: [String] = []
+        device.onSend = { sent.append($0) }
+        do {
+            _ = try await feed.snap(decodeWait: 0.02)
+            XCTFail("the snap must get the board's frozen answer")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("video frozen"))
+        }
+        XCTAssertEqual(sent, [], "answered as the board would, not sent")
+        XCTAssertTrue(feed.frozen)
+        XCTAssertFalse(feed.live)
+        VideoFeed.harnessFreeze.until = now() - 1
+        XCTAssertFalse(feed.frozen, "the freeze's end ends it")
+    }
+
+    func testBlackShowsABlackFrameAndIsFrozenAtOnce() {
+        let feed = VideoFeed()
+        feed.show(ProtectedScreenTests.jpeg(gray: 0.5), width: 60, height: 130)
+        feed.harnessFreeze(60, mode: .black)
+        XCTAssertTrue(Vision.black(feed.frame ?? Data()))
+        XCTAssertTrue(feed.frozen)
+        feed.show(ProtectedScreenTests.jpeg(gray: 0.5), width: 60, height: 130)
+        XCTAssertTrue(Vision.black(feed.frame ?? Data()), "frames after it are dropped")
+    }
+
+    func testTheBoardsOwnFrozenFlagStillCounts() {
+        let feed = VideoFeed()
+        feed.frozen = true
+        XCTAssertTrue(feed.frozen)
+        feed.frozen = false
+        XCTAssertFalse(feed.frozen)
     }
 }
 

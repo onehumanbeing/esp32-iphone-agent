@@ -41,8 +41,10 @@ enum UITreeOCR {
     /// Vision reads the pinyin keyboard's tight candidate bar as one word ("北方北方人北房被杯背倍北").
     /// `fast`: Vision's fast level, for a quick look for one known word (a replayed step's label). In the background
     /// iOS gives Vision no GPU, and an accurate read took ~13 s on an iPhone X (2026-11-22). Latin text only.
+    /// `widths` (whole lines): a mark that comes in two widths (，and ,) is read as the one its ink measures
+    /// (TypingTest.wide): Vision reads an ASCII comma among Chinese as "，" (our test iPhone X).
     static func lines(_ image: CGImage, languages: [String]? = chinese, whole: Bool = false,
-                      cells: Bool = false, fast: Bool = false) async -> [(text: String, box: [Int])] {
+                      cells: Bool = false, fast: Bool = false, widths: Bool = false) async -> [(text: String, box: [Int])] {
         let w = Double(image.width), h = Double(image.height)
         func pixels(_ b: CGRect) -> [Int] {  // normalized, origin bottom-left
             [Int(b.minX * w), Int((1 - b.maxY) * h), Int(b.maxX * w), Int((1 - b.minY) * h)]
@@ -56,7 +58,10 @@ enum UITreeOCR {
                     guard let top = o.topCandidates(1).first, languages != nil || top.confidence >= 0.5,
                           !top.string.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
                     let text = top.string
-                    let words = text.split(whereSeparator: \.isWhitespace)
+                    // with `cells`, an emoji or symbol cuts a word too: the candidate bar's clock emoji (liangdian:
+                    // 两点 🕑 两点半 …, read "◎两点半①亮点粒") are no candidates, the Han around them are
+                    let words = text.split(whereSeparator: { $0.isWhitespace || cells && Self.isSymbol($0) })
+                    if whole, widths { return [(measured(top, pixels(o.boundingBox), image, pixels), pixels(o.boundingBox))] }
                     guard words.count > 1 || cells, languages != nil, !whole else { return [(text, pixels(o.boundingBox))] }  // whole lines for the language
                     var split: [(text: String, box: [Int])] = []
                     for word in words {
@@ -68,7 +73,9 @@ enum UITreeOCR {
                                     .map { pixels($0.boundingBox) } ?? [0, 0, 0, 0]
                                 return HanTyper.Glyph(char: word[i], x0: b[0], x1: b[2], height: b[3] - b[1])
                             }
-                            if let found = HanTyper.cells(chars) {
+                            let spans = ink(image, box).map { HanTyper.inkSpans($0, gap: max(4, (box[3] - box[1]) * 45 / 100)) }
+                            if let found = spans.flatMap({ HanTyper.cells(chars, spans: $0.map { ($0.lowerBound + box[0])...($0.upperBound + box[0]) }) })
+                                ?? HanTyper.cells(chars) {
                                 split += found.map { ($0.text, [$0.x0, box[1], $0.x1, box[3]]) }
                                 continue
                             }
@@ -89,6 +96,50 @@ enum UITreeOCR {
                 do { try VNImageRequestHandler(cgImage: image).perform([request]) } catch { if once.take() { done.resume(returning: []) } }
             }
         } } onCancel: { pending.cancel() }
+    }
+}
+
+extension UITreeOCR {
+    /// An emoji or a symbol (◎ ① ★), not a letter, digit or punctuation mark. Vision reads a clock emoji in the
+    /// candidate bar as 〇 too (a number letter): counted here, so 二〇二六 in a field reads without its 〇.
+    nonisolated static func isSymbol(_ c: Character) -> Bool {
+        c.unicodeScalars.contains { s in
+            switch s.properties.generalCategory {
+            case .otherSymbol, .mathSymbol, .otherNumber, .letterNumber: return s.value > 0x7f
+            default: return s.properties.isEmojiPresentation
+            }
+        }
+    }
+
+    /// A line's text with each two-width mark as wide as its ink is (TypingTest.wide); one that cannot be measured
+    /// (at the line's end) is TypingTest.unmeasured.
+    static func measured(_ top: VNRecognizedText, _ box: [Int], _ image: CGImage, _ pixels: (CGRect) -> [Int]) -> String {
+        let s = top.string
+        guard s.contains(where: { TypingTest.twins[$0] != nil }), let ink = ink(image, box) else { return s }
+        var out = ""
+        for i in s.indices {
+            guard let twin = TypingTest.twins[s[i]] else { out.append(s[i]); continue }
+            guard let b = (try? top.boundingBox(for: i..<s.index(after: i))).map({ pixels($0.boundingBox) }),
+                  let wide = TypingTest.wide(ink: ink, at: (b[0] + b[2]) / 2 - box[0], height: box[3] - box[1]) else {
+                out.append(TypingTest.unmeasured)
+                continue
+            }
+            out.append(wide ? twin.full : twin.ascii)
+        }
+        return out
+    }
+
+    /// Columns across `box` (pixels, top-left origin) with anything drawn in them: a pixel far from the band's most
+    /// common shade (its background, light or dark).
+    static func ink(_ image: CGImage, _ box: [Int]) -> [Bool]? {
+        let rect = CGRect(x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1])
+            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard rect.width >= 4, rect.height >= 4, let crop = image.cropping(to: rect.integral) else { return nil }
+        let g = Vision.gray(crop, crop.width, crop.height)
+        var tally = [Int](repeating: 0, count: 256)
+        for p in g.px { tally[Int(p)] += 1 }
+        let bg = tally.indices.max { tally[$0] < tally[$1] } ?? 255
+        return (0..<g.w).map { x in (0..<g.h).contains { y in abs(Int(g.px[y * g.w + x]) - bg) > 60 } }
     }
 }
 

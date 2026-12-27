@@ -9,6 +9,9 @@
     <string name="not_signed_in">未登录</string>
     <string name="sign_in">用 manina.ai 账号登录</string>
     <string name="signing_in">请在浏览器里完成登录…</string>
+    <string name="sign_in_continue">继续登录</string>
+    <string name="sign_in_continue_hint">仍在等待浏览器</string>
+    <string name="signing_in_notice">Manina 保持打开，等登录页面完成。点这里回到 Manina。</string>
     <string name="sign_out">退出登录</string>
     <string name="paste_key">使用密钥</string>
     <string name="key_hint">hsk_live_…</string>
@@ -45,8 +48,13 @@
 
     <string name="err_signin">登录已失效。请在设置里重新登录，然后重新运行任务。</string>
     <string name="err_topup">这个账号目前没有可用于任务的额度。</string>
+    <string name="err_billing">这个账号目前无法为任务计费，所以 Manina 不能用它运行任务。等待不会好转：请换一个账号登录（设置 › 账号），或使用你自己的模型服务密钥（设置 › 模型）。</string>
     <string name="err_limit">请求太多了（可能已用完今天的额度）。请稍后再试。</string>
     <string name="err_soon">这个账号还没开通运行任务。</string>
+    <string name="err_goal_length">请将任务和追加指令合计缩短至 1,000 个字符以内。部分符号计作两个字符。</string>
+    <string name="err_goal_invalid">请输入有效的任务文字。</string>
+    <string name="err_plan_invalid">无法发送这个计划。请缩短任务或减少步骤。</string>
+    <string name="input_missing">请检查板子是否已作为输入设备连接。</string>
     <string name="err_input">Manina 拒绝了这次请求。请更新 App；如果一直出现，请点「报告问题」。</string>
     <string name="err_content">Manina 的内容过滤拒绝了这个画面或任务。请换个任务，或者这一步自己来。</string>
     <string name="err_unavailable">Manina 暂时不可用（%1$s），没有额外扣费。请过几分钟再试。</string>
@@ -57,7 +65,7 @@
     <string name="need_bluetooth">Manina 需要蓝牙权限才能连接板子。</string>
 
     <string name="disclosure_title">开始之前</string>
-    <string name="disclosure_1">截取你选择共享的画面（一个应用或整个屏幕），仅在该任务运行期间；</string>
+    <string name="disclosure_1">截取整个屏幕的画面，仅在该任务运行期间；</string>
     <string name="disclosure_2">把这些截图和你的任务发送到 Manina 的 AI 服务（Holomix, Inc.）来决定每一步。截图可能包含消息、姓名、账号信息或屏幕上的任何内容。我们保存它们用于运行和改进服务；保存多久、如何删除见隐私政策；</string>
     <string name="disclosure_3">通过你的 Manina 板子执行每一步，就像蓝牙鼠标和键盘（不用板子时，则显示每一步由你来做）。</string>
     <string name="disclosure_4">AI 可能会出错。显示为黑色的受保护画面会让任务停止。你随时可以停止：点「停止」、在通知里停止、锁屏，或关掉板子。</string>
@@ -85,6 +93,11 @@
     <string name="pair_hid_off">已配对，但 Android 还没有把板子连接为指针和键盘。请把板子关掉再打开后重试；如果还是不行，在手机的蓝牙列表里删除板子，再回到这里重新配对。</string>
     <string name="pair_declined">配对没有完成。板子只在开机后 3 分钟内接受新手机：把板子关掉再打开（手机蓝牙也关掉再打开），然后点「配对板子」，在安卓的提示里点「配对」。</string>
     <string name="miui_popups_off">让 Manina 直接打开应用：点这里，打开「后台弹出界面」。不开的话，它要在桌面上找应用图标（更慢）。</string>
+    <string name="miui_popups_ask_title">让 Manina 打开应用</string>
+    <string name="miui_popups_ask">小米手机默认不允许应用在后台打开其他应用。请在下一页为 Manina 打开「后台弹出界面」，任务就能直接打开应用。不开的话，Manina 会回到桌面去点应用图标，会慢一些。</string>
+    <string name="popups_ask">有些手机不允许应用在后台打开其他应用。请在下一页为 Manina 允许「后台弹出界面」（在它的权限里，有时在「其他权限」下），任务就能直接打开应用。不允许的话，Manina 会回到桌面去点应用图标，会慢一些。</string>
+    <string name="miui_popups_ask_open">去打开权限</string>
+    <string name="miui_popups_ask_later">以后再说</string>
     <string name="pair_failed">连不上板子。它通电了吗？离手机近吗？</string>
     <string name="found_devices">附近的板子</string>
     <string name="pointer">指针</string>
@@ -113,6 +126,8 @@
     <string name="notif_channel_guide">下一步（不用板子）</string>
     <string name="status_board">已停止：板子断开了。请确认它已打开并在手机旁边，然后重新运行任务。</string>
     <string name="status_capture">已停止：屏幕共享结束了（手机锁屏了，或共享被停止）。</string>
+    <string name="reshare_title">屏幕共享停止了，任务在等你。</string>
+    <string name="reshare_detail">手机锁屏了，或共享被结束了。点这里重新共享整个屏幕，任务会从刚才的地方继续。</string>
     <string name="task_consent_title">开始这个任务？</string>
     <string name="task_consent">任务运行期间，你共享的画面截图会发送到 Manina 的 AI 服务，你的板子会替你点按和输入。接下来 Android 会让你选择要共享什么。</string>
     <string name="task_consent_guide">任务运行期间，你共享的画面截图会发送到 Manina 的 AI 服务。Manina 只显示步骤，由你来点。接下来 Android 会让你选择要共享什么。</string>
@@ -680,6 +695,12 @@
     <string name="why_unsure">Manina 不确定这一步怎么做</string>
     <string name="why_offscreen">Manina 要点的东西不在屏幕上</string>
     <string name="why_lost">Manina 在这个画面迷路了</string>
+    <string name="why_not_typed">文字没有输进输入框。请自己输入，然后继续。</string>
     <string name="why_type">输入文字（%1$s）</string>
     <string name="why_open">打开应用（%1$s）</string>
+    <string name="why_secure">这个画面不让屏幕共享看到（密码、受保护的应用，或系统自带的录屏保护）。请你自己完成这一步，再点继续。</string>
+    <string name="why_pointer">Manina 在这个画面上看不到指针（游戏或视频可能会把它藏起来）。请你自己完成这一步，再点继续。</string>
+    <string name="why_moving">画面一直在变，Manina 没法安全地操作。请你自己完成这一步，再点继续。</string>
+    <string name="why_cycle">Manina 一直重复同一组点击，却没有更接近目标。请看一下画面，需要的话自己做下一步，再点继续。</string>
+    <string name="why_blurred">共享画面模糊，操作已暂停。请自行完成这一步，画面恢复后再继续。</string>
 </resources>

@@ -19,7 +19,6 @@ import ai.manina.agent.ui.HomeActions
 import ai.manina.agent.ui.KeyDialog
 import ai.manina.agent.ui.KeyOfferDialog
 import ai.manina.agent.ui.ManinaTheme
-import ai.manina.agent.ui.needsAiConsent
 import ai.manina.agent.ui.QuickAskDialog
 import ai.manina.agent.ui.ReportDialog
 import ai.manina.agent.ui.ReportSentDialog
@@ -40,6 +39,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import ai.manina.agent.capture.wholeScreenIntent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -49,7 +49,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -60,6 +59,13 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Debug builds: the one keyboard test running (MainActivity.keyboardTest). */
+private var kbTest: kotlinx.coroutines.Job? = null
+
+/** The longest wait at a start for a paired board to come back as the pointer and keyboard (it reconnects shortly
+ *  after the app opens); after it the board page shows as before. */
+private const val HID_WAIT_MS = 5000L
 
 @SuppressLint("MissingPermission") // Bluetooth calls run after the permission request below
 class MainActivity : ComponentActivity() {
@@ -86,10 +92,26 @@ class MainActivity : ComponentActivity() {
     private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val data = r.data
         if (r.resultCode == Activity.RESULT_OK && data != null) {
+            hideKeyboard() // the task field's keyboard coming back would move the first frame
             TaskService.start(this, pendingGoal, pendingSteps, pendingNoBoard, r.resultCode, data, pendingIntent, pendingPrevious)
             // Without a board nothing can press Home for us, and the first frame must show the phone, not Manina.
             if (pendingNoBoard) moveTaskToBack(true)
         }
+    }
+
+    /** Sharing stopped mid-task and the person tapped "Share the screen again": the same task goes on. */
+    private val reshareProjection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val data = r.data
+        if (r.resultCode == Activity.RESULT_OK && data != null) {
+            TaskService.reshare(this, r.resultCode, data)
+            moveTaskToBack(true) // back to the screen the task was on
+        }
+    }
+
+    private fun reshare(intent: Intent?) {
+        if (intent?.action != TaskService.ACTION_RESHARE) return
+        intent.action = null
+        reshareProjection.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).wholeScreenIntent())
     }
 
     /** Record me doing it: a fresh capture token for this recording, then out of the way to the Home screen. */
@@ -111,7 +133,7 @@ class MainActivity : ComponentActivity() {
         if (vm.demo) { vm.notice = getString(R.string.demo_off_here); return }
         if (TaskBus.run.value?.status == "running" || ai.manina.agent.record.DemoRecorder.state.value.busy) return
         withPermissions(board = true) {
-            shareProjection.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent())
+            shareProjection.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).wholeScreenIntent())
         }
     }
 
@@ -120,7 +142,7 @@ class MainActivity : ComponentActivity() {
         if (TaskBus.run.value?.status == "running" || ai.manina.agent.record.DemoRecorder.state.value.busy) return
         withPermissions(board = false) {
             ai.manina.agent.service.ShareService.stop(this, ai.manina.agent.service.ShareService.BUSY_TASK)
-            recordProjection.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent())
+            recordProjection.launch((getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).wholeScreenIntent())
         }
     }
 
@@ -135,7 +157,7 @@ class MainActivity : ComponentActivity() {
         ai.manina.agent.record.DemoRecorder.restore(application as App)
         harnessGoal(intent)
         if (savedInstanceState == null) openFile(intent)
-        if (savedInstanceState == null) entry(intent)
+        if (savedInstanceState == null) { entry(intent); reshare(intent) }
         val actions = RootActions(
             home = HomeActions(start = ::askToStart, stop = { if (vm.demo) MockRunner.stop() else TaskService.stop(this) },
                 next = { moveTaskToBack(true); TaskBus.next.trySend(Unit) }, report = ::report,
@@ -216,6 +238,22 @@ class MainActivity : ComponentActivity() {
         listPaired()
     }
 
+    override fun onStop() {
+        super.onStop()
+        keyboardMode?.let { window.setSoftInputMode(it); keyboardMode = null }
+    }
+
+    private var keyboardMode: Int? = null
+
+    /** Keeps Manina's own keyboard down while a run takes over the screen; the field's usual mode is back in onStop. */
+    private fun hideKeyboard() {
+        if (keyboardMode == null) keyboardMode = window.attributes.softInputMode
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+            (window.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST))
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        window.decorView.findFocus()?.clearFocus()
+    }
+
     override fun onPause() {
         super.onPause()
         ai.manina.agent.record.DemoRecorder.appVisible = false
@@ -228,6 +266,7 @@ class MainActivity : ComponentActivity() {
         harnessGoal(intent)
         openFile(intent)
         entry(intent)
+        reshare(intent)
     }
 
     /** Tiles, shortcuts, the widget and manina:// links (iOS: controls, App Shortcuts, iphoneagent:// links). */
@@ -292,16 +331,43 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Debug builds only: `am start ... --es goal "..." [--ez no_board true]` fills the goal and opens the task consent
-     * (android/harness/run.sh). The disclosure and Android's capture dialog still need taps.
+     * Debug builds only: `am start ... --es goal "..." [--es steps "a\nb"] [--ez no_board true]` fills the goal (and the
+     * person's own steps, lines split at a literal \n) and opens the task consent (android/harness/run.sh). The
+     * disclosure and Android's capture dialog still need taps.
      */
     private fun harnessGoal(intent: Intent?) {
+        if (BuildConfig.DEBUG) intent?.getStringExtra("kbtest")?.let { text -> intent.removeExtra("kbtest"); keyboardTest(text) }
         if (!BuildConfig.DEBUG || intent?.action == Entry.ACTION_RUN) return
         val goal = intent?.getStringExtra("goal") ?: return
         val noBoard = intent.getBooleanExtra("no_board", false)
-        intent.removeExtra("goal")
+        val steps = intent.getStringExtra("steps").orEmpty().replace("\\n", "\n")
+        intent.removeExtra("goal"); intent.removeExtra("steps")
         vm.goal = goal
-        window.decorView.post { askToStart(goal, "", noBoard) }
+        window.decorView.post { askToStart(goal, steps, noBoard) }
+    }
+
+    /**
+     * Debug builds only, the Manina keyboard without a board: `am start ... --es kbtest "text"`. Manina steps aside; in
+     * the next 8 s the tester focuses a field in another app, then taps Manina's row when Android's keyboard list shows.
+     * The outcome and the keyboard in use afterwards go to the log ("kbtest:").
+     */
+    private fun keyboardTest(text: String) {
+        moveTaskToBack(true)
+        if (kbTest?.isActive == true) return
+        val kb = ai.manina.agent.keyboard.ManinaKeyboard(applicationContext)
+        val byHand = object : ai.manina.agent.keyboard.ManinaKeyboard.Ui {
+            override suspend fun pick(names: Set<String>, picked: () -> Boolean): Boolean {
+                repeat(150) { if (picked()) return true; kotlinx.coroutines.delay(100) }
+                return false
+            }
+            override suspend fun refocus() { android.util.Log.i("Manina", "kbtest refocus"); kotlinx.coroutines.delay(1500) }
+        }
+        kbTest = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            kotlinx.coroutines.delay(8_000)
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            val out = kb.type(text, byHand)
+            android.util.Log.i("Manina", "kbtest: $out in ${android.os.SystemClock.elapsedRealtime() - t0} ms; keyboard now " + kb.currentId())
+        }
     }
 
     /** A .intent file opened from another app (Files, mail, chat): its page, to pick what to add. */
@@ -312,17 +378,29 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Start (or ▶ on an intent, [intentId]): what is missing opens its fix; otherwise the per-task consent, then capture. */
-    private fun askToStart(goal: String, steps: String, noBoard: Boolean, intentId: String? = null, previous: String? = null) {
+    private fun askToStart(goal: String, steps: String, noBoard: Boolean, intentId: String? = null, previous: String? = null, waited: Boolean = false) {
         vm.notice = null
+        // Never over a running task: nothing here starts one, and the board page isn't shown during a run.
+        TaskBus.run.value?.takeIf { it.status == "running" }?.let { vm.notice = getString(R.string.entry_already_running, it.goal); return }
         if (vm.demo) { // the scripted run: no consent, capture or board, nothing is sent (MockRunner)
             if (goal.isBlank()) vm.notice = getString(R.string.need_goal) else { vm.tab = Tab.Agent; MockRunner.start(application as App, goal.trim()) }
             return
         }
-        val block = blocker(vm)
+        val block = blocker(vm, guide = noBoard)
         when {
             goal.isBlank() -> vm.notice = getString(R.string.need_goal)
             ai.manina.agent.record.DemoRecorder.state.value.busy -> vm.notice = getString(R.string.rec_finish_first)
-            block != null && !(noBoard && vm.boardAddress == null && vm.credentials != null && vm.disclosureAccepted && !needsAiConsent(vm)) -> block.fix()
+            // Paired, but the board isn't back as the phone's pointer and keyboard yet (it reconnects a few seconds
+            // after the app opens): waited for before the board page is shown, which a start right away landed on.
+            block != null && block.text == R.string.input_missing && !waited -> lifecycleScope.launch {
+                for (i in 0 until (HID_WAIT_MS / 250).toInt()) {
+                    vm.refreshPointerMode()
+                    if (vm.hidPresent) break
+                    kotlinx.coroutines.delay(250)
+                }
+                askToStart(goal, steps, noBoard, intentId, previous, waited = true)
+            }
+            block != null -> block.fix()
             else -> { pendingGoal = goal.trim(); pendingSteps = steps; pendingIntent = intentId; pendingPrevious = previous; consentFor = noBoard }
         }
     }
@@ -348,7 +426,7 @@ class MainActivity : ComponentActivity() {
         pendingNoBoard = noBoard
         ai.manina.agent.service.ShareService.stop(this, ai.manina.agent.service.ShareService.BUSY_TASK) // one capture at a time
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection.launch(mpm.createScreenCaptureIntent())
+        projection.launch(mpm.wholeScreenIntent())
     }
 
     /** Asks for the Bluetooth permissions (when the board is used) and notifications (Android 13+), then runs [then]. */
@@ -383,10 +461,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openTab(url: String) {
-        runCatching { CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url)) }
-            .onFailure { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
-    }
+    private fun openTab(url: String) = ai.manina.agent.ui.Browser.open(this, url)
 
     private fun email(subject: String, body: String) {
         val uri = Uri.parse("mailto:${Links.SUPPORT_EMAIL}?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}")

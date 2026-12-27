@@ -73,7 +73,9 @@ import UIKit
     /// Where the calibration is kept. iPad: one file per orientation (`adopt`), named after `baseFile`.
     private var file: URL
     private let baseFile: URL
-    @Published private(set) var calibratedSpan: Span?  // mouse units needed to cross the full screen width / height
+    @Published private(set) var calibratedSpan: Span? {  // mouse units needed to cross the full screen width / height
+        didSet { if let s = calibratedSpan { StepReport.shared.pointerSpan(w: s.w, h: s.h) } }
+    }
     /// `calibratedSpan` for the screen as it is now. iPhone: an app in landscape (a game) turns the pointer's axes
     /// with it, so the long side is the width: the calibration's sides swap. Calibrated in portrait, a target at x 0.87
     /// of Kingdom Rush landed at x 0.35, on a locked mode button (2026-11-26). iPad keeps one per orientation (`adopt`).
@@ -116,9 +118,13 @@ import UIKit
     private(set) var pace = 1  // the board's move pacing ("pace") when calibrated; 1 = firmware before it answered
     /// The connected board's pacing; a calibration made under another one no longer fits (iOS accelerates by speed).
     @Published var boardPace: Int?
-    /// The link the calibration was made over: usb | ble (nil: saved before it was kept, which fits either link: a
-    /// Bluetooth-only board's older calibration was made over Bluetooth, a USB board's over USB).
+    /// The link the calibration was made over: usb | ble (nil: saved before it was kept, which fits a board with one
+    /// link: a Bluetooth-only board's older calibration was made over Bluetooth, a USB board's over USB).
     private(set) var calibratedOver: String?
+    /// The board has both links and is switched between them (it reports `hidm`). An older calibration that kept no
+    /// link is then of either one: used over the other, every tap stopped ~85% of the way (iPhone 17 Pro Max over
+    /// Bluetooth, 2026-12-07: a tap for y 915 landed at 781, twice, on another button). It is made again, once.
+    @Published var linkSwitchable = false
     /// The link the board's mouse goes over now (BoardStatus.hidTransport). A USB+BLE board switched with `hidmode`
     /// keeps its calibration file, but iOS moves a Bluetooth pointer other distances: the same moves landed ~85% of
     /// the way with a USB calibration (iPhone 15, 2026-11-23: span 510 x 1085 over USB, 606 x 1262 over BLE).
@@ -134,8 +140,6 @@ import UIKit
     /// says nothing about Home. goHome then flicks only when the key changed nothing, and once (2026-11-14: the
     /// extra flicks collapsed the captions panel and opened the App Switcher mid-call).
     var overlayStays = false
-    /// Puts text on the clipboard (ClipboardHop), for app names the board cannot type (AppOpener.paste).
-    var clipboard: ((String) async throws -> Bool)?
     /// The device screen's width / height (iPhone or iPad), stored with a calibration.
     var screenAspect: () -> Double = { 9 / 19.5 }
     /// Last-resort pointer finder on a frame (the vision model), when the pixel diff finds nothing.
@@ -184,6 +188,9 @@ import UIKit
     private(set) var measureHadFrames = false
     /// A Bluetooth HID board: iOS ignores its Home key, so Home is the swipe up from the home bar.
     var swipeHome = false
+    /// The last goHome over a link with no Home key stayed in the app: its words were still on screen after two
+    /// flicks and the AssistiveTouch menu's Home (checkedHome). False when it left, or when nothing could tell.
+    var homeMissed = false
     /// iPad with a Bluetooth HID board: how many reports `home` pushes up (HomeTuning), nil for the board's own.
     var homeUp: (() -> Int?)?
     /// Above the tracked position when going up the measured way (homeFromKnown): covers drift, a short push only.
@@ -207,7 +214,11 @@ import UIKit
 
     var calibrated: Bool { absolute || span != nil && (boardPace ?? pace) == pace && linkFits }
     /// The calibration was made over the link the mouse uses now, or one of them is unknown.
-    private var linkFits: Bool { calibratedOver == nil || boardInput == nil || boardInput == calibratedOver }
+    private var linkFits: Bool {
+        guard let boardInput else { return true }
+        guard let calibratedOver else { return !linkSwitchable }
+        return boardInput == calibratedOver
+    }
 
     /// iPad: the screen turned. Each orientation keeps its own calibration (calibration-portrait.json,
     /// calibration-landscape.json): load the one for `current` if there is one, so turning back and forth calibrates
@@ -427,6 +438,16 @@ import UIKit
             return
         }
         let fx = Double(found.x), fy = Double(found.y)
+        // A mid-run calibration whose first aimed taps land far is worse than the one it replaced: back to that one,
+        // and from the corner again. The reading belongs to the new calibration, so it is not learned.
+        if let old = recalibration.probation(far: max(abs(fx - x), abs(fy - y)) > Self.maxMiss) {
+            log(String(format: "aim (%.3f, %.3f): pointer at (%.3f, %.3f) after calibrating again; the previous calibration is back",
+                       x, y, fx, fy))
+            restore(old)
+            StepReport.shared.calibrationUndone()
+            try await moveTo(dx(x), dy(y))
+            return
+        }
         learn(x, y, found)
         if abs(fx - x) <= Self.aimTolerance && abs(fy - y) <= Self.aimTolerance { return }
         // A far reading is either the tracked position gone wrong or a wrong reading (two agreeing readings of a
@@ -472,6 +493,12 @@ import UIKit
         let rehome = recalibration.measured(CGPoint(x: x, y: y), found, pixels: Recalibration.pixels, confirmed: far)
         if rehome { log("pointer: far landing seen twice; re-homing, calibrating again only if the next one is far too") }
         if far { StepReport.shared.farLanding() }
+        if Recalibration.pinned(CGPoint(x: x, y: y), found) {
+            log(String(format: "pointer: pinned at the screen edge (%.3f, %.3f) for a target at (%.3f, %.3f); calibrating again",
+                       found.x, found.y, x, y))
+            pos = nil
+            recalibration.pinnedAtEdge()
+        }
         guard !far else { return rehome }
         remember(key("x"), (fix(x, "x"), Double(found.x)))
         remember(key("y"), (fix(y, "y"), Double(found.y)))
@@ -827,12 +854,16 @@ import UIKit
     /// aim: find the pointer on screen first (slower); worth it when a tap just missed.
     /// Where the last tap went (fractions): the text field a type goes into, for its quick read back.
     var lastTapAt: CGPoint?
+    /// The globe menu as seen when the agent switched to the Manina keyboard and could not switch back yet (Pointer+Manina).
+    var maninaMenu: ManinaTyper.Menu?
 
     func tap(_ x: Double, _ y: Double, aim: Bool = false) async throws {
         lastTapAt = CGPoint(x: x, y: y)
         if !absolute, recalibration.tap() { try await recalibrate() }
         let from = pos  // where the tracked pointer was, for a tap that set off something else (another app in front)
-        try await point(x, y, aim: aim)
+        // after a far landing or a mid-run calibration the next taps are found and corrected before the press
+        let aimed = aim || (!absolute && screen != nil && recalibration.aimTap())
+        try await point(x, y, aim: aimed)
         log(String(format: "tap (%.3f, %.3f): pointer from %@ to %@", x, y, from.map { "\($0.0) \($0.1)" } ?? "unknown",
                    pos.map { "\($0.0) \($0.1)" } ?? "unknown"))
         try await device.send("click")
@@ -843,6 +874,36 @@ import UIKit
         log("tap again: one more click where the pointer is")
         try await device.send("click")
         try await Task.sleep(nanoseconds: UInt64(Self.tapGap * 1e9))
+    }
+
+    /// One more press where the pointer is, sliding a hair while down and back before the lift. On iOS 16 a button of an
+    /// app's alert or action sheet (Calendar's "Discard Changes", our own "Check the on-screen keyboard" OK) ignores a
+    /// still click and takes this one (our test iPhone X: still click 0 of 6, slide 3 of 3, Return 3 of 3).
+    func slideClick() async throws {
+        log("tap again: one more press with a slide where the pointer is")
+        let (down, back) = Self.slideMoves(absolute ? pos : nil)
+        try await device.send("press")
+        do {
+            for move in [down, back] {
+                try await Task.sleep(nanoseconds: UInt64(Self.slideStep * 1e9))
+                try await device.send(move)
+            }
+            try await Task.sleep(nanoseconds: UInt64(Self.slideStep * 1e9))
+        } catch {
+            _ = try? await device.send("release")
+            throw error
+        }
+        try await device.send("release")
+        try await Task.sleep(nanoseconds: UInt64(Self.tapGap * 1e9))
+    }
+
+    static let slideStep = 0.1  // s between the press, the slide, the way back and the lift (as measured)
+    static let slideUnits = 3   // relative units down and back: ~4 screenshot px, far inside a tap's slop
+
+    /// The slide's two moves: a few units down and back, or with the absolute mouse one `absoluteStill` step.
+    static func slideMoves(_ at: (Int, Int)?) -> (String, String) {
+        guard let at else { return ("move 0 \(slideUnits)", "move 0 -\(slideUnits)") }
+        return ("abs \(at.0) \(min(at.1 + absoluteStill, absoluteSpan.h))", "abs \(at.0) \(at.1)")
     }
 
     func longPress(_ x: Double, _ y: Double) async throws {
@@ -958,7 +1019,7 @@ import UIKit
             let before = screen?.live == true ? screen?.frame : nil
             // USB: the board's Home key works; over Bluetooth it answers an error, and cmd+h with an app in front did
             // nothing six times out of six (Settings, Weather; 2026-11-26), each a 3 s wait before the flick anyway.
-            // So over Bluetooth: on the Home Screen nothing to do, else the flick at once.
+            // So over Bluetooth: on the Home Screen nothing to do, else the checked Home at once.
             let keyWorks = (try? await device.send("homescreen")) != nil
             guard let screen, let before else {
                 if !keyWorks { try await key("cmd+h") }
@@ -971,21 +1032,13 @@ import UIKit
                 log("open: the Home key left the app in front; flicking up from the home bar")
             } else {
                 if await Self.onHomeScreen(before) { return }
-                log("open: an app in front; flicking up from the home bar")
+                log("open: an app in front; going Home")
             }
-            // full speed at once: the gentle flick left the app in front on 30-50% of opens, each a 5 s second try
-            // (2026-11-29 suites); the gentle setting is for the flick at a run's start (Henry 2026-11-11)
-            try await flickHome(full: true)
-            // Frames from after the flick, not from before it: timed from before the swipe, its pointer moves (1-1.5 s)
-            // let a frame of the app still in front count as "after", and with the picture up to a second behind,
-            // 40 of 111 opens judged the flick missed and flicked again, ~3.5 s each (2026-11-30 suites).
-            // A big change in those frames: left (no text read). The first flick often only woke the pointer
-            // (2026-11-26: Settings stayed): once more at full speed while the same app is in front
-            if await Self.leftApp(before, on: screen, since: now(), within: 1.5) { return }
-            guard await Self.sameApp(before, screen.frame) else { return }
-            log("open: the flick left the app in front; once more at full speed")
-            try await flickHome(full: true)
-            _ = await Self.leftApp(before, on: screen, since: now(), within: 1.5)
+            // Full speed at once: the gentle flick left the app in front on 30-50% of opens (2026-11-29 suites).
+            // Still in the app after two flicks and the AssistiveTouch menu: Spotlight is not tried over it, cmd+space
+            // there brought nothing up and the open burnt its whole budget typing into the app (AppOpener.stuckInApp).
+            guard try await checkedHome(menu: !keyWorks && AssistiveButton.viaMenu(noHomeKey: true), full: true, before: before)
+            else { throw AppOpener.StuckInApp() }
         }, key: { [self] in try await key($0) }, type: { [self] query in
             // letters straight to the board: the keyboard check before them read the screen twice, 5.3 s for
             // "rednote" (2026-11-26), and the opener handles letters left composing on the pinyin keyboard itself
@@ -1038,6 +1091,17 @@ import UIKit
         guard let span else { return }
         try await device.send("move 0 \(span.h / 10)")
         try await device.send("flick \(Int(Double(span.w) * 0.6)) 0 \(Self.flickSpeed)")
+    }
+
+    /// To the home bar, then twice past the bottom edge with no press: the first raises the iPad's Dock, the second,
+    /// with the Dock up, goes Home.
+    func pushPastBottomEdge(_ span: Span) async throws {
+        defer { pos = nil }  // clamped at the edge
+        try await point(0.5, 0.995)
+        for push in 0..<2 {
+            if push > 0 { try await Task.sleep(nanoseconds: 400_000_000) }
+            try await device.send("move 0 \(span.h / 10)")
+        }
     }
 
     /// Park the pointer on the home bar ahead of a departure, so the flick starts the moment it is asked for.
@@ -1093,8 +1157,12 @@ import UIKit
         try await device.send("release")
     }
 
+    /// The back swipe's height: below a square image carousel at the top of a page (it ends by ~0.58 on any iPhone)
+    /// and above bottom bars (0.9+). At 0.45 such a carousel can take the pan, and back does nothing.
+    nonisolated static let backY = 0.68
+
     func goBack() async throws {
-        try await swipe(0.005, 0.45, 0.6, 0.45, hold: false)
+        try await swipe(0.005, Self.backY, 0.6, Self.backY, hold: false)
         pos = nil
     }
 

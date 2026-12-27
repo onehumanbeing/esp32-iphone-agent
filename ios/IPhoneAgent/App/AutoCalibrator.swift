@@ -126,6 +126,11 @@ import UIKit
         problem = nil
         progress = nil
         toast = false
+        // a sideways picture (FrameTurn): a fit made in it would be saved for this orientation and miss every tap
+        if let geometry = app.feed.geometry, FrameTurn.sideways(geometry) {
+            problem = FrameTurn.reason
+            return app.say("calibration: the mirrored picture is sideways (frame \(geometry.frameAspect), screen \(geometry.screenAspect))")
+        }
         if DeviceScreen.foreground { openBoard() }
         app.pointer.adopt(app.feed.geometry)  // iPad: the snapshot below is this orientation's
         previous = app.pointer.snapshot()
@@ -343,6 +348,7 @@ import UIKit
         let link = app.board.commands.links
         guard proof.verdict(on: link) != .seen else { return }
         proof.record(.seen, link: link)
+        FirstRun.reached(.pointerReady)  // the absolute mouse: nothing to calibrate, seen is ready
         app.say("pointer proof: seen (\(why))")
     }
 
@@ -424,6 +430,7 @@ import UIKit
         problem = nil
         proof.record(.seen, link: link)  // touch taps arrived, or the video found the pointer
         phase = .done
+        FirstRun.reached(.pointerReady)
         if let error {
             Analytics.capture("calibration_done", ["error_pct": (error * 1000).rounded() / 10])
             app.say(String(format: "calibration: ±%.1f%%", error * 100))

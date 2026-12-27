@@ -3,7 +3,36 @@ import Foundation
 /// The screen feed is gone; acting now would be guessing.
 struct BlindError: LocalizedError {
     var reason = "lost the phone screen: reconnect Screen Mirroring"
+    /// Which code path ended the run, sent as run_end `error` when the reason alone can't tell (the bare reason above).
+    var cause: String?
     var errorDescription: String? { reason }
+
+    /// waitForScreen had to fetch a fresh image but nothing could (no restore handler).
+    static let noRestore = "blind_no_restore"
+    /// The loop had no screen source at all.
+    static let noScreen = "blind_no_screen"
+}
+
+/// The board refused a gesture with "err phone usb asleep (unlock the phone)": its USB to the iPhone is suspended
+/// (firmware usbReady, after a remote wakeup that did not take). Counted as AI errors, three of them stopped a run
+/// with "the AI service didn't give a usable answer". Now the run waits in Recovery as `locked` until a probe the
+/// board answers without that refusal, and a run that times out there says so (run_end error `usb_asleep`).
+enum UsbAsleep {
+    static let cause = "usb_asleep"
+    /// Seconds between probes while waiting: each is one board command.
+    static let probeEvery = 2.0
+    /// A probe that moves nothing: it goes through the same USB check as every gesture (`ping` does not).
+    static let probe = "move 0 0"
+
+    static func matches(_ error: Error) -> Bool {
+        (error as? DeviceError)?.message.contains("usb asleep") == true
+    }
+
+    /// True while the board still refuses the probe for the same reason (no board: can't tell, false).
+    @MainActor static func still(_ device: HIDDevice?) async -> Bool {
+        guard let device else { return false }
+        do { _ = try await device.send(probe); return false } catch { return matches(error) }
+    }
 }
 
 /// Self-healing after a lost link: which part is missing (board, hotspot, mirroring, fresh image), when to ask the user,
@@ -74,8 +103,9 @@ struct Recovery {
 
     /// True for the 5-minute wording and for the same sentence with a longer limit ("in 120 minutes"), in either
     /// network mode.
-    static func matches(_ why: String, _ part: Part) -> Bool {
-        [false, true].contains { lan in
+    /// `lan` picks one network mode's wording (only the hotspot part words them apart).
+    static func matches(_ why: String, _ part: Part, lan: Bool? = nil) -> Bool {
+        (lan.map { [$0] } ?? [false, true]).contains { lan in
             let full = reason(part, lan: lan)
             if why == full { return true }
             guard let range = why.range(of: #" (in|for) \d+ minutes$"#, options: .regularExpression) else { return false }
@@ -94,6 +124,9 @@ struct Recovery {
     static var noVideoReason: String {
         String(localized: "Screen Mirroring is connected, but no picture arrives. Stop Screen Mirroring and start it again. If the board is on this iPhone's Personal Hotspot, put both on another Wi-Fi: mirroring sends no picture there.")
     }
+
+    /// The board's answer to a snap while its buffer is frozen ("err video frozen (restart screen mirroring)").
+    static func videoFrozen(_ error: Error) -> Bool { error.localizedDescription.contains("video frozen") }
 
     /// The board's GOP filled up during a long mirroring session and no keyframe has come since: no picture until
     /// Screen Mirroring restarts.

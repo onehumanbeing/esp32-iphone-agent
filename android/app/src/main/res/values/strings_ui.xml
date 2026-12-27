@@ -6,9 +6,11 @@
     <string name="agent_name">Manina</string>
 
     <string name="greet_working">Working on it. Stop me anytime, here or in the notification.</string>
+    <string name="greet_waiting_model">Waiting for the model… %1$s. It hasn\'t answered yet; I keep asking for up to 5 minutes. Stop me anytime.</string>
     <string name="greet_help">I need your help with one step.</string>
     <string name="greet_done">Done! Open Runs to replay what I did.</string>
     <string name="greet_failed">That did not work out. The replay shows where I got stuck.</string>
+    <string name="greet_failed_no_steps">That did not work out: I stopped before the first step. The reason is below.</string>
     <string name="greet_no_board">Pair my board to let me tap, or try without it: I show each step and you tap it.</string>
     <string name="greet_setup">Almost there. Tap an orange item to finish setup.</string>
 
@@ -65,6 +67,8 @@
     <string name="pause">Pause</string>
     <string name="no_frame">No screen image for this step</string>
     <string name="no_steps">No steps were taken.</string>
+    <string name="no_steps_yet">No steps yet. They show here as the run goes.</string>
+    <string name="no_steps_failed">It stopped before the first step. The reason is above.</string>
     <string name="close">Close</string>
     <string name="op_tap">Tap</string>
     <string name="op_swipe">Swipe</string>
@@ -122,6 +126,11 @@
     <string name="update">Update</string>
     <string name="fw_banner_outdated">Board firmware %1$s is out of date</string>
     <string name="fw_banner_needs_app">New board firmware needs the latest app</string>
+    <string name="app_update_available">A new version of Manina AI is available</string>
+    <string name="app_update_available_version">Manina AI %1$s is available</string>
+    <string name="app_update_downloading">Downloading the update…</string>
+    <string name="app_update_ready">The update is ready</string>
+    <string name="app_update_restart">Restart</string>
     <string name="last_run_options">Last run options</string>
     <string name="s_share_debug_log">Share debug log</string>
     <string name="beta">Beta</string>

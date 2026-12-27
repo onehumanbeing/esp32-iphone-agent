@@ -468,6 +468,25 @@ final class StubProtocol: URLProtocol {
         }
     }
 
+    /// A wrong key, or a key of another provider: 401/403 says so, once, not as an
+    /// unusable reply three times.
+    func testARefusedKeySaysCheckTheKeyAndProvider() async {
+        for status in [401, 403] {
+            StubProtocol.seen = []
+            StubProtocol.respond = { _ in (status, "application/json", #"{"error": {"message": "invalid api key"}}"#) }
+            do {
+                _ = try await client("deepseek-chat").chat(system: "test", text: "test")
+                XCTFail("Expected a key error")
+            } catch {
+                XCTAssertEqual((error as? LLMError)?.kind, "key_invalid")
+                XCTAssertEqual(error.localizedDescription, "The key is invalid or the provider is wrong — check Settings › Model.")
+                XCTAssertEqual(StubProtocol.seen.count, 1)  // not asked again
+            }
+        }
+        XCTAssertNil(LLMError.keyRefused(status: 400))
+        XCTAssertNil(LLMError.keyRefused(status: 500))
+    }
+
     func testProgressWaitsThroughKeepalivesAndStartsOnReasoning() async throws {
         let llm = client("progress")
         var progress: [ModelResponseProgress] = []

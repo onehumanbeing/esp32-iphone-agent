@@ -89,7 +89,7 @@ class RunStore(root: File) {
         fun stepJson(s: Step): JSONObject = JSONObject().put("n", s.n).put("op", s.op).put("text", s.text).put("value", s.value)
             .put("confidence", s.confidence ?: JSONObject.NULL).put("action", s.action)
             .put("x", s.x ?: JSONObject.NULL).put("y", s.y ?: JSONObject.NULL).put("changed", s.changed ?: JSONObject.NULL)
-            .apply { s.t?.let { put("t", it) }; s.timing?.let { put("timing", it.json()) } }
+            .apply { s.t?.let { put("t", it) }; s.timing?.let { put("timing", it.json()) }; if (s.calls.isNotEmpty()) put("calls", org.json.JSONArray(s.calls)) }
 
         fun stepFrom(o: JSONObject) = Step(
             n = o.optInt("n"), op = o.optString("op"), text = o.optString("text"), value = o.optString("value"),
@@ -98,6 +98,7 @@ class RunStore(root: File) {
             changed = if (o.isNull("changed")) null else o.optBoolean("changed"),
             t = if (o.has("t") && !o.isNull("t")) o.optDouble("t").takeIf { !it.isNaN() } else null,
             timing = StepTiming.from(o.optJSONObject("timing")),
+            calls = o.optJSONArray("calls")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
         )
     }
 }

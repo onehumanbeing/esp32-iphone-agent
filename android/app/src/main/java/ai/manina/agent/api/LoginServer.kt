@@ -12,16 +12,33 @@ import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-data class LoginCallback(val email: String, val apiKey: String, val refreshToken: String)
+/**
+ * What the site's /cli/login page posts to /callback, as it does for the Manina CLI: Google and Apple sign-ins send
+ * (state, refresh_token, api_key, email), email and GitHub sign-ins (state, token_kind=manina, session_token, email).
+ * [maninaSession]: [refreshToken] is the site's own session token, not a Firebase one.
+ */
+data class LoginCallback(val email: String, val apiKey: String, val refreshToken: String, val maninaSession: Boolean = false)
 
-class LoginServer {
-    val state: String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-    private val socket = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10 * 60_000 }
+/**
+ * [port] and [state]: a pending sign-in's own when it is bound again (after the app restarted, or for "continue signing
+ * in"), so the page already open in the browser still reaches it. A port that is taken throws.
+ */
+class LoginServer(port: Int = 0, val state: String = newState()) {
+    // No accept timeout: a sign-in on a slow network can take longer than any fixed wait, and a server that stopped
+    // turns Allow into "can't reach this page". It ends when the post arrives or the app closes it (Cancel, a new sign-in).
+    private val socket = ServerSocket(port, 4, InetAddress.getByName("127.0.0.1"))
     val port: Int get() = socket.localPort
 
-    fun url(env: Env) = "${env.site}/cli/login?port=$port&state=$state"
+    /**
+     * `kinds`: this app keeps both kinds of sign-in. `from` and `install` ([InstallSource.channel]) only name the channel
+     * (this app, and Play or an APK) to the sign-in page. [zh]: the page in Chinese, as the phone's language is.
+     */
+    fun url(env: Env, install: String, zh: Boolean = false) =
+        "${env.site}${if (zh) "/zh" else ""}/cli/login?port=$port&state=$state&kinds=firebase,manina&from=android-app&install=$install"
 
-    /** Waits (up to 10 minutes) for the page's post; wrong requests are answered 400 and waited past. */
+    val isOpen: Boolean get() = !socket.isClosed
+
+    /** Waits for the page's post until [close]; wrong requests are answered 400 and waited past. */
     suspend fun await(): LoginCallback = withContext(Dispatchers.IO) {
         socket.use { server ->
             while (true) {
@@ -46,6 +63,8 @@ class LoginServer {
     fun close() = runCatching { socket.close() }
 
     companion object {
+        fun newState(): String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
         private const val SIGNED_IN = "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">" +
             "<title>Manina</title><body style=\"font:16px system-ui;margin:15vh auto;max-width:28em;text-align:center\">" +
             "<h1>Signed in</h1><p>Go back to the Manina app.</p>"
@@ -56,9 +75,10 @@ class LoginServer {
             val form = parseForm(body)
             val got = form["state"] ?: return null
             if (!MessageDigest.isEqual(got.toByteArray(), state.toByteArray())) return null
-            val refresh = form["refresh_token"].orEmpty()
+            val manina = form["token_kind"] == "manina"
+            val refresh = form[if (manina) "session_token" else "refresh_token"].orEmpty()
             if (refresh.isEmpty()) return null
-            return LoginCallback(form["email"].orEmpty(), form["api_key"].orEmpty(), refresh)
+            return LoginCallback(form["email"].orEmpty(), if (manina) "" else form["api_key"].orEmpty(), refresh, manina)
         }
 
         fun parseForm(body: String): Map<String, String> = body.split('&').filter { it.isNotEmpty() }.associate {

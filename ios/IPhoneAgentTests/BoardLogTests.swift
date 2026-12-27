@@ -34,6 +34,36 @@ import XCTest
         XCTAssertEqual(m.ovf, 1)
     }
 
+    /// A computer CLI on the board: its log lines and the status's owner say so; the idle app yields, a run does not.
+    func testTheIdleAppYieldsToACLISession() throws {
+        XCTAssertEqual(BoardYield.cliSession(log: "cli: session up"), true)
+        XCTAssertEqual(BoardYield.cliSession(log: "cli: session up (wifi)"), true)
+        XCTAssertEqual(BoardYield.cliSession(log: "cli: session up (usb)"), true)
+        XCTAssertEqual(BoardYield.cliSession(log: "cli: wifi link down"), false)
+        XCTAssertNil(BoardYield.cliSession(log: "cli: wifi link up"))
+        XCTAssertNil(BoardYield.cliSession(log: "mirror: data connection accepted"))
+        XCTAssertEqual(BoardYield.cliSession(owner: "cli"), true)
+        XCTAssertEqual(BoardYield.cliSession(owner: "app"), false)
+        XCTAssertEqual(BoardYield.cliSession(owner: "none"), false)
+        XCTAssertNil(BoardYield.cliSession(owner: nil))
+        XCTAssertTrue(BoardYield.shouldYield(cliSession: true, appRunning: false))
+        XCTAssertFalse(BoardYield.shouldYield(cliSession: true, appRunning: true), "a run in the app takes the board")
+        XCTAssertFalse(BoardYield.shouldYield(cliSession: false, appRunning: false))
+
+        let s = try XCTUnwrap(BoardStatus.decode(Data(#"{"fw":"0.3.0","ap":"streaming","owner":"cli"}"#.utf8)))
+        XCTAssertEqual(s.owner, "cli")
+        let next = try XCTUnwrap(BoardStatus.decode(Data(#"{"fw":"0.3.0","ap":"streaming","owner":"none"}"#.utf8)))
+        XCTAssertEqual(s.merged(with: next).owner, "none")
+    }
+
+    func testABoardLogLineReachesItsHandler() {
+        let channel = CommandChannel(transport: FakeBoard())
+        var lines: [String] = []
+        channel.onBoardLog = { lines.append($0) }
+        channel.handleReply("blog 1234 cli: session up (wifi)")
+        XCTAssertEqual(lines, ["cli: session up (wifi)"])
+    }
+
     @MainActor func testAFrozenFeedIsNotLive() {
         let feed = VideoFeed(), device = FakeDevice()
         feed.device = device

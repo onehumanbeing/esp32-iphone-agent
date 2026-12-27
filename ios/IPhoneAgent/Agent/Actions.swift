@@ -9,7 +9,7 @@ enum Actions {
 
     /// Bookkeeping keys that are not part of the action itself.
     static let meta: Set<String> = ["t", "thought", "thought_zh", "think_s", "act_s", "shot", "_shot", "changed", "replay", "jev",
-                                     "landed", "again", "demo", "sure", "label", "detour", "slot", "keyOnly", "repaired"]
+                                     "landed", "again", "slide", "demo", "sure", "label", "detour", "slot", "keyOnly", "repaired"]
 
     /// action name -> argument names; numeric arguments are 0-1000 screen coordinates
     static let actions: [String: [String]] = [
@@ -183,6 +183,11 @@ enum Actions {
     /// Actions that only write (the screen, the notebook, a file): a done after them still sees what the model saw.
     static let screenless: Set<String?> = ["note", "progress", "remember", "learn", "file", "snap"]
 
+    /// The reply ends the run with a done and sends nothing before it (only screenless writes may come first).
+    static func onlyDone(_ acts: [JObject]) -> Bool {
+        acts.last?["action"]?.str == "done" && acts.dropLast().allSatisfy { screenless.contains($0["action"]?.str) }
+    }
+
     static func blindSafe(_ acts: [JObject]) -> [JObject] {
         let ending: Set<String?> = ["done", "fail", "confirm", "write", "say", "collect", "find", "each"]  // after say: listen
         var out: [JObject] = []
@@ -196,7 +201,15 @@ enum Actions {
                 break
             }
             // `read` and `snap` copy the screen the model looked at: only before any gesture
-            if !out.isEmpty && (ending.contains(name) || name == "read" || name == "snap" || typed && name != "key") { break }
+            if !out.isEmpty && (ending.contains(name) || name == "read" || name == "snap" || typed && name != "key") {
+                // "tap X, done" from one look: the done is cut, but kept on the one gesture (HeldDone.cutField): when
+                // the tap changes nothing, the run ends with it at once instead of asking the model for the same done
+                if name == "done", out.filter({ gestures.contains($0["action"]?.str ?? "") }).count == 1,
+                   let last = out.indices.last, gestures.contains(out[last]["action"]?.str ?? "") {
+                    out[last][HeldDone.cutField] = .str(a["answer"]?.str ?? "")
+                }
+                break
+            }
             out.append(a)
             if ending.contains(name) || name == "open" || isKeyboardSwitch(a) { break }
             typed = typed || name == "type"
@@ -299,7 +312,7 @@ private func pointerPathOnScreen(_ act: JObject) -> [CGPoint] {
     case "path": return points(act).map { f($0.x, $0.y) }
     case "circle": return [f(n("x") + n("r"), n("y"))]
     case "home": return [CGPoint(x: 0.5, y: 0.995), CGPoint(x: 0.5, y: 0.6)]
-    case "back": return [CGPoint(x: 0.005, y: 0.45), CGPoint(x: 0.6, y: 0.45)]
+    case "back": return [CGPoint(x: 0.005, y: Pointer.backY), CGPoint(x: 0.6, y: Pointer.backY)]
     default: return []
     }
 }

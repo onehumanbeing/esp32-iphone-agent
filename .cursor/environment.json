@@ -1,0 +1,9 @@
+{
+  "platform": "macos",
+  "macos": {
+    "xcode": "27.2"
+  },
+  "baseInstall": "export PATH=\"/opt/homebrew/bin:$PATH\" && command -v xcodegen >/dev/null 2>&1 || brew install xcodegen",
+  "install": "export PATH=\"/opt/homebrew/bin:$PATH\" && cd ios && xcodegen generate && xcodebuild -resolvePackageDependencies -project IPhoneAgent.xcodeproj -scheme IPhoneAgent",
+  "terminals": []
+}

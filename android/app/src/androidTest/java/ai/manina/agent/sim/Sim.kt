@@ -38,7 +38,38 @@ object Sim {
     private const val UI_WAIT_MS = 10_000L
 
     val instrumentation get() = InstrumentationRegistry.getInstrumentation()
-    val device: UiDevice by lazy { UiDevice.getInstance(instrumentation) }
+    val device: UiDevice by lazy {
+        // UiAutomation switches other accessibility services off unless told not to: the screen check must stay on.
+        if (screenCheckOn) androidx.test.uiautomator.Configurator.getInstance().uiAutomationFlags =
+            android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        UiDevice.getInstance(instrumentation)
+    }
+
+    /** `-e screenCheck true` (simtest.sh SCREEN_CHECK=1): runs with the GitHub build's screen check on (probe/ScreenProbe.kt). */
+    val screenCheckOn get() = InstrumentationRegistry.getArguments().getString("screenCheck") == "true"
+
+    /** `-e maninaKeyboard true` (simtest.sh MANINA_KEYBOARD=1): the Manina keyboard on in Android; off otherwise. */
+    fun keyboard() {
+        val id = ai.manina.agent.keyboard.ManinaIme.id(app)
+        shell(if (InstrumentationRegistry.getArguments().getString("maninaKeyboard") == "true") "ime enable $id" else "ime disable $id")
+    }
+
+    /** Turns the screen check on when asked and waits for Android to connect it; off otherwise. */
+    fun screenCheck() {
+        val service = "$pkg/ai.manina.agent.probe.ScreenCheckService"
+        if (!screenCheckOn) {
+            if (ai.manina.agent.probe.ScreenProbe.source != null) shell("settings delete secure enabled_accessibility_services")
+            return
+        }
+        device // the flags above, before anything else asks for UiAutomation
+        shell("settings put secure enabled_accessibility_services $service")
+        shell("settings put secure accessibility_enabled 1")
+        val end = android.os.SystemClock.elapsedRealtime() + UI_WAIT_MS
+        while (ai.manina.agent.probe.ScreenProbe.source == null) {
+            check(android.os.SystemClock.elapsedRealtime() < end) { "the screen check didn't connect" }
+            Thread.sleep(100)
+        }
+    }
     val app get() = instrumentation.targetContext.applicationContext as App
     val pkg: String get() = app.packageName
 
@@ -156,6 +187,24 @@ object Sim {
     fun describe(r: RunState?): String = r?.let { s ->
         "status=${s.status} message=${s.message} answer=${s.answer}\nplan:\n${s.plan}\nsteps:\n" + s.steps.joinToString("\n") { "  ${it.n} ${it.op} ${it.action} ${it.text}" }
     } ?: "no run"
+
+    /**
+     * The running task's screen capture told that the captured content is [width] x [height] (its size before a turn),
+     * as when the system's report of the turn never comes. Reaches the private capture by reflection: test only.
+     */
+    fun holdContentSize(width: Int, height: Int) {
+        val thread = Class.forName("android.app.ActivityThread").getMethod("currentActivityThread").invoke(null)
+        val services = thread.javaClass.getDeclaredField("mServices").apply { isAccessible = true }.get(thread) as Map<*, *>
+        val task = services.values.first { it is ai.manina.agent.service.TaskService }!!
+        val capture = ai.manina.agent.service.TaskService::class.java.getDeclaredField("capture").apply { isAccessible = true }.get(task)!!
+        val c = capture.javaClass
+        val lock = c.getDeclaredField("lock").apply { isAccessible = true }.get(capture)!!
+        synchronized(lock) {
+            c.getDeclaredField("content").apply { isAccessible = true }.set(capture, width to height)
+            c.getDeclaredMethod("configure", Boolean::class.java, Boolean::class.java).apply { isAccessible = true }.invoke(capture, false, false)
+        }
+        Log.i("ManinaSim", "content size held at ${width}x$height")
+    }
 
     /** The app back in front, from wherever the run left the phone. */
     fun backToApp() {

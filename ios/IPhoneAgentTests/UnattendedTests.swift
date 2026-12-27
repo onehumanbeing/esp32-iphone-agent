@@ -138,6 +138,40 @@ import XCTest
         XCTAssertFalse(agent.steps.contains { ($0["reason"]?.str ?? "").contains("waiting") })
     }
 
+    /// A refused key ends the run at once with its message, attended too: no "3 errors in a row".
+    func testARefusedKeyEndsTheRunWithItsMessage() async {
+        let screen = FakeScreen()
+        screen.frame = AgentTests.jpeg()
+        let model = FakeModel { _ in "THINK: there\nDO: done ok" }
+        model.error = LLMError.keyRefused(status: 401)
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: model, planner: model, trace: nil)
+        var helped = 0
+        agent.onHelp = { _ in helped += 1; return .stop }
+        await agent.run()
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "error")
+        XCTAssertEqual(agent.steps.last?["reason"]?.str, "The key is invalid or the provider is wrong — check Settings › Model.")
+        XCTAssertEqual(helped, 0)
+        XCTAssertFalse(agent.steps.contains { ($0["reason"]?.str ?? "").contains(AgentLoop.errorsReason) })
+        XCTAssertFalse(RunPolicy.backsOff(LLMError.keyRefused(status: 403)!))
+    }
+
+    /// A Manina AI key our gateway refuses (or one with no balance) ends the run with its own message, not
+    /// "the AI service didn't give a usable answer 3 times in a row" (reproduced on our test phone with a fake key).
+    func testARefusedManinaKeyEndsTheRunWithItsMessage() async throws {
+        let screen = FakeScreen()
+        screen.frame = AgentTests.jpeg()
+        let model = FakeModel { _ in "THINK: there\nDO: done ok" }
+        model.error = try XCTUnwrap(LLMClient.freeLineError(status: 401, errorText: #"{"status":"refused","reason":"key_invalid"}"#))
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: model, planner: model, trace: nil)
+        var helped = 0
+        agent.onHelp = { _ in helped += 1; return .stop }
+        await agent.run()
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "error")
+        XCTAssertEqual(agent.steps.last?["reason"]?.str, TrialError.keyRefused.localizedDescription)
+        XCTAssertEqual(helped, 0)
+        XCTAssertFalse(agent.steps.contains { ($0["reason"]?.str ?? "").contains(AgentLoop.errorsReason) })
+    }
+
     func testAFailedLinkCheckRecoversInsteadOfEnding() async {
         let screen = StillLinkScreen()
         screen.fresh = false

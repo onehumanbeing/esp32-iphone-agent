@@ -9,6 +9,9 @@
     <string name="not_signed_in">Not signed in</string>
     <string name="sign_in">Sign in with manina.ai</string>
     <string name="signing_in">Finish signing in in the browser…</string>
+    <string name="sign_in_continue">Continue signing in</string>
+    <string name="sign_in_continue_hint">Still waiting for the browser</string>
+    <string name="signing_in_notice">Manina stays open for the sign-in page. Tap to go back to Manina.</string>
     <string name="sign_out">Sign out</string>
     <string name="paste_key">Use a Manina key</string>
     <string name="key_hint">hsk_live_…</string>
@@ -45,8 +48,12 @@
 
     <string name="err_signin">You\'re signed out. Sign in again in Settings, then run the task again.</string>
     <string name="err_topup">This account has no credit left for tasks right now.</string>
+    <string name="err_billing">This account can\'t be charged for tasks right now, so Manina can\'t run them with it. Waiting won\'t help: sign in with another account (Settings › Account) or use your own model provider\'s key (Settings › Model).</string>
     <string name="err_limit">Too many requests for now (the daily limit may be used up). Try again later.</string>
     <string name="err_soon">Run a task isn\'t open on this account yet.</string>
+    <string name="err_goal_length">Shorten the task and added instructions to 1,000 characters combined. Some symbols count twice.</string>
+    <string name="err_goal_invalid">Enter a task using valid text.</string>
+    <string name="err_plan_invalid">This plan cannot be sent. Try a shorter task with fewer steps.</string>
     <string name="err_input">Manina refused the request. Update the app; if it keeps happening, tap Report.</string>
     <string name="err_content">Manina\'s content filter refused this screen or task. Change the task, or do this part yourself.</string>
     <string name="err_unavailable">Manina is unavailable right now (%1$s). Nothing more was charged. Try again in a few minutes.</string>
@@ -57,7 +64,7 @@
     <string name="need_bluetooth">Manina needs Bluetooth permission to talk to the board.</string>
 
     <string name="disclosure_title">Before you start</string>
-    <string name="disclosure_1">captures the screen you choose to share (one app or the whole screen), only while that task runs;</string>
+    <string name="disclosure_1">captures your whole screen, only while that task runs;</string>
     <string name="disclosure_2">sends those screenshots and your task to Manina\'s AI service (Holomix, Inc.) to decide each step. Screenshots can show messages, names, account details or anything else on your screen. We keep them to run and improve the service; see the privacy policy for how long and how to delete them;</string>
     <string name="disclosure_3">performs each step through your Manina board, like a Bluetooth mouse and keyboard (or, without a board, shows each step for you to do).</string>
     <string name="disclosure_4">The AI can make mistakes. Protected screens that appear black stop the task. You can stop any time with Stop, from the notification, by locking the phone, or by turning off the board.</string>
@@ -85,6 +92,11 @@
     <string name="pair_hid_off">Paired, but Android hasn\'t connected the board as a pointer and keyboard yet. Turn the board off and on, then try again; if it stays off, remove the board from the phone\'s Bluetooth list and pair it here again.</string>
     <string name="pair_declined">Pairing didn\'t finish. The board takes a new phone only in the first 3 minutes after it turns on: turn it off and on (and the phone\'s Bluetooth too), then tap Pair a board and confirm Android\'s prompt.</string>
     <string name="miui_popups_off">Let Manina open apps: tap here, then turn on "Display pop-up windows while running in the background". Without it, it finds each app on the Home screen (slower).</string>
+    <string name="miui_popups_ask_title">Let Manina open apps</string>
+    <string name="miui_popups_ask">Xiaomi phones block apps from opening other apps in the background. Turn on "Display pop-up windows while running in the background" for Manina on the next page, so tasks open apps directly. Without it, Manina goes to the Home screen and taps each app\'s icon, which is slower.</string>
+    <string name="popups_ask">Some phones block apps from opening other apps in the background. On the next page, allow Manina to show pop-up windows in the background (in its permissions, sometimes under Other permissions), so tasks open apps directly. Without it, Manina goes to the Home screen and taps the app\'s icon, which is slower.</string>
+    <string name="miui_popups_ask_open">Open permissions</string>
+    <string name="miui_popups_ask_later">Not now</string>
     <string name="pair_failed">Couldn\'t connect to the board. Is it powered on and near the phone?</string>
     <string name="found_devices">Boards nearby</string>
     <string name="pointer">Pointer</string>
@@ -113,6 +125,8 @@
     <string name="notif_channel_guide">Next step (without a board)</string>
     <string name="status_board">Stopped: the board disconnected. Check it is on and near the phone, then run the task again.</string>
     <string name="status_capture">Stopped: screen sharing ended (the phone locked, or sharing was stopped).</string>
+    <string name="reshare_title">Screen sharing stopped. The task is waiting.</string>
+    <string name="reshare_detail">The phone locked, or sharing was ended. Tap here and share the entire screen again: the task goes on where it was.</string>
     <string name="task_consent_title">Start this task?</string>
     <string name="task_consent">Screenshots of what you share will be sent to Manina\'s AI service while the task runs, and your board will tap and type. Android will ask you to choose what to share next.</string>
     <string name="task_consent_guide">Screenshots of what you share will be sent to Manina\'s AI service while the task runs. Manina only shows the steps; you tap them. Android will ask you to choose what to share next.</string>
@@ -676,6 +690,7 @@
     <string name="fw_done_rejoin">Updated. The phone is still on the board\'s Wi-Fi (%1$s), which has no internet: switch back to your usual Wi-Fi.</string>
     <string name="board_unreachable">Couldn\'t reach the board over Bluetooth. Is it powered on and near the phone?</string>
     <string name="board_not_connected">The board isn\'t connected.</string>
+    <string name="input_missing">Check that the board is connected as an input device.</string>
     <string name="board_disconnected">The board disconnected.</string>
     <string name="board_no_answer">The board didn\'t answer (%1$s).</string>
     <string name="why_home">Go to the Home Screen</string>
@@ -683,6 +698,12 @@
     <string name="why_unsure">Manina isn\'t sure about this step</string>
     <string name="why_offscreen">What Manina wants to tap isn\'t on the screen</string>
     <string name="why_lost">Manina is lost on this screen</string>
+    <string name="why_not_typed">The text didn\'t go into the field. Type it yourself, then continue.</string>
     <string name="why_type">Type the text (%1$s)</string>
     <string name="why_open">Open the app (%1$s)</string>
+    <string name="why_secure">This screen is hidden from screen sharing (a password, a protected app, or the phone\'s screen-sharing protection). Do this step yourself, then tap Continue.</string>
+    <string name="why_pointer">Manina can\'t see the pointer on this screen (a game or a video can hide it). Do this step yourself, then tap Continue.</string>
+    <string name="why_moving">The screen keeps changing, so Manina can\'t act on it safely. Do this step yourself, then tap Continue.</string>
+    <string name="why_cycle">Manina did the same taps over and over without getting closer to the goal. Check the screen, do the next step yourself if needed, then tap Continue.</string>
+    <string name="why_blurred">Screen sharing is blurred. Complete this step yourself and continue when the screen is clear.</string>
 </resources>

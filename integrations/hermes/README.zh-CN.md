@@ -52,7 +52,7 @@
 mcp_servers:
   esp32agent:
     command: npx
-    args: [-y, esp32agent@0.1.5, mcp]
+    args: [-y, esp32agent@0.1.11, mcp]
     timeout: 120
     trust: untrusted   # 每次点击、滑动、输入和截图前 Hermes 都会问你
 ```

@@ -9,7 +9,9 @@ struct SettingsView: View {
     @AppStorage(AskMode.key) private var askMode = AskMode.current
     @AppStorage(AgentLoop.askComposedKey) private var askComposed = false
     @AppStorage(Pointer.gentleHomeKey) private var gentleHome = true
-    @AppStorage("blurScreens") private var blurScreens = true
+    @AppStorage("blurScreens") private var blurScreens = false
+    @AppStorage(RunVoice.key) private var spokenUpdates = false
+    var close: (() -> Void)?  // over the tabs (the gear): Done
 
     var body: some View {
         let captureAvailable = CaptureBackend.onDeviceAvailable
@@ -34,6 +36,7 @@ struct SettingsView: View {
                         }
                     }
                     .tint(.primary)
+                    if KeyboardSetupRow.offered { KeyboardSetupRow() }
                 } footer: {
                     Text("\(AppName.current) follows your iPhone's language. To change it just for this app, open Settings › \(AppName.current) › Language.")
                 }
@@ -42,7 +45,11 @@ struct SettingsView: View {
                         // The title above two segments: as a menu beside the title, "Screen Recording" wrapped on
                         // narrow iPhones
                         VStack(alignment: .leading, spacing: Space.s) {
-                            SettingsLabel(title: "Screen Source", symbol: "rectangle.inset.filled", color: .blue)
+                            HStack {  // the tag sits over the right segment, Screen Recording
+                                SettingsLabel(title: "Screen Source", symbol: "rectangle.inset.filled", color: .blue)
+                                Spacer(minLength: Space.s)
+                                RecommendedTag()
+                            }
                             Picker("Screen Source", selection: Binding(get: { app.captureBackend }, set: { app.setCaptureBackend($0) })) {
                                 Text("AirPlay").tag(CaptureBackend.airPlay)
                                 Text("Screen Recording").tag(CaptureBackend.onDevice)
@@ -57,6 +64,15 @@ struct SettingsView: View {
                         Text(app.onDeviceCapture
                              ? "This iPhone records its own screen while a task, a demonstration or a calibration runs: iOS asks each time and shows that it is recording. The board only moves the pointer; no Wi-Fi or Screen Mirroring is needed."
                              : "The board receives the screen through Screen Mirroring over its Wi-Fi.")
+                    }
+                    if app.onDeviceCapture {
+                        HeaderSection {
+                            Toggle(isOn: $spokenUpdates) {
+                                SettingsLabel(title: "Spoken Updates", symbol: "speaker.wave.2.fill", color: .indigo)
+                            }
+                        } footer: {
+                            Text("While a task works in other apps, the iPhone says aloud when it needs you and how it ended.")
+                        }
                     }
                 }
                 HeaderSection {
@@ -168,6 +184,13 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .toolbar {
+                if let close {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: close).accessibilityIdentifier("settings-done")
+                    }
+                }
+            }
         }
     }
 
@@ -195,6 +218,7 @@ struct DeveloperView: View {
     @ObservedObject var audio: AudioFeed
     @AppStorage(MockMode.key) private var demoData = false
     @AppStorage(FilesLayout.developerKey) private var developerFiles = false
+    @AppStorage(Dictation.keepKey) private var keepVoice = false
     @AppStorage(TreeSource.key) private var treeSource = TreeSource.fallback.rawValue
     @State private var language = "ja-JP"
     @State private var testing = false
@@ -215,7 +239,12 @@ struct DeveloperView: View {
                     SettingsLabel(title: "Show developer files", symbol: "hammer", color: .gray)
                 }
             } footer: {
-                Text("The Files tab also lists the app's own data (runs, chats, intent screens) and test tools. Deleting those can break runs and intents.")
+                Text("Activity › Files also lists the app's own data (runs, chats, intent screens) and test tools. Deleting those can break runs and intents.")
+            }
+            HeaderSection {
+                Toggle(isOn: $keepVoice) { SettingsLabel(title: "Keep my voice clips", symbol: "waveform", color: .pink) }
+            } footer: {
+                Text("What you say to me is also saved as a sound file in Activity › Files › voice, for making videos. Nothing is sent anywhere.")
             }
             #if DEBUG
             HeaderSection {
@@ -244,6 +273,14 @@ struct DeveloperView: View {
                 Text(verbatim: "Debug builds only. Before: Live Speech and Live Captions on (Settings › Accessibility), Live Speech in Control Center, Listen to phone audio on. Steps: dial, you answer on the other phone, open Live Speech, say the line, you reply, read the reply, hang up. Each step is in the run's trace.")
             }
             #endif
+            HeaderSection {
+                Button { Task { await app.run(TypingTest.task.prompt, intent: TypingTest.task) } } label: {
+                    Label { Text(verbatim: "Typing test") } icon: { SettingsIcon(symbol: "character.cursor.ibeam", color: .teal) }
+                }
+                .tint(.primary)
+            } footer: {
+                Text(verbatim: "Opens Notes, starts a new note, types \(TypingTest.sentence) through the board and checks it on screen.")
+            }
             HeaderSection {
                 Button { app.inputProbe = true } label: {
                     Label { Text(verbatim: "Input probe") } icon: { SettingsIcon(symbol: "hand.tap", color: .orange) }
@@ -471,7 +508,7 @@ struct BoardSettingsView: View {
             if bluetoothSteps { Section { BluetoothSteps(board: board) } }
             if board.pairedID == nil || !board.connected {
                 HeaderSection {
-                    ForEach(board.found.filter { $0.id != board.pairedID }) { f in
+                    ForEach(BoardPick.ordered(board.found.filter { $0.id != board.pairedID })) { f in
                         Button { Haptics.tick(); board.pair(f.id) } label: {
                             Labeled { Text(verbatim: "\(f.rssi) dBm") } label: { Text(verbatim: f.name) }
                         }

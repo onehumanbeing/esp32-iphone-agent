@@ -123,7 +123,7 @@ object Optimizer {
         lines += "Run outcome: $outcome"
         lines += "Steps:"
         steps.forEachIndexed { i, d ->
-            val a = TraceFormat.action(d.step).apply { remove("thought"); remove("n"); remove("op"); remove("confidence"); remove("changed") }
+            val a = TraceFormat.action(d.step).apply { remove("thought"); remove("n"); remove("op"); remove("confidence"); remove("changed"); remove("calls") }
             var line = "${i + 1}. $a"
             if (d.step.text.isNotEmpty()) line += " (thought: ${d.step.text.take(200)})"
             if (d.verdict == true) line += " [USER: correct]"

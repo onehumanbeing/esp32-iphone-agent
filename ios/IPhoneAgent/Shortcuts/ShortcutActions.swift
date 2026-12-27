@@ -104,3 +104,49 @@ struct GetRunResultIntent: AppIntent {
         return .result(value: RunResultEntity(AppModel.shared.shortcutResult(id?.isEmpty == false ? id : nil) ?? none))
     }
 }
+
+/// Shortcuts can lose a selected AppEntity before invoking its query. Store the UUID directly
+/// for automations so a rename or a duplicate title can never change the target.
+struct SavedIntentOptions: DynamicOptionsProvider {
+    func results() async throws -> IntentItemCollection<String> {
+        Self.options(for: SharedState.load()?.intents ?? [])
+    }
+
+    static func options(for intents: [AgentSnapshot.Item]) -> IntentItemCollection<String> {
+        let items = intents.filter { $0.ready != false }.map { item in
+            IntentItem(item.id.uuidString, title: "\(item.name)", image: .init(systemName: item.symbol))
+        }
+        return IntentItemCollection(sections: [.init(items: items)])
+    }
+}
+
+struct RunSavedAutomationIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Run a Saved Intent in an Automation"
+    static let description = IntentDescription("Choose a saved intent here if Shortcuts keeps asking which one to run.")
+
+    @Parameter(title: "Intent", optionsProvider: SavedIntentOptions()) var intent: String
+
+    static var parameterSummary: some ParameterSummary { Summary("Run \(\.$intent)") }
+
+    struct Failure: LocalizedError {
+        let errorDescription: String?
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let model = AppModel.shared
+        guard let saved = model.intents.item(UUID(uuidString: intent)) else {
+            throw Failure(errorDescription: String(localized: "That intent isn't on this iPhone any more."))
+        }
+        guard !saved.unfilled, saved.builtin == nil else {
+            throw Failure(errorDescription: String(localized: "Choose a saved intent that can run without input."))
+        }
+        // An automation must never steer a different task that happens to be running.
+        guard !model.agent.running, !model.startingAgent else {
+            throw Failure(errorDescription: String(localized: "Already running: \(model.agent.task)"))
+        }
+        let line = await model.runFromIntent(saved.prompt, intent: saved)
+        guard model.agent.running else { throw Failure(errorDescription: line) }
+        return .result()
+    }
+}

@@ -8,7 +8,6 @@ import ai.manina.agent.api.Credentials
 import ai.manina.agent.api.Env
 import ai.manina.agent.api.LoginServer
 import ai.manina.agent.api.Report
-import ai.manina.agent.board.BoardLink
 import ai.manina.agent.board.BoardPicker
 import ai.manina.agent.board.HidCommands
 import ai.manina.agent.board.MouseCalibration
@@ -28,8 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -55,7 +54,7 @@ sealed interface Route {
 }
 
 /** Pages pushed from the Settings tab (iOS SettingsView's NavigationLinks). */
-enum class SettingsPage { Model, Board, Diagnostics, Developer, Privacy, About, Acknowledgements, Disclaimer, Logs, Tools, Jev }
+enum class SettingsPage { Model, Board, Keyboard, Diagnostics, Developer, Privacy, About, Acknowledgements, Disclaimer, Logs, Tools, Jev }
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as App
@@ -86,10 +85,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var boardName by mutableStateOf(app.store.get("board_name"))
         private set
+    /** A sign-in waiting for the browser; [signInContinue]: past LoginWait.WAIT_MS, offered as "continue signing in". */
     var signingIn by mutableStateOf(false)
         private set
-    private var signInJob: Job? = null
-    private var login: LoginServer? = null
+    var signInContinue by mutableStateOf(false)
+        private set
 
     var disclosureAccepted by mutableStateOf(app.store.flag(DISCLOSURE))
         private set
@@ -170,6 +170,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         app.store.put("board_name", name)
         boardAddress = address
         boardName = name
+        refreshPointerMode()
     }
 
     /** Settings › Board › Forget: the app no longer uses this board (the caller sent `unpair` first when it could). */
@@ -231,10 +232,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var miuiPopupsOff by mutableStateOf(false)
         private set
 
-    fun refreshMiuiPopups() { miuiPopupsOff = !ai.manina.agent.run.Miui.backgroundStartAllowed(app) }
+    /** A skin that can block that (BackgroundStart.asks): the one-time ask below is shown. */
+    var popupsAsk by mutableStateOf(false)
+        private set
+
+    fun refreshMiuiPopups() {
+        miuiPopupsOff = !ai.manina.agent.run.BackgroundStart.allowed(app)
+        popupsAsk = ai.manina.agent.run.BackgroundStart.asks(app)
+    }
+
+    /** The one-time ask for that permission, shown once a board is paired (not in a run). */
+    var miuiAsked by mutableStateOf(app.store.flag(MIUI_ASKED))
+        private set
+
+    fun markMiuiAsked() { app.store.setFlag(MIUI_ASKED, true); miuiAsked = true }
+
+    /** The one-time tip about the Manina keyboard, shown on Home (never in a run) while it is off in Android. */
+    var keyboardTipShown by mutableStateOf(app.store.flag(KEYBOARD_TIP))
+        private set
+
+    fun markKeyboardTip() { app.store.setFlag(KEYBOARD_TIP, true); keyboardTipShown = true }
 
     fun refreshPointerMode() {
         pointerMode = PointerModes.detect(app, boardName)
+        mouseCal = app.mouseCalibration()
         hidPresent = PointerModes.present(app, boardName)
     }
 
@@ -252,11 +273,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         notice = null
         viewModelScope.launch {
             try {
-                if (app.board.state.value != BoardLink.State.Ready) app.board.connect(device)
+                app.board.connect(device)
+                val profile = app.mouseProfile()
+                fun checkMode() {
+                    if (app.mouseProfile() != profile || PointerModes.active(app, boardName) != "mouse")
+                        throw IllegalStateException(app.getString(R.string.calibration_failed))
+                }
                 for (u in MouseCalibration.UNITS) {
                     val before = calClicks.size
                     app.board.ok(HidCommands.HOME_CORNER)
                     app.board.ok(HidCommands.move(u, u))
+                    checkMode()
                     app.board.ok(HidCommands.CLICK)
                     withTimeoutOrNull(3_000) { while (calClicks.size == before) delay(50) }
                         ?: throw IllegalStateException(app.getString(R.string.calibration_failed))
@@ -264,7 +291,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val c = MouseCalibration.from(calClicks[0], calClicks[1])
                 android.util.Log.i("Manina", "calibration: ${MouseCalibration.encode(c)}")
                 if (!c.plausible()) throw IllegalStateException(app.getString(R.string.calibration_failed))
-                app.saveMouseCalibration(c)
+                checkMode()
+                app.saveMouseCalibration(c, profile)
                 mouseCal = c
                 if (route == Route.Calibrate) pop()
             } catch (e: Exception) {
@@ -294,34 +322,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         env = e
     }
 
-    /** Starts the CLI's handoff; [open] shows the sign-in page (a Custom Tab). */
+    /**
+     * Starts the CLI's handoff, or continues one that is pending; [open] shows the sign-in page (a Custom Tab, else the
+     * browser). The wait itself is app-wide (api/LoginWait.kt): it outlives this screen, a switch to the browser and a
+     * restart of the app.
+     */
     fun signIn(open: (String) -> Unit) {
-        cancelSignIn()
-        val server = LoginServer().also { login = it }
+        notice = null
+        val server = app.login.begin()
         if (ai.manina.agent.BuildConfig.DEBUG) android.util.Log.d("Manina", "signin: port ${server.port} state ${server.state}")
-        signingIn = true
-        signInJob = viewModelScope.launch {
-            try {
-                val cb = server.await()
-                app.auth.saveAccount(cb)
-                app.auth.bearer() // checks the token now, not at the first task
-                credentials = app.auth.credentials()
-                notice = null
-            } catch (e: Exception) {
-                if (e !is kotlinx.coroutines.CancellationException) notice = e.message
-            } finally {
-                server.close()
-                signingIn = false
-            }
-        }
-        open(server.url(env))
+        open(signInUrl(server))
     }
 
-    fun cancelSignIn() {
-        login?.close()
-        signInJob?.cancel()
-        signingIn = false
-    }
+    private fun signInUrl(server: LoginServer) = server.url(env, ai.manina.agent.api.InstallSource.of(app),
+        zh = java.util.Locale.getDefault().language == "zh")
+
+    fun cancelSignIn() = app.login.cancel()
 
     fun saveKey(key: String): Boolean {
         if (!Credentials.isKey(key.trim())) return false
@@ -336,18 +352,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
+        viewModelScope.launch {
+            app.login.status.collect { st ->
+                signingIn = st is ai.manina.agent.api.LoginWait.Status.Waiting || st is ai.manina.agent.api.LoginWait.Status.Continue
+                signInContinue = st is ai.manina.agent.api.LoginWait.Status.Continue
+                if (st is ai.manina.agent.api.LoginWait.Status.Failed) notice = st.message
+                if (!signingIn) credentials = app.auth.credentials()
+            }
+        }
         viewModelScope.launch { app.trial.enrolled.collect { freeEnrolled = it } }
         // the system may have cleared the cache (demo runs live there) since the last launch
         if (demo) viewModelScope.launch { withContext(Dispatchers.IO) { ai.manina.agent.mock.MockRunner.seed(app) }; reloadRuns() }
     }
 
     override fun onCleared() {
-        login?.close()
     }
 
     companion object {
         const val DISCLOSURE = "disclosure_v1"
         private const val ONBOARDED = "onboarded_v1"
+        private const val MIUI_ASKED = "miui_popups_asked"
+        private const val KEYBOARD_TIP = "keyboard_tip_shown"
 
         /** What a finished run means for the person, in their language. */
         fun describe(context: Context, status: String, message: String, steps: Int, error: ApiError? = null): String = when (status) {
@@ -380,9 +405,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val key = RunLoop.WHY.entries.firstOrNull { it.value == msg }?.key
             val res = when (key) {
                 "home" -> R.string.why_home; "wait" -> R.string.why_wait; "unsure" -> R.string.why_unsure
-                "offscreen" -> R.string.why_offscreen; "lost" -> R.string.why_lost; else -> null
+                "offscreen" -> R.string.why_offscreen; "lost" -> R.string.why_lost; "secure" -> R.string.why_secure; "blurred" -> R.string.why_blurred
+                "pointer" -> R.string.why_pointer; "moving" -> R.string.why_moving; else -> null
             }
             if (res != null) return context.getString(res)
+            if (msg == RunLoop.KEYBOARD_HINT) return context.getString(R.string.kb_hint_turn_on)
+            if (msg == ai.manina.agent.run.BackToModel.NOT_TYPED) return context.getString(R.string.why_not_typed)
+            if (msg == ai.manina.agent.run.TapCycle.STUCK) return context.getString(R.string.why_cycle)
             val step = msg.substringAfter(" (", "").removeSuffix(")")
             return when {
                 msg.startsWith(RunLoop.TYPE_HELP + " (") -> context.getString(R.string.why_type, step)
@@ -396,9 +425,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         fun describe(context: Context, e: ApiError): String = when (e.kind) {
             "signin" -> context.getString(R.string.err_signin)
             "topup" -> context.getString(R.string.err_topup)
+            "billing" -> context.getString(R.string.err_billing)
             "limit" -> context.getString(R.string.err_limit)
             "soon" -> context.getString(R.string.err_soon)
-            "input" -> context.getString(R.string.err_input)
+            "input" -> context.getString(when (e.code) {
+                "goal_too_long" -> R.string.err_goal_length
+                "goal_invalid" -> R.string.err_goal_invalid
+                "plan_invalid" -> R.string.err_plan_invalid
+                else -> R.string.err_input
+            })
             "content" -> context.getString(R.string.err_content)
             "rate_day" -> context.getString(if (e.code == ai.manina.agent.model.LlmClient.OPENROUTER) R.string.err_rate_day_openrouter else R.string.err_rate_day)
             "rate_minute" -> context.getString(if (e.code == ai.manina.agent.model.LlmClient.OPENROUTER) R.string.err_rate_minute_openrouter else R.string.err_rate_minute)

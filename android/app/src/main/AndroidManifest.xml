@@ -18,6 +18,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Usage access (run/ForegroundApp.kt): granted by the person in Android's settings; only to confirm that an app a
+         task opened came to the front. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- ML Kit's OCR (ocr/MlKitOcr.kt) brings Google's datatransport usage logging. Its backend is removed below, so
          nothing is queued or sent (DefaultScheduler drops events with no backend) and its network permission isn't needed. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
@@ -34,6 +37,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
+        </intent>
+        <!-- Browsers that offer Custom Tabs (ui/Browser.kt) -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
         </intent>
         <intent>
             <action android:name="android.intent.action.SENDTO" />
@@ -108,6 +115,7 @@
         <service
             android:name=".entry.NewTaskTile"
             android:enabled="@bool/tiles"
+            tools:targetApi="24"
             android:exported="true"
             android:icon="@drawable/ic_notification"
             android:label="@string/entry_new_task"
@@ -119,6 +127,7 @@
         <service
             android:name=".entry.RunLastTile"
             android:enabled="@bool/tiles"
+            tools:targetApi="24"
             android:exported="true"
             android:icon="@drawable/ic_agent_glyph"
             android:label="@string/entry_run_last"
@@ -130,6 +139,7 @@
         <service
             android:name=".entry.StopTile"
             android:enabled="@bool/tiles"
+            tools:targetApi="24"
             android:exported="true"
             android:icon="@drawable/ic_tile_stop"
             android:label="@string/entry_stop"
@@ -160,6 +170,30 @@
             android:name=".service.ShareService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <!-- The Manina keyboard (keyboard/ManinaIme.kt): off until the person turns it on in Android's keyboard settings.
+             Only the system binds it (BIND_INPUT_METHOD); a run hands it text inside this app's process. -->
+        <service
+            android:name=".keyboard.ManinaIme"
+            android:exported="true"
+            android:label="@string/kb_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+        <!-- Opens Android's keyboard list for a typing step, then closes (keyboard/KeyboardPicker.kt). Its own task, so
+             closing it shows the app the agent was typing in, not Manina. -->
+        <activity
+            android:name=".keyboard.KeyboardPicker"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Sharing files: the Files tab, exported .zips and logs (res/xml/file_paths.xml). -->
         <provider

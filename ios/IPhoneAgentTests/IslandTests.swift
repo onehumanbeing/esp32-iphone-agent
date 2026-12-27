@@ -148,6 +148,15 @@ import SwiftUI
         XCTAssertGreaterThan(Live.staleAfter, 25)
     }
 
+    /// ActivityKit is weak-linked: a Mac running the iPhone app has none and keeps Live Activities off.
+    func testLiveActivitiesNeedActivityKitAndAnIPhoneOrIPad() {
+        let kit = "/System/Library/Frameworks/ActivityKit.framework/ActivityKit"
+        XCTAssertTrue(ActivityKitSupport.isAvailable(images: ["/usr/lib/libSystem.B.dylib", kit], onMac: false))
+        XCTAssertFalse(ActivityKitSupport.isAvailable(images: ["/usr/lib/libSystem.B.dylib"], onMac: false))
+        XCTAssertFalse(ActivityKitSupport.isAvailable(images: [kit], onMac: true))
+        XCTAssertTrue(ActivityKitSupport.available)  // the simulator has ActivityKit
+    }
+
     func testAStuckTapCountsOnlyAfterAStaleOpen() {
         let live = LiveActivityController()
         live.opened()  // no activity: nothing to continue

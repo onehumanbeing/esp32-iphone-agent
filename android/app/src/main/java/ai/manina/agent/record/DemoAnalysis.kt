@@ -124,9 +124,19 @@ object DemoAnalysis {
         return o.put("direction", dir)
     }
 
+    /** The status bar's band, 0-1000 from the top: its words (the clock, the carrier) name nothing on the page. */
+    const val STATUS_BAND = 45
+    private val CLOCK = Regex("""^\d{1,2}[:：.]\d{2}(\s?[AaPp]\.?[Mm]\.?)?$""")
+
+    /** Words like a clock ("9:41", "21:05"): they change by the minute, so a replay never finds them again. */
+    fun clockLike(text: String) = CLOCK.matches(text.trim())
+
+    /** Whether a line may name a tap: below the status bar and not a time. */
+    fun nameable(l: DemoLine) = l.y - l.halfH > STATUS_BAND && !clockLike(l.text)
+
     /** The text at a spot (within REACH, rows weighed twice); one character names nothing (iOS IntentLearner.label). */
     fun labelAt(x: Int, y: Int, lines: List<DemoLine>): String? {
-        val near = lines.minByOrNull { it.distance(x, y, rows = 2.0) } ?: return null
+        val near = lines.filter(::nameable).minByOrNull { it.distance(x, y, rows = 2.0) } ?: return null
         if (near.distance(x, y, rows = 2.0) > REACH) return null
         return near.text.trim().takeIf { it.length >= 2 }
     }

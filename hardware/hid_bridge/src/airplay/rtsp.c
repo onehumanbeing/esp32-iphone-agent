@@ -223,7 +223,10 @@ bool airplay_start(const airplay_cfg *cfg) {
   return xTaskCreatePinnedToCoreWithCaps(server_task, "rtsp", 12 * 1024, NULL, 5, NULL, 0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS;
 }
 
-void airplay_readvertise(void) {
+void airplay_stop_advertising(void) {
   mdns_free();
+}
+
+void airplay_readvertise(void) {
   ap_log(ap_mdns_start() ? "mdns: advertising again on the new network" : "mdns: advertising failed");
 }

@@ -198,7 +198,16 @@ struct BusySpot {
     var mirroring = false  // board status says ap == streaming
     /// Board status fz: its GOP filled up and no stream goes on from it, so nothing newer than the shown frame
     /// arrives until mirroring sends a keyframe (#25). The shown frame is stale, not "the screen didn't change".
-    var frozen = false
+    var frozen: Bool {
+        get {
+            #if DEBUG || HARNESS
+            if Self.harnessFreeze.frozen(at: now()) { return true }
+            #endif
+            return boardFrozen
+        }
+        set { boardFrozen = newValue }
+    }
+    private var boardFrozen = false
     /// Decoding has failed since `decodeFailingSince` with no frame after it. A lost video packet breaks every
     /// frame after it until the next keyframe, which a still iPhone screen may not send for minutes (2026-11-12:
     /// six minutes blind, then "reconnect mirroring" only after 20 s). Three seconds of it is treated like a
@@ -222,6 +231,7 @@ struct BusySpot {
         decoder.setScreen(UIScreen.main.nativeBounds.size)  // fixed per device: black bars are cropped (Letterbox)
         decoder.onFrame = { [weak self] f in DispatchQueue.main.async { self?.publish(f) } }
         decoder.onSessionLost = { [weak self] in self?.diag.sessionLost() }
+        decoder.onChain = { [weak self] why, held in self?.chainChanged(why, held: held) }
         decoder.onError = { [weak self] msg in
             DispatchQueue.main.async {
                 let bg = UIApplication.shared.applicationState == .background
@@ -261,7 +271,49 @@ struct BusySpot {
         DebugLog.write("video: seq \(from) -> \(to) (\(back ? "back \(from &- to)" : "gap \(to &- from &- 1)")) via \(via), last via \(lastVia)")
     }
     var stale: Bool { capturedAt < staleBefore }
-    var live: Bool { mirroring && !frozen && frame != nil && !stale && (device?.connected ?? false) }
+
+    /// The decoder's reference chain is broken (RefChain): it holds the last good frame back from smear until the next
+    /// IDR, and the screen is not live, so the agent waits as for a frozen feed instead of acting. Not `stale`: that
+    /// makes the look restore at once (a snap), and the board's GOP from its older IDR has the same hole.
+    private(set) var chainBroken = false
+    private var chainBrokenAt = 0.0
+
+    private func chainChanged(_ why: String?, held: Int) {
+        if let why {
+            guard !chainBroken else { return }
+            (chainBroken, chainBrokenAt) = (true, now())
+            DebugLog.write("video: reference chain broken (\(why)); keeping the last good frame, screen stale until the next keyframe")
+        } else if chainBroken {
+            chainBroken = false
+            DebugLog.write(String(format: "video: keyframe after %.1f s; reference chain whole again (%d frames held back)", now() - chainBrokenAt, held))
+        }
+    }
+
+    /// The board's `lost` (AirPlay packets it dropped for good) went up between two statuses. A board that restarted
+    /// counts from 0 again: lower is not a loss.
+    nonisolated static func boardLost(previous: Int?, now: Int?) -> Bool {
+        guard let previous, let now else { return false }
+        return now > previous
+    }
+
+    private var lastLost: Int?, lastUp: Int?, lastOverflows: Int?
+
+    /// Each board status: a packet the board lost breaks the reference chain from the previous status's time on (the
+    /// decoder can't see it: the units still come in order). A GOP that filled while the app's stream goes on from the
+    /// board's tail (fz 0) leaves the stream in step: only logged.
+    func boardStatus(lost: Int?, up: Int?, overflows: Int?, frozen: Bool) {
+        if Self.boardLost(previous: lastLost, now: lost), let lost, let previous = lastLost {
+            decoder.breakChain("the board lost \(lost - previous) AirPlay video packet\(lost - previous == 1 ? "" : "s")",
+                               after: lastUp.map { UInt32(clamping: $0) })
+        }
+        if let overflows, let previous = lastOverflows, overflows > previous, !frozen {
+            DebugLog.write("video: the board's GOP filled (overflows \(overflows)); its stream goes on from the tail (fz 0)")
+        }
+        lastLost = lost ?? lastLost
+        lastUp = up ?? lastUp
+        lastOverflows = overflows ?? lastOverflows
+    }
+    var live: Bool { mirroring && !frozen && !chainBroken && frame != nil && !stale && (device?.connected ?? false) }
 
     /// Frame width / height (portrait iPhone as a fallback).
     var aspect: Double { size.width > 0 && size.height > 0 ? size.width / size.height : 9 / 19.5 }
@@ -354,8 +406,52 @@ struct BusySpot {
     /// When a replayed (hidden) frame last decoded: the board is resending its GOP and the stream is catching up.
     private var replayingAt = 0.0
 
+    #if DEBUG || HARNESS
+    static var harnessFreeze = HarnessFreeze()
+
+    /// Harness `-freeze-video SECONDS [frozen|black]`, how the video stops. `stall`: decoded frames are dropped (the
+    /// stream went quiet). `frozen`: also, the first snap asked in it gets the board's "video frozen" answer and the
+    /// feed is frozen from then on, as when the board's buffer filled with no keyframe. `black`: an all-black frame is
+    /// shown first (a screen hidden from Screen Mirroring, or a display gone dark) and the feed is frozen at once.
+    struct HarnessFreeze {
+        enum Mode: String { case stall, frozen, black }
+        var until = 0.0
+        var mode = Mode.stall
+        var frozenSince: Double?
+
+        func frozen(at t: Double) -> Bool { t < until && frozenSince != nil }
+        /// A snap asked at `t`: true when the board would answer "video frozen" (the feed is frozen from then on).
+        mutating func snapRefused(at t: Double) -> Bool {
+            guard t < until, mode != .stall else { return false }
+            if frozenSince == nil { frozenSince = t }
+            return true
+        }
+    }
+
+    /// The harness freeze in `mode` for `seconds`. `black` shows its black frame first.
+    func harnessFreeze(_ seconds: Double, mode: HarnessFreeze.Mode) {
+        Self.harnessFreeze = HarnessFreeze()  // an earlier freeze would drop the black frame
+        if mode == .black { show(Self.blackJPEG(size), width: max(1, Int(size.width)), height: max(1, Int(size.height))) }
+        let t = now()
+        Self.harnessFreeze = HarnessFreeze(until: t + seconds, mode: mode, frozenSince: mode == .black ? t : nil)
+    }
+
+    /// An all-black JPEG the size of the screen's frames (a 60 x 130 one before any).
+    static func blackJPEG(_ size: CGSize) -> Data {
+        let (w, h) = size.width > 0 && size.height > 0 ? (Int(size.width), Int(size.height)) : (60, 130)
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(gray: 0, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        return UIImage(cgImage: ctx.makeImage()!).jpegData(compressionQuality: 0.8) ?? Data()
+    }
+    #endif
+
     private func publish(_ f: H264Decoder.Frame) {
         guard f.unit.generation == generation else { return }
+        #if DEBUG || HARNESS
+        if now() < Self.harnessFreeze.until { return }  // -freeze-video: the frame is dropped
+        #endif
         if let shownMs, f.unit.boardMs > 0, !f.unit.snap, f.unit.boardMs < shownMs { replayingAt = now(); return }
         if f.unit.boardMs > 0 { shownMs = f.unit.boardMs }
         // A repeat of a still screen: a tiny P-frame (skipped blocks only) or the very same image.
@@ -405,7 +501,7 @@ struct BusySpot {
         return "snap"
     }
 
-    private var inStep: Bool { continuous() && mirroring && !broken && !frozen && frame != nil }
+    private var inStep: Bool { continuous() && mirroring && !broken && !frozen && !chainBroken && frame != nil }
 
     /// The stream's next frame (a still screen still sends an IDR every ~2 s), else one real snap, even in step.
     func freshFrame() async -> Bool? {
@@ -420,6 +516,12 @@ struct BusySpot {
     func snap(timeout: Double? = nil, decodeWait: Double = 1, force: Bool = false) async throws -> Double {
         try Task.checkCancellation()
         guard let device, device.connected else { throw DeviceError(message: "board not connected") }
+        #if DEBUG || HARNESS
+        if Self.harnessFreeze.snapRefused(at: now()) {
+            DebugLog.write("harness: snap answered as the board does with a frozen buffer")
+            throw DeviceError(message: "video frozen (restart screen mirroring)")
+        }
+        #endif
         let started = now(), previousFrame = updated
         StepWaits.snaps += 1
         if inStep && !force {
@@ -484,6 +586,7 @@ struct BusySpot {
                 await settled(ignoring: spots, busy: busy)
                 if await newer(than: since, timeout: 1.5) { return }
                 if frozen { return DebugLog.write("frame: none after the action; the board's video is frozen (no keyframe)") }
+                if chainBroken { return DebugLog.write("frame: none after the action; the reference chain is broken (no keyframe yet)") }
                 if DeviceKind.isPad, !broken, streamOn { return await padStalled(since) }
                 guard broken || !streamOn else { return DebugLog.write("frame: none after the action; screen unchanged") }
                 // the next IDR (~2 s) mends the stream; a snap meanwhile took 12–30 s and gave the board's old GOP

@@ -4,8 +4,8 @@ import Foundation
 /// the app still shows the last one. Every action then "changes nothing" and the model keeps acting on a picture
 /// that no longer moves. After `rounds` rounds in a row that left the screen practically unchanged (the step's
 /// `changed`, any action), the loop checks the link before asking the model again: the board answers a ping and a
-/// frame captured from now on arrives. A failed check ends the run with what to check; a passing one changes
-/// nothing (the stall limit, the touch check and the model's own loop handling go on as before).
+/// frame captured from now on arrives. A failed check waits in Recovery for a fresh frame (and ends the run only
+/// when none comes in time); a passing one changes nothing (the stall limit, the touch check and the model's own loop handling go on as before).
 enum LinkCheck {
     /// Unchanged rounds in a row before each check.
     static let rounds = 3
@@ -20,9 +20,19 @@ enum LinkCheck {
     @MainActor static func check(_ device: HIDDevice?, _ screen: ScreenSource?) async -> Failure? {
         guard let device, let screen, screen.live else { return nil }
         do { try await device.send("ping") } catch { return Task.isCancelled ? nil : .board }
+        if await screen.freshFrame() != false || Task.isCancelled { return nil }
+        // A still screen can send nothing at all: on our iOS 16 test phone a Calculator result sent no frame for 17 s
+        // and the board's snap answered "video frozen", while mirroring was fine. The pointer moved a unit and back
+        // redraws, so AirPlay sends again; only a screen that stays silent after that has stopped.
+        do {
+            for move in nudge { _ = try await device.send(move) }
+        } catch { return Task.isCancelled ? nil : .board }
         guard await screen.freshFrame() != false || Task.isCancelled else { return .frames }
         return nil
     }
+
+    /// Nets to no pointer change (like the board's keep-awake nudge).
+    static let nudge = ["move 1 0", "move -1 0"]
 
     /// The fail step's reason, shown to the user (and the run's end).
     static var reason: String {
@@ -40,9 +50,17 @@ extension AgentLoop {
         DebugLog.write("link check: \(unchanged) rounds changed nothing; "
                        + (failure.map { $0 == .board ? "the board did not answer" : "no fresh frame arrived" } ?? "board and frames fine"))
         guard failure != nil else { return }
-        guard policy.unattended else { throw BlindError(reason: LinkCheck.reason) }
-        // A dead link ends an attended run. Unattended goes through the same recovery as a drop,
-        // and gives up only when that wait (policy.recoveryLimit) runs out.
+        guard policy.unattended else {
+            // Attended: the same Recovery as a drop (the banner, the ask to restart Screen Mirroring, 5 minutes) until a
+            // frame newer than the check arrives, instead of ending the run at once: the video often comes back by
+            // itself, or once Screen Mirroring is restarted.
+            DebugLog.write("link check: attended; waiting for a fresh frame (Recovery) instead of ending the run")
+            acceptedLookLinks = nil
+            _ = try await waitForScreen(awaitFrame: true, deadline: now() + recoveryLimit)
+            return
+        }
+        // Unattended goes through the same recovery as a drop, and gives up only when that wait
+        // (policy.recoveryLimit) runs out.
         DebugLog.write("link check: unattended; recovering instead of ending the run")
         acceptedLookLinks = nil
         _ = try await waitForScreen(forceRestore: true, deadline: now() + policy.recoveryLimit)

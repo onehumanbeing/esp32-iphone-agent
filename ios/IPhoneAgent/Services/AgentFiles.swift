@@ -4,9 +4,8 @@ import UIKit
 /// This app's files on the iPhone: Documents, where `memory/MEMORY.md` lives, along with traces and recordings.
 /// Every path the file browser and the plan editor use is checked against a root so `..` and a symlink cannot leave it.
 enum AgentFiles {
-    static var root: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    }
+    /// Asked for once: the chat's cards build paths from it on every redraw.
+    static let root: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 
     /// True when `url` is the agent directory or something inside it, after `..` and symlinks are resolved.
     static func contains(_ url: URL) -> Bool {

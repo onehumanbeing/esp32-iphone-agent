@@ -35,7 +35,7 @@
 
 - `abs X Y [STEP]`（整屏 0-32767）移动笔，之后的 `press`、`release`、`click` 在该位置触摸。Linux 4.x 及以后把笔标记为直接输入设备，安卓在该点点击，没有光标，也不用校准。笔按下时 `abs` 会滑动（即划动）。
 - `move` 和 `home` 驱动鼠标，之后的 `press`、`release`、`click` 在光标处点击。用于旧内核（Mi Note 的 Android 6，内核 3.10），它把笔识别成触控板。那里映射是线性的（Mi Note 1080x1920 上 `home` 后约 1.9 像素/单位），App 校准一次即可。
-- 返回是 `key esc`，回桌面是 `key cmd+enter`。蓝牙 HID 下 `homescreen` 会被拒绝。
+- 返回是 `key esc`，回桌面是 `key alt+esc`（Generic.kcm 把它转成 HOME）。不用 Meta：较新的安卓版本和厂商系统给它绑定了自己的功能（助理、全部应用、快捷键说明）。蓝牙 HID 下 `homescreen` 会被拒绝。
 - 不使用多点触控屏描述符：没有 `hid-multitouch` 的内核不会给它绑定任何驱动，连键盘也不能用。鼠标报告第二个创建，因为 Android 6 只订阅了前三个输入报告。
 
 ## 配对与验证

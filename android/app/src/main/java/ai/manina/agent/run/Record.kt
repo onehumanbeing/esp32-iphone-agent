@@ -65,7 +65,7 @@ object Record {
             val value = t.substring(colon + 1).trim()
             if (value.isEmpty() || value.uppercase() == "NONE") continue
             val field = fields.firstOrNull { key(it) == name } ?: continue
-            values.putIfAbsent(field, value)
+            if (field !in values) values[field] = value
         }
         // the first field names the item (the shop, the title): without it a line can't be told from another item's
         if (fields.isEmpty() || values[fields[0]] == null) return null

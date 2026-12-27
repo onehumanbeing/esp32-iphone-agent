@@ -218,3 +218,78 @@ enum KeyboardSeen {
         return rows.contains { joined.contains($0) }
     }
 }
+
+/// Pinyin out of reach after the ctrl+space presses (HanTyper.switches): a third-party keyboard, or no Pinyin on the
+/// phone. Only the user can switch or add it, so the run asks instead of leaving it to the model, which failed the run
+/// with a guess about the keyboard.
+extension AgentLoop {
+    /// run_end `error` when the run stopped at this ask.
+    nonisolated static let noPinyinCause = "no_pinyin"
+
+    nonisolated static var noPinyinReason: String {
+        String(localized: "Chinese can't be typed: the keyboard in use is not the iPhone's own Pinyin keyboard (a third-party keyboard, or Pinyin is not added). Switch to Chinese (Simplified) Pinyin with the globe key below the keyboard, then tap Continue.")
+    }
+
+    /// Asks the user to switch to the system Pinyin keyboard. Continue: what is left is typed once more (nil = all of
+    /// it went in now). Skip: the model gets the typing's own note. Stop: the run ends as no_pinyin, not model_fail.
+    /// ctrl+space only goes back to the keyboard used before (iOS 16 on our test phone: a third-party keyboard and
+    /// English, back and forth, never Pinyin), the globe key's menu lists every keyboard: the model picks Pinyin there.
+    nonisolated static func globeSwitchNote(_ text: String) -> String {
+        "nothing typed: the keyboard on screen is not the system Pinyin one and ctrl+space did not reach it. Switch it"
+            + " yourself: tap and hold the globe key below the keyboard (bottom left; DO: tap X Y hold), pick 简体拼音"
+            + " (Chinese Simplified Pinyin) in the list that opens, then type \"\(text)\" again"
+    }
+
+    /// run_end `error` when the run stopped because the user's keyboard could not be put back after the Manina one.
+    nonisolated static let keyboardNotBackCause = "keyboard_not_restored"
+
+    nonisolated static var keyboardNotBackReason: String {
+        String(localized: "The agent typed with the Manina keyboard but could not switch back to your keyboard. Tap and hold the globe key below the keyboard, pick the keyboard you use, then tap Continue.")
+    }
+
+    /// The user's keyboard is not seen back after the Manina keyboard (ManinaTyper.putBack): never left that way
+    /// silently, the user puts it back. Continue or Skip: the run goes on. Stop: it ends as keyboard_not_restored.
+    func askKeyboardBack() async throws {
+        let reason = Self.keyboardNotBackReason
+        DebugLog.write("type: the keyboard in use before is not back; asking the user")
+        record(nil, ["action": .str("help"), "reason": .str(reason), "message": .str(reason)])
+        let (choice, automatic) = await chooseHelp(reason)
+        try Task.checkCancellation()
+        switch choice {
+        case .resume, .skip, .restart:
+            record(nil, ["action": .str("takeover"), "reason": .str("the user put the keyboard back: \(reason)")])
+            await screen?.settled()
+        case .stop:
+            record(nil, ["action": .str("stopped"), "by": .str(automatic ? "policy" : "user")])
+            throw BlindError(reason: reason, cause: Self.keyboardNotBackCause)
+        }
+    }
+
+    func askForPinyin(_ text: String, _ stop: HanTyper.Stop) async throws -> HanTyper.Stop? {
+        guard let phone else { return stop }
+        if !globeSwitchTold {
+            globeSwitchTold = true
+            InputSource.shared.state = .unknown  // after the model's switch, Pinyin is found again by typing
+            DebugLog.write("type: no Pinyin through ctrl+space; the model switches with the globe key's menu")
+            return HanTyper.Stop(note: Self.globeSwitchNote(stop.rest ?? text), rest: stop.rest)
+        }
+        let reason = Self.noPinyinReason
+        record(nil, ["action": .str("help"), "reason": .str(reason), "message": .str(reason)])
+        let (choice, automatic) = await chooseHelp(reason)
+        try Task.checkCancellation()
+        switch choice {
+        case .resume:
+            record(nil, ["action": .str("takeover"), "reason": .str("the user switched the keyboard: \(reason)")])
+            InputSource.shared.state = .unknown  // switched by hand: Pinyin is found again by typing
+            await screen?.settled()
+            let again = try await phone.typeStop(stop.rest ?? text)
+            DebugLog.write("type: typed again after the user switched the keyboard: \(again?.note ?? "all of it went in")")
+            return again
+        case .skip, .restart:
+            return stop
+        case .stop:
+            record(nil, ["action": .str("stopped"), "by": .str(automatic ? "policy" : "user")])
+            throw BlindError(reason: reason, cause: Self.noPinyinCause)
+        }
+    }
+}

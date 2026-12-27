@@ -93,6 +93,7 @@ fun SettingsScreen(vm: AppViewModel, a: SettingsActions) {
                     board?.let { n -> settings.boardFirmware?.let { "$n · $it" } ?: n } ?: stringResource(R.string.s_not_set_up),
                     onClick = { vm.push(Route.Settings(SettingsPage.Board)) })
                 CalibrationRow(vm)
+                KeyboardRow(vm)
                 a.language?.let { LinkRow(stringResource(R.string.language), Icons.Filled.Language, Indigo, onClick = it) }
             }
             RunsSections(vm, a)
@@ -135,8 +136,10 @@ private fun AccountRows(vm: AppViewModel, a: SettingsActions) {
         SettingsRow(stringResource(R.string.sign_in), Icons.Filled.Person, Green, chevron = false, onClick = a.signIn)
         SettingsRow(stringResource(R.string.paste_key), Icons.Filled.Code, Gray, chevron = false, onClick = a.pasteKey)
     }
-    if (vm.signingIn) SettingsRow(stringResource(R.string.signing_in), Icons.Filled.Person, Gray, stringResource(R.string.cancel),
-        chevron = false, onClick = vm::cancelSignIn)
+    // Past the wait (LoginWait.WAIT_MS): continue opens the same page again, never an error.
+    if (vm.signInContinue) SettingsRow(stringResource(R.string.sign_in_continue), Icons.Filled.Person, Green, chevron = false, onClick = a.signIn)
+    if (vm.signingIn) SettingsRow(stringResource(if (vm.signInContinue) R.string.sign_in_continue_hint else R.string.signing_in), Icons.Filled.Person,
+        Gray, stringResource(R.string.cancel), chevron = false, onClick = vm::cancelSignIn)
 }
 
 /** iOS CalibrationRow: the pen (touch) needs none; the mouse fallback calibrates on its own screen. */
@@ -206,6 +209,7 @@ private fun RunsSections(vm: AppViewModel, a: SettingsActions) {
 fun SettingsPageScreen(vm: AppViewModel, page: SettingsPage, a: SettingsActions) = when (page) {
     SettingsPage.Model -> ModelSettingsScreen(vm, a)
     SettingsPage.Board -> BoardSettingsScreen(vm, a)
+    SettingsPage.Keyboard -> KeyboardSettingsScreen(vm)
     SettingsPage.Diagnostics -> DiagnosticsScreen(vm)
     SettingsPage.Developer -> DeveloperScreen(vm)
     SettingsPage.Privacy -> PrivacyScreen(vm, a)

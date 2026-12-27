@@ -231,3 +231,83 @@ final class LargeFramePointerTests: XCTestCase {
         XCTAssertFalse(DeviceCaps.iPadsDisplay(w: 720, h: 1560))
     }
 }
+
+extension VisionTests {
+    /// A page: a title bar near the top, a carousel image, timers lower down. `blocks`: (y from, y to, gray).
+    private func page(_ blocks: [(Double, Double, Double)]) -> Data {
+        let ctx = CGContext(data: nil, width: Self.W, height: Self.H, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(gray: 0.95, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        for (from, to, g) in blocks {  // CoreGraphics' y goes up: flip to screen fractions
+            ctx.setFillColor(CGColor(gray: g, alpha: 1))
+            ctx.fill(CGRect(x: 0.1 * W, y: (1 - to) * H, width: 0.8 * W, height: (to - from) * H))
+        }
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        CGImageDestinationFinalize(dest)
+        return out as Data
+    }
+
+    /// Back is judged by the top bar: timers or a carousel changing lower down are a back that did nothing.
+    func testABackIsTakenOnlyWhenTheTopBarOrMostOfTheScreenChanges() {
+        let detail = page([(0.07, 0.11, 0.2), (0.14, 0.50, 0.4), (0.70, 0.72, 0.1)])
+        let timersTicked = page([(0.07, 0.11, 0.2), (0.14, 0.50, 0.4), (0.70, 0.72, 0.6)])
+        let carouselSlid = page([(0.07, 0.11, 0.2), (0.14, 0.50, 0.75), (0.70, 0.72, 0.1)])
+        let list = page([(0.07, 0.11, 0.7), (0.20, 0.30, 0.3), (0.40, 0.90, 0.6)])
+        XCTAssertFalse(Vision.backTaken(detail, timersTicked))
+        XCTAssertFalse(Vision.backTaken(detail, carouselSlid))
+        XCTAssertTrue(Vision.backTaken(detail, list), "the title bar changed")
+        XCTAssertTrue(Vision.backTaken(detail, page([(0.12, 0.98, 0.1)])), "most of the screen changed")
+        XCTAssertTrue(Vision.backTaken(detail, nil), "frames that cannot be compared: taken, nothing tapped blind")
+        XCTAssertEqual(pointerPath(["action": .str("back")]), [CGPoint(x: 0.005, y: 0.68), CGPoint(x: 0.6, y: 0.68)])
+    }
+}
+
+/// The pointer on a black page (Clock, Calculator): a gray-28 disc on gray 1, measured on our test phone's mirrored
+/// screen. The strong search missed it and the touch check stopped a run whose tap had worked.
+final class FaintPointerTests: XCTestCase {
+    static let w = 720, h = 1560
+
+    func frame(background: CGFloat, disc: CGFloat, at x: Double?, y: Double = 1448) throws -> Data {
+        let (w, h) = (Self.w, Self.h)
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        // RGB, not CGColor(gray:): a gray color space lifts dark values on the way into the RGB frame
+        ctx.setFillColor(CGColor(red: background / 255, green: background / 255, blue: background / 255, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        if let x {
+            ctx.setFillColor(CGColor(red: disc / 255, green: disc / 255, blue: disc / 255, alpha: 1))
+            ctx.fillEllipse(in: CGRect(x: x - 18, y: Double(h) - y - 18, width: 36, height: 36))
+        }
+        let out = NSMutableData()
+        let dest = try XCTUnwrap(CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, try XCTUnwrap(ctx.makeImage()), [kCGImageDestinationLossyCompressionQuality: 0.75] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(dest))
+        return out as Data
+    }
+
+    /// 21 drawn reads back as gray 27 on gray 1 in the frame (the test host's color matching lifts dark grays).
+    func testThePointerOnABlackPageIsFound() throws {
+        let shift = 15 / Double(Self.w)
+        let found = try XCTUnwrap(Vision.pointer(try frame(background: 1, disc: 21, at: 637),
+                                                 try frame(background: 1, disc: 21, at: 652),
+                                                 near: CGPoint(x: 0.885, y: 0.928), shift: shift))
+        XCTAssertEqual(found.x * Double(Self.w), 637, accuracy: 4)
+        XCTAssertEqual(found.y * Double(Self.h), 1448, accuracy: 4)
+    }
+
+    func testThePointerOnAMidGrayPageIsFound() throws {
+        let found = try XCTUnwrap(Vision.pointer(try frame(background: 128, disc: 104, at: 360, y: 800),
+                                                 try frame(background: 128, disc: 104, at: 375, y: 800),
+                                                 near: CGPoint(x: 0.5, y: 0.5), shift: 15 / Double(Self.w)))
+        XCTAssertEqual(found.x * Double(Self.w), 360, accuracy: 4)
+    }
+
+    /// The faint search finds nothing where nothing moved: a black page stays "not seen" without the pointer.
+    func testABlackPageWithoutThePointerFindsNothing() throws {
+        let a = try frame(background: 1, disc: 28, at: nil), b = try frame(background: 2, disc: 28, at: nil)
+        XCTAssertNil(Vision.pointer(a, b, near: CGPoint(x: 0.5, y: 0.5), shift: 15 / Double(Self.w),
+                                    reach: CGPoint(x: 0.5, y: 0.5)))
+    }
+}

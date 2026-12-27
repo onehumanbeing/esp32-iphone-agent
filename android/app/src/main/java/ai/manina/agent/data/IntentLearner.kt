@@ -26,7 +26,7 @@ object IntentLearner {
         when (s.action) {
             "tap" -> {
                 s.x?.let { o.put("x", it) }; s.y?.let { o.put("y", it) }
-                s.value.trim().takeIf { it.length in 2..30 }?.let { o.put("label", it) } // the words tapped (OCR), like iOS
+                s.value.trim().takeIf { it.length in 2..30 && !ai.manina.agent.record.DemoAnalysis.clockLike(it) }?.let { o.put("label", it) } // the words tapped (OCR), like iOS
             }
             "swipe" -> {
                 o.put("direction", s.value)
@@ -100,11 +100,11 @@ object PlanJudge {
      * Reuse off: nothing. A saved plan that was used and failed: dropped; used and still saved: left. Otherwise, with
      * learning on, a finished run keeps its plan at once and any other is judged by a model.
      */
-    fun next(reuse: Boolean, learn: Boolean, plan: String, usedCached: Boolean, cachedKept: Boolean, outcome: String): Next {
+    fun next(reuse: Boolean, learn: Boolean, plan: String, usedCached: Boolean, cachedKept: Boolean, outcome: String, goal: String = ""): Next {
         if (!reuse) return Next.Skip
         if (usedCached && outcome == "failed") return Next.Drop
         if (usedCached && cachedKept) return Next.Skip
-        if (!learn || plan.isBlank()) return Next.Skip
+        if (!learn || plan.isBlank() || ai.manina.agent.act.planStopsShort(plan, goal)) return Next.Skip // only opens the app: no plan to keep
         return if (outcome == "done") Next.Keep else Next.Judge(plan)
     }
 

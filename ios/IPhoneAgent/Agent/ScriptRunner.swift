@@ -33,6 +33,8 @@ extension AgentLoop {
                                   endText: step.action["end_text"]?.str, endAfter: step.action["end_after"]?.str) else { return .ended }
         case "manual":
             guard try await handToUser(step.action["reason"]?.str ?? "") else { return .ended }
+        case "expecttext":  // the typing test's verdict (TypingTest): ends the run
+            return await expectText(step.action["text"]?.str ?? "")
         case "waittext":  // watch the screen until a line matches, without the model
             guard try await waitText(step.action["pattern"]?.str ?? "", seconds: step.action["seconds"]?.double ?? 60) else {
                 guard try await repair(step, n, "not on screen in time") else { return .ended }
@@ -244,7 +246,7 @@ extension AgentLoop {
 
     /// A recorded move, done without the model. False = the screen did not change.
     /// What a step's run wrote about its outcome (AgentLoop.perform's fields, the verdict): never replayed.
-    static let replayedOutcomes = ["typed", "result", "changed", "again", "landed", "opened"]
+    static let replayedOutcomes = ["typed", "result", "changed", "again", "slide", "landed", "opened"]
 
     private func move(_ step: Replay.Step) async throws -> Bool {
         let seen = screen?.frame

@@ -47,7 +47,7 @@ struct JevFieldsSheet: View {
                     }
                 } footer: {
                     Text(ownKey ? "Steps go straight from this iPhone to TypeSafe on your key; Manina AI gets nothing. The key stays in this iPhone's Keychain."
-                         : "Steps go to Jev on Manina AI's server, free of charge.")
+                         : "Steps go to Manina AI's server, free of charge.")
                 }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 HeaderSection {
@@ -62,13 +62,13 @@ struct JevFieldsSheet: View {
                         Button("Reset to Default") { threshold = JevConfig.defaultThreshold }
                     }
                 } footer: {
-                    Text("Jev takes a step only when it is at least this sure; otherwise the Large Language Model decides. Lower is faster, higher is more careful. Manina AI's server may ask for more on some kinds of steps.")
+                    Text("Manina AI takes a step only when it is at least this sure; otherwise the Large Language Model decides. Lower is faster, higher is more careful. Manina AI's server may ask for more on some kinds of steps.")
                 }
                 if ownKey, let url = URL(string: "https://typesafe.ai") {
                     Section { KeyLinkRow(title: "Get a TypeSafe key", url: url) }
                 }
             }
-            .navigationTitle("Jev")
+            .navigationTitle(Text(verbatim: "Manina AI"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onValueChange(of: apiKey) { Keychain.set(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), for: JevConfig.keychainAccount)

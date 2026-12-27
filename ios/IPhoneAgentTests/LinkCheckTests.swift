@@ -21,8 +21,9 @@ import XCTest
         var frame: Data? = AgentTests.jpeg()
         var updated = 0.0, capturedAt = 0.0, aspect = 0.46
         var fresh: Bool?
+        var answers: [Bool?] = []  // first answers, before `fresh`
         var checks = 0
-        func freshFrame() async -> Bool? { checks += 1; return fresh }
+        func freshFrame() async -> Bool? { checks += 1; return answers.isEmpty ? fresh : answers.removeFirst() }
     }
 
     private final class SilentBoard: HIDDevice {
@@ -49,9 +50,29 @@ import XCTest
         XCTAssertNil(lost, "a known loss is the recovery's")
     }
 
+    func testAStillScreenThatSendsNothingIsNudgedOnceBeforeItCountsAsFrozen() async {
+        let screen = StillScreen(), board = FakeDevice()
+        screen.answers = [false, true]  // no frame, then one after the pointer moved
+        let woke = await LinkCheck.check(board, screen)
+        XCTAssertNil(woke, "a frame after the nudge: mirroring works")
+        XCTAssertEqual(board.sent, ["ping"] + LinkCheck.nudge)
+        XCTAssertEqual(screen.checks, 2)
+        let quiet = FakeDevice()
+        screen.answers = [true]
+        _ = await LinkCheck.check(quiet, screen)
+        XCTAssertEqual(quiet.sent, ["ping"], "a frame at once: no nudge")
+        screen.answers = [false, false]
+        let frozen = await LinkCheck.check(FakeDevice(), screen)
+        XCTAssertEqual(frozen, .frames, "still nothing after the nudge")
+        screen.answers = [false]
+        let silent = await LinkCheck.check(SilentBoard(), screen)
+        XCTAssertEqual(silent, .board)
+    }
+
     private func run(fresh: Bool?, maxStalls: Int = 12) async -> (AgentLoop, StillScreen, FakeGestures) {
         let model = SystemRecorder { n in "THINK: try\nDO: tap \(100 + 50 * (n % 16)) 500" }  // the screen never changes
         let screen = StillScreen(), phone = FakeGestures()
+        phone.landed = CGPoint(x: 0.5, y: 0.5)  // the pointer found after each tap: `checks` counts link checks only
         screen.fresh = fresh
         let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: model, trace: nil, maxStalls: maxStalls)
         agent.onHelp = { _ in .stop }
@@ -59,14 +80,46 @@ import XCTest
         return (agent, screen, phone)
     }
 
-    func testAFrozenLinkEndsTheRunWithAConnectionMessage() async {
-        let (agent, screen, phone) = await run(fresh: false)
-        XCTAssertEqual(agent.steps.last?["reason"]?.str, LinkCheck.reason)
+    /// Attended: a failed check waits in Recovery for a fresh frame (its banner and ask) and ends the run only when
+    /// none comes within the limit, as a frames loss, never at once.
+    func testAFrozenLinkWaitsForAFrameAndEndsOnlyWhenNoneComes() async {
+        let model = SystemRecorder { n in "THINK: try\nDO: tap \(100 + 50 * (n % 16)) 500" }
+        let screen = StillScreen(), phone = FakeGestures()
+        phone.landed = CGPoint(x: 0.5, y: 0.5)  // the pointer found after each tap: `checks` counts link checks only
+        screen.fresh = false
+        let agent = AgentLoop(phone: phone, screen: screen, actor: model, planner: model, trace: nil, maxStalls: 12)
+        agent.recoveryLimit = 0.3
+        agent.link = { Recovery.Link(connected: true, sta: 1, ap: "streaming", frameAt: 0) }  // no frame since the loss
+        var stages: [Recovery.Part?] = []
+        agent.onRecover = { stages.append($0?.part) }
+        agent.onHelp = { _ in .stop }
+        await agent.run()
+        let reason = agent.steps.last?["reason"]?.str ?? ""
+        XCTAssertNotEqual(reason, LinkCheck.reason)
+        XCTAssertTrue(Recovery.matches(reason, .frames), reason)
         XCTAssertEqual(agent.steps.filter { $0["action"]?.str == "tap" }.count, LinkCheck.rounds)
-        XCTAssertEqual(screen.checks, 1)
+        XCTAssertEqual(stages.first, .frames, "the user sees it wait for the screen")
+        XCTAssertEqual(screen.checks, 2, "once, and once more after the nudge")
         XCTAssertEqual(phone.probes, 1, "the pointer check looks after one round; with no fresh frame it can't tell and never stops the run")
         let end = RunEnd(steps: agent.steps, moves: 3, calls: 3, firmware: nil)
         XCTAssertEqual(end.reason, .blindMirroring)
+    }
+
+    /// Attended: the frame comes back during that wait (mirroring restarted, Bluetooth back): the run goes on.
+    func testAFrozenLinkWhoseFrameComesBackGoesOn() async {
+        var restores = 0, frameAt = 0.0
+        let model = SystemRecorder { n in restores > 0 ? "THINK: there\nDO: done ok" : "THINK: try\nDO: tap \(100 + 50 * (n % 16)) 500" }
+        let screen = StillScreen()
+        screen.fresh = false
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: model, planner: model, trace: nil, maxStalls: 12)
+        agent.recoveryLimit = 5
+        agent.link = { Recovery.Link(connected: true, sta: 1, ap: "streaming", frameAt: frameAt) }
+        agent.onRecover = { stage in if stage != nil { frameAt = now() + 0.05 } }  // the user restarts mirroring
+        agent.restore = { restores += 1; screen.fresh = true }
+        agent.onHelp = { _ in .stop }
+        await agent.run()
+        XCTAssertEqual(restores, 1)
+        XCTAssertEqual(agent.steps.last?["action"]?.str, "done")
     }
 
     func testAWorkingLinkLeavesTheRunAsBefore() async {
@@ -83,7 +136,10 @@ import XCTest
         var r = Recalibration()
         r.measured(target, CGPoint(x: 0.55, y: 0.52), pixels: pixels)  // ~81 px: the usual correction
         XCTAssertFalse(r.tap())
-        r.measured(target, CGPoint(x: 0.5, y: 0.545), pixels: pixels)  // ~114 px
+        r.measured(target, CGPoint(x: 0.5, y: 0.545), pixels: pixels)  // ~114 px, under `fraction`: once is not enough
+        XCTAssertFalse(r.tap())
+        XCTAssertEqual(r.aimLeft, 1, "the next tap is aimed instead")
+        r.measured(target, CGPoint(x: 0.5, y: 0.545), pixels: pixels)  // the same miss again: the scale
         XCTAssertTrue(r.tap())
         XCTAssertFalse(r.tap(), "once per miss")
         // far the same way again and again (a screen where the pointer reads wrong): one early recalibration after
@@ -96,6 +152,53 @@ import XCTest
         XCTAssertEqual(early, 1, "one early recalibration, not one every \(Recalibration.retryAfter) taps")
         r.measured(target, CGPoint(x: 0.9, y: 0.9), pixels: pixels)
         XCTAssertTrue(r.tap())
+    }
+
+    /// A big screen counts pixels fast: 45 units of 1000 on a 2556 px tall one is 115 px, past `miss`, while a
+    /// mid-run calibration on a busy list can come out worse than the old one. One such miss re-homes and aims the
+    /// next tap; only the same miss again calibrates.
+    func testOneMiddlingMissOnABigScreenAimsTheNextTapInsteadOfCalibrating() {
+        let pixels = CGSize(width: 1179, height: 2556), target = CGPoint(x: 0.5, y: 0.6)
+        var r = Recalibration()
+        XCTAssertFalse(r.measured(target, CGPoint(x: 0.5, y: 0.555), pixels: pixels))
+        XCTAssertFalse(r.pending)
+        XCTAssertTrue(r.aimTap())
+        XCTAssertFalse(r.aimTap(), "one tap only")
+        r.measured(target, CGPoint(x: 0.5, y: 0.595), pixels: pixels)  // near: the trouble is over
+        r.measured(target, CGPoint(x: 0.5, y: 0.555), pixels: pixels)
+        XCTAssertFalse(r.pending, "not the same way twice in a row: a near landing came between")
+        r.measured(target, CGPoint(x: 0.5, y: 0.556), pixels: pixels)
+        XCTAssertTrue(r.pending, "the same way twice: calibrate")
+    }
+
+    /// A mid-run calibration's first taps are aimed; the first one that lands far puts the old calibration back.
+    func testAMidRunCalibrationIsUndoneWhenItsFirstAimedTapLandsFar() {
+        let old = Data("old".utf8)
+        var r = Recalibration()
+        r.calibratedAgain(previous: old)
+        XCTAssertTrue(r.aimTap())
+        XCTAssertEqual(r.probation(far: true), old)
+        XCTAssertNil(r.previous)
+        XCTAssertFalse(r.aimTap(), "undone: no more aimed taps for it")
+
+        var good = Recalibration()
+        good.calibratedAgain(previous: old)
+        XCTAssertTrue(good.aimTap())
+        XCTAssertNil(good.probation(far: false))
+        XCTAssertNotNil(good.previous, "one more aimed tap to go")
+        XCTAssertTrue(good.aimTap())
+        XCTAssertNil(good.probation(far: false))
+        XCTAssertNil(good.previous, "two near landings: the new calibration stands")
+        XCTAssertNil(good.probation(far: true), "nothing to undo any more")
+        XCTAssertFalse(good.aimTap())
+    }
+
+    /// A first confirmed far landing re-homes, and the tap after it is aimed.
+    func testAConfirmedFarLandingAimsTheNextTap() {
+        var r = Recalibration()
+        XCTAssertTrue(r.measured(CGPoint(x: 0.11, y: 0.33), CGPoint(x: 0.09, y: 0.12), pixels: CGSize(width: 1179, height: 2556),
+                                 confirmed: true))
+        XCTAssertTrue(r.aimTap())
     }
 
     /// 2026-11-16: a steady +65 x (0.065 of the width, ~86 px on 1320) was past Pointer.maxMiss, so never learned,

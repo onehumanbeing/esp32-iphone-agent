@@ -45,6 +45,7 @@ struct Shake: GeometryEffect {
 /// (what to do) smaller under it: a long sentence in one capsule was dense and ugly (Henry 2026-11-29).
 struct ToastView: View {
     let text: String
+    var fixable = false  // a tap opens the setup page that fixes it (AppModel.Toast.fix)
 
     private var parts: (cause: String, rest: String?) {
         guard let cut = text.firstIndex(where: { ".。:：".contains($0) }), text.index(after: cut) < text.endIndex else {
@@ -61,6 +62,10 @@ struct ToastView: View {
                 Text(verbatim: parts.cause).font(.subheadline.weight(.semibold))
                 if let rest = parts.rest {
                     Text(verbatim: rest).font(.footnote).foregroundStyle(.secondary).lineLimit(4)
+                }
+                if fixable {
+                    Label("Tap to fix it in setup", systemImage: "arrow.right.circle.fill")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.accentColor)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -282,5 +287,17 @@ extension HeaderSection where Header == EmptyView, Footer == EmptyView {
 extension HeaderSection where Header == Text, Footer == EmptyView {
     init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
         self.init(content: content, header: { Text(title) })
+    }
+}
+
+/// The small tag over the choice we would pick (Screen Recording on iOS 27: no Wi-Fi, no Screen Mirroring).
+struct RecommendedTag: View {
+    var body: some View {
+        Label("Recommended", systemImage: "star.fill")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(Color.accentColor.opacity(0.14), in: Capsule())
+            .accessibilityIdentifier("capture-recommended")
     }
 }

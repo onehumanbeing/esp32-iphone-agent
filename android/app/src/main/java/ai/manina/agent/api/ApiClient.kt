@@ -21,7 +21,12 @@ data class Ask(val kind: String, val plan: String = "", val history: String = ""
 class ApiClient(private val auth: Auth) : Brain {
 
     private suspend fun call(method: String, path: String, body: JSONObject?, timeoutMs: Int = 30_000): String {
-        val token = auth.bearer()
+        // The token refresh is a call too: no answer there is the same as no answer from the model (RunLoop asks again).
+        val token = try { auth.bearer() } catch (e: SocketTimeoutException) {
+            throw ApiError(0, "unavailable", "timeout")
+        } catch (e: java.io.IOException) {
+            throw ApiError(0, "offline", "network", e.message.orEmpty())
+        }
         return withContext(Dispatchers.IO) {
             val conn = URL(auth.env.api + path).openConnection() as HttpURLConnection
             try {
@@ -33,6 +38,12 @@ class ApiClient(private val auth: Auth) : Brain {
                 if (body != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "application/json")
+                    kotlin.coroutines.coroutineContext[ai.manina.agent.run.RequestGuard]?.phone?.checkReady()
+                    if (path in MODEL_PATHS) {
+                        val requestId = ai.manina.agent.run.ModelCalls.newId()
+                        conn.setRequestProperty("X-Request-ID", requestId)
+                        ai.manina.agent.run.ModelCalls.note(ai.manina.agent.run.ModelCalls.route(conn.url, body.optString("kind")), requestId)
+                    }
                     conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 }
                 val code = conn.responseCode
@@ -56,8 +67,10 @@ class ApiClient(private val auth: Auth) : Brain {
     suspend fun account(): JSONObject = JSONObject(call("GET", "/api/account", null))
 
     /** Numbered steps for plan/replan, the text to type, or the app to open. */
+    override val nativePlan = true
     override suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String {
-        val body = JSONObject().put("image", image).put("goal", goal).put("kind", ask.kind).put("run_id", runId)
+        val checked = PlanInput.validate(goal, image, runId, ask)
+        val body = JSONObject().put("image", image).put("goal", checked).put("kind", ask.kind).put("run_id", runId)
         if (ask.platform.isNotEmpty()) body.put("platform", ask.platform)
         if (ask.kind != "plan") body.put("plan", ask.plan).put("history", nullable(ask.history))
         if (ask.kind == "type" || ask.kind == "open") body.put("step", nullable(ask.step))
@@ -85,4 +98,9 @@ class ApiClient(private val auth: Auth) : Brain {
     }
 
     private fun nullable(s: String): Any = if (s.isEmpty()) JSONObject.NULL else s
+
+    private companion object {
+        /** The model's calls: each is logged with its request id (ModelCalls). */
+        val MODEL_PATHS = setOf("/api/playground/plan", "/api/playground/act")
+    }
 }

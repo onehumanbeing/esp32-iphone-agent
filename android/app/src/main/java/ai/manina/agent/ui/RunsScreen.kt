@@ -6,6 +6,7 @@ package ai.manina.agent.ui
 import ai.manina.agent.R
 import ai.manina.agent.data.RunShare
 import ai.manina.agent.data.SavedRun
+import ai.manina.agent.run.RunState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -37,6 +38,8 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,10 +53,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun RunsScreen(vm: AppViewModel, liveId: String?) {
+fun RunsScreen(vm: AppViewModel, live: RunState?) {
+    val liveId = live?.id
+    // the run going on is on disk from its start: list it once it is there
+    LaunchedEffect(liveId, live?.steps?.size) { if (live != null && vm.runs.none { it.id == live.id }) vm.reloadRuns() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var more by remember { mutableStateOf(false) }
@@ -90,7 +97,7 @@ fun RunsScreen(vm: AppViewModel, liveId: String?) {
                     if (i > 0) HorizontalDivider(Modifier.padding(start = 80.dp), thickness = 0.5.dp, color = p.line)
                     val onDelete = if (run.id == liveId) null else ({ deleting = run.id })
                     SwipeDelete(onDelete) {
-                        RunRow(run, running = run.id == liveId, onOpen = { vm.push(Route.Review(run.id)) }, onDelete = onDelete)
+                        RunRow(run, live?.takeIf { it.id == run.id }, onOpen = { vm.push(Route.Review(run.id)) }, onDelete = onDelete)
                     }
                 }
             }
@@ -126,10 +133,15 @@ fun SwipeDelete(onDelete: (() -> Unit)?, content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RunRow(run: SavedRun, running: Boolean, onOpen: () -> Unit, onDelete: (() -> Unit)?) {
+private fun RunRow(run: SavedRun, live: RunState?, onOpen: () -> Unit, onDelete: (() -> Unit)?) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
-    val cover = rememberFrame(run.cover, maxSide = 360)
+    val running = live != null
+    // going on: the steps so far, the time since it began (each second) and its newest screen, not the copy saved at its start
+    val now by produceState(System.currentTimeMillis(), running) { while (running) { value = System.currentTimeMillis(); delay(1000) } }
+    val count = live?.steps?.size ?: run.steps.size
+    val seconds = if (running) maxOf(0L, now - run.startedAt) / 1000.0 else run.seconds
+    val cover = rememberFrame(live?.steps?.lastOrNull { it.n > 0 }?.let { run.frame(it.n) }?.takeIf { it.exists() } ?: run.cover, maxSide = 360)
     Box {
         Row(
             Modifier.fillMaxWidth().combinedClickable(onLongClick = { if (onDelete != null) menu = true }, onClick = onOpen)
@@ -149,7 +161,7 @@ private fun RunRow(run: SavedRun, running: Boolean, onOpen: () -> Unit, onDelete
                     AppViewModel.describe(context, run.status, run.message, run.steps.size), style = Type.subheadline, color = p.ink, maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(stringResource(R.string.run_stats, run.steps.size, duration(run.seconds)) + " · " + relativeTime(run.startedAt),
+                Text(stringResource(R.string.run_stats, count, duration(seconds)) + " · " + relativeTime(run.startedAt),
                     style = Type.caption, color = p.muted)
             }
             Icon(Icons.Filled.PlayCircle, null, tint = p.accent, modifier = Modifier.size(34.dp))

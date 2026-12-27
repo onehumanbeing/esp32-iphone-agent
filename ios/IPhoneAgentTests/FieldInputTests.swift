@@ -27,28 +27,6 @@ import XCTest
         HanTyper(send: { f.send($0) }, key: { f.key($0) }, toggle: {}, look: { f.seen })
     }
 
-    func testSymbolsTypedOnAUSLayoutPass() async throws {
-        let f = Field()
-        let note = try await typer(f).type("test@example.com", checkLetters: false)
-        XCTAssertNil(note)
-        XCTAssertEqual(f.text, "test@example.com")
-    }
-
-    func testSymbolsThatCameOutAsOtherCharactersAreReported() async throws {
-        let f = Field()
-        f.layout = ["@": "\""]
-        let note = try await typer(f).type("test@example.com", checkLetters: false)
-        let text = try XCTUnwrap(note)
-        XCTAssertTrue(text.contains("not U.S.") && text.contains("@"), text)
-    }
-
-    func testAFieldThatShowsNoTextGivesNoVerdict() async throws {
-        let f = Field()
-        (f.layout, f.visible) = (["@": "\""], false)
-        let note = try await typer(f).type("pass@word123", checkLetters: false)
-        XCTAssertNil(note, "a password field shows dots: nothing to compare")
-    }
-
     func testPlainTextNeedsNoLook() async throws {
         let f = Field()
         var looks = 0
