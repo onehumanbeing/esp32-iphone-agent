@@ -13,5 +13,5 @@ bool cli_usb_active();                               // frames are flowing: plai
 bool cli_usb_send(const uint8_t *p, size_t n);       // one record, whole
 void cli_usb_drop();                                 // ends the session (the computer pairs or says hello again)
 uint32_t cli_usb_kbps();                             // bytes out, last second
-bool cli_usb_line(String &line);                     // a text line typed on USB serial, if one came
+bool cli_usb_line(String &line, bool *overflow = nullptr);  // a text line typed on USB serial, if one came
 void cli_usb_print(const String &text);              // a text line out, never inside a record (muted while active)
