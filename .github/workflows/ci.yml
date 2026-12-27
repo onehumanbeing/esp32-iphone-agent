@@ -32,6 +32,7 @@ jobs:
       ios: ${{ github.event_name != 'pull_request' || steps.filter.outputs.ios == 'true' }}
       firmware: ${{ github.event_name != 'pull_request' || steps.filter.outputs.firmware == 'true' }}
       server: ${{ github.event_name != 'pull_request' || steps.filter.outputs.server == 'true' }}
+      examples: ${{ github.event_name != 'pull_request' || steps.filter.outputs.examples == 'true' }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         id: filter
@@ -52,9 +53,12 @@ jobs:
             server:
               - .github/workflows/ci.yml
               - server/**
+            examples:
+              - .github/workflows/ci.yml
+              - examples/**
       - run: |
           echo "event=${{ github.event_name }}"
-          echo "ios=${{ steps.filter.outputs.ios }} firmware=${{ steps.filter.outputs.firmware }} server=${{ steps.filter.outputs.server }}"
+          echo "ios=${{ steps.filter.outputs.ios }} firmware=${{ steps.filter.outputs.firmware }} server=${{ steps.filter.outputs.server }} examples=${{ steps.filter.outputs.examples }}"
 
   ios:
     needs: changes
@@ -237,13 +241,40 @@ jobs:
       - run: ruff check .
       - run: pytest -q
 
+  # Agent SDK examples (examples/): offline tests against a local mock of the Manina API.
+  examples:
+    needs: changes
+    if: needs.changes.outputs.examples == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          activate-environment: true
+      - name: openai-agents-sdk
+        working-directory: examples/openai-agents-sdk
+        run: |
+          uv pip install -r requirements-dev.txt
+          pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: vercel-ai-sdk
+        working-directory: examples/vercel-ai-sdk
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+
   # The only required check on main. A skipped matrix job reports one check under the job's bare
   # name (`ios`), a run one reports one per leg (`ios (iPhone)`, `ios (iPad)`), so no fixed list
   # of job checks fits both firmware-only and iOS PRs. This job always reports under one name.
   # Skipped counts as OK: a job is only skipped when `changes` found none of its inputs changed
   # (and `changes` itself is checked here, so a broken filter fails this job).
   ci-ok:
-    needs: [public, changes, ios, firmware, server]
+    needs: [public, changes, ios, firmware, server, examples]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

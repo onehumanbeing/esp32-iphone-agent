@@ -1,0 +1,23 @@
+{
+  "name": "manina-vercel-ai-sdk-example",
+  "private": true,
+  "type": "module",
+  "description": "Manina AI locate/act as Vercel AI SDK tools",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "ai": "^7.1.21",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "typescript": "^5.9.3"
+  }
+}
