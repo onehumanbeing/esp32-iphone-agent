@@ -132,7 +132,10 @@ class FollowUpTest {
     /** The own model's replies, read the way LlmBrain reads them. */
     private class Scripted(val replies: MutableList<String>) : Brain {
         val goals = mutableListOf<String>()
-        override suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String { goals += goal; return "1. a" }
+        override suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String {
+            if (ask.kind == "check") return "1. DONE" // the done check (DoneCheck) agrees
+            goals += goal; return "1. a"
+        }
         override suspend fun act(goal: String, image: String, plan: String, history: String, runId: String): ActResult =
             LlmBrain.toActResult(LlmBrain.parseStep(replies.removeAt(0))!!, 1080, 1920)
     }
