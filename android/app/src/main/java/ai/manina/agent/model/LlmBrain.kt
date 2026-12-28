@@ -28,7 +28,9 @@ import java.util.Locale
 suspend fun brainFor(app: App, notice: (String) -> Unit = {}): Brain {
     ai.manina.agent.board.Boards.simBrain?.let { return it } // instrumentation tests only (board/Board.kt)
     val settings = ModelSettings.of(app.store)
-    if (settings.provider == Provider.Manina) return freeBrain(app)
+    // An own model only once it is set up (as Home's model chip and blockers read it): a provider picked without its
+    // key or address ran nothing and ended every run at once on "model (0 consent)".
+    if (!settings.ownModelReady) return freeBrain(app)
     val cfg = settings.config()
     val consent = AIConsent.of(app.store)
     if (!consent.granted(cfg.baseUrl)) throw consentError(AIConsent.host(cfg.baseUrl))

@@ -129,14 +129,20 @@ internal suspend fun goHome(
     atHome: () -> Boolean = { false },
     /** With Manina in front: it went to the background after the key (its own screen animates, so pixels can't say). */
     left: suspend () -> Boolean = { false },
+    /** With Manina in front: its own task moved to the back (starts nothing, so a phone can't drop it). */
+    stepAside: suspend () -> Boolean = { false },
 ) {
     // Manina's own screen in front: the launcher is started (the board's key can't go out while that screen moves, and
     // Android sends Home only for an Alt+Escape the app in front doesn't use; on our test phone), and checked; a start
-    // the phone dropped (some Android skins can) gets the board's Home key. The model looks at the screen either way.
+    // the phone dropped (some Android skins can) gets the board's Home key, and if Manina is still in front it steps
+    // aside, then the key goes to the screen behind it. The model looks at the screen either way.
     if (foreground) {
-        launch()
+        suspend fun quietly(block: suspend () -> Unit) = try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
+        quietly { launch() }
         if (left()) return
-        runCatching { key() }.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        quietly { key() }
+        if (left()) return
+        if (stepAside()) quietly { key() }
         return
     }
     val sent = key()
@@ -274,11 +280,13 @@ class BoardPhone(
     override suspend fun home() {
         val prior = verified ?: throw StaleFrame()
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val foreground = inFront()
         goHome(
-            foreground = inFront(),
+            foreground = foreground,
             key = {
                 var sent = false
-                send(prior) { sent = it.home() }
+                // Home is meant for Manina's own screen too (to leave it): no frame check, which refuses Manina's screen.
+                if (foreground) send(own = true) { sent = it.home() } else send(prior) { sent = it.home() }
                 sent
             },
             changed = {
@@ -292,6 +300,7 @@ class BoardPhone(
             launch = { startActivity(launcher) },
             atHome = { homePackage()?.let { it == frontPackage() } == true },
             left = { delay(600); !inFront() },
+            stepAside = { SelfScreen.stepAside() && run { delay(600); !inFront() } },
         )
     }
 
@@ -342,10 +351,12 @@ class BoardPhone(
         return false
     }
 
+    /** Manina's screen is in front: its process is in the foreground and one of its activities is on screen (a
+     *  foreground service alone can leave the process "foreground" on some phones while another app is shown). */
     private fun inFront(): Boolean {
         val info = ActivityManager.RunningAppProcessInfo()
         ActivityManager.getMyMemoryState(info)
-        return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND && SelfScreen.visible
     }
 
     // OCR and intent resolution can outlive a static frame. Refresh before the first dispatch.

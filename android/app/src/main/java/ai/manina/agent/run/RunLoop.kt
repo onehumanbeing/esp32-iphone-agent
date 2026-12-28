@@ -993,9 +993,12 @@ class RunLoop(
             record(Action("open", app = app))
             return true
         }
-        history += "Opening $label by its name didn't work: the phone didn't start it. Home is in front now: find the " +
-            "$label icon (another Home page, the app drawer or the Home search) and tap it."
-        android.util.Log.i("Manina", "open $label failed ($failedOpens); the model looks for its icon")
+        // Told as it is: Home when Manina's screen went out of the way, else that the Home key didn't get there.
+        history += if (!phone.selfInFront()) "Opening $label by its name didn't work: the phone didn't start it. Home is in front now: " +
+            "find the $label icon (another Home page, the app drawer or the Home search) and tap it."
+        else "Opening $label by its name didn't work and Home didn't come up: Manina's own screen is still in front. Do HOME, " +
+            "then find the $label icon and tap it."
+        android.util.Log.i("Manina", "open $label failed ($failedOpens); the model looks for its icon (manina in front: ${phone.selfInFront()})")
         value(app)
         record(Action("home"))
         return true

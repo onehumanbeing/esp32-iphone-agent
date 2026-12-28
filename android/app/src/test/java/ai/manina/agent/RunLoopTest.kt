@@ -225,6 +225,26 @@ class RunLoopTest {
         assertEquals(listOf("open Pebble", "home"), phone.did)
     }
 
+    /** A failed open is told as it is: Home in front once Manina's screen went away, else that Manina is still in front. */
+    @Test fun aFailedOpenTellsWhereThePhoneIs() = runTest {
+        for (leaves in listOf(true, false)) {
+            var front = true
+            val phone = object : Phone by DroppedLaunches() {
+                override fun selfInFront() = front
+                override suspend fun open(app: String) = false
+                override suspend fun home() { if (leaves) front = false }
+            }
+            val brain = FakeBrain(mutableListOf(
+                """{"op":"OPEN","op_prob":1,"step":"step 1","step_text":"Open Pebble","app":"Pebble"}""",
+                """{"op":"DONE","op_prob":0.9,"step":"done"}""",
+            ))
+            val loop = RunLoop(brain, phone, "Open Pebble", steps = "Open Pebble")
+            loop.run()
+            assertEquals(leaves, loop.history.any { "Home is in front now" in it })
+            assertEquals(!leaves, loop.history.any { "Manina's own screen is still in front" in it })
+        }
+    }
+
     /** Back on Manina's own screen (one of its settings pages): the board's Back key, not Home. */
     @Test fun backOnManinasScreenIsTheBackKey() = runTest {
         var front = true
