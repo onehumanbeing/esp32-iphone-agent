@@ -354,6 +354,7 @@ extension Pointer {
 
     /// The Home Screen: its Search pill is on the frame.
     static func onHomeScreen(_ jpeg: Data) async -> Bool {
+        if SearchPill.shownOn(jpeg) { return true }  // read a moment ago on this very frame (tapHomeIcon)
         guard let image = Vision.image(jpeg) else { return false }
         return SearchPill.label(await UITreeOCR.lines(image), size: CGSize(width: image.width, height: image.height)) != nil
     }
@@ -374,6 +375,20 @@ extension Pointer {
 enum SearchPill {
     /// The pill's label in the phone's language: "Search" and "搜索" only missed the Home Screen in other languages.
     static let labels: Set<String> = ["search", "搜索", "搜尋", "検索", "검색", "suchen", "rechercher", "buscar", "cerca", "pesquisar", "поиск"]
+
+    /// The last frame whose lines were read with the pill on it, and when: an open on the Home Screen reads the
+    /// screen for the app's icon first, and the opener then read the same frame again only to learn it is the Home
+    /// Screen. Only "shown" is kept: a frame without the pill is read as before.
+    @MainActor private static var seen: (frame: Data, at: Double)?
+    static let seenFor = 10.0
+
+    @MainActor static func note(_ jpeg: Data, shown: Bool) { seen = shown ? (jpeg, now()) : nil }
+
+    /// The pill was read on exactly this frame within `seenFor` s.
+    @MainActor static func shownOn(_ jpeg: Data) -> Bool {
+        guard let seen, now() - seen.at < seenFor else { return false }
+        return seen.frame == jpeg
+    }
 
     /// The label's box in screen fractions; nil = no pill on these OCR lines of a frame of `size` pixels.
     static func label(_ lines: [(text: String, box: [Int])], size: CGSize) -> CGRect? {

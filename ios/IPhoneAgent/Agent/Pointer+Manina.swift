@@ -43,6 +43,9 @@ extension Pointer {
     /// The Manina keyboard can be tried here: on with Full Access, a live screen and a known globe key.
     var typesAnyScript: Bool {
         guard let screen, screen.live else { return false }
+        #if HANDSY_STORE
+        if HandsyProRuntime.shared.supportsUnicodeHID { return true }
+        #endif
         return KeyboardAvailability.ready() && Self.globeSpot(aspect: screen.aspect) != nil
     }
 

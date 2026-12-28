@@ -1595,4 +1595,28 @@ import XCTest
         let found = [board("Manina 5E6F (connected)", 0), board("Far", -88), board("Near", -48)]
         XCTAssertEqual(BoardPick.ordered(found).map(\.name), ["Near", "Far", "Manina 5E6F (connected)"])
     }
+
+    func testExtendedBoardStatusPreservesProFlagAndBlocksStandardUSBRelease() throws {
+        let full = try XCTUnwrap(BoardStatus.decode(Data(#"{"fw":"0.2.18","usb":"off","hid":"ok","hidm":"ble","ptr":"abs","ota":1,"pro":1,"mt":1}"#.utf8)))
+        XCTAssertEqual(full.pro, 1)
+        XCTAssertEqual(full.mt, 1)
+        XCTAssertFalse(full.acceptsUSBRelease, "extended firmware must never be overwritten by standard single-finger USB OTA")
+
+        let compactRel = try XCTUnwrap(BoardStatus.decode(Data(#"{"up":2000,"usb":"off","hid":"ok","hidm":"ble","ptr":"rel"}"#.utf8)))
+        let merged = full.merged(with: compactRel)
+        XCTAssertEqual(merged.pro, 1, "pro flag carries across compact status updates")
+        XCTAssertNil(merged.mt, "mt is per-status like abs and ptr, never stale-carried")
+        XCTAssertFalse(merged.acceptsUSBRelease)
+    }
+
+    func testHomeScreenReadOnAFrameIsNotReadAgain() async {
+        let frame = Data([0xff, 0xd8, 1, 2, 3]), other = Data([0xff, 0xd8, 9])
+        SearchPill.note(frame, shown: true)
+        XCTAssertTrue(SearchPill.shownOn(frame))
+        XCTAssertFalse(SearchPill.shownOn(other), "only the very frame that was read")
+        let onHome = await Pointer.onHomeScreen(frame)  // not a picture: true only from the note
+        XCTAssertTrue(onHome)
+        SearchPill.note(frame, shown: false)
+        XCTAssertFalse(SearchPill.shownOn(frame), "a frame without the pill is read as before")
+    }
 }

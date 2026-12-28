@@ -47,21 +47,63 @@ struct Checkpoints {
 
     static let progressActions: Set<String> = ["read", "collect", "note", "progress", "remember", "write"]
 
+    /// Adjacent taps further apart than this (0-1000 screen units) on the same page are distinct keypad/form controls,
+    /// not the run circling back to a page or re-pressing the same spot.
+    static let distinctTapDistance = 60.0
+
     /// The screen the last gesture was decided on came back for the third time since `from` (the last checkpoint)
     /// with no notebook row in between (2026-11-21: 10 of 58 user runs went page, home, page until the step or
     /// time limit; every screen changed, so the circling check, which counts swipes only, never fired).
+    /// Distinct-coordinate changed taps on the same page (such as keypad digits or form checkboxes, with no
+    /// cross-page navigation in between) are in-page progress rather than a page revisit.
     /// `same(i, j)`: the screenshots of steps i and j show the same screen.
     static func revisited(_ steps: [JObject], from: Int, same: (Int, Int) -> Bool) -> Bool {
         let shown = steps.indices.filter { $0 >= from && steps[$0]["shot"] == .bool(true)
             && Actions.gestures.contains(steps[$0]["action"]?.str ?? "") }
         guard let last = shown.last else { return false }
         var seen = 1
+        var nextMatch = last
         for i in shown.dropLast().reversed() {
             if steps[i..<last].contains(where: { progressActions.contains($0["action"]?.str ?? "") }) { break }
-            if same(i, last) { seen += 1 }
+            if same(i, last) {
+                if inPageDistinctTaps(steps, shown: shown, from: i, to: nextMatch, last: last, same: same) {
+                    nextMatch = i
+                    continue
+                }
+                seen += 1
+                nextMatch = i
+            }
             if seen >= 3 { return true }
         }
         return false
+    }
+
+    private static func inPageDistinctTaps(_ steps: [JObject], shown: [Int], from start: Int, to end: Int,
+                                           last: Int, same: (Int, Int) -> Bool) -> Bool {
+        guard start < end else { return false }
+        for m in shown where m > start && m < end {
+            if !same(m, last) { return false }
+        }
+        var coords: [(Double, Double)] = []
+        for k in start...end {
+            let s = steps[k]
+            guard let act = s["action"]?.str, Actions.gestures.contains(act) else { continue }
+            guard act == "tap" else { return false }
+            if k < last {
+                guard s["changed"] == .bool(true) else { return false }
+            } else {
+                guard s["changed"] != .bool(false) else { return false }
+            }
+            guard let x = s["x"]?.double, let y = s["y"]?.double else { return false }
+            coords.append((x, y))
+        }
+        guard coords.count >= 2 else { return false }
+        for idx in 1..<coords.count {
+            let dx = coords[idx].0 - coords[idx - 1].0
+            let dy = coords[idx].1 - coords[idx - 1].1
+            if hypot(dx, dy) <= distinctTapDistance { return false }
+        }
+        return true
     }
 
     /// steps.count at the last checkpoint; nil = none yet this run (the first round is one).
@@ -117,6 +159,8 @@ extension AgentLoop {
                     : reason == "review" ? Checkpoints.reviewNote + prompt
                     : reason == "revisit" ? Checkpoints.revisitNote + prompt
                     : reason == "reached" ? Checkpoints.reachedNote + prompt : prompt
+                askingCheckpoint = true
+                defer { askingCheckpoint = false }
                 let reply = try await ask("actor", planner, actorPrompt, asked, temperature: temperature)
                 checkpoints.answered = true
                 return reply

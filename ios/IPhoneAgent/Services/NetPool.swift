@@ -32,15 +32,41 @@ enum NetPool {
         }
     }
 
+    /// When a request or a warm-up last went to a host on a session ("session host port").
+    nonisolated(unsafe) private static var used: [String: Double] = [:]
+    /// A connection left alone this long may be gone when the next call needs it (HTTP/3 drops an idle one after
+    /// about half a minute): on our test phone the warm-up at a run's start was 33 s old at the first model call,
+    /// which then opened a new connection.
+    static let idle = 12.0
+
+    private static func key(_ url: URL, _ session: URLSession) -> String {
+        "\(ObjectIdentifier(session).hashValue) \(url.host ?? "") \(url.port ?? 0)"
+    }
+
+    /// A request to `url` goes out on `session` now.
+    static func touch(_ url: URL, on session: URLSession) {
+        let key = key(url, session), t = now()
+        lock.withLock { used[key] = t }
+    }
+
+    /// Warm the connection again when nothing went over it for `idle` s: called while the phone acts or the screen
+    /// settles, so the next model call finds it open.
+    static func keepWarm(_ url: URL, on session: URLSession) {
+        let key = key(url, session), t = now()
+        guard lock.withLock({ t - (used[key] ?? 0) > idle }) else { return }
+        warm(url, on: session)
+    }
+
     /// Open the connection to `url`'s host before the first real call needs it: a HEAD whose answer (404, 401, …)
     /// is ignored; only the connection it leaves in `session`'s pool matters. Never throws, never waits.
     static func warm(_ url: URL, on session: URLSession) {
         guard url.scheme == "https" || url.scheme == "http" else { return }
         // the run's clients share one host: one HEAD opens the connection, a second at once would open another
-        let key = "\(ObjectIdentifier(session).hashValue) \(url.host ?? "") \(url.port ?? 0)", t = now()
+        let key = key(url, session), t = now()
         guard lock.withLock({
             if let last = warming[key], t - last < 2 { return false }
             warming[key] = t
+            used[key] = t
             return true
         }) else { return }
         var request = URLRequest(url: url, timeoutInterval: 10)

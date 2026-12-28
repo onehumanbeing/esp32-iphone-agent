@@ -66,6 +66,47 @@ import XCTest
         XCTAssertFalse(Checkpoints.revisited(all, from: 0, same: { _, _ in false }), "new screens each time")
     }
 
+    func testInPageDistinctKeypadTapsDoNotTriggerRevisitWhileSameSpotOrDetourStillDoes() {
+        func keypadTap(_ x: Int, _ y: Int, changed: Bool = true) -> JObject {
+            ["action": .str("tap"), "x": .int(x), "y": .int(y), "shot": .bool(true), "changed": .bool(changed)]
+        }
+        // Keypad entry on a single page (same background screenshot every step, distinct button coordinates > 60 apart)
+        let keypadSteps: [JObject] = [
+            keypadTap(200, 760),
+            keypadTap(500, 760),
+            keypadTap(820, 760),
+            keypadTap(350, 640),
+            keypadTap(820, 880)
+        ]
+        XCTAssertFalse(Checkpoints.revisited(keypadSteps, from: 0, same: { _, _ in true }),
+                       "distinct changed taps on one keypad/form screen are not circling between pages")
+
+        // Pending verdict before settle (last step changed == nil, earlier changed == true) also stays off revisit so LookAhead runs
+        var beforeVerdict = Array(keypadSteps.dropLast())
+        beforeVerdict.append(["action": .str("tap"), "x": .int(820), "y": .int(880), "shot": .bool(true)])
+        XCTAssertFalse(Checkpoints.revisited(beforeVerdict, from: 0, same: { _, _ in true }))
+
+        // Repeated taps at the same coordinate (<= 60 units) still trigger revisit on the third occurrence
+        let sameSpot: [JObject] = [
+            keypadTap(500, 760),
+            keypadTap(512, 755),
+            keypadTap(505, 762)
+        ]
+        XCTAssertTrue(Checkpoints.revisited(sameSpot, from: 0, same: { _, _ in true }),
+                      "tapping the same spot repeatedly still escalates to the planner")
+
+        // Cross-page navigation A -> B -> A -> B -> A with home/back or another screen B still triggers revisit
+        let navBack: [JObject] = [
+            keypadTap(200, 300),
+            ["action": .str("back"), "shot": .bool(true), "changed": .bool(true)],
+            keypadTap(200, 500),
+            ["action": .str("back"), "shot": .bool(true), "changed": .bool(true)],
+            keypadTap(200, 700)
+        ]
+        let navScreens = ["A", "B", "A", "B", "A"]
+        XCTAssertTrue(Checkpoints.revisited(navBack, from: 0, same: { navScreens[$0] == navScreens[$1] }))
+    }
+
     private func agent(actor: FakeModel, planner: FakeModel?) -> AgentLoop {
         let screen = FakeScreen()
         let a = AgentLoop(phone: FakeGestures(), screen: screen, actor: actor, planner: nil, trace: nil)

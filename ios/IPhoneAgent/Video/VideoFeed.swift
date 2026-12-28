@@ -105,13 +105,23 @@ extension ScreenSource {
         var still = frame, moved = changed, checked = changed  // moved: the last change that counts
         let masked = !spots.isEmpty || !busy.isEmpty
         var busy = busy, spot = BusySpot()
-        while !Task.isCancelled && now() - (masked ? moved : changed) < quiet + lag && now() - started < most {
+        while !Task.isCancelled && now() - moved < quiet + lag && now() - started < most {
             try? await Task.sleep(nanoseconds: 100_000_000)
-            guard masked, changed > checked else { continue }
+            guard changed > checked else { continue }
             checked = changed
             let (a, b, mask) = (still, frame, busy)
+            if !masked {
+                let oscillating = await Task.detached(priority: .userInitiated) {
+                    Vision.isMicroOscillation(a, b)
+                }.value
+                if oscillating { continue }
+                still = b
+                moved = checked
+                continue
+            }
             let (moving, rects) = await Task.detached(priority: .userInitiated, operation: {
-                let moving = Vision.changed(a, b, ignore: spots, busy: mask)
+                let changed = Vision.changed(a, b, ignore: spots, busy: mask)
+                let moving = changed && !Vision.isMicroOscillation(a, b, ignore: spots, busy: mask)
                 return (moving, moving ? Vision.changeRects(a, b, ignore: spots, busy: mask) : nil)
             }).value
             guard moving else { continue }
