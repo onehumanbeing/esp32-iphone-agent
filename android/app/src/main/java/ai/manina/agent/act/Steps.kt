@@ -45,6 +45,16 @@ val KNOWN_APPS: List<List<String>> = listOf(
     listOf("com.google.android.youtube", "YouTube"),
     listOf("com.google.android.apps.maps", "Google Maps", "谷歌地图"),
     listOf("com.google.android.gm", "Gmail"),
+    // The phone's app store: a plan says "App Store" the way an iPhone does. Makers' stores have no Android role
+    // (APP_MARKET resolves to nothing on our test phone), so they are listed; Google Play only by its own names, so a
+    // phone with both opens the maker's store for "App Store".
+    listOf("com.xiaomi.market", "应用商店", "App Store", "应用市场", "GetApps", "Mi App Store"),
+    listOf("com.huawei.appmarket", "应用市场", "App Store", "AppGallery", "华为应用市场"),
+    listOf("com.heytap.market", "软件商店", "App Store", "应用商店"),
+    listOf("com.oppo.market", "软件商店", "App Store", "应用商店"),
+    listOf("com.bbk.appstore", "应用商店", "App Store"),
+    listOf("com.sec.android.app.samsungapps", "Galaxy Store", "App Store"),
+    listOf("com.android.vending", "Play Store", "Google Play", "Play 商店", "Google Play 商店"),
 )
 
 /**

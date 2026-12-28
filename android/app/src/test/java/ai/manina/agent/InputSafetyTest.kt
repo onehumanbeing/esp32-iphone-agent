@@ -425,6 +425,26 @@ class InputSafetyTest {
         assertFalse(rows.contains("\n\n"))
     }
 
+    @Test fun punctuationOnlyAsTheTaskWritesIt() {
+        val guard = ai.manina.agent.run.Safety
+        val goal = "Fill in E-mail: alex@example.com and the lines: socks, charger, umbrella"
+        assertTrue(guard.safeQuery("alex@example.com", goal))
+        assertTrue(guard.safeQuery("socks, charger, umbrella", goal))
+        assertFalse("not the task's own", guard.safeQuery("bob@example.com", goal))
+        assertFalse(guard.safeQuery("a\nb", "a\nb"))
+        assertFalse("near a password", guard.safeQuery("x@y.z", "password x@y.z"))
+    }
+
+    @Test fun aShortQueryOfThePhonesWordsIsPasted() {
+        val guard = ai.manina.agent.run.Safety
+        assertTrue(guard.pasteQuery("输入法", "In Settings, find the default keyboard"))
+        assertTrue(guard.pasteQuery("深色模式", "Turn on Dark mode"))
+        assertFalse("too long", guard.pasteQuery("字".repeat(guard.PASTE_QUERY_MAX + 1), "search"))
+        assertFalse("symbols", guard.pasteQuery("密码：1", "search"))
+        assertFalse("near a password", guard.pasteQuery("输入法", "enter the password"))
+        assertFalse("digits the task doesn't have", guard.pasteQuery("账号 123456", "search"))
+    }
+
     @Test fun fieldEvidenceIsLocalAndCaseSensitive() {
         val guard = ai.manina.agent.run.Safety
         val field = TextLine("Search", 38, 96, 128, 120)
