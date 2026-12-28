@@ -51,6 +51,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ai.manina.agent.run.SelfScreen.install(this) // Manina's own screen on or off, for runs (BoardPhone)
         AgentFiles.init(filesDir)
         demoOn = store.flag(DEMO)
         ai.manina.agent.service.RemoteLog.start(this) // polls only once Settings › Developer › Remote debug log is set

@@ -44,6 +44,8 @@ class BackToModelTest {
         for (m in listOf("OPPO", "realme", "OnePlus")) assertTrue(m, b.skin(m) == ai.manina.agent.run.BackgroundStart.Skin.COLOROS)
         assertTrue(b.skin("vivo") == ai.manina.agent.run.BackgroundStart.Skin.VIVO)
         assertTrue(b.skin("Google") == ai.manina.agent.run.BackgroundStart.Skin.OTHER)
+        // Nothing OS has no such per-app switch (near-stock Android): nothing to ask
+        assertTrue(b.skin("Nothing") == ai.manina.agent.run.BackgroundStart.Skin.OTHER)
     }
 
     @Test fun aShadeSwipeStartsAtTheTopEdge() {
