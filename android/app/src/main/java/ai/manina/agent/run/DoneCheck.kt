@@ -21,10 +21,22 @@ object DoneCheck {
     /** The numbers in [s], thousands separators dropped ("8,849" is 8849). */
     private fun numbers(s: String) = NUMBER.findAll(s.replace(Regex("""(?<=\d),(?=\d{3}\b)"""), "")).map { it.value }.toSet()
 
-    /** The check read a different value: both answers hold numbers and they share none. */
+    private val WORD = Regex("""[\p{IsHan}]|[\p{L}\p{N}]{2,}""")
+
+    /** The words in [s], lowercased: Latin words and numbers of 2+ characters, each Chinese character on its own. */
+    private fun words(s: String) = WORD.findAll(s.lowercase()).map { it.value }.toSet()
+
+    /**
+     * The check read a different value: both answers hold numbers and they share none, or, when the model's answer has
+     * no number, the two share no word ("English (US)" against "搜狗输入法小米版", "Task visibly completed." against
+     * "London, New York").
+     */
     fun differs(answer: String, checked: String): Boolean {
         val a = numbers(answer); val c = numbers(checked)
-        return a.isNotEmpty() && c.isNotEmpty() && a.intersect(c).isEmpty()
+        if (a.isNotEmpty() && c.isNotEmpty()) return a.intersect(c).isEmpty()
+        if (a.isNotEmpty()) return false
+        val wa = words(answer); val wc = words(checked)
+        return wa.isNotEmpty() && wc.isNotEmpty() && wa.intersect(wc).isEmpty()
     }
 
     /** Back to the model when the check found the goal not met on the screen now: what is left, as the check wrote it. */

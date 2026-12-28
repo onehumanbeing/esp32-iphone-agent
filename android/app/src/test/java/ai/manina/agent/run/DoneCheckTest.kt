@@ -96,7 +96,13 @@ class DoneCheckTest {
         assertTrue(DoneCheck.differs("12 °C", "21°C"))
         assertFalse(DoneCheck.differs("8,849 m", "8849"))
         assertFalse(DoneCheck.differs("8848.86 m", "8848.86"))
-        assertFalse(DoneCheck.differs("Sogou", "搜狗输入法"))
         assertFalse(DoneCheck.differs("5 minutes", "after 5 min"))
+        assertTrue(DoneCheck.differs("English (US)", "搜狗输入法小米版"))
+        assertTrue(DoneCheck.differs("Task visibly completed.", "London, New York"))
+        assertFalse(DoneCheck.differs("搜狗输入法", "搜狗输入法小米版"))
+        assertFalse(DoneCheck.differs("London and New York", "London, New York"))
+        assertFalse(DoneCheck.differs("问题反馈", "问题反馈"))
+        assertFalse(DoneCheck.differs("10 minutes", "Sleep after 10 min"))
+        assertFalse("a number the check doesn't repeat is not a mismatch", DoneCheck.differs("35 GB used", "Storage"))
     }
 }
