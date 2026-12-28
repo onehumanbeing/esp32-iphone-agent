@@ -42,9 +42,11 @@ extension AgentLoop {
         guard let b = Vision.image(sent) else { return }
         let before: [(text: String, box: [Int])]
         if let tree = lookTree, tree.h == b.height { before = tree.lines }
+        else if let cached = UITree.ocrCache.lines(for: ModelImage.forModel(seen)) { before = cached }
         else if let a = Vision.image(ModelImage.forModel(seen)) { before = await UITreeOCR.lines(a) } else { return }
         let after: [(text: String, box: [Int])]
-        if let cached = UITree.ocrCache.lines(for: sent) { after = cached } else {
+        if let tree = await framePrep.tree(for: now, within: FramePrep.lateTreeWait), tree.h == b.height { after = tree.lines }
+        else if let cached = UITree.ocrCache.lines(for: sent) { after = cached } else {
             after = await UITreeOCR.lines(b)
             UITree.ocrCache.store(sent, after)
         }

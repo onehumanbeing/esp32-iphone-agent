@@ -335,7 +335,11 @@ private final class CaptureOutput: NSObject, SCStreamOutput, @unchecked Sendable
             guard let dest = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil) else { return }
             CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.75] as CFDictionary)
             guard CGImageDestinationFinalize(dest) else { return }
-            publish(Image(jpeg: bytes as Data, size: CGSize(width: cg.width, height: cg.height),
+            let jpegData = bytes as Data
+            #if HANDSY_STORE
+            HandsyPredictVerifier.registerDecodedFrame(jpeg: jpegData, pixelBuffer: pixels, crop: nil, cgImage: cg)
+            #endif
+            publish(Image(jpeg: jpegData, size: CGSize(width: cg.width, height: cg.height),
                           capturedAt: capturedAt))
         }
     }

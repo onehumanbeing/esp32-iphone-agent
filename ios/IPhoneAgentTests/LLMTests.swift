@@ -737,4 +737,34 @@ final class StubProtocol: URLProtocol {
         XCTAssertFalse(LLMClient.textFirst("handsy-qwen"))
         XCTAssertFalse(LLMClient.textFirst("gpt-5.4-mini"))
     }
+
+    func testRequestBodyIsGzippedOnlyAfterTheServerSaysItReadsGzip() throws {
+        let url = try XCTUnwrap(URL(string: "https://gzip-\(UUID().uuidString.prefix(6)).example/v1/chat/completions"))
+        let body = Data(String(repeating: "Goal: open Settings and turn on Wi-Fi. ", count: 400).utf8)
+        func request() -> URLRequest {
+            var r = URLRequest(url: url)
+            r.httpBody = body
+            return r
+        }
+        var first = request()
+        XCTAssertFalse(RequestGzip.apply(to: &first), "a server that never said so gets the body as it is")
+        XCTAssertEqual(first.httpBody, body)
+        XCTAssertNil(first.value(forHTTPHeaderField: "Content-Encoding"))
+        RequestGzip.note(try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["X-Other": "1"])))
+        XCTAssertFalse(RequestGzip.reads(url))
+        RequestGzip.note(try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                                       headerFields: [RequestGzip.header: "gzip"])))
+        var second = request()
+        XCTAssertTrue(RequestGzip.apply(to: &second))
+        XCTAssertEqual(second.value(forHTTPHeaderField: "Content-Encoding"), "gzip")
+        let packed = try XCTUnwrap(second.httpBody)
+        XCTAssertEqual(Array(packed.prefix(2)), [0x1f, 0x8b])
+        XCTAssertLessThan(packed.count, body.count / 5)
+        var tiny = URLRequest(url: url)
+        tiny.httpBody = Data("{}".utf8)
+        XCTAssertFalse(RequestGzip.apply(to: &tiny), "a body that would not get smaller stays as it is")
+        RequestGzip.forget(url)
+        var third = request()
+        XCTAssertFalse(RequestGzip.apply(to: &third))
+    }
 }

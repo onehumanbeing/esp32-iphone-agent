@@ -2,6 +2,16 @@
 
 Full changelog with board firmware and every channel: [manina.ai/docs/changelog](https://manina.ai/docs/changelog?ref=github).
 
+## App 1.0.31 (TestFlight)
+
+**Faster step settling, fewer redundant screen text reads, and compressed model requests.**
+
+- Home Screen jiggle and micro-animations settle without holding the step wait to its cap or turning off look-ahead.
+- AssistiveTouch checks skip full-screen menu OCR unless a prior tap landed near an edge and changed the center menu area.
+- Distinct in-page taps (such as keypad digits or form controls) are recognized as progress rather than a page revisit.
+- Opening an app from the Home Screen and scrolling a page reuse the screen text read already in hand instead of reading the same frame twice; idle model connections are kept warm while the screen settles.
+- Model requests send gzip-compressed bodies to gateways that advertise `X-Manina-Accept-Encoding: gzip`, falling back automatically if refused.
+
 ## Firmware (next, from main)
 
 - Board-level Unicode typing: `utype` sends any language and emoji as HID Unicode (report 11) over USB and BLE, and `status` advertises `"uni":1` (#282). BLE-only images (`--ble-hid`, Note 4, StopWatch) do not refresh the report map on an existing bond: forget the board on the phone and pair again before `utype` works there.

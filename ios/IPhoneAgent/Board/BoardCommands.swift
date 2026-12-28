@@ -150,6 +150,9 @@ extension BoardTransport {
     nonisolated static func timeout(_ command: String) -> Double {
         let parts = command.split(separator: " ", maxSplits: 1).map(String.init)
         let name = parts.first ?? "", arg = parts.count > 1 ? parts[1] : ""
+        #if HANDSY_STORE
+        if let custom = HandsyProRuntime.commandTimeout(name: name, argument: arg) { return custom }
+        #endif
         switch name {
         case "move": return 5 + Double(arg.split(separator: " ").compactMap { Int($0) }.map(abs).max() ?? 0) / 10 * 0.012
         case "type":

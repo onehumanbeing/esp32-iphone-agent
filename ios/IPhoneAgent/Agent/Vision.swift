@@ -75,6 +75,68 @@ enum Vision {
         return beyondPointer(patches(hit, w, h), w)
     }
 
+    /// True when the only change between two frames is in-place micro-oscillation across many edges (such as
+    /// Home Screen edit-mode icon jiggle at ±1.5°): no coarse scroll or page change, at least 6 dispersed thin
+    /// non-pointer edge patches at half resolution, and zero macro-units on a 64 x 138 box-averaged luminance grid
+    /// changing mean brightness by more than 16 levels. Single controls, carets, spinners and real icon moves return false.
+    static func isMicroOscillation(_ before: Data?, _ after: Data?, ignore: [CGPoint] = [],
+                                   busy: [CGRect] = []) -> Bool {
+        guard let before, let after, let a = image(before), let b = image(after),
+              a.width == b.width, a.height == b.height else { return false }
+        let top = topMask
+        let counts = kept(ignore, busy: busy)
+        if coarse(a, b, counts, 2.5) { return false }
+        let w = a.width / 2, h = a.height / 2
+        guard w >= 32, h >= 32 else { return false }
+        let ga = gray(a, w, h), gb = gray(b, w, h)
+        let found = patches(hits(ga, gb, counts, quiet: []), w, h).filter { !$0.isPointer(w) }
+        guard found.count >= 6 else { return false }
+        let area = Double(w * h)
+        let changedPixels = found.reduce(0) { $0 + $1.n }
+        guard Double(changedPixels) <= 0.14 * area else { return false }
+        for p in found {
+            if Double(p.n) > 0.025 * area { return false }
+            if p.w >= 6, p.h >= 6, Double(p.n) / Double(p.w * p.h) > 0.55 { return false }
+        }
+        let gw = 64, gh = 138
+        var sumA = [Int](repeating: 0, count: gw * gh)
+        var sumB = [Int](repeating: 0, count: gw * gh)
+        var cellN = [Int](repeating: 0, count: gw * gh)
+        for y in 0..<h {
+            let gy = min(gh - 1, y * gh / h)
+            let row = y * w, grow = gy * gw
+            for x in 0..<w {
+                let idx = row + x
+                guard counts(idx, w, h) else { continue }
+                let cell = grow + min(gw - 1, x * gw / w)
+                sumA[cell] += Int(ga.px[idx])
+                sumB[cell] += Int(gb.px[idx])
+                cellN[cell] += 1
+            }
+        }
+        let macroSpan = 4
+        let startY = min(gh - macroSpan, max(0, Int((top * Double(gh)).rounded(.up))))
+        guard startY <= gh - macroSpan else { return false }
+        for my in startY...(gh - macroSpan) {
+            for mx in 0...(gw - macroSpan) {
+                var aTotal = 0, bTotal = 0, nTotal = 0
+                for dy in 0..<macroSpan {
+                    let base = (my + dy) * gw + mx
+                    for dx in 0..<macroSpan {
+                        let c = base + dx
+                        aTotal += sumA[c]
+                        bTotal += sumB[c]
+                        nTotal += cellN[c]
+                    }
+                }
+                if nTotal >= 8, abs(Double(aTotal - bTotal) / Double(nTotal)) > 16.0 {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
     /// Whether a back swipe left the page: the top bar (below the status bar, down to 13 %) changed, or most of the
     /// screen did. A change only further down is not a back: a countdown, a video, or a carousel the swipe slid.
     /// Judged on the whole screen, such a change hid a swipe that did nothing, and the top-left arrow was never tried.

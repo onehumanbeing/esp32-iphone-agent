@@ -52,6 +52,8 @@ struct BoardStatus: Codable, Equatable {
     var ota: Int?      // 1: the OTA listener starts on `ota on` (a StopWatch, a USB+BLE board); in every status
     var name: String?  // its Bluetooth name ("Manina02 6AD5"), full status only; nil: older firmware
     var owner: String? // app | cli | none: who drives the phone; in every status, so not carried; nil: older firmware
+    var pro: Int?      // 1: extended board firmware; never overwritten by the standard USB OTA feed
+    var mt: Int?       // 1: direct touch report map active in this status; not carried across statuses
 
     var isWirelessHID: Bool { hid != nil }
     /// Mouse and keyboard go over Bluetooth now: a Bluetooth board, or a --dual-hid one switched to it.
@@ -78,7 +80,7 @@ struct BoardStatus: Codable, Equatable {
     // them in either mode once it reports ota 1: the first USB+BLE images ran no OTA server, and offering them the
     // release would ask on every connection and always fail.
     var acceptsUSBRelease: Bool {
-        guard board == nil, usb != nil else { return false }
+        guard board == nil, usb != nil, pro != 1 else { return false }
         if hidm != nil { return ota == 1 }
         return hid == nil
     }
@@ -122,6 +124,8 @@ struct BoardStatus: Codable, Equatable {
         m.ble = BLE(mtu: b.mtu ?? a.mtu, phy: b.phy ?? a.phy, kbps: b.kbps ?? a.kbps, drop: b.drop ?? a.drop)
         m.udp = n.udp ?? udp
         m.name = n.name ?? name
+        m.pro = n.pro ?? pro
+        // mt is not carried over (m.mt stays n.mt), like abs and ptr
         // own is not carried over either (in every status): a board flashed back to older firmware has no lock
         return m
     }

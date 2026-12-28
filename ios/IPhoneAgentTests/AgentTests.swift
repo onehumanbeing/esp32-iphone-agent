@@ -1007,7 +1007,8 @@ import XCTest
 }
 
 @MainActor final class FakeGestures: Gestures {
-    let device: HIDDevice = FakeDevice()
+    var device: HIDDevice = FakeDevice()
+    var directTouch = false
     var calls: [String] = []
     var taps: [CGPoint] = []
     var aims: [Bool] = []

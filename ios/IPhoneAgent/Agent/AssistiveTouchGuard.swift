@@ -40,6 +40,26 @@ enum AssistiveTouchGuard {
             + "earlier in this run). " + reach
     }
 
+    /// Fast (< 0.5 ms) check on 36 x 64 thumbnails for whether the AssistiveTouch center menu region
+    /// (x: 0.20..0.80, y: 0.28..0.72) changed at all. An edge tap that only changed a toolbar, header or tab bar
+    /// leaves the center untouched and skips the full-screen accurate OCR.
+    static func centerMenuRegionChanged(before: Data, after: Data) -> Bool {
+        guard let a = Vision.image(before), let b = Vision.image(after),
+              a.width == b.width, a.height == b.height else { return true }
+        let ga = Vision.gray(a, 36, 64), gb = Vision.gray(b, 36, 64)
+        var diffSum = 0, hits = 0, count = 0
+        for r in 18..<46 {
+            let row = r * 36
+            for c in 7..<29 {
+                let d = abs(Int(ga.px[row + c]) - Int(gb.px[row + c]))
+                diffSum += d
+                if d > 15 { hits += 1 }
+                count += 1
+            }
+        }
+        return hits >= 16 || Double(diffSum) / Double(max(count, 1)) >= 2.8
+    }
+
     static let opened = "this tap hit the AssistiveTouch button and opened its menu (closed again). " + reach
     static let reach = "To reach what is under it, swipe the content up or down a little so it moves away from the "
         + "button, or tap another part of the same element."

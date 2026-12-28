@@ -95,8 +95,17 @@ extension AgentLoop {
     func settle(ignoring spots: [CGPoint] = [], busy: [CGRect] = []) async -> Double {
         let started = now()
         onDoing?(.looking)
+        keepModelLinkWarm()  // the next model call is about a second away
         await screen?.afterAction(since: lastActed, ignoring: spots, busy: busy)
         return (now() - started) * 1000
+    }
+
+    /// The actor's connection, opened again when a long action (an app opening, a long drag chain) left it idle.
+    func keepModelLinkWarm() {
+        (((actor as? JevDeciderModel)?.inner ?? actor) as? LLMClient)?.keepWarm()
+        #if HANDSY_STORE
+        HandsyActPredictClient.shared.keepWarm()
+        #endif
     }
 
     /// What changed on its own between the frame the model saw and the one just before the first gesture, and how
@@ -165,6 +174,11 @@ extension AgentLoop {
         let geometry = screen?.geometry
         let a = try geometry.map { try PadGeometry.toScreen(action, $0) } ?? action
         func p(_ k: String) -> Double { (a[k]?.double ?? 0) / 1000 }
+        #if HANDSY_STORE
+        if let proOutcome = try await HandsyProRuntime.shared.performIfSupported(a, loop: self, phone: phone) {
+            return proOutcome.note
+        }
+        #endif
         switch a["action"]?.str {
         case "tap" where a["hold"]?.bool == true:
             try await moveAssistiveButton(awayFrom: CGPoint(x: p("x"), y: p("y")))
@@ -337,6 +351,7 @@ extension AgentLoop {
         guard let phone, !app.isEmpty, let screen, screen.live, let before = screen.frame, let image = Vision.image(before) else { return false }
         let lines = await UITreeOCR.lines(image, languages: UITreeOCR.languages(for: app), whole: true)
         let size = CGSize(width: image.width, height: image.height)
+        SearchPill.note(before, shown: SearchPill.label(lines, size: size) != nil)  // the opener asks next: not read twice
         guard let spot = Self.homeIconSpot(lines, labels: [app] + AppNames.labels(app), size: size) else { return false }
         DebugLog.write("open \(app): its icon is on the Home Screen, tapping it")
         try await phone.tap(spot.x, spot.y, aim: true)
@@ -711,10 +726,24 @@ extension AgentLoop {
     /// `-assistiveMoveAsideStrokes YES` or the defaults key.
     static var moveAsideForStrokes: Bool { UserDefaults.standard.bool(forKey: "assistiveMoveAsideStrokes") }
 
+    /// Whether an unseen AssistiveTouch button warrants reading the whole screen for an already-open AssistiveTouch
+    /// menu: only after an edge tap (or once this run has actually hit the floating button).
+    func shouldReadScreenForAssistiveMenu() -> Bool {
+        if !assistiveHits.isEmpty, lastSent?["action"]?.str == "tap" { return true }
+        guard lastSent?["action"]?.str == "tap",
+              let lx = lastSent?["x"]?.double, let ly = lastSent?["y"]?.double else { return false }
+        if AssistiveTouchGuard.nearEdge(lx, ly) { return true }
+        return AssistiveTouchSpots.all.contains { hypot($0.x - lx / 1000, $0.y - ly / 1000) <= 0.12 }
+    }
+
     /// Before a drag or a stroke through `points`: the button over any of them is moved aside.
     func moveAssistiveButton(awayFrom points: [CGPoint]) async throws {
         guard var p = points.first else { return }
-        guard let phone, let screen, screen.live, let jpeg = screen.frame, let image = Vision.image(jpeg) else { return }
+        guard let phone, !phone.directTouch else { return }
+        #if HANDSY_STORE
+        if HandsyProRuntime.shared.suppressesAssistiveTouchChecks { return }
+        #endif
+        guard let screen, screen.live, let jpeg = screen.frame, let image = Vision.image(jpeg) else { return }
         // a faded button over busy content can escape the match; a tap of this run that opened its menu says where it
         // is (2026-12-03: the faded button sat on Phone's Contacts tab, unseen, and two taps opened the menu)
         func known() -> CGPoint? {
@@ -723,10 +752,15 @@ extension AgentLoop {
             }
         }
         var found = await Vision.off({ AssistiveButton.find(image) })
-        if found == nil, known() == nil {
-            // no button at an edge: its menu may be open (an earlier tap landed on it). A tap outside closes it.
-            DebugLog.write("tap: AssistiveTouch button not found; reading the screen for its menu")
-            let lines = await UITreeOCR.lines(image, fast: true).map(\.text)
+        if found == nil, known() == nil, shouldReadScreenForAssistiveMenu() {
+            // no button at an edge after an edge tap: its menu may be open. Reuse built tree lines when available.
+            let lines: [String]
+            if let cached = readLines(for: jpeg) {
+                lines = cached.map(\.text)
+            } else {
+                DebugLog.write("tap: AssistiveTouch button not found after edge tap; reading the screen for its menu")
+                lines = await UITreeOCR.lines(image, fast: true).map(\.text)
+            }
             guard AssistiveButton.menuShown(lines) else { return }
             DebugLog.write("tap: the AssistiveTouch menu is open; closing it with a tap above it first")
             try await phone.tap(0.5, 0.12, aim: false)

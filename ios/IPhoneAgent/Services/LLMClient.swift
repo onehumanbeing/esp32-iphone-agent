@@ -46,6 +46,41 @@ enum ModelImage {
     }
 }
 
+/// A request body goes gzip-compressed to a server that said it reads one: a response of its with
+/// `X-Manina-Accept-Encoding: gzip`. Never before: a server that does not know the encoding would refuse the request.
+/// The body is mostly a base64 picture, which hardly shrinks, plus the prompt, the screen's tree and the history,
+/// which shrink to about a fifth; on a slow uplink the upload is a third of the wait for the first token.
+enum RequestGzip {
+    static let header = "X-Manina-Accept-Encoding"
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var hosts: Set<String> = []
+
+    static func reads(_ url: URL?) -> Bool {
+        guard let host = url?.host else { return false }
+        return lock.withLock { hosts.contains(host) }
+    }
+
+    static func note(_ response: HTTPURLResponse) {
+        guard let host = response.url?.host,
+              response.value(forHTTPHeaderField: header)?.lowercased().contains("gzip") == true else { return }
+        lock.withLock { _ = hosts.insert(host) }
+    }
+
+    static func forget(_ url: URL?) {
+        guard let host = url?.host else { return }
+        lock.withLock { _ = hosts.remove(host) }
+    }
+
+    /// Compress the request's body when its server reads gzip and the body gets smaller. True when it did.
+    static func apply(to request: inout URLRequest) -> Bool {
+        guard reads(request.url), let body = request.httpBody, let packed = DiagnosticReport.gzip(body),
+              packed.count < body.count else { return false }
+        request.httpBody = packed
+        request.setValue("gzip", forHTTPHeaderField: "Content-Encoding")
+        return true
+    }
+}
+
 struct ChatResult: Sendable {
     var text: String
     var firstToken: Double?  // seconds until the first streamed token
@@ -218,6 +253,12 @@ struct LLMError: LocalizedError {
     func warm() {
         guard (try? AIConsent.check(baseURL.absoluteString)) != nil else { return }
         NetPool.warm(GatewayRouter.shared.routed(baseURL), on: session)
+    }
+
+    /// The same, only when the connection has been idle long enough to be gone (NetPool.idle).
+    func keepWarm() {
+        guard (try? AIConsent.check(baseURL.absoluteString)) != nil else { return }
+        NetPool.keepWarm(GatewayRouter.shared.routed(baseURL), on: session)
     }
 
     /// Free models on OpenRouter queue and route; the free line can take up to about a minute before its first
@@ -558,6 +599,9 @@ struct LLMError: LocalizedError {
             request.setValue(requestID, forHTTPHeaderField: "X-Request-ID")
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        NetPool.touch(base, on: session)
+        let plain = request
+        let packed = RequestGzip.apply(to: &request)
 
         // Read and parse off the main thread (2026-11-19, Gaode: the gateway answered in 3.0 s, the app finished
         // reading 47 s later; the stream, with the free line's tree, was read byte by byte on a busy main thread).
@@ -567,16 +611,24 @@ struct LLMError: LocalizedError {
         // (not the record reader's) also send them to the gateway with the next step
         let timings = NetTimings(label: model, reports: Trial.isTrial(baseURL.absoluteString)
                                  && request.value(forHTTPHeaderField: "X-Handsy-Role") == nil)
-        let reading = Task.detached(priority: .userInitiated) {
-            try await Self.read(session: session, request: request, started: started, responses: responses,
-                                timings: timings, receiving: report)
+        func answer(_ request: URLRequest) async throws -> (Int, ChatResult?, String, Double?) {
+            let reading = Task.detached(priority: .userInitiated) {
+                try await Self.read(session: session, request: request, started: started, responses: responses,
+                                    timings: timings, receiving: report)
+            }
+            // A detached task is not cancelled with its caller: without this, Stop waited for a model that never
+            // answered until the request timed out ("Stopping…" for minutes on the test phone, 2026-12-07).
+            return try await withTaskCancellationHandler {
+                try await reading.value
+            } onCancel: {
+                reading.cancel()
+            }
         }
-        // A detached task is not cancelled with its caller: without this, Stop waited for a model that never
-        // answered until the request timed out ("Stopping…" for minutes on the test phone, 2026-12-07).
-        let (status, result, errorText, retry) = try await withTaskCancellationHandler {
-            try await reading.value
-        } onCancel: {
-            reading.cancel()
+        var (status, result, errorText, retry) = try await answer(request)
+        if packed, status == 400 || status == 415 {  // a server behind the same name that does not read gzip: as before
+            RequestGzip.forget(request.url)
+            DebugLog.write("llm   the compressed request was refused (HTTP \(status)); sent again as it is")
+            (status, result, errorText, retry) = try await answer(plain)
         }
         retryAfter = retry
         return (status, result, errorText)
@@ -591,6 +643,7 @@ struct LLMError: LocalizedError {
         if responses, let http = response as? HTTPURLResponse {  // the plan's usage windows, on the main actor
             Task { @MainActor in ChatGPTAuth.shared.noteLimits(http) }
         }
+        if let http = response as? HTTPURLResponse { RequestGzip.note(http) }
         let retry = ((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")).flatMap(Double.init)
         let responseSeconds = now() - started
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
