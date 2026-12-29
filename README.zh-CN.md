@@ -85,10 +85,12 @@ print(r["point"] if r["on_screen"] else "不在屏幕上")  # {'x': 1203, 'y': 3
 
 ## 手机操作模型与近期亮点
 
-| 模型 | 定位与实测指标 | 入口 |
-|---|---|---|
-| **Manina&#8209;4B&#8209;HD&#8209;1.0** | **开放权重 4B 定位模型**（基于 [`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B)，全程 0 用户数据）。单次前向（`<= 1,280` 视觉 token，无裁剪放大）：`ScreenSpot-v2 mobile` 得 **485 / 501 (96.81%)**（无文字图标 **93.36%**；公开榜仅两款 72B 更高），全集 1,272 题得 **1,198 / 1,272 (94.18%)**（`support_kl`）/ **1,200 / 1,272 (94.34%)**（`support_kl_iou`）。 | [🤗&nbsp;模型权重](https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[🤗&nbsp;在线&nbsp;Demo](https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📄&nbsp;arXiv&nbsp;论文](https://arxiv.org/abs/2612.00985) |
-| **Manina&#8209;4B&#8209;Lite&#8209;1.0** | **线上极速定位与动作引擎**（640 token）：A100 服务端 P50 延迟 **`84 ms /v1/locate · 113 ms /v1/act`**，已在 2,250+ TestFlight 用户中承担 50% 以上实时动作步。支持网页 Playground USB 直连安卓或搭配 ESP32-S3 控 iPhone（`npm i -g esp32agent`；终端里用 [**Manina CLI**](https://github.com/Manina-AI/manina)：`npm i -g manina`）。 | [⚡&nbsp;Playground](https://manina.ai/zh?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📖&nbsp;API&nbsp;文档](https://manina.ai/zh/docs?ref=github) |
+| 模型 | 定位与实测指标 | 许可 | 入口 |
+|---|---|---|---|
+| **Manina&#8209;4B&#8209;HD&#8209;1.0** | **开放权重 4B 定位模型**（基于 [`Qwen/Qwen3.5-4B`](https://huggingface.co/Qwen/Qwen3.5-4B)，全程 0 用户数据）。单次前向（`<= 1,280` 视觉 token，无裁剪放大）：`ScreenSpot-v2 mobile` 得 **485 / 501 (96.81%)**（无文字图标 **93.36%**；公开榜仅两款 72B 更高），全集 1,272 题得 **1,198 / 1,272 (94.18%)**（`support_kl`）/ **1,200 / 1,272 (94.34%)**（`support_kl_iou`）。 | 仅限非商用研究 | [🤗&nbsp;模型权重](https://huggingface.co/manina-ai/Manina-4B-HD-1.0?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[🤗&nbsp;在线&nbsp;Demo](https://huggingface.co/spaces/henryht11111/Manina-4B-HD-1.0-Demo?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📄&nbsp;arXiv&nbsp;论文](https://arxiv.org/abs/2612.00985) |
+| **Manina&#8209;4B&#8209;Lite&#8209;1.0** | **线上极速定位与动作引擎**（640 token）：A100 服务端 P50 延迟 **`84 ms /v1/locate · 113 ms /v1/act`**，已在 2,250+ TestFlight 用户中承担 50% 以上实时动作步。支持网页 Playground USB 直连安卓或搭配 ESP32-S3 控 iPhone（`npm i -g esp32agent`；终端里用 [**Manina CLI**](https://github.com/Manina-AI/manina)：`npm i -g manina`）。 | 线上商用 API | [⚡&nbsp;Playground](https://manina.ai/zh?utm_source=github&utm_medium=readme&utm_campaign=model-launch)<br>[📖&nbsp;API&nbsp;文档](https://manina.ai/zh/docs?ref=github) |
+
+商用请接入 Manina API 或任意 OpenAI 兼容视觉模型。
 
 - **安卓 App（[`android/`](android/)）。** 同一套 Agent 跑在 Android 6.0+ 上（[Google Play](https://play.google.com/store/apps/details?id=ai.manina.agent) 版需 Android 7.0+，免登录内置免费 AI 线路）：板子做蓝牙键鼠/触控笔，App 本机直接截屏。
 - **有线 USB / 无线蓝牙双模（App 1.0.8+，固件 v0.2.7+）。** 在 App 内一键切换 USB 或蓝牙键鼠；蓝牙模式下板子独立供电，Lightning 机型无需相机转换器（基于 [@cy41](https://github.com/cy41) 的贡献 [#94](https://github.com/onehumanbeing/esp32-iphone-agent/pull/94)）。
