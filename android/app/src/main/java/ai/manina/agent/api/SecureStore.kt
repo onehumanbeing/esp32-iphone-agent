@@ -30,10 +30,18 @@ class SecureStore(context: Context) {
     }
 
     fun putSecret(name: String, value: String?) {
-        if (value.isNullOrEmpty()) return prefs.edit().remove(name).apply()
+        editSecret(name, value).apply()
+    }
+
+    /** Persist a lease transition before starting asynchronous work. */
+    @Suppress("ApplySharedPref")
+    fun commitSecret(name: String, value: String?) = editSecret(name, value).commit()
+
+    private fun editSecret(name: String, value: String?): android.content.SharedPreferences.Editor {
+        if (value.isNullOrEmpty()) return prefs.edit().remove(name)
         val c = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val sealed = c.iv + c.doFinal(value.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(name, Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
+        return prefs.edit().putString(name, Base64.encodeToString(sealed, Base64.NO_WRAP))
     }
 
     /** Null when missing or unreadable (e.g. the Keystore key was wiped): the person signs in again. */

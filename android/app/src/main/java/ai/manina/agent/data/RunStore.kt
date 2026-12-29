@@ -39,6 +39,17 @@ data class SavedRun(
     val cover: File? get() = steps.asReversed().map { frame(it.n) }.firstOrNull { it.exists() } ?: frame(1).takeIf { it.exists() }
 }
 
+/** Keep the last complete snapshot until its replacement is durable and ready to rename. */
+internal fun replaceRunFile(dir: File, write: (java.io.OutputStream) -> Unit) {
+    val next = File.createTempFile("run-", ".tmp", dir)
+    try {
+        next.outputStream().use { write(it); it.fd.sync() }
+        check(next.renameTo(File(dir, "run.json")))
+    } finally {
+        next.delete()
+    }
+}
+
 class RunStore(root: File) {
     val base = File(root, "runs").apply { mkdirs() }
 
@@ -53,7 +64,7 @@ class RunStore(root: File) {
             .put("answer", s.answer).put("previous", previous).put("result", result)
             .put("plan", s.plan).put("started_at", startedAt).put("seconds", (System.currentTimeMillis() - startedAt) / 1000.0)
             .put("no_board", noBoard).put("steps", JSONArray().apply { s.steps.forEach { put(stepJson(it)) } })
-        runCatching { File(dir(s.id), "run.json").writeText(j.toString()) }
+        runCatching { replaceRunFile(dir(s.id)) { it.write(j.toString().toByteArray()) } }
     }
 
     /** Newest first. */
