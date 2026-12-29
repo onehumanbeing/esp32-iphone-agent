@@ -138,6 +138,7 @@ class TaskService : Service() {
     private fun publish(s: RunState) {
         if (s.steps.size != savedSteps || s.status != "running") {
             savedSteps = s.steps.size
+            if (s.status != "running") (application as App).trial.finishing(s)
             (application as App).runs.save(s, startedAt, noBoard, intentId, previous)
             (application as App).trial.progress(s.steps.size) // the step count a lease left mid-run is given back with
         }
