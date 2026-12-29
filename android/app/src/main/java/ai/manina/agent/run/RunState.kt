@@ -53,6 +53,8 @@ data class RunState(
 
 /** The person's say during a run (iOS: steer, pause, the help panel). The defaults never wait: tests and harness. */
 interface RunControl {
+    /** Persist a delivery boundary without retaining typed text. Empty after a fresh frame. */
+    fun delivery(pending: String) {}
     /** Returns once the run isn't paused; true when it had to wait. */
     suspend fun gate(): Boolean = false
     /** Words added since the last call (iOS AgentLoop+Steer). */

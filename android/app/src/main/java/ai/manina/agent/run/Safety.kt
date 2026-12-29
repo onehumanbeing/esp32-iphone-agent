@@ -73,6 +73,16 @@ internal object Safety {
      */
     const val PASTE_QUERY_MAX = 40
 
+    private val simpleSearch = Regex("""(?i)(?:open (?:the )?browser and )?search for [\p{L}\p{N} ]+""")
+
+    fun searchOnly(goal: String): Boolean = simpleSearch.matches(goal.trim()) &&
+        !Regex("""(?i)\b(?:then|and)\b""").containsMatchIn(goal.lowercase().substringAfterLast("search for "))
+
+    /** A keyboard can consume spaces to accept suggestions, joining words in the search field. */
+    internal fun pasteWords(text: String, goal: String): Boolean =
+        ' ' in text.trim() && text in goal && pasteQuery(text, goal) && !privateText(text) &&
+            Regex("""(?i)\bsearch\b|搜索|搜尋""").containsMatchIn(goal)
+
     /**
      * Text never typed for the person: near a password, code or card, or a run of 4+ digits the task itself doesn't
      * have (one the run made up). "search for 2048" may type 2048, as with the Manina keyboard ([keyboardText]).
@@ -80,6 +90,19 @@ internal object Safety {
     fun sensitive(text: String, context: String): Boolean =
         sensitive.containsMatchIn(context) || sensitive.containsMatchIn(text) ||
             !Regex("""\d(?:[ -]?\d){3,}""").findAll(text).all { context.contains(it.value) }
+
+    private val add = Regex("""(?i)(?:tap|press|点|点击|點|點擊|按)\s*(?:the |右下角的?|右上角的?)?\s*["“']?(?:[+＋]|plus)["”']?(?: button|按钮|按鈕)?""")
+    private val note = Regex("""(?i)\bnotes?\b|便签|便簽|笔记|筆記""")
+    private val heading = Regex("""(?i)\btitle(?:d)?\b|标题|標題""")
+
+    /** After the editor opens, the old add instruction can land on the title of the new note. */
+    fun staleAddTarget(step: String, goal: String, lines: List<TextLine>, x: Double, y: Double): Boolean {
+        if (!add.matches(step.trim()) || !note.containsMatchIn(goal) || heading.containsMatchIn(goal)) return false
+        return lines.any { line ->
+            heading.matches(line.text.trim()) && line.height > 0 && abs(line.cy - y) <= line.height &&
+                x >= line.left - line.height && x <= line.right + 3 * line.height
+        }
+    }
 
     fun field(s: Shot, lines: List<TextLine>, tap: Pair<Double, Double>): TextLine? {
         if (overlay(lines) || lines.any { sensitive.containsMatchIn(it.text) }) return null

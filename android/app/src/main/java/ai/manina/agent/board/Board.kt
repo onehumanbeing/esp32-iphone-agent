@@ -73,6 +73,8 @@ class BleBoard(private val context: Context, private val link: BoardLink, privat
 
     override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) = pointer.tap(x, y, w, h, rotation)
 
+    suspend fun hold(x: Double, y: Double, w: Int, h: Int, rotation: Int) = pointer.tap(x, y, w, h, rotation, hold = true)
+
     override suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int) =
         pointer.swipe(x1, y1, x2, y2, w, h, rotation)
 

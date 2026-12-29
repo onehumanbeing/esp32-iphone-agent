@@ -49,6 +49,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -82,21 +86,27 @@ class MainActivity : ComponentActivity() {
     private var pendingSteps = ""
     private var pendingIntent: String? = null
     private var pendingPrevious: String? = null
+    private var pendingResume: String? = null
+    private var showInterrupted by mutableStateOf(true)
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         val bt = Build.VERSION.SDK_INT < 31 || granted[Manifest.permission.BLUETOOTH_CONNECT] != false
-        if (bt) afterPermissions?.invoke() else vm.notice = getString(R.string.need_bluetooth)
+        if (bt) afterPermissions?.invoke() else {
+            showInterrupted = true
+            vm.notice = getString(R.string.need_bluetooth)
+        }
         afterPermissions = null
     }
 
     private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val data = r.data
-        if (r.resultCode == Activity.RESULT_OK && data != null) {
+        if (r.resultCode == Activity.RESULT_OK && data != null && pendingGoal.isNotBlank()) {
             hideKeyboard() // the task field's keyboard coming back would move the first frame
-            TaskService.start(this, pendingGoal, pendingSteps, pendingNoBoard, r.resultCode, data, pendingIntent, pendingPrevious)
+            TaskService.start(this, pendingGoal, pendingSteps, pendingNoBoard, r.resultCode, data, pendingIntent, pendingPrevious, pendingResume)
             // Without a board nothing can press Home for us, and the first frame must show the phone, not Manina.
-            if (pendingNoBoard) moveTaskToBack(true)
-        }
+            if (pendingNoBoard || pendingResume != null) moveTaskToBack(true)
+        } else showInterrupted = true
+        pendingResume = null
     }
 
     /** Sharing stopped mid-task and the person tapped "Share the screen again": the same task goes on. */
@@ -191,8 +201,23 @@ class MainActivity : ComponentActivity() {
             val instruction by TaskBus.instruction.collectAsState()
             ManinaTheme {
                 Root(vm, run, instruction, instructionText(this, instruction), actions)
+                val app = application as App
+                if (showInterrupted && !vm.demo && vm.route == null && consentFor == null) app.interrupted?.let { recovery ->
+                    val saved = recovery.run
+                    ai.manina.agent.ui.Alert(getString(R.string.restart_prompt), onDismiss = { moveTaskToBack(true) },
+                        confirm = getString(R.string.restart_continue), onConfirm = {
+                            showInterrupted = false
+                            prepareStart(saved.goal, "", saved.noBoard, saved.intent, saved.previous, false, saved.id)
+                        }, dismiss = getString(R.string.restart_end), onDismissButton = {
+                            app.endInterrupted()
+                            vm.reloadRuns()
+                        }) {
+                        val body = if (recovery.pending.isEmpty()) R.string.restart_detail else R.string.restart_check
+                        Text(getString(body, saved.goal, saved.steps.size), Modifier.verticalScroll(rememberScrollState()))
+                    }
+                }
                 consentFor?.let { noBoard ->
-                    TaskConsentDialog(noBoard, onStart = { consentFor = null; capture(noBoard) }, onCancel = { consentFor = null })
+                    TaskConsentDialog(noBoard, onStart = { consentFor = null; capture(noBoard) }, onCancel = { consentFor = null; pendingResume = null; showInterrupted = true })
                 }
                 if (keyEntry) KeyDialog(onSave = { k -> vm.saveKey(k).also { if (it) keyEntry = false } }, onCancel = { keyEntry = false })
                 reporting?.let { t ->
@@ -379,6 +404,15 @@ class MainActivity : ComponentActivity() {
 
     /** Start (or ▶ on an intent, [intentId]): what is missing opens its fix; otherwise the per-task consent, then capture. */
     private fun askToStart(goal: String, steps: String, noBoard: Boolean, intentId: String? = null, previous: String? = null, waited: Boolean = false) {
+        prepareStart(goal, steps, noBoard, intentId, previous, waited, null)
+    }
+
+    private fun prepareStart(goal: String, steps: String, noBoard: Boolean, intentId: String?, previous: String?, waited: Boolean, resume: String?) {
+        if (!vm.demo && (application as App).interrupted?.run?.id != resume) {
+            showInterrupted = true
+            home()
+            return
+        }
         vm.notice = null
         // Never over a running task: nothing here starts one, and the board page isn't shown during a run.
         TaskBus.run.value?.takeIf { it.status == "running" }?.let { vm.notice = getString(R.string.entry_already_running, it.goal); return }
@@ -398,10 +432,10 @@ class MainActivity : ComponentActivity() {
                     if (vm.hidPresent) break
                     kotlinx.coroutines.delay(250)
                 }
-                askToStart(goal, steps, noBoard, intentId, previous, waited = true)
+                prepareStart(goal, steps, noBoard, intentId, previous, true, resume)
             }
-            block != null -> block.fix()
-            else -> { pendingGoal = goal.trim(); pendingSteps = steps; pendingIntent = intentId; pendingPrevious = previous; consentFor = noBoard }
+            block != null -> { block.fix(); showInterrupted = true }
+            else -> { pendingResume = resume; pendingGoal = goal.trim(); pendingSteps = steps; pendingIntent = intentId; pendingPrevious = previous; consentFor = noBoard }
         }
     }
 

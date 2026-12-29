@@ -80,6 +80,98 @@ class RunLoopTest {
         }
     }
 
+    @Test fun repeatedScrollDoesNotFinishTheTask() = runTest {
+        val phone = FakePhone()
+        val strong = """{"op":"SWIPE_UP","op_prob":0.95,"step":"step 1","step_text":"Swipe up"}"""
+        val weak = """{"op":"SWIPE_UP","op_prob":0.3,"step":"step 1","step_text":"Swipe up"}"""
+        val brain = FakeBrain(mutableListOf(strong, weak, """{"op":"DONE","op_prob":1,"step":"done"}"""))
+        val state = RunLoop(brain, phone, "Show the last entry", steps = "Swipe up").run()
+        assertEquals("DONE", state.steps.last().op)
+        assertEquals("handback", ai.manina.agent.act.decide(readAct(strong.replace("step 1", "done")), 0.7).kind)
+    }
+
+    @Test fun droppedStartsDoNotSendHomeTwiceOnAnUnchangedScreen() = runTest {
+        var homes = 0
+        val phone = object : Phone by DroppedLaunches() {
+            override suspend fun open(app: String) = false
+            override suspend fun home() { homes++ }
+        }
+        val open = """{"op":"OPEN","op_prob":1,"step":"step 1","step_text":"Open Pebble","app":"Pebble"}"""
+        val brain = FakeBrain(mutableListOf(open, open, """{"op":"DONE","op_prob":1,"step":"done"}"""))
+        val state = RunLoop(brain, phone, "Open Pebble", steps = "Open Pebble").run()
+        assertEquals(1, homes)
+        assertEquals("check", state.steps[1].action)
+    }
+
+    @Test fun staleAddOnTheTitleIsNotANoteBodyTap() {
+        val lines = listOf(ai.manina.agent.ocr.TextLine("标题", 20, 48, 68, 68))
+        fun blocked(x: Double, y: Double, goal: String = "Create a note") =
+            ai.manina.agent.run.Safety.staleAddTarget("点\"+\"", goal, lines, x, y)
+        assertTrue(blocked(82.0, 60.0))
+        assertTrue(ai.manina.agent.run.Safety.staleAddTarget("点右下角“+”按钮", "Create a note", lines, 82.0, 60.0))
+        assertTrue(!blocked(82.0, 60.0, "Enter a note title"))
+        assertTrue(!blocked(82.0, 134.0))
+        assertTrue(!blocked(410.0, 60.0))
+    }
+
+    @Test fun restoredTaskReplansAndKeepsItsStepNumbers() = runTest {
+        val phone = FakePhone()
+        val brain = FakeBrain(mutableListOf("""{"op":"DONE","op_prob":0.99,"step":"done"}""")) { "1. Read the label" }
+        val old = ai.manina.agent.run.RunState("sample", "Read the label", plan = "1. Open",
+            steps = listOf(ai.manina.agent.run.Step(4, "OPEN", "Open", action = "open"), ai.manina.agent.run.Step(0, "steer", "Check")))
+        val loop = RunLoop(brain, phone, old.goal, restored = old)
+        val state = loop.run()
+        assertEquals("done", state.status)
+        assertEquals(old.id, state.id)
+        assertEquals(listOf(4, 0, 5), state.steps.map { it.n })
+        assertEquals("replan", brain.asks.first())
+        assertTrue(phone.did.isEmpty())
+        assertTrue(loop.history.any { "Open" in it })
+    }
+
+    @Test fun unconfirmedTapIsNeverDispatchedAgain() = runTest {
+        val phone = FakePhone()
+        val brain = FakeBrain(mutableListOf(
+            """{"op":"TAP","op_prob":0.99,"step":"step 1","step_text":"Select","point":{"x":270,"y":480},"present_prob":0.99}"""
+        )) { "1. Select" }
+        val old = ai.manina.agent.run.RunState("sample", "Select", plan = "1. Select")
+        val loop = RunLoop(brain, phone, old.goal, restored = old, pending = "tap/501/505")
+        assertEquals("needs", loop.run().status)
+        assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun ambiguousInputWaitsForHelpThenLooksAgain() = runTest {
+        val phone = FakePhone()
+        val brain = FakeBrain(mutableListOf(
+            """{"op":"TAP","op_prob":0.99,"step":"step 1","step_text":"Select","point":{"x":270,"y":480},"present_prob":0.99}""",
+            """{"op":"DONE","op_prob":0.99,"step":"done"}"""
+        )) { "1. Select" }
+        val old = ai.manina.agent.run.RunState("sample", "Select", plan = "1. Select")
+        var requests = 0
+        val control = object : ai.manina.agent.run.RunControl {
+            override suspend fun help(reason: String, takingOver: Boolean): String {
+                assertEquals(RunLoop.WHY["interrupted"], reason)
+                requests++
+                return "resume"
+            }
+        }
+        val loop = RunLoop(brain, phone, old.goal, restored = old, pending = "tap/501/505", control = control)
+        assertEquals("done", loop.run().status)
+        assertEquals(1, requests)
+        assertTrue(phone.did.isEmpty())
+        assertEquals(listOf("replan", "replan"), brain.asks)
+    }
+
+    @Test fun pasteOnlyTheRequestedShortSearchWords() {
+        val safety = ai.manina.agent.run.Safety
+        assertTrue(safety.pasteWords("blue boats", "Search for blue boats"))
+        assertTrue(!safety.pasteWords("blue boats", "Search for boats"))
+        assertTrue(!safety.pasteWords("blue boats", "Write blue boats"))
+        assertTrue(!safety.pasteWords("blue boats", "Search for a password for blue boats"))
+        assertTrue(!safety.pasteWords("code 1234", "Search for code 1234"))
+        assertTrue(!safety.pasteWords("boats", "Search for boats"))
+    }
+
     @Test fun planTapDone() = runTest {
         val phone = FakePhone()
         val brain = FakeBrain(mutableListOf(
@@ -182,9 +274,9 @@ class RunLoopTest {
         val phone = DroppedLaunches()
         val brain = FakeBrain(MutableList(ai.manina.agent.run.BackToModel.ASK_AFTER) { """{"op":"OPEN","op_prob":1,"step":"item","app":"Pebble"}""" })
         val loop = RunLoop(brain, phone, "Select a tile", steps = "Select a tile")
-        // a start that never shows: Home and the model told, twice; the third failed open asks the person
+        // a start that never shows: one Home on the unchanged launcher; the third failed open asks the person
         assertEquals("needs", loop.run().status)
-        assertEquals(listOf("open Pebble", "home", "open Pebble", "home", "open Pebble"), phone.did)
+        assertEquals(listOf("open Pebble", "home", "open Pebble", "open Pebble"), phone.did)
     }
 
     @Test fun nothingIsTappedOnManinasOwnScreen() = runTest {

@@ -16,10 +16,18 @@ object DoneCheck {
     /** The recent-actions row the check sees: the done and its answer. */
     fun row(answer: String) = "{\"action\": \"done\"} -> answer: " + org.json.JSONObject.quote(answer.take(300))
 
-    private val NUMBER = Regex("""\d+(?:\.\d+)?""")
+    private val NUMBER = Regex("""(?<!\d)[-−]?\d+(?:\.\d+)?""")
+    private val readRequest = Regex("""(?i)\b(?:show|tell|read|what|which|how much|how many)\b|显示|顯示|告诉我|告訴我|查看|多少|哪个|哪個""")
+
+    fun needsReading(goal: String): Boolean = readRequest.containsMatchIn(goal)
+
+    private val measurement = Regex("""[-−+]?\d+(?:\.\d+)?(?:\s*(?:°(?:[CF])?|℃|℉|%|度))?""")
+
+    /** Only a single measurement can replace a conflicting answer. Keep the sign and unit from the screen. */
+    fun measurement(text: String): String? = text.trim().takeIf { measurement.matches(it) }
 
     /** The numbers in [s], thousands separators dropped ("8,849" is 8849). */
-    private fun numbers(s: String) = NUMBER.findAll(s.replace(Regex("""(?<=\d),(?=\d{3}\b)"""), "")).map { it.value }.toSet()
+    private fun numbers(s: String) = NUMBER.findAll(s.replace(Regex("""(?<=\d),(?=\d{3}\b)"""), "")).map { it.value.replace('−', '-') }.toSet()
 
     private val WORD = Regex("""[\p{IsHan}]|[\p{L}\p{N}]{2,}""")
 

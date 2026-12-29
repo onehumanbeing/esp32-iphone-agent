@@ -78,6 +78,72 @@ class DoneCheckTest {
         assertTrue(brain.histories[1].contains("the screen now shows \\\"21\\\"") || brain.histories[1].contains("the screen now shows \"21\""))
     }
 
+    @Test fun twoMatchingFreshReadingsResolveTheSameDisputedValue() = runTest {
+        val brain = Planner(mutableListOf(done("Room is 8°"), done("Room is 8°")), mutableListOf("1. DONE: −8°", "1. DONE: −8°"))
+        val s = RunLoop(brain, TilePhone(), "Read the display").run()
+        assertEquals("done", s.status)
+        assertEquals("−8°", s.answer)
+        assertEquals(2, brain.asks.count { it.kind == "check" })
+        assertTrue(DoneCheck.differs("8°", "-8°"))
+        assertFalse(DoneCheck.differs("-8°", "−8°"))
+        assertEquals(null, DoneCheck.measurement("2 to 8"))
+    }
+
+    @Test fun agreeingChecksResolveTwoDifferentGuesses() = runTest {
+        val brain = Planner(mutableListOf(done("4"), done("2")), mutableListOf("1. DONE: 5", "1. DONE: 5"))
+        val s = RunLoop(brain, TilePhone(), "Read the display").run()
+        assertEquals("5", s.answer)
+    }
+
+    @Test fun disagreeingReadingsLeaveTheNextAnswerAlone() = runTest {
+        val brain = Planner(mutableListOf(done("4"), done("4"), done("7")), mutableListOf("1. DONE: 5", "1. DONE: 6"))
+        val s = RunLoop(brain, TilePhone(), "Read the display").run()
+        assertEquals("7", s.answer)
+    }
+
+    @Test fun aTapBetweenChecksDiscardsTheOlderReading() = runTest {
+        val brain = Planner(mutableListOf(done("4"), tap, done("4"), done("6")), mutableListOf("1. DONE: 5", "1. DONE: 5"))
+        val s = RunLoop(brain, TilePhone(), "Read the display").run()
+        assertEquals("6", s.answer)
+    }
+
+    @Test fun aFinalScrollMustGetTheAnswerFromTheScreen() = runTest {
+        val swipe = """{"op":"SWIPE_UP","op_prob":0.97,"step":"done"}"""
+        val brain = Planner(mutableListOf(swipe), mutableListOf("1. DONE: Violet"))
+        val phone = TilePhone()
+        val s = RunLoop(brain, phone, "Name the last tile").run()
+        assertEquals("Violet", s.answer)
+        assertEquals("DONE", s.steps.last().op)
+        assertTrue(phone.did.isEmpty())
+        assertEquals(2, phone.shots)
+    }
+
+    @Test fun blankDoneAfterAScrollChecksForAnotherPage() = runTest {
+        val swipe = """{"op":"SWIPE_UP","op_prob":0.97,"step":"item","step_text":"Scroll"}"""
+        val brain = Planner(mutableListOf(swipe, done(), tap, done("6")), mutableListOf("1. Tap a tile", "1. DONE: 6"))
+        val phone = TilePhone()
+        val s = RunLoop(brain, phone, "Show the score").run()
+        assertEquals("6", s.answer)
+        assertEquals(listOf("swipe", "tap"), phone.did)
+    }
+
+    @Test fun aRepeatedSearchChecksTheResultsBeforeAskingForHelp() = runTest {
+        val query = """{"op":"TYPE","op_prob":1,"step":"item","step_text":"Enter the query","text":"blue tiles"}"""
+        val brain = Planner(mutableListOf(query).apply { repeat(10) { add(tap) } }, mutableListOf("1. DONE"))
+        val phone = TilePhone()
+        val s = RunLoop(brain, phone, "Open Browser and search for blue tiles").run()
+        assertEquals("done", s.status)
+        assertEquals(1, phone.did.count { it == "type" })
+        assertEquals(1, brain.asks.count { it.kind == "check" })
+        assertEquals("DONE", s.steps.last().op)
+    }
+
+    @Test fun aSearchCheckCannotSkipOtherWork() {
+        assertTrue(Safety.searchOnly("Open Browser and search for blue tiles"))
+        assertFalse(Safety.searchOnly("Open Browser and search for tiles and open the first"))
+        assertFalse(Safety.searchOnly("Search for lights, then save"))
+    }
+
     @Test fun atMostMaxChecksThenTheDoneGoesThrough() = runTest {
         val brain = Planner(mutableListOf(done("1"), done("1"), done("1")), MutableList(DoneCheck.MAX) { "1. Tap a tile" })
         val s = RunLoop(brain, TilePhone(), "What is the score?").run()

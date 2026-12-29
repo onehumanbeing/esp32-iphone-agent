@@ -10,6 +10,8 @@ import ai.manina.agent.data.RunStore
 import ai.manina.agent.files.AgentFiles
 import ai.manina.agent.files.MemoryStore
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** The app's single objects: settings and secrets, sign-in, the API and the board link. */
 class App : Application() {
@@ -49,6 +51,17 @@ class App : Application() {
         IntentStore({ prefs.getString("list", null) }, { prefs.edit().putString("list", it).apply() }, java.io.File(filesDir, "intent-frames"))
     }
 
+    internal var interrupted by androidx.compose.runtime.mutableStateOf<ai.manina.agent.data.InterruptedRun?>(null)
+
+    internal fun endInterrupted() {
+        val saved = interrupted ?: return
+        val run = saved.run
+        realRuns.save(saved.state().copy(status = "stopped"), run.startedAt, run.noBoard, run.intent, run.previous)
+        realRuns.clearCheckpoint()
+        trial.abandon(saved.state().copy(status = "stopped"))
+        interrupted = null
+    }
+
     override fun onCreate() {
         super.onCreate()
         ai.manina.agent.run.SelfScreen.install(this) // Manina's own screen on or off, for runs (BoardPhone)
@@ -57,7 +70,8 @@ class App : Application() {
         ai.manina.agent.service.RemoteLog.start(this) // polls only once Settings › Developer › Remote debug log is set
         ai.manina.agent.net.ExtraRoots.install(this) // Android 6 only; 7+ reads res/xml/network_security_config.xml
         if (BuildConfig.ACCOUNTS) login.resume()
-        trial.attach(enroll = store.flag(ai.manina.agent.ui.AppViewModel.DISCLOSURE), lastExit = ::lastExit)
+        interrupted = realRuns.interrupted()?.takeUnless { trial.alreadyEnded(it.run.id) }
+        trial.attach(enroll = store.flag(ai.manina.agent.ui.AppViewModel.DISCLOSURE), lastExit = ::lastExit, resume = interrupted?.run?.id)
     }
 
     /**

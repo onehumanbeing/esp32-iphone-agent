@@ -39,18 +39,41 @@ data class SavedRun(
     val cover: File? get() = steps.asReversed().map { frame(it.n) }.firstOrNull { it.exists() } ?: frame(1).takeIf { it.exists() }
 }
 
+internal data class InterruptedRun(val run: SavedRun, val free: Boolean, val pending: String) {
+    fun state() = RunState(run.id, run.goal, plan = run.plan, steps = run.steps)
+}
+
 /** Keep the last complete snapshot until its replacement is durable and ready to rename. */
-internal fun replaceRunFile(dir: File, write: (java.io.OutputStream) -> Unit) {
+internal fun replaceRunFile(dir: File, name: String = "run.json", write: (java.io.OutputStream) -> Unit) {
     val next = File.createTempFile("run-", ".tmp", dir)
     try {
         next.outputStream().use { write(it); it.fd.sync() }
-        check(next.renameTo(File(dir, "run.json")))
+        check(next.renameTo(File(dir, name)))
     } finally {
         next.delete()
     }
 }
 
 class RunStore(root: File) {
+    // Outside the run folders so an imported archive can never nominate itself for recovery.
+    private val marker = File(root, "active-task")
+
+    internal fun checkpoint(id: String, free: Boolean, pending: String = "") {
+        val data = JSONObject().put("id", id).put("free", free).put("pending", pending)
+        replaceRunFile(checkNotNull(marker.parentFile), marker.name) { it.write(data.toString().toByteArray()) }
+    }
+
+    internal fun interrupted(): InterruptedRun? = runCatching {
+        val key = JSONObject(marker.readText())
+        val id = key.getString("id")
+        require(java.util.UUID.fromString(id).toString() == id)
+        val run = read(File(base, id), recovering = true) ?: return null
+        require(run.id == id && !run.imported && run.status == "running")
+        InterruptedRun(run, key.getBoolean("free"), key.optString("pending"))
+    }.getOrNull()
+
+    internal fun clearCheckpoint() { marker.delete() }
+
     val base = File(root, "runs").apply { mkdirs() }
 
     fun dir(id: String) = File(base, id).apply { mkdirs() }
@@ -59,12 +82,12 @@ class RunStore(root: File) {
         runCatching { File(dir(id), "%02d.jpg".format(n)).writeBytes(jpeg) }
     }
 
-    fun save(s: RunState, startedAt: Long, noBoard: Boolean, intent: String? = null, previous: String? = null, result: String? = null) {
+    fun save(s: RunState, startedAt: Long, noBoard: Boolean, intent: String? = null, previous: String? = null, result: String? = null): Boolean {
         val j = JSONObject().put("id", s.id).put("intent", intent).put("goal", s.goal).put("status", s.status).put("message", s.message)
             .put("answer", s.answer).put("previous", previous).put("result", result)
             .put("plan", s.plan).put("started_at", startedAt).put("seconds", (System.currentTimeMillis() - startedAt) / 1000.0)
             .put("no_board", noBoard).put("steps", JSONArray().apply { s.steps.forEach { put(stepJson(it)) } })
-        runCatching { replaceRunFile(dir(s.id)) { it.write(j.toString().toByteArray()) } }
+        return runCatching { replaceRunFile(dir(s.id)) { it.write(j.toString().toByteArray()) } }.isSuccess
     }
 
     /** Newest first. */
@@ -82,11 +105,15 @@ class RunStore(root: File) {
     private fun liveOr(id: String, status: String) =
         if (status == "running" && ai.manina.agent.service.TaskBus.run.value?.let { it.id == id && it.status == "running" } != true) "stopped" else status
 
-    private fun read(d: File): SavedRun? = runCatching {
+    private fun read(d: File, recovering: Boolean = false): SavedRun? = runCatching {
         val j = JSONObject(File(d, "run.json").readText())
         val arr = j.optJSONArray("steps") ?: JSONArray()
         SavedRun(
-            id = j.getString("id"), goal = j.optString("goal"), status = liveOr(j.getString("id"), j.optString("status")), message = j.optString("message"),
+            id = j.getString("id"), goal = j.optString("goal"), status = when {
+                !recovering -> liveOr(j.getString("id"), j.optString("status"))
+                j.optString("status") == "needs" && j.has("help") -> "running"
+                else -> j.optString("status")
+            }, message = j.optString("message"),
             plan = j.optString("plan"), steps = (0 until arr.length()).map { stepFrom(arr.getJSONObject(it)) },
             startedAt = j.optLong("started_at"), seconds = j.optDouble("seconds", 0.0), noBoard = j.optBoolean("no_board"), dir = d,
             intent = j.optString("intent").ifEmpty { null }, imported = File(d, IMPORTED).exists(), answer = j.optString("answer"),

@@ -19,8 +19,16 @@ class PointerUnseen : Exception("Cannot verify the pointer. Check mouse calibrat
 /** Points in device pixels of the screen as it is now ([w] x [h] the real display size). */
 interface PointerMode {
     val name: String
-    suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int)
+    suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int, hold: Boolean = false)
     suspend fun swipe(x1: Double, y1: Double, x2: Double, y2: Double, w: Int, h: Int, rotation: Int)
+}
+
+/** The board releases the button itself, even if the task ends during a long press. */
+private suspend fun BoardLink.click(hold: Boolean) {
+    if (hold) {
+        ok(HidCommands.pressFor(750))
+        kotlinx.coroutines.delay(750)
+    } else ok(HidCommands.CLICK)
 }
 
 private suspend fun releaseAfterFailure(board: BoardLink) {
@@ -33,10 +41,11 @@ private suspend fun releaseAfterFailure(board: BoardLink) {
 class AbsPointer(private val board: BoardLink) : PointerMode {
     override val name = "abs"
 
-    override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) {
+    override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int, hold: Boolean) {
         val (ax, ay) = Coords.toAbs(x, y, w, h, rotation)
         try {
-            HidCommands.tap(ax, ay).forEach { board.ok(it) }
+            board.ok(HidCommands.abs(ax, ay))
+            board.click(hold)
         } catch (e: Exception) {
             releaseAfterFailure(board)
             throw e
@@ -97,10 +106,10 @@ class MousePointer(
 ) : PointerMode {
     override val name = "mouse"
 
-    override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int) {
+    override suspend fun tap(x: Double, y: Double, w: Int, h: Int, rotation: Int, hold: Boolean) {
         aim(x, y)
         try {
-            board.ok(HidCommands.CLICK)
+            board.click(hold)
         } catch (e: Exception) {
             releaseAfterFailure(board)
             throw e

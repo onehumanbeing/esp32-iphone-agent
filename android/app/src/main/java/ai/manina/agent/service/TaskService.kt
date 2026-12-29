@@ -81,6 +81,7 @@ class TaskService : Service() {
         const val EXTRA_STEPS = "steps"
         const val EXTRA_INTENT = "intent"
         const val EXTRA_PREVIOUS = "previous"
+        private const val EXTRA_RESUME = "resume"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
         const val ACTION_STOP = "ai.manina.agent.STOP"
@@ -91,9 +92,9 @@ class TaskService : Service() {
         const val EXTRA_ANSWER = "answer"
 
         fun start(context: Context, goal: String, steps: String, noBoard: Boolean, resultCode: Int, data: Intent, intent: String? = null,
-                  previous: String? = null) {
+                  previous: String? = null, resume: String? = null) {
             val i = Intent(context, TaskService::class.java).putExtra(EXTRA_GOAL, goal).putExtra(EXTRA_NO_BOARD, noBoard)
-                .putExtra(EXTRA_STEPS, steps).putExtra(EXTRA_INTENT, intent).putExtra(EXTRA_PREVIOUS, previous)
+                .putExtra(EXTRA_STEPS, steps).putExtra(EXTRA_INTENT, intent).putExtra(EXTRA_PREVIOUS, previous).putExtra(EXTRA_RESUME, resume)
                 .putExtra(EXTRA_RESULT_CODE, resultCode).putExtra(EXTRA_RESULT_DATA, data)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
         }
@@ -130,16 +131,32 @@ class TaskService : Service() {
 
     /** Steps in the last run.json written; -1 before the run's first save. */
     private var savedSteps = -1
+    private var savedPlan = ""
+    private var canRecover = false
+    private var savedChange: Boolean? = null
+    private var sentAt = -1
+    private var observed = false
+    private var restoring: ai.manina.agent.data.InterruptedRun? = null
+    private var free = false
 
     /**
      * A step or the end, as the loop sees it. run.json follows each new step and the end before the UI hears of it,
      * so Runs and a reopened run show the steps so far (and a run killed mid-way keeps them); finished() adds the result.
      */
     private fun publish(s: RunState) {
-        if (s.steps.size != savedSteps || s.status != "running") {
+        val changed = s.steps.lastOrNull()?.changed
+        if (s.steps.size != savedSteps || s.plan != savedPlan || s.status != "running" || changed != savedChange) {
+            savedChange = changed
+            savedPlan = s.plan
             savedSteps = s.steps.size
-            if (s.status != "running") (application as App).trial.finishing(s)
-            (application as App).runs.save(s, startedAt, noBoard, intentId, previous)
+            if (s.status != "running") {
+                (application as App).trial.finishing(s)
+                (application as App).realRuns.clearCheckpoint()
+            }
+            val saved = (application as App).runs.save(s, startedAt, noBoard, intentId, previous)
+            canRecover = saved
+            if (!saved) (application as App).realRuns.clearCheckpoint()
+            else if (s.status == "running") acknowledge(s)
             (application as App).trial.progress(s.steps.size) // the step count a lease left mid-run is given back with
         }
         TaskBus.run.value = s
@@ -157,7 +174,28 @@ class TaskService : Service() {
         getSystemService(NotificationManager::class.java)?.notify(ID_RUNNING, notification(title, goal, help = help))
     }
 
+    /** Retire the write-ahead marker only once both a newer frame and a saved step exist. */
+    private fun acknowledge(state: RunState) {
+        if (sentAt >= 0 && observed && state.steps.size > sentAt) {
+            (application as App).realRuns.checkpoint(state.id, free)
+            sentAt = -1
+        }
+    }
+
     private val control = object : ai.manina.agent.run.RunControl {
+        override fun delivery(pending: String) {
+            if (!canRecover) return
+            val state = loop?.state ?: return
+            if (pending.isEmpty()) {
+                observed = true
+                acknowledge(state)
+            } else {
+                sentAt = state.steps.size
+                observed = false
+                (application as App).realRuns.checkpoint(state.id, free, pending)
+            }
+        }
+
         override suspend fun gate(): Boolean {
             val held = health?.gate() == true
             if (!TaskBus.paused.value) return held
@@ -204,7 +242,7 @@ class TaskService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { job?.cancel() ?: stopSelf(); return START_NOT_STICKY }
+            ACTION_STOP -> { (application as App).realRuns.clearCheckpoint(); job?.cancel() ?: stopSelf(); return START_NOT_STICKY }
             ACTION_NEXT -> { TaskBus.next.trySend(Unit); return START_NOT_STICKY }
             ACTION_PAUSE -> { setPaused(!TaskBus.paused.value); return START_NOT_STICKY }
             ACTION_ANSWER -> { TaskBus.answer.trySend(intent.getStringExtra(EXTRA_ANSWER) ?: "resume"); return START_NOT_STICKY }
@@ -214,13 +252,20 @@ class TaskService : Service() {
         @Suppress("DEPRECATION")
         val data = intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
         if (g == null || data == null || job != null) return START_NOT_STICKY
+        val resumeId = intent.getStringExtra(EXTRA_RESUME)
+        restoring = (application as App).interrupted
+        if (restoring?.run?.id != resumeId) { stopSelf(); return START_NOT_STICKY }
         ShareService.stop(this, ShareService.BUSY_TASK) // the app wins: the CLI's screen share ends first
         goal = g
         noBoard = intent.getBooleanExtra(EXTRA_NO_BOARD, false)
         steps = intent.getStringExtra(EXTRA_STEPS).orEmpty()
         intentId = intent.getStringExtra(EXTRA_INTENT)
         previous = intent.getStringExtra(EXTRA_PREVIOUS)
-        startedAt = System.currentTimeMillis()
+        startedAt = restoring?.run?.startedAt ?: System.currentTimeMillis()
+        savedPlan = ""
+        savedChange = null
+        sentAt = -1
+        observed = false
         savedSteps = -1
         channels()
         val n = notification(getString(R.string.notif_running), goal)
@@ -264,7 +309,17 @@ class TaskService : Service() {
             val intent = intentId?.let { id -> app.intents.list().firstOrNull { it.id == id } }
             val cached = AfterRun.cachedPlan(app, AfterRun.owner(intent, goal), steps)
             val lookers = ai.manina.agent.model.lookers(app) // RECORD runs: own model only
-            val loop = RunLoop(ai.manina.agent.model.brainFor(app, ::jevNotice), phone, goal, steps, update = ::publish, trace = { n, s ->
+            val brain = ai.manina.agent.model.brainFor(app, ::jevNotice)
+            free = brain is ai.manina.agent.model.TrialBrain
+            val interrupted = restoring
+            if (interrupted != null) {
+                check(interrupted.free == free && interrupted.run.goal == goal && interrupted.run.noBoard == noBoard)
+                // Check the saved lease before any input.
+                (brain as? ai.manina.agent.model.TrialBrain)?.resume(interrupted.run.id)
+                capture.refresh()
+            }
+            val loop = RunLoop(brain, phone, goal, steps, restored = interrupted?.state(), pending = interrupted?.pending.orEmpty(),
+                update = ::publish, trace = { n, s ->
                 TaskBus.shots[n] = s.jpeg
                 app.runs.frame(runId, n, s.jpeg)
                 tracer.frame(n, s.jpeg)
@@ -278,15 +333,20 @@ class TaskService : Service() {
                 keyboard = if (noBoard) null else ai.manina.agent.keyboard.ManinaKeyboard(this))
             this.loop = loop
             runId = loop.state.id
+            canRecover = app.runs.save(loop.state, startedAt, noBoard, intentId, previous)
+            if (canRecover) {
+                app.realRuns.checkpoint(runId, free, interrupted?.pending.orEmpty())
+            }
+            app.trial.progress(loop.state.steps.size)
+            app.interrupted = null
             TaskBus.run.value = loop.state
-            app.runs.save(loop.state, startedAt, noBoard, intentId, previous)
             tracer.begin(loop.state.id)
             if (BuildConfig.DEBUG) video = RunVideo.record(scope, capture, java.io.File(app.runs.dir(runId), RunVideo.DIR)) { TaskBus.paused.value }
             final = loop.run()
         } catch (e: Exception) {
             if (e !is CancellationException) Log.w(TAG, "task failed", e)
             // the loop's own state: a cancel (sharing stopped) already marked it "stopped", and its steps still count
-            val s = loop?.state ?: TaskBus.run.value?.takeIf { it.status == "running" } ?: RunState(java.util.UUID.randomUUID().toString(), goal)
+            val s = loop?.state ?: restoring?.state() ?: TaskBus.run.value?.takeIf { it.status == "running" } ?: RunState(java.util.UUID.randomUUID().toString(), goal)
             final = if (e is CancellationException) s.copy(status = "stopped", message = "stopped")
             else if (e is BoardError) s.copy(status = "board", message = e.message.orEmpty())
             else if (e is ai.manina.agent.api.ApiError) s.copy(status = "error", message = e.message.orEmpty(), error = e)
@@ -294,6 +354,12 @@ class TaskService : Service() {
         } finally {
             withContext(NonCancellable) { withTimeoutOrNull(1500) { phone?.reset() } } // let go of every key and button
             final = final?.let { if (cause.isNotEmpty() && it.status == "stopped") it.copy(status = cause) else it }
+            final?.let {
+                if (app.interrupted != null) app.trial.abandon(it)
+                app.trial.finishing(it)
+            }
+            app.realRuns.clearCheckpoint()
+            app.interrupted = null
             app.trial.end(final?.status, final?.steps?.size ?: 0, final?.message, final?.fault.orEmpty(), final?.error?.kind) // Manina AI Free: the run's lease back, with why it ended
             val ended = loop
             // saved and learned from before the UI hears it ended, so it reloads the intent with what was learned

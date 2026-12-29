@@ -406,6 +406,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val res = when (key) {
                 "home" -> R.string.why_home; "wait" -> R.string.why_wait; "unsure" -> R.string.why_unsure
                 "offscreen" -> R.string.why_offscreen; "lost" -> R.string.why_lost; "secure" -> R.string.why_secure; "blurred" -> R.string.why_blurred
+                "interrupted" -> R.string.why_interrupted
                 "pointer" -> R.string.why_pointer; "moving" -> R.string.why_moving; else -> null
             }
             if (res != null) return context.getString(res)

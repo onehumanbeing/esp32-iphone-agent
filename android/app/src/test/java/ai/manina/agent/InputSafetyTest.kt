@@ -704,7 +704,7 @@ class InputSafetyTest {
         val loop = RunLoop(brain, device, "Open Opal", steps = "Open Opal")
         assertEquals("needs", loop.run().status)
         assertEquals(List(ai.manina.agent.run.BackToModel.ASK_AFTER) { "Opal" }, actions)
-        assertEquals(ai.manina.agent.run.BackToModel.ASK_AFTER - 1, device.homes)
+        assertEquals(1, device.homes)
         assertEquals(0, device.taps)
         assertTrue(loop.history.any { "find the Opal icon" in it })
     }
