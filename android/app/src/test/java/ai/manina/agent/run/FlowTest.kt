@@ -39,6 +39,9 @@ class FlowTest {
         assertFalse("a goal that pays", Flow.verified("done", "Open Taobao and pay the order", run, doneChecked = true))
         assertFalse("a step the app refused", Flow.verified("done", goal, run + step(6, "check", "refused") + step(7, "done", "done"), true))
         assertFalse("a step that sends", Flow.verified("done", goal, listOf(step(1, "tap", "Tap \"Send\"", x = 1, y = 1), step(2, "done", "done")), true))
+        val sentBack = run.toMutableList().also { it.add(4, Step(5, "DONE", "done", action = RunLoop.DONE_CHECK)); it.add(2, Step(3, "TAP", "Tap", value = "replanned")) }
+        assertNull("a sent-back done and a replan are left out", Flow.unlearnable("done", goal, sentBack, doneChecked = true))
+        assertEquals(4, Flow.compileSteps(sentBack, goal) { "b" to (540 to 960) }!!.first.length())
         assertFalse("Home is not learned", Flow.verified("done", goal, listOf(step(1, "home", "Go home"), step(2, "done", "done")), true))
     }
 

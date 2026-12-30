@@ -76,6 +76,9 @@ object Flow {
     fun verified(status: String, goal: String, steps: List<Step>, doneChecked: Boolean): Boolean = unlearnable(status, goal, steps, doneChecked) == null
 
     /** Why a run isn't learned (for the log), or null when it may be. */
+    /** A row that moved nothing: a done the end check sent back, or a replan with nothing done. Left out, not refused. */
+    fun idle(s: Step) = s.action == RunLoop.DONE_CHECK || (s.action.isEmpty() && s.value == "replanned")
+
     fun unlearnable(status: String, goal: String, steps: List<Step>, doneChecked: Boolean): String? {
         val last = steps.lastOrNull()
         return when {
@@ -84,7 +87,7 @@ object Flow {
             last?.action != "done" -> "it didn't end on a done step"
             risky(goal) -> "the goal pays, sends or deletes"
             steps.size !in 2..65 -> "${steps.size} steps"
-            else -> steps.firstOrNull { s ->
+            else -> steps.filterNot(::idle).firstOrNull { s ->
                 !(s.n > 0 && s.op != RunLoop.REPLAY && s.action in LEARNABLE && !risky(s.text) &&
                     (s.action != "type" || s.value.isNotEmpty()) && (s.action != "swipe" || s.value in SWIPES) &&
                     (s.action != "tap" || (s.x != null && s.y != null && s.text.isNotBlank())))
@@ -113,7 +116,7 @@ object Flow {
         val out = JSONArray()
         val local = mutableMapOf<Int, Pair<Double?, String?>>()
         for (s in steps) {
-            if (s.action == "wait" || s.action == "done") continue
+            if (s.action == "wait" || s.action == "done" || idle(s)) continue
             if (s.action == "tap" && s.changed == false) continue // a tap that changed nothing isn't part of the way there
             val base = JSONObject().put("n", s.n).put("plan_step", s.text)
             when (s.action) {
