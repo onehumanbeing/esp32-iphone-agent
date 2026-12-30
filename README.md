@@ -22,8 +22,8 @@ ESP32 iPhone Agent by Henry Yuan · [Official repository](https://github.com/one
 </p>
 
 <p align="center">
-  <b>An AI agent that uses a real iPhone like a person.</b><br>
-  A $7 ESP32-S3 board is its eyes (AirPlay) and hands (USB or Bluetooth HID). No jailbreak, no computer, open source.<br>
+  <b>Let Claude Code, Codex or any AI agent control a real iPhone or Android phone.</b><br>
+  No Mac required, no jailbreak. On a Mac or Windows PC, <a href="https://github.com/Manina-AI/manina">Manina CLI</a> needs no board. For a phone that runs tasks on its own with no computer, a $7 ESP32-S3 board is its eyes (AirPlay) and hands (USB or Bluetooth HID). Open source.<br>
   <b>Works on every iPhone from iPhone 8 to the latest (iOS 16.4+) and on Android 6.0+.</b><br>
   <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent-en-intro"><b>Try Manina-4B in browser → manina.ai/llm</b></a>
 </p>

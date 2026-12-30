@@ -22,8 +22,8 @@ ESP32 iPhone Agent 由 Henry Yuan 创建 · [官方仓库](https://github.com/on
 </p>
 
 <p align="center">
-  <b>一个像人一样操作真 iPhone 的 AI Agent。</b><br>
-  一块约 40 元的 ESP32-S3 板子当它的眼睛（AirPlay）和手（USB 或蓝牙键鼠）。不越狱，不用电脑，开源。<br>
+  <b>让 Claude Code、Codex 或任何 AI Agent 控制真实的 iPhone 或安卓手机。</b><br>
+  不需要 Mac，不越狱。在 Mac 或 Windows 电脑上，<a href="https://github.com/Manina-AI/manina">Manina CLI</a> 不需要板子。想让手机脱离电脑自己跑任务，就用一块约 40 元的 ESP32-S3 板子当它的眼睛（AirPlay）和手（USB 或蓝牙键鼠）。开源。<br>
   <b>从 iPhone 8 到最新款 iPhone 都能用（iOS 16.4+），安卓 6.0 及以上也支持。</b><br>
   <a href="https://manina.ai/llm?utm_source=github&amp;utm_medium=readme&amp;utm_content=esp32-iphone-agent-zh-intro"><b>浏览器在线试玩 Manina-4B → manina.ai/llm</b></a>
 </p>
