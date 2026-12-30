@@ -43,6 +43,8 @@ class App : Application() {
     val memory by lazy { MemoryStore(AgentFiles.memoryFile) }
     /** Saved plans, Files › Plans (PlanCache). */
     val plans by lazy { ai.manina.agent.files.PlanCache(java.io.File(AgentFiles.root, ai.manina.agent.files.FilesLayout.PLANS)) }
+    /** Learned repeat flows (run/Flow.kt), Settings › Learned repeats. */
+    val flows by lazy { ai.manina.agent.data.FlowStore(java.io.File(filesDir, "flows.json")) }
     /** Work that outlives a screen or the task service (judging a plan after a run). */
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     val settings by lazy { ai.manina.agent.data.AppSettings.of(this) }

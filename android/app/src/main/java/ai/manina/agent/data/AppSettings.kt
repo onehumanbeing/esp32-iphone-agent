@@ -52,6 +52,14 @@ class AppSettings(private val kv: KeyValues) {
         get() = kv.bool(LOOK_AHEAD, true)
         set(v) = kv.putBool(LOOK_AHEAD, v)
 
+    /**
+     * Learned repeats (run/Flow.kt): the second time a goal ends with a checked done its steps are learned on the Manina
+     * service, and later runs of it go step by step from them. Off: nothing is learned and saved flows are not used.
+     */
+    var learnedRepeats: Boolean
+        get() = kv.bool(LEARNED_REPEATS, true)
+        set(v) = kv.putBool(LEARNED_REPEATS, v)
+
     var keepRunData: Boolean
         get() = kv.bool(KEEP_RUN_DATA, false)
         set(v) = kv.putBool(KEEP_RUN_DATA, v)
@@ -94,6 +102,7 @@ class AppSettings(private val kv: KeyValues) {
         const val BLUR = "blurScreens"
         const val UNATTENDED = "unattendedMode"
         const val LOOK_AHEAD = "speculativeLook"
+        const val LEARNED_REPEATS = "learnedRepeats"
         const val KEEP_RUN_DATA = "keepRunData"
         const val DEVELOPER_FILES = "developerFiles"
         const val BOARD_FIRMWARE = "boardFirmware"

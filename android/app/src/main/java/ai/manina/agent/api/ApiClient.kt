@@ -97,10 +97,16 @@ class ApiClient(private val auth: Auth) : Brain {
         }
     }
 
+    /** Learned repeat flows (run/Flow.kt): compile waits up to 45 s, as the CLI; a step as long as /act. */
+    override val flows = object : ai.manina.agent.run.Flows {
+        override suspend fun flow(method: String, body: JSONObject, runId: String): JSONObject =
+            JSONObject(call("POST", "/api/playground/flow/$method", body, timeoutMs = if (method == "compile") 45_000 else 15_000))
+    }
+
     private fun nullable(s: String): Any = if (s.isEmpty()) JSONObject.NULL else s
 
     private companion object {
         /** The model's calls: each is logged with its request id (ModelCalls). */
-        val MODEL_PATHS = setOf("/api/playground/plan", "/api/playground/act")
+        val MODEL_PATHS = setOf("/api/playground/plan", "/api/playground/act", "/api/playground/flow/compile", "/api/playground/flow/step")
     }
 }

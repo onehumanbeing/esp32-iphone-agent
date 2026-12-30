@@ -53,4 +53,6 @@
     <string name="rl_on">开启</string>
     <string name="rl_off">关闭</string>
     <string name="rl_footer">用于调试你自己的手机：两项都填写后，应用在打开时或运行进行中大约每 30 秒检查一次这个服务器，收到请求时上传文字调试日志的末尾部分，密钥和令牌会被移除。从不上传截图。留空即关闭。</string>
+    <string name="s_learned_repeats">学习重复任务</string>
+    <string name="s_learned_repeats_footer">学习重复任务：同一个任务第二次完成、且屏幕复核通过时，在 Manina 服务上学习它的步骤。以后再运行，会按这些步骤逐步执行，每步都对照最新截图检查，连续两次对不上就回到常规方式。付款、发送、删除、确认类的步骤仍会先等你同意。关闭后会忘掉已学到的步骤。</string>
 </resources>

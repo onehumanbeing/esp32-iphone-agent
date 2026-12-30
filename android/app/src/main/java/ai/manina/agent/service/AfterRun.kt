@@ -10,6 +10,7 @@ import ai.manina.agent.data.PlanJudge
 import ai.manina.agent.data.SavedIntent
 import ai.manina.agent.files.PlanCache
 import ai.manina.agent.model.generalModel
+import ai.manina.agent.run.Flow
 import ai.manina.agent.run.Replay
 import ai.manina.agent.run.ReplayStep
 import ai.manina.agent.run.RunState
@@ -63,8 +64,61 @@ object AfterRun {
 
     /** A run that didn't finish: a model decides whether its plan is still worth keeping (none on Manina AI Free: not kept). */
     /** Wrong on a run (iOS runVerdict): the plan kept from it goes, and an intent that learned its steps from it goes back. */
+    class Repeat(val learned: ai.manina.agent.run.Learned?, val learnable: Boolean)
+
+    /**
+     * Learned repeats (run/Flow.kt) for this run: the goal's saved flow, or whether the run may be learned (the same goal
+     * ran on this phone before and none is saved). Off with the switch, on a resumed run, an own model, a goal that
+     * pays, sends or deletes, and an intent whose recorded steps go first.
+     */
+    fun flowFor(app: App, brain: ai.manina.agent.run.Brain, goal: String, steps: String, intent: SavedIntent?, resuming: Boolean): Repeat {
+        if (!app.settings.learnedRepeats || resuming || brain.flows == null || app.demo || Flow.risky(goal) || !intent?.recorded.isNullOrEmpty())
+            return Repeat(null, false)
+        val saved = app.flows.find(goal, steps)
+        if (saved != null) return Repeat(saved.takeIf { Flow.usable(it) }, false)
+        val again = runCatching { app.runs.list().any { Flow.normal(it.goal) == Flow.normal(goal) } }.getOrDefault(false)
+        return Repeat(null, again)
+    }
+
+    /**
+     * After a run: a learnable one that ended with a checked DONE is compiled in the background and kept; a run on a
+     * saved flow that failed forgets it (the next repeat learns again). A compile that fails changes nothing.
+     */
+    fun flow(app: App, loop: ai.manina.agent.run.RunLoop, s: RunState, goal: String, steps: String) {
+        loop.flowUsed?.let { f ->
+            Log.i(TAG, "flow: run ${s.id} ${s.status}: ${f.calls} flow steps, ${f.hits} hits, ${f.recovered} recovered${if (f.over) "" else ", still on it"}")
+            if (s.status !in setOf("done", "stopped")) app.flows.forget(goal, steps)
+        }
+        if (!loop.learnable || !app.settings.learnedRepeats || !Flow.verified(s.status, goal, s.steps, loop.doneChecked)) return
+        val flows = loop.brain.flows ?: return
+        val run = app.runs.get(s.id) ?: return
+        val (sent, local) = Flow.compileSteps(s.steps, goal) { n ->
+            run.frame(n).takeIf { it.exists() }?.readBytes()?.let { b ->
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(b, 0, b.size, o)
+                android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) to (o.outWidth to o.outHeight)
+            }
+        } ?: return
+        val first = s.steps.firstOrNull { it.action == "open" }?.value.orEmpty()
+        app.scope.launch {
+            val t0 = System.currentTimeMillis()
+            val body = org.json.JSONObject().put("goal", goal).put("platform", "android").put("run_id", s.id).put("steps", sent)
+            if (first.isNotEmpty()) body.put("app", first)
+            val reply = runCatching { flows.flow("compile", body, s.id) }
+                .onFailure { Log.i(TAG, "flow: compiling run ${s.id} failed (${it.message}); not kept") }.getOrNull() ?: return@launch
+            val learned = Flow.learned(reply, goal, steps, first, sent.length(), local, s.id)
+            if (learned == null || !Flow.usable(learned)) {
+                Log.i(TAG, "flow: run ${s.id} compiled in ${System.currentTimeMillis() - t0} ms but isn't usable; not kept")
+                return@launch
+            }
+            if (app.settings.learnedRepeats) app.flows.save(learned)
+            Log.i(TAG, "flow: run ${s.id} learned, ${learned.flow.size} steps (${learned.flow.joinToString(" ") { it.kind + ":" + it.op }}), check rate ${learned.rate}, ${System.currentTimeMillis() - t0} ms")
+        }
+    }
+
     fun wrong(app: App, runId: String) {
         app.plans.forgetRun(runId)
+        app.flows.forgetRun(runId)
         app.intents.list().filter { it.learnedFrom == runId }.forEach { i ->
             app.intents.folder(i.id)?.let { IntentLearner.undo(i, it) }?.let(app.intents::upsert)
         }

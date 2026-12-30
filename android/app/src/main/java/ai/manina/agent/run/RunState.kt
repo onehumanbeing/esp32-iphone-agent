@@ -8,6 +8,8 @@ interface Brain {
     val nativePlan: Boolean get() = false
     suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String
     suspend fun act(goal: String, image: String, plan: String, history: String, runId: String): ActResult
+    /** Learned repeat flows on the Manina service (Flow.kt); null: this brain has none (an own model). */
+    val flows: Flows? get() = null
 }
 
 /** One step as kept in the run: the model's op and text, what was done (action, tap point in 0-1000 of the frame). */
