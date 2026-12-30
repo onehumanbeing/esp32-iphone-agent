@@ -101,8 +101,18 @@ func (s *Server) frame(ctx context.Context, c *Conn) (image.Image, error) {
 	acted, shot := c.lastAction, c.lastShot
 	c.mu.Unlock()
 	if acted.After(shot) {
-		c.Settled(ctx, 500*time.Millisecond, 300*time.Millisecond, 3*time.Second)
-		c.Fresh(ctx, acted, 1500*time.Millisecond)
+		// Android pen taps/swipes are absolute HID and already waited for their own TapGap/Hold before
+		// returning. The old iOS settle/fresh waits added ~1-2 s to every post-action screenshot here,
+		// which made fixed-coordinate Android macros several times slower than a person.
+		if c.android() {
+			// The Android share link sends a new JPEG every 250 ms even on a still screen; settling on
+			// "image unchanged" would wait for a second full tick plus decode lag on every screenshot.
+			c.Settled(ctx, 0, 0, 150*time.Millisecond)
+			c.Fresh(ctx, acted, 120*time.Millisecond)
+		} else {
+			c.Settled(ctx, 500*time.Millisecond, 300*time.Millisecond, 3*time.Second)
+			c.Fresh(ctx, acted, 1500*time.Millisecond)
+		}
 	}
 	c.mu.Lock()
 	c.lastShot = time.Now()

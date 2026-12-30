@@ -19,6 +19,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -89,6 +91,9 @@ class BoardLink(private val context: Context) {
     private val _status = MutableStateFlow<String?>(null)
     /** The last status JSON (one per second while connected). */
     val status: StateFlow<String?> = _status
+    /** Unprompted `btn <verb>` lines from the board (no command id). Observers must not consume Manina's own buttons blindly. */
+    private val _buttonEvents = MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val buttonEvents: kotlinx.coroutines.flow.SharedFlow<String> get() = _buttonEvents
 
     @Volatile private var gatt: BluetoothGatt? = null
     @Volatile private var cmd: BluetoothGattCharacteristic? = null
@@ -264,7 +269,8 @@ class BoardLink(private val context: Context) {
             REPLY -> {
                 val text = value.toString(Charsets.UTF_8)
                 CommandReply.deliver(text, pending)
-                // Unprompted lines (`btn ...`) carry no id: ignored here.
+                // Unprompted lines (`btn ...`) carry no id: forwarded on buttonEvents for opt-in connectors.
+                if (text.startsWith("btn ")) _buttonEvents.tryEmit(text.substring(4).trim())
             }
         }
     }

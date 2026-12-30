@@ -73,6 +73,21 @@ func (c *Conn) phoneUp() bool {
 	return c.share != nil
 }
 
+// closeShare drops the current Android screen-share TCP session without stopping sharing on the phone.
+// The app keeps MediaProjection alive and leaves its offer on the board, so the next command reconnects
+// to the same authorization; this frees the continuous 600 KB/s JPEG stream between macro batches.
+func (c *Conn) closeShare() {
+	c.shareDial.Lock()
+	defer c.shareDial.Unlock()
+	c.mu.Lock()
+	pl := c.share
+	c.share = nil
+	c.mu.Unlock()
+	if pl != nil {
+		pl.nc.Close()
+	}
+}
+
 // pen: taps go to the board's absolute pen (the app's touch mode), with the screen's rotation. The mouse
 // fallback (old kernels, the app's mouse mode) is calibrated and aimed like the iPhone's pointer.
 func (c *Conn) pen() (int, bool) {

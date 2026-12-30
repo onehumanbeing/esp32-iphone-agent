@@ -121,7 +121,7 @@ uint8_t keyCode(const String &k) {
 bool pressCombo(String combo) {
   if (combo == "eject") {
     // iOS toggles the on-screen keyboard once per Consumer Control Eject press.
-    consumer.press(HID_USAGE_CONSUMER_EJECT);
+    consumer.press(0x00B8);  // HID Consumer Control Eject; Arduino-ESP32 3.3.x names it CONSUMER_CONTROL_EJECT
     delay(40);
     consumer.release();
     return true;

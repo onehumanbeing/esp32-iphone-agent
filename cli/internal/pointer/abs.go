@@ -11,7 +11,7 @@ import (
 
 const (
 	AbsMax      = 32767
-	AbsGlide    = 400         // per-report step of a swipe's glide (the app's HidCommands.SWIPE_STEP)
+	AbsGlide    = 800         // per-report step of a swipe's glide (the app's HidCommands.SWIPE_STEP)
 	AndroidHome = "cmd+enter" // Meta+Enter; the consumer Home key is refused over Bluetooth HID
 )
 
