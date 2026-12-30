@@ -114,6 +114,7 @@ object Flow {
         val local = mutableMapOf<Int, Pair<Double?, String?>>()
         for (s in steps) {
             if (s.action == "wait" || s.action == "done") continue
+            if (s.action == "tap" && s.changed == false) continue // a tap that changed nothing isn't part of the way there
             val base = JSONObject().put("n", s.n).put("plan_step", s.text)
             when (s.action) {
                 "open" -> {
