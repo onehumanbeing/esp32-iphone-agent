@@ -64,7 +64,7 @@ object AfterRun {
 
     /** A run that didn't finish: a model decides whether its plan is still worth keeping (none on Manina AI Free: not kept). */
     /** Wrong on a run (iOS runVerdict): the plan kept from it goes, and an intent that learned its steps from it goes back. */
-    class Repeat(val learned: ai.manina.agent.run.Learned?, val learnable: Boolean)
+    class Repeat(val learned: ai.manina.agent.run.Learned?, val learnable: Boolean, val end: ByteArray? = null)
 
     /**
      * Learned repeats (run/Flow.kt) for this run: the goal's saved flow, or whether the run may be learned (the same goal
@@ -75,10 +75,17 @@ object AfterRun {
         if (!app.settings.learnedRepeats || resuming || brain.flows == null || app.demo || Flow.risky(goal) || !intent?.recorded.isNullOrEmpty())
             return Repeat(null, false)
         val saved = app.flows.find(goal, steps)
-        if (saved != null) return Repeat(saved.takeIf { Flow.usable(it) }, false)
+        if (saved != null) return Repeat(saved.takeIf { Flow.usable(it) }, false, saved.takeIf { Flow.usable(it) }?.let { endOf(app, it.runId) })
         val again = runCatching { app.runs.list().any { Flow.normal(it.goal) == Flow.normal(goal) } }.getOrDefault(false)
         return Repeat(null, again)
     }
+
+    /** The checked end screen of the run a flow was learned from (its last frame), or null when that run is gone. */
+    private fun endOf(app: App, runId: String): ByteArray? = runCatching {
+        val run = app.runs.get(runId) ?: return null
+        val n = run.steps.lastOrNull { it.n > 0 }?.n ?: return null
+        BitmapFactory.decodeFile(run.frame(n).takeIf { it.exists() }?.path ?: return null)?.let { ai.manina.agent.capture.Shot.thumbnail(it) }
+    }.getOrNull()
 
     /**
      * After a run: a learnable one that ended with a checked DONE is compiled in the background and kept; a run on a
@@ -86,35 +93,40 @@ object AfterRun {
      */
     fun flow(app: App, loop: ai.manina.agent.run.RunLoop, s: RunState, goal: String, steps: String) {
         loop.flowUsed?.let { f ->
-            Log.i(TAG, "flow: run ${s.id} ${s.status}: ${f.calls} flow steps, ${f.hits} hits, ${f.recovered} recovered${if (f.over) "" else ", still on it"}")
+            Log.i(TAG, "flow: run ${s.id} ${s.status}: ${f.calls} flow steps, ${f.hits} hits, ${f.recovered} recovered, ${f.local} made here, ${f.skipped} swipes left out${if (f.over) "" else ", still on it"}")
             if (s.status !in setOf("done", "stopped")) app.flows.forget(goal, steps)
         }
         if (!loop.learnable || !app.settings.learnedRepeats) return
         Flow.unlearnable(s.status, goal, s.steps, loop.doneChecked)?.let { Log.i(TAG, "flow: run ${s.id} not learned: $it"); return }
         val flows = loop.brain.flows ?: return
         val run = app.runs.get(s.id) ?: return
-        val (sent, local) = Flow.compileSteps(s.steps, goal) { n ->
-            run.frame(n).takeIf { it.exists() }?.readBytes()?.let { b ->
-                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(b, 0, b.size, o)
-                android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) to (o.outWidth to o.outHeight)
-            }
-        } ?: return
         val first = s.steps.firstOrNull { it.action == "open" }?.value.orEmpty()
         app.scope.launch {
+            // A detour (back to a screen the run had shown) is left out: the replay goes the straight way.
             val thumbs = s.steps.filter { it.n > 0 && it.action in setOf("open", "tap", "type", "swipe", "back", "done") && !Flow.idle(it) }
                 .map { it.n }.distinct().mapNotNull { n ->
                     run.frame(n).takeIf { it.exists() }?.let { f -> BitmapFactory.decodeFile(f.path)?.let { n to ai.manina.agent.capture.Shot.thumbnail(it) } }
                 }
-            Flow.revisit(thumbs)?.let { Log.i(TAG, "flow: run ${s.id} not learned: step $it is back on a screen the run had left"); return@launch }
+            val cut = Flow.detours(thumbs)
+            if (cut.isNotEmpty()) Log.i(TAG, "flow: run ${s.id}: a detour left out (steps ${cut.sorted().joinToString(",")})")
+            val compiled = Flow.compileSteps(s.steps.filterNot { it.n in cut }, goal) { n ->
+                run.frame(n).takeIf { it.exists() }?.readBytes()?.let { b ->
+                    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(b, 0, b.size, o)
+                    android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) to (o.outWidth to o.outHeight)
+                }
+            }
+            if (compiled == null) { Log.i(TAG, "flow: run ${s.id}: no steps to send; not learned"); return@launch }
+            val (sent, local) = compiled
             val t0 = System.currentTimeMillis()
             val body = org.json.JSONObject().put("goal", goal).put("platform", "android").put("run_id", s.id).put("steps", sent)
             if (first.isNotEmpty()) body.put("app", first)
             val reply = runCatching { flows.flow("compile", body, s.id) }
                 .onFailure { Log.i(TAG, "flow: compiling run ${s.id} failed (${it.message}); not kept") }.getOrNull() ?: return@launch
             val learned = Flow.learned(reply, goal, steps, first, sent.length(), local, s.id)
-            if (learned == null || !Flow.usable(learned)) {
-                Log.i(TAG, "flow: run ${s.id} compiled in ${System.currentTimeMillis() - t0} ms but isn't usable; not kept")
+            val why = if (learned == null) "not a flow this phone can run" else Flow.unusable(learned)
+            if (learned == null || why != null) {
+                Log.i(TAG, "flow: run ${s.id} compiled in ${System.currentTimeMillis() - t0} ms but isn't usable ($why); not kept")
                 return@launch
             }
             if (app.settings.learnedRepeats) app.flows.save(learned)

@@ -78,22 +78,40 @@ object Flow {
 
     fun verified(status: String, goal: String, steps: List<Step>, doneChecked: Boolean): Boolean = unlearnable(status, goal, steps, doneChecked) == null
 
-    /** Why a run isn't learned (for the log), or null when it may be. */
     /**
-     * The first step whose frame shows a screen the run had already left, two or more moves before (it went back, or
-     * round): a detour, which a replay would take again, so the run isn't learned. [thumbs]: each move's frame
-     * (Shot.thumbnail) in order, with its step. Under [SAME_SCREEN] of pixels moved is the same screen: the mouse arrow
-     * alone moves 0.1-0.3%, two calculator digits 0.6% or more.
+     * The moves of the run's detours, left out of what is learned: where a frame shows a screen the run had already
+     * shown two or more moves before (it went back, or round), the moves from that earlier frame up to this one led
+     * nowhere, and the rest of the run goes on from the same screen. [thumbs]: each move's frame (Shot.thumbnail) in
+     * order, with its step, and the end frame last. Under [SAME_SCREEN] of pixels moved is the same screen: the mouse
+     * arrow alone moves 0.1-0.3%, two calculator digits 0.6% or more.
      */
-    fun revisit(thumbs: List<Pair<Int, ByteArray>>): Int? {
-        for (j in thumbs.indices) for (i in 0 until j - 1)
-            if (ai.manina.agent.capture.Shot.movedShare(thumbs[i].second, thumbs[j].second) < SAME_SCREEN) return thumbs[j].first
-        return null
+    fun detours(thumbs: List<Pair<Int, ByteArray>>): Set<Int> {
+        val cut = mutableSetOf<Int>()
+        var from = 0
+        var j = 0
+        while (j < thumbs.size) {
+            val i = (from until j - 1).firstOrNull { ai.manina.agent.capture.Shot.movedShare(thumbs[it].second, thumbs[j].second) < SAME_SCREEN }
+            if (i != null) { (i until j).forEach { cut += thumbs[it].first }; from = j }
+            j++
+        }
+        return cut
     }
     const val SAME_SCREEN = 0.003
 
-    /** A row that moved nothing: a done the end check sent back, or a replan with nothing done. Left out, not refused. */
-    fun idle(s: Step) = s.action == RunLoop.DONE_CHECK || (s.action.isEmpty() && s.value == "replanned")
+    /** A replay that ended on the learned run's checked end screen (the arrow, a clock aside) needs no other check. */
+    const val SAME_END = 0.01
+
+    /** Refusals where nothing happened on the screen: the model was unsure or lost, the screen moved, or no pointer was seen. */
+    private val NOTHING_DONE = setOf("unsure", "lost", RunLoop.MOVED, RunLoop.WHY["pointer"])
+
+    /**
+     * A row that moved nothing: a done the end check sent back, a replan with nothing done, or a refusal where nothing
+     * happened. Left out, not refused.
+     */
+    fun idle(s: Step) = s.action == RunLoop.DONE_CHECK || (s.action.isEmpty() && s.value == "replanned") ||
+        (s.action == "check" && s.op.isEmpty() && s.text in NOTHING_DONE)
+
+    /** Why a run isn't learned (for the log), or null when it may be. */
 
     fun unlearnable(status: String, goal: String, steps: List<Step>, doneChecked: Boolean): String? {
         val last = steps.lastOrNull()
@@ -180,9 +198,18 @@ object Flow {
      * Whether a learned flow is good enough to run: at least half its taps checked by the compiler (or none to check),
      * one learned anchor or typed text, and every tap either a checked anchor or a step left to the model.
      */
-    fun usable(l: Learned): Boolean = (l.rate == null || l.rate >= 0.5) &&
-        l.flow.any { it.kind == "reflex_locate" || it.kind == "reflex_type" } &&
-        l.flow.all { it.op != "TAP" || it.kind == "dynamic_act" || (it.kind == "reflex_locate" && it.checked) }
+    fun usable(l: Learned): Boolean = unusable(l) == null
+
+    /**
+     * Why a compiled flow isn't kept (for the log), or null (the CLI's rule): half its checks passed, it finds at least
+     * one thing on the screen, and each tap is found or left to the model, never a fixed point. A found tap the
+     * compiler couldn't check is replayed only on the stricter [OWN_PRESENT].
+     */
+    fun unusable(l: Learned): String? = when {
+        l.rate != null && l.rate < 0.5 -> "check rate ${l.rate}"
+        l.flow.none { it.kind == "reflex_locate" || it.kind == "reflex_type" } -> "nothing found on the screen"
+        else -> l.flow.firstOrNull { it.op == "TAP" && it.kind != "dynamic_act" && it.kind != "reflex_locate" }?.let { "a ${it.kind} tap" }
+    }
 
     /** Inside the picture, not on its edge. */
     fun inside(x: Double, y: Double, s: Shot) = x.isFinite() && y.isFinite() && x > 0 && x < s.width && y > 0 && y < s.height
@@ -224,6 +251,10 @@ class FlowReplay(val item: Learned, private val flows: Flows, private val runId:
     var calls = 0; private set
     var hits = 0; private set
     var recovered = 0; private set
+    /** Saved steps made here with no request (a launch, a swipe, Back, the learned text). */
+    var local = 0; private set
+    /** Swipes left out because what came after them already showed. */
+    var skipped = 0; private set
     /** The saved steps were left (or ran out): nothing more comes from them in this run. */
     val over: Boolean get() = stopped
 
@@ -255,6 +286,45 @@ class FlowReplay(val item: Learned, private val flows: Flows, private val runId:
 
     private var reply: JSONObject? = null
 
+    /** The hit gate: the service's, or the stricter one for a found tap the compiler couldn't check. */
+    private fun gate(step: FlowStep) = if (step.kind == "reflex_locate" && !step.checked) Flow.OWN_PRESENT else Flow.HIT_PRESENT
+
+    /** A saved move made with no request, or null when it needs the service (anything found on the screen). */
+    private fun made(step: FlowStep): ActResult? = when {
+        step.op == "OPEN" -> step.app.takeIf { at == 0 && it.isNotEmpty() }?.let { answer("OPEN", "Open $it", app = it) }
+        step.op in setOf("SWIPE_UP", "SWIPE_DOWN", "SWIPE_LEFT", "SWIPE_RIGHT") -> answer(step.op, "Swipe " + step.op.removePrefix("SWIPE_").lowercase())
+        step.op == "BACK" -> answer("BACK", "Go back")
+        step.op == "TYPE" -> step.literal?.takeIf { it.isNotEmpty() }?.let { answer("TYPE", "Type \"$it\"", typed = it) }
+        else -> null
+    }
+
+    /**
+     * At a swipe: the tap after the swipes, when it already shows on [shot] (a clean hit, the same gate as any), else
+     * null (the swipe is made). A miss here isn't counted: the swipe is still due. Approval asked for stops as always.
+     */
+    private suspend fun ahead(shot: Shot, history: String): FlowChoice? {
+        val k = (at + 1 until item.flow.size).firstOrNull { !item.flow[it].op.startsWith("SWIPE_") } ?: return null
+        val step = item.flow[k]
+        if (step.kind != "reflex_locate" || step.op != "TAP" || step.sensitive) return null
+        calls++
+        val body = JSONObject().put("goal", item.goal).put("flow_id", item.id).put("step", step.json).put("run_id", runId)
+            .put("history", history.ifEmpty { JSONObject.NULL }).put("image", shot.base64)
+        val r = try { flows.flow("step", body, runId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return null }
+        if (r.optString("status") == "approval_required" || r.optBoolean("requires_approval")) return FlowChoice.Ask(step.what.ifEmpty { step.op })
+        val a = r.optJSONObject("action") ?: return null
+        if (r.optString("status") != "reflex_hit" || !r.optBoolean("advance_step") || a.optString("op").uppercase() != "TAP") return null
+        val p = a.optJSONObject("point") ?: return null
+        val x = p.optDouble("x", Double.NaN); val y = p.optDouble("y", Double.NaN)
+        val present = r.optDouble("present_prob", Double.NaN)
+        if (!Flow.inside(x, y, shot) || !(present >= gate(step) && present <= 1)) return null
+        val box = a.optJSONArray("box")?.let { b -> (0 until b.length()).map { b.optDouble(it) } }
+        val (tx, ty) = Flow.rowPoint(x, y, box, step.ox, shot.width)
+        skipped += k - at
+        android.util.Log.i("Manina", "flow: step ${k + 1} already shows; ${k - at} swipe(s) left out")
+        hits++; misses = 0; at = k + 1; stopped = false
+        return FlowChoice.Act(answer("TAP", "Tap \"${step.what.ifEmpty { step.op }}\"", tx, ty, present))
+    }
+
     /** [choose], with a log line when the service's reply wasn't taken (which gate turned it down shows in the numbers). */
     private suspend fun pick(shot: Shot, history: String, changed: Boolean): FlowChoice? {
         reply = null
@@ -276,6 +346,14 @@ class FlowReplay(val item: Learned, private val flows: Flows, private val runId:
         val label = step.what.ifEmpty { step.app }.ifEmpty { step.op }
         // A sensitive step stops for the person before anything is asked, so an unanswered request can't skip the pause.
         if (step.sensitive) return FlowChoice.Ask(label)
+        // A move that needs no looking is made here: the service would only send it back (a round trip each). Before a
+        // swipe, the next thing to tap is looked for first: when it already shows (the learned run scrolled further than
+        // this screen needs), the swipes before it are left out.
+        if (step.kind == "deterministic_op" || step.kind == "reflex_type") made(step)?.let { act ->
+            if (act.op.startsWith("SWIPE_")) ahead(shot, history)?.let { return it }
+            local++; misses = 0; at++; stopped = false
+            return FlowChoice.Act(act)
+        }
         calls++
         val body = JSONObject().put("goal", item.goal).put("flow_id", item.id).put("step", step.json).put("run_id", runId)
             .put("history", history.ifEmpty { JSONObject.NULL })
@@ -306,7 +384,7 @@ class FlowReplay(val item: Learned, private val flows: Flows, private val runId:
             aOp == "TAP" -> {
                 val p = a.optJSONObject("point") ?: return null
                 val x = p.optDouble("x", Double.NaN); val y = p.optDouble("y", Double.NaN)
-                if (!Flow.inside(x, y, shot) || !(present >= (if (hit) Flow.HIT_PRESENT else if (dynamic) Flow.DYNAMIC_PRESENT else Flow.OWN_PRESENT) && present <= 1)) return null
+                if (!Flow.inside(x, y, shot) || !(present >= (if (hit) gate(step) else if (dynamic) Flow.DYNAMIC_PRESENT else Flow.OWN_PRESENT) && present <= 1)) return null
                 if (hit && step.kind != "reflex_locate") return null
                 if (!hit && (stepText.isBlank() || !(opProb >= Flow.OWN_OP))) return null
                 val box = a.optJSONArray("box")?.let { b -> (0 until b.length()).map { b.optDouble(it) } }

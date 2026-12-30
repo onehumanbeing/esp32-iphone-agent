@@ -320,7 +320,7 @@ class TaskService : Service() {
             }
             val repeat = AfterRun.flowFor(app, brain, goal, steps, intent, interrupted != null)
             val loop = RunLoop(brain, phone, goal, steps, restored = interrupted?.state(), pending = interrupted?.pending.orEmpty(),
-                learned = repeat.learned, learnable = repeat.learnable,
+                learned = repeat.learned, learnable = repeat.learnable, learnedEnd = repeat.end,
                 update = ::publish, trace = { n, s ->
                 TaskBus.shots[n] = s.jpeg
                 app.runs.frame(runId, n, s.jpeg)

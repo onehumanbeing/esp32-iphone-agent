@@ -87,6 +87,8 @@ class RunLoop(
     learned: Learned? = null,
     /** The run may be learned as a flow (a repeat with none saved): its DONE is checked by the planner even with no answer. */
     internal val learnable: Boolean = false,
+    /** The learned run's checked end screen (Shot.thumbnail): a replay that ends with every step found on it needs no check. */
+    private val learnedEnd: ByteArray? = null,
 ) {
     companion object {
         private val COUNTED = Regex("""(?i)\b(?:repeat|twice|times|each)\b|重复|次""")
@@ -159,6 +161,8 @@ class RunLoop(
     val flowUsed: FlowReplay? = flow
     /** The flow's saved steps ran out: the DONE that follows is checked on a fresh frame. */
     private var flowFinished = false
+    /** The flow ended, every step found, on the learned run's checked end screen. */
+    private var flowEndSame = false
     /** Where the flow's OPEN was made from: the next frame waits until the app's own screen holds still. */
     private var openedFrom: Shot? = null
     /** The run ended on a DONE the planner checked on a fresh frame (Flow.verified learns only from those). */
@@ -619,6 +623,9 @@ class RunLoop(
 
     internal fun addStep(st: Step) {
         val timed = if (st.n > 0 && st.timing == null) st.copy(t = clock.t, timing = clock.timing()) else st
+        timed.timing?.takeIf { st.n > 0 && st.timing == null }?.let { t ->
+            android.util.Log.i("Manina", "time: step ${st.n} ${st.op} frame ${t.frame} check ${t.check} model ${t.llm} hid ${t.hid} other ${t.other} ms")
+        }
         val calls = if (st.n > 0) guard.take() else emptyList()
         emit(state.copy(steps = state.steps + if (calls.isEmpty()) timed else timed.copy(calls = timed.calls + calls), plan = plan))
     }
@@ -809,6 +816,11 @@ class RunLoop(
         val prior = disputed.takeIf { state.steps.lastOrNull()?.action == DONE_CHECK }
         disputed = null
         val said = answer.trim()
+        if (flowEndSame && said.isEmpty()) {
+            android.util.Log.i("Manina", "done: the learned run's checked end screen, every saved step found")
+            doneChecked = true
+            return null
+        }
         // A run that may be learned, or that finished a learned flow, is checked with no answer too.
         if ((said.isEmpty() && !learnable && !flowFinished) || doneChecks >= DoneCheck.MAX) return null
         doneChecks++
@@ -825,6 +837,7 @@ class RunLoop(
             if (measurement != null) {
                 if (prior == measurement) {
                     confirmed(measurement)
+                    doneChecked = true
                     return null
                 }
                 disputed = measurement
@@ -940,7 +953,12 @@ class RunLoop(
             is FlowChoice.Act -> {
                 val res = choice.result
                 android.util.Log.i("Manina", "flow: step $n ${res.op} ${res.text.take(60)}${res.point?.let { " at ${it.first.toInt()},${it.second.toInt()}" } ?: ""}")
-                if (res.op == "DONE") { flowFinished = true; flow = null }
+                if (res.op == "DONE") {
+                    flowFinished = true; flow = null
+                    val share = learnedEnd?.takeIf { f.recovered == 0 }?.let { Shot.movedShare(it, shot.gray) }
+                    flowEndSame = share != null && share < Flow.SAME_END
+                    android.util.Log.i("Manina", "flow: end ${share?.let { String.format(java.util.Locale.US, "%.2f%%", it * 100) } ?: "-"} from the learned end")
+                }
                 if (res.op == "OPEN") openedFrom = shot
                 try {
                     val more = actOn(n, shot, res, fromFlow = true)
@@ -970,7 +988,7 @@ class RunLoop(
         f.stop()
         flow = null
         openedFrom = null
-        android.util.Log.i("Manina", "flow: left ($why) after ${f.calls} calls, ${f.hits} hits, ${f.recovered} recovered")
+        android.util.Log.i("Manina", "flow: left ($why) after ${f.calls} calls, ${f.hits} hits, ${f.recovered} recovered, ${f.local} made here, ${f.skipped} swipes left out")
     }
 
     /**
@@ -981,14 +999,18 @@ class RunLoop(
         var shot = first
         var still = 0
         var away = !from.sameDisplay(first) || Shot.changed(from.gray, first.gray)
-        val end = System.currentTimeMillis() + OPEN_SETTLE_MS
+        val start = System.currentTimeMillis()
+        val end = start + OPEN_SETTLE_MS
+        var looks = 0
         while ((still < 2 || !away) && System.currentTimeMillis() < end) {
+            looks++
             delay(250)
             val next = try { phone.shot() } catch (e: StaleFrame) { still = 0; continue }
             away = away || !from.sameDisplay(next) || Shot.changed(from.gray, next.gray)
             still = if (away && shot.sameDisplay(next) && !Shot.changed(shot.gray, next.gray)) still + 1 else 0
             shot = next
         }
+        android.util.Log.i("Manina", "flow: opened app ${if (still >= 2 && away) "still" else "not still"} after ${System.currentTimeMillis() - start} ms, $looks looks")
         return shot
     }
 

@@ -45,12 +45,16 @@ class FlowTest {
         assertFalse("Home is not learned", Flow.verified("done", goal, listOf(step(1, "home", "Go home"), step(2, "done", "done")), true))
     }
 
-    @Test fun aRunBackOnAScreenItHadLeftIsADetour() {
+    @Test fun aDetourIsLeftOutOfWhatIsLearned() {
         fun page(v: Int, digits: Int = 0) = ByteArray(n) { i -> if (i >= n - digits) 0 else v.toByte() }
-        assertNull("each move goes somewhere new", Flow.revisit(listOf(1 to page(10), 2 to page(80), 3 to page(150))))
-        assertEquals("back where step 2 was", 4, Flow.revisit(listOf(1 to page(10), 2 to page(80), 3 to page(150), 4 to page(80))))
+        assertTrue("each move goes somewhere new", Flow.detours(listOf(1 to page(10), 2 to page(80), 3 to page(150))).isEmpty())
+        // 2 → 3 → (back) 4 shows step 2's screen again: steps 2 and 3 led nowhere, 4 goes on from the same screen
+        assertEquals(setOf(2, 3), Flow.detours(listOf(1 to page(10), 2 to page(80), 3 to page(150), 4 to page(80), 5 to page(220))))
         val d = n / 100 // a digit: 1% of the picture
-        assertNull("calculator digits", Flow.revisit(listOf(1 to page(200), 2 to page(200, d), 3 to page(200, 2 * d), 4 to page(200, 3 * d))))
+        assertTrue("calculator digits", Flow.detours(listOf(1 to page(200), 2 to page(200, d), 3 to page(200, 2 * d), 4 to page(200, 3 * d))).isEmpty())
+        val refused = Step(3, "", "lost", value = "Nothing was done", action = "check")
+        assertTrue("a refusal where nothing happened is left out", Flow.verified("done", "g", run.toMutableList().also { it.add(2, refused) }, true))
+        assertFalse("a refusal for a reason is not", Flow.verified("done", "g", run.toMutableList().also { it.add(2, refused.copy(text = "Read the result instead of tapping the answer.")) }, true))
     }
 
     @Test fun aTapIsLearnedWithItsOwnLabelNotTheGoal() {
@@ -96,7 +100,9 @@ class FlowTest {
         assertNull("a TYPE whose text is not the learned one", Flow.learned(compiled(typed), "g", "", "", 4, local, "run"))
         assertNull("more steps than were sent", Flow.learned(compiled(open(), open()), "g", "", "", 1, local, "run"))
         val unchecked = JSONObject().put("kind", "reflex_locate").put("op", "TAP").put("what", "X")
-        assertFalse("a tap the compiler couldn't check", Flow.usable(Flow.learned(compiled(open(), unchecked), "g", "", "", 4, local, "run")!!))
+        assertTrue("a tap the compiler couldn't check is kept (replayed on the stricter gate)", Flow.usable(Flow.learned(compiled(open(), unchecked), "g", "", "", 4, local, "run")!!))
+        val fixed = JSONObject().put("kind", "deterministic_op").put("op", "TAP").put("x", 1).put("y", 1)
+        assertFalse("a tap at a fixed point", Flow.usable(Flow.learned(compiled(open(), locate("X", 2), fixed), "g", "", "", 4, local, "run")!!))
         assertFalse("half its taps failed the check", Flow.usable(Flow.learned(compiled(open(), locate("X", 2), rate = 0.4), "g", "", "", 4, local, "run")!!))
     }
 
@@ -147,6 +153,39 @@ class FlowTest {
                 .put("point", JSONObject().put("x", 270).put("y", 400)))
         assertTrue(FlowReplay(learned(dyn), Service(reply(0.84)), "r").next(shot(), "", true) is FlowChoice.Act)
         assertNull(FlowReplay(learned(dyn), Service(reply(0.4)), "r").next(shot(), "", true))
+    }
+
+    @Test fun aFoundTapTheCompilerCouldNotCheckNeedsTheStricterGate() = runTest {
+        val unchecked = JSONObject().put("kind", "reflex_locate").put("op", "TAP").put("what", "X").put("source_step_n", 2)
+        assertNull(FlowReplay(learned(unchecked), Service(hit("TAP", present = 0.8)), "r").next(shot(), "", true))
+        assertTrue(FlowReplay(learned(unchecked), Service(hit("TAP", present = 0.92)), "r").next(shot(), "", true) is FlowChoice.Act)
+    }
+
+    private fun swipe() = JSONObject().put("kind", "deterministic_op").put("op", "SWIPE_UP").put("source_step_n", 3)
+
+    @Test fun movesThatNeedNoLookingAreMadeWithNoRequest() = runTest {
+        val service = Service(hit("TAP"))
+        val f = FlowReplay(learned(open(), locate("Sound", 4)), service, "r")
+        assertEquals("OPEN", (f.next(shot(), "", true) as FlowChoice.Act).result.op)
+        assertTrue("the launch asked nothing", service.bodies.isEmpty())
+        assertEquals("TAP", (f.next(shot(), "", true) as FlowChoice.Act).result.op)
+        assertEquals(1, f.local)
+    }
+
+    @Test fun swipesAreLeftOutWhenTheNextTapAlreadyShows() = runTest {
+        val shows = Service(hit("TAP"))
+        val f = FlowReplay(learned(open(), swipe(), swipe(), locate("Sound", 4)), shows, "r")
+        f.next(shot(), "", true)
+        val c = f.next(shot(), "", true) as FlowChoice.Act
+        assertEquals("TAP", c.result.op)
+        assertEquals(2, f.skipped)
+        assertEquals("DONE", (f.next(shot(), "", true) as FlowChoice.Act).result.op)
+        val missing = JSONObject().put("status", "reflex_miss_recovered").put("advance_step", false).put("action", JSONObject().put("op", "SWIPE_UP"))
+        val g = FlowReplay(learned(open(), swipe(), locate("Sound", 3)), Service(missing, hit("TAP")), "r")
+        g.next(shot(), "", true)
+        assertEquals("not there yet: the swipe", "SWIPE_UP", (g.next(shot(), "", true) as FlowChoice.Act).result.op)
+        assertEquals("a look ahead isn't a miss", 0, g.recovered)
+        assertEquals("TAP", (g.next(shot(), "", true) as FlowChoice.Act).result.op)
     }
 
     @Test fun oneRecoveredMissGoesOnTwoInARowLeave() = runTest {
@@ -218,7 +257,7 @@ class FlowTest {
     private val done = """{"op":"DONE","op_prob":0.9,"step":"done"}"""
 
     @Test fun aLearnedRunTakesNoActCallAndItsEndIsChecked() = runTest {
-        val service = Service(hit("OPEN", app = "Settings"), hit("TAP", x = 270.0, y = 130.0))
+        val service = Service(hit("TAP", x = 270.0, y = 130.0))
         val brain = Model(service, mutableListOf(), mutableListOf("1. DONE"))
         val phone = TilePhone()
         val loop = RunLoop(brain, phone, "g", learned = learned(open(), locate("My device", 2)))
@@ -228,7 +267,16 @@ class FlowTest {
         assertEquals("no planner but the end check", listOf("check"), brain.asks)
         assertEquals(listOf("open Settings", "tap 270"), phone.did)
         assertTrue(loop.doneChecked)
-        assertTrue("the step image goes with a locate step only", service.bodies[1].has("image") && !service.bodies[0].has("image"))
+        assertTrue("the launch asks nothing; the locate step sends its picture", service.bodies.size == 1 && service.bodies[0].has("image"))
+    }
+
+    @Test fun aReplayEndingOnTheLearnedEndScreenNeedsNoCheck() = runTest {
+        val brain = Model(Service(hit("TAP", x = 270.0, y = 130.0)), mutableListOf(), mutableListOf())
+        // TilePhone: each move changes the whole picture by 60 levels; after the launch and the tap it shows 130
+        val loop = RunLoop(brain, TilePhone(), "g", learned = learned(open(), locate("My device", 2)), learnedEnd = ByteArray(n) { 130.toByte() })
+        assertEquals("done", loop.run().status)
+        assertTrue("no check", brain.asks.isEmpty())
+        assertTrue(loop.doneChecked)
     }
 
     @Test fun aFailingServiceFallsBackToTheModel() = runTest {
