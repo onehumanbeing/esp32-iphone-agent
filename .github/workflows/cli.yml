@@ -43,6 +43,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=$(node -p 'require("./package.json").binaryVersion')
+          # A fresh fork has no previous cli-v* release yet; bootstrap after the first release exists.
+          if ! gh release view "cli-v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "cli-v$v not found in $GITHUB_REPOSITORY; skipping checksum cross-check"
+            exit 0
+          fi
           gh release download "cli-v$v" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/rel" -p 'esp32agent_*'
           node -e '
             const want = require("./package.json").binarySha256, dir = process.argv[1];
