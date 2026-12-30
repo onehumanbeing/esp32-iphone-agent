@@ -65,8 +65,8 @@ class FlowTest {
         assertEquals("b64-2", tap.getString("image"))
         assertEquals("SWIPE_UP", steps.getJSONObject(2).getString("op"))
         assertEquals(0.5, local[2]!!.first!!, 1e-9)
-        val idle = run.toMutableList().also { it.add(3, step(9, "tap", "Tap the title", x = 500, y = 90).copy(changed = false)) }
-        assertEquals("a tap that changed nothing is left out", 4, Flow.compileSteps(idle, "g") { "b64-$it" to (540 to 960) }!!.first.length())
+        val idle = run.toMutableList().also { it.add(3, step(9, "tap", "Tap the title", x = 500, y = 90).copy(changed = false)); it.add(4, step(10, "swipe", "Swipe up", "up").copy(changed = false)) }
+        assertEquals("a tap or swipe that changed nothing is left out", 4, Flow.compileSteps(idle, "g") { "b64-$it" to (540 to 960) }!!.first.length())
         assertNull("a tap with no picture is not sent", Flow.compileSteps(run, "g") { null })
         assertNull("a second launch is not learned", Flow.compileSteps(run + step(6, "open", "Open Clock", "Clock"), "g") { "x" to (1 to 1) })
     }
@@ -165,6 +165,7 @@ class FlowTest {
         val f = FlowReplay(learned(open()), Service(hit("OPEN", app = "Settings")), "r")
         f.next(shot(), "", true)
         assertEquals("DONE", (f.next(shot(), "", true) as FlowChoice.Act).result.op)
+        assertFalse("the end isn't asked again when the screen moves", f.undo())
     }
 
     private class TilePhone : Phone {

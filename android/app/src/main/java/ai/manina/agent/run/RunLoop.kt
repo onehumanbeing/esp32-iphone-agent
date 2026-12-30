@@ -917,9 +917,9 @@ class RunLoop(
         var shot = s
         var choice = flowChoice(f, shot, changed)
         if (choice is FlowChoice.Act && lookAhead) LookAhead.fresh(phone, shot)?.let { now ->
-            // the screen moved while the service looked: the same saved step is asked again on it
-            f.undo(); cur = now; trace(n, now); shot = now
-            choice = flowChoice(f, now, true)
+            // the screen moved while the service looked: the same saved step is asked again on it (an end of the
+            // saved steps stays the end)
+            if (f.undo()) { cur = now; trace(n, now); shot = now; choice = flowChoice(f, now, true) }
         }
         when (choice) {
             null -> return leaveFlow("the saved step doesn't fit this screen").let { null }

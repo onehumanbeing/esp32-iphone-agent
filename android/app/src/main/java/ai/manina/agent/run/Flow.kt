@@ -70,6 +70,7 @@ object Flow {
     fun risky(text: String?): Boolean = !text.isNullOrBlank() && RISKY.containsMatchIn(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC))
 
     /** What a run may be learned from: a move each step, none handed to the person, ended by a DONE the planner checked. */
+    private val MOVES = setOf("tap", "swipe", "back")
     private val LEARNABLE = setOf("open", "tap", "type", "swipe", "back", "wait", "done")
     private val SWIPES = setOf("up", "down", "left", "right")
 
@@ -117,7 +118,7 @@ object Flow {
         val local = mutableMapOf<Int, Pair<Double?, String?>>()
         for (s in steps) {
             if (s.action == "wait" || s.action == "done" || idle(s)) continue
-            if (s.action == "tap" && s.changed == false) continue // a tap that changed nothing isn't part of the way there
+            if (s.action in MOVES && s.changed == false) continue // a move that changed nothing isn't part of the way there
             val base = JSONObject().put("n", s.n).put("plan_step", s.text)
             when (s.action) {
                 "open" -> {
@@ -237,7 +238,22 @@ class FlowReplay(val item: Learned, private val flows: Flows, private val runId:
         return readAct(j.toString())
     }
 
+    private var reply: JSONObject? = null
+
+    /** [choose], with a log line when the service's reply wasn't taken (which gate turned it down shows in the numbers). */
     private suspend fun pick(shot: Shot, history: String, changed: Boolean): FlowChoice? {
+        reply = null
+        val c = choose(shot, history, changed)
+        val r = reply
+        if (c == null && r != null) {
+            val a = r.optJSONObject("action")
+            android.util.Log.i("Manina", "flow: step ${at + 1} reply not taken: ${r.optString("status")} ${a?.optString("op")} present " +
+                "${r.optDouble("present_prob", a?.optDouble("present_prob") ?: Double.NaN)} op ${a?.optDouble("op_prob")} advance ${r.optBoolean("advance_step")}")
+        }
+        return c
+    }
+
+    private suspend fun choose(shot: Shot, history: String, changed: Boolean): FlowChoice? {
         if (stopped) return null
         stopped = true
         if (at > 0 && !changed) return null
@@ -249,7 +265,7 @@ class FlowReplay(val item: Learned, private val flows: Flows, private val runId:
         val body = JSONObject().put("goal", item.goal).put("flow_id", item.id).put("step", step.json).put("run_id", runId)
             .put("history", history.ifEmpty { JSONObject.NULL })
         if (step.kind == "reflex_locate" || step.kind == "dynamic_act") body.put("image", shot.base64)
-        val r = flows.flow("step", body, runId)
+        val r = flows.flow("step", body, runId).also { reply = it }
         val status = r.optString("status")
         val a = r.optJSONObject("action")
         val aOp = a?.optString("op").orEmpty().uppercase()
@@ -257,7 +273,7 @@ class FlowReplay(val item: Learned, private val flows: Flows, private val runId:
             return FlowChoice.Ask(r.optString("confirm_reason").takeIf { it.isNotBlank() && !r.isNull("confirm_reason") } ?: label)
         if (status == "fast_forward_next" && r.optBoolean("advance_step") && at + 1 < item.flow.size) {
             at++; misses = 0; stopped = false
-            return pick(shot, history, true)
+            return choose(shot, history, true)
         }
         val hit = status == "reflex_hit"
         val recovery = status == "reflex_miss_recovered"
