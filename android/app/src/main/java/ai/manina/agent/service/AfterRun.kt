@@ -62,9 +62,11 @@ object AfterRun {
         }
     }
 
+    /** A run's learned flow, whether it may be learned, and the learned run's end screen. */
+    class Repeat(val learned: ai.manina.agent.run.Learned?, val learnable: Boolean, val end: ByteArray? = null)
+
     /** A run that didn't finish: a model decides whether its plan is still worth keeping (none on Manina AI Free: not kept). */
     /** Wrong on a run (iOS runVerdict): the plan kept from it goes, and an intent that learned its steps from it goes back. */
-    class Repeat(val learned: ai.manina.agent.run.Learned?, val learnable: Boolean, val end: ByteArray? = null)
 
     /**
      * Learned repeats (run/Flow.kt) for this run: the goal's saved flow, or whether the run may be learned (the same goal

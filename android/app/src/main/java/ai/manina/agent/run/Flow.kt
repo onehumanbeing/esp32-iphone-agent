@@ -1,7 +1,7 @@
 // Learned repeat flows (CompiledReflexFlow.v1): the second time a goal ends with a checked DONE, its steps are compiled
 // on the Manina service (flow/compile) and kept on this phone; from the third run on, each saved step is one flow/step
 // call on a fresh screenshot (the service finds the step's target with its vision model, or recovers once with the act
-// model). A port of the Manina CLI's packages/core/src/learned.ts; keep them in step. No local shortcut skips the model.
+// model). The same rules as the Manina CLI's learned flows; keep them in step. No local shortcut skips the model.
 package ai.manina.agent.run
 
 import ai.manina.agent.act.ActResult

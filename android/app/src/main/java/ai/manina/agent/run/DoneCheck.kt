@@ -52,11 +52,11 @@ object DoneCheck {
         "Not done yet: a check of the screen now does not show \"${answer.take(120)}\" answering the goal. Still to do:\n" +
             left.take(400) + "\nDo that from this screen, then answer from what the screen shows."
 
-    /** Back to the model when the check read another value on the screen now. */
     /** A done with no answer that the check of the screen doesn't agree with. */
     fun left(left: String) =
         "Not done yet: a check of the screen now shows more to do:\n" + left.take(400) + "\nDo that from this screen."
 
+    /** Back to the model when the check read another value on the screen now. */
     fun otherValue(answer: String, checked: String) =
         "Not done yet: you answered \"${answer.take(120)}\", but the screen now shows \"${checked.take(120)}\". " +
             "Look at the screen again and answer with the value it shows for the goal."
