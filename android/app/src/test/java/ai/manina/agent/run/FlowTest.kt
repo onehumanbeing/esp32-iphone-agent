@@ -60,6 +60,8 @@ class FlowTest {
     @Test fun aTapIsLearnedWithItsOwnLabelNotTheGoal() {
         assertEquals("我的设备", Flow.tapLabel("点\"我的设备\"", "打开设置"))
         assertEquals("General", Flow.tapLabel("Tap General.", "Open Settings"))
+        assertNull(Flow.tapLabel("向上滑动屏幕", "打开设置，进入“声音与振动”"))
+        assertNull(Flow.tapLabel("Scroll down to Sounds", "Open Settings, then Sounds"))
         assertNull(Flow.tapLabel("Open Settings, then General, then About", "Open Settings, then General, then About"))
         assertNull(Flow.tapLabel("open settings then general", "Open Settings then General"))
     }

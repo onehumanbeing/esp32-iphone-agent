@@ -126,7 +126,7 @@ object AfterRun {
             val learned = Flow.learned(reply, goal, steps, first, sent.length(), local, s.id)
             val why = if (learned == null) "not a flow this phone can run" else Flow.unusable(learned)
             if (learned == null || why != null) {
-                Log.i(TAG, "flow: run ${s.id} compiled in ${System.currentTimeMillis() - t0} ms but isn't usable ($why); not kept")
+                Log.i(TAG, "flow: run ${s.id} compiled in ${System.currentTimeMillis() - t0} ms but isn't usable ($why; ${Flow.taps(sent, reply)}); not kept")
                 return@launch
             }
             if (app.settings.learnedRepeats) app.flows.save(learned)

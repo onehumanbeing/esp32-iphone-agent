@@ -98,6 +98,8 @@ class RunLoop(
         const val OPEN_MS = 1500L
         /** The longest a flow's next frame waits for an app it opened to hold still; then it goes on with the newest frame. */
         const val OPEN_SETTLE_MS = 4000L
+        /** Longest wait for a learned flow's end screen to settle before it is compared with the learned end. */
+        const val END_SETTLE_MS = 1200L
         /** How many times a look outside a step's checks reads a frame that moved (RunLoop.look). */
         const val LOOK_TRIES = 3
         const val LIMIT = "limit"
@@ -955,7 +957,7 @@ class RunLoop(
                 android.util.Log.i("Manina", "flow: step $n ${res.op} ${res.text.take(60)}${res.point?.let { " at ${it.first.toInt()},${it.second.toInt()}" } ?: ""}")
                 if (res.op == "DONE") {
                     flowFinished = true; flow = null
-                    val share = learnedEnd?.takeIf { f.recovered == 0 }?.let { Shot.movedShare(it, shot.gray) }
+                    val share = learnedEnd?.takeIf { f.recovered == 0 }?.let { endShare(it, shot) }
                     flowEndSame = share != null && share < Flow.SAME_END
                     android.util.Log.i("Manina", "flow: end ${share?.let { String.format(java.util.Locale.US, "%.2f%%", it * 100) } ?: "-"} from the learned end")
                 }
@@ -1012,6 +1014,25 @@ class RunLoop(
         }
         android.util.Log.i("Manina", "flow: opened app ${if (still >= 2 && away) "still" else "not still"} after ${System.currentTimeMillis() - start} ms, $looks looks")
         return shot
+    }
+
+    /**
+     * How far the screen is from the learned run's end: a tap's page may still be sliding in, so frames until it
+     * matches or holds still, at most [END_SETTLE_MS].
+     */
+    private suspend fun endShare(end: ByteArray, first: Shot): Double {
+        var shot = first
+        var share = Shot.movedShare(end, shot.gray)
+        val stop = System.currentTimeMillis() + END_SETTLE_MS
+        while (share >= Flow.SAME_END && System.currentTimeMillis() < stop) {
+            delay(250)
+            val next = try { phone.shot() } catch (e: StaleFrame) { continue }
+            val moving = !shot.sameDisplay(next) || Shot.changed(shot.gray, next.gray)
+            shot = next
+            share = Shot.movedShare(end, shot.gray)
+            if (!moving) break
+        }
+        return share
     }
 
     /** PayGuard: a tap that pays or can't be undone waits for the person's yes; after a no it is never made. */

@@ -98,8 +98,8 @@ object Flow {
     }
     const val SAME_SCREEN = 0.003
 
-    /** A replay that ended on the learned run's checked end screen (the arrow, a clock aside) needs no other check. */
-    const val SAME_END = 0.01
+    /** A replay that ended on the learned run's checked end screen (the arrow, a pressed row, a clock aside) needs no other check; another page moves its rows of text, far more. */
+    const val SAME_END = 0.025
 
     /** Refusals where nothing happened on the screen: the model was unsure or lost, the screen moved, or no pointer was seen. */
     private val NOTHING_DONE = setOf("unsure", "lost", RunLoop.MOVED, RunLoop.WHY["pointer"])
@@ -131,8 +131,11 @@ object Flow {
 
     /** A tap step's own label: its quoted words (点"我的设备", Tap "General"), else its words without the verb; none when it only repeats the goal. */
     private val QUOTED = Regex("""["“「『]([^"”」』]{1,48})["”」』]""")
+    /** A step text naming a move that isn't a tap (the act model tapped what it saw while on a scroll step). */
+    private val NOT_A_TAP = Regex("""(?i)滑动|滚动|上滑|下滑|左滑|右滑|翻页|返回|输入|\b(?:scroll|swipe|go back|type)\b""")
     private val VERB = Regex("""(?i)^(?:tap|click|press|open|select|choose|go to|点击?|按|打开|进入|选择)\s*""")
     fun tapLabel(text: String, goal: String): String? {
+        if (NOT_A_TAP.containsMatchIn(text)) return null // the plan's step was another move; the service reads the frame
         QUOTED.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         val bare = text.trim().replace(VERB, "").trimEnd('.', '。').trim()
         val g = normal(goal).lowercase().trimEnd('.', '。')
@@ -209,6 +212,17 @@ object Flow {
         l.rate != null && l.rate < 0.5 -> "check rate ${l.rate}"
         l.flow.none { it.kind == "reflex_locate" || it.kind == "reflex_type" } -> "nothing found on the screen"
         else -> l.flow.firstOrNull { it.op == "TAP" && it.kind != "dynamic_act" && it.kind != "reflex_locate" }?.let { "a ${it.kind} tap" }
+    }
+
+    /** Each tap of a compile reply for the log: the label sent, what the compiler made of it and its own check. */
+    fun taps(sent: JSONArray, reply: JSONObject): String {
+        val labels = (0 until sent.length()).mapNotNull { sent.optJSONObject(it) }.associate { it.optInt("n") to it.optString("what") }
+        val arr = reply.optJSONObject("flow")?.optJSONArray("steps") ?: return ""
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.filter { it.optString("op") == "TAP" }.joinToString("; ") { j ->
+            val n = j.optInt("source_step_n", -1)
+            val c = j.optJSONObject("self_check")
+            "step $n sent '${labels[n].orEmpty()}' ${j.optString("kind")} '${j.optString("what")}' check ${c?.opt("passed")} ${c?.optString("reason").orEmpty()}".trim()
+        }
     }
 
     /** Inside the picture, not on its edge. */
