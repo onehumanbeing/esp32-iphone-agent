@@ -43,7 +43,7 @@ notification; you do it and tap Next. Nothing is tapped for you.
 ## What you need
 
 - An Android phone, Android 6.0 or newer (the Play build needs Android 7.0).
-- An ESP32-S3 board (standard 8 MB) flashed with the Android firmware: `firmware/build.sh <port>` (see [Firmware](#firmware)).
+- An ESP32-S3 board (standard 8 MB, or a 16 MB / OPI PSRAM module such as ESP32-S3-WROOM N16R8 with `--flash-16m`) flashed with the Android firmware: `firmware/build.sh <port>` (see [Firmware](#firmware)).
 - Google Play build: nothing else. Manina AI Free runs without an account (the phone is checked with Play Integrity).
 - `oss` build (this repository): your own model provider's key (Settings › Model), any OpenAI-compatible endpoint with image input.
 
@@ -205,9 +205,12 @@ plus a relative mouse for older phones, and the same keyboard. The app updates i
 
 ```bash
 cd android/firmware
-./build.sh                     # build only (arduino-cli with the esp32 core), into build/
-./build.sh /dev/cu.usbmodemXXX # build and flash the board on that port; always name the port
+./build.sh                                  # build only (default 8 MB board), into build/
+./build.sh /dev/cu.usbmodemXXX              # build and flash the board on that port; always name the port
+./build.sh --flash-16m /dev/cu.usbmodemXXX  # 16 MB flash / 8 MB OPI PSRAM boards (e.g. ESP32-S3-WROOM N16R8)
 ```
+
+For dual-USB-C N16R8 boards, use the native `USB` (OTG) port rather than `UART`; if automatic reset does not enter the bootloader, hold `BOOT` and tap `RST` first.
 
 Protocol details: [docs/bluetooth-hid.md](../docs/bluetooth-hid.md#android-target).
 

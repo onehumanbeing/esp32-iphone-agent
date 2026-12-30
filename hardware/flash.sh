@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Build and flash the board (needs arduino-cli and the esp32 core 3.3.x).
-# Usage: hardware/flash.sh [port] [--debug] [--sta] [--build-only]
+# Usage: hardware/flash.sh [port] [--debug] [--sta] [--build-only] [--flash-16m]
 #   --debug       log commands and the AirPlay handshake on USB serial
 #   --sta         test build: join the Wi-Fi in hid_bridge/secrets.h instead of opening a hotspot
 #   --build-only  compile only (prints flash/RAM usage)
+#   --flash-16m   build for 16 MB flash / OPI PSRAM boards (e.g. generic ESP32-S3-WROOM N16R8) using the
+#                 app3M_fat9M_16MB partition scheme (default remains 8 MB / default_8MB)
 #   --name NAME   the board's name in Screen Mirroring and Bluetooth (one word; default ESP32 Agent). The board keeps
 #                 it in NVS, so a later image built without a name (an OTA update, a rollback) shows it too;
 #                 flashing over the wire without --name goes back to the default
@@ -31,7 +33,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 FQBN="esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc,FlashSize=8M,PSRAM=opi,PartitionScheme=default_8MB"
 ports() { for p in /dev/cu.usbmodem* /dev/ttyACM*; do [[ -e $p ]] && echo "$p"; done; return 0; }
-PORT="" DEFS="" NAMED=0 BUILD_ONLY=0 OUTPUT=build NOTE4=0 STOPWATCH=0 BLE_HID=0 DUAL=0 USB_ONLY=0 ABS=0 CRASH=0 NAME_NEXT=0
+PORT="" DEFS="" NAMED=0 BUILD_ONLY=0 FLASH_16M=0 OUTPUT=build NOTE4=0 STOPWATCH=0 BLE_HID=0 DUAL=0 USB_ONLY=0 ABS=0 CRASH=0 NAME_NEXT=0
 DEPRECATED=""
 for a in "$@"; do
   if (( NAME_NEXT )); then
@@ -49,6 +51,7 @@ for a in "$@"; do
     --sta) [[ -f hid_bridge/secrets.h ]] || { echo "--sta needs hid_bridge/secrets.h (see secrets.example.h)"; exit 1; }
            DEFS+=" -DSTA_FROM_SECRETS=1" ;;
     --build-only) BUILD_ONLY=1 ;;
+    --flash-16m) FLASH_16M=1 ;;
     --ap-tune) DEFS+=" -DAP_TUNE=1" ;;
     --abs) ABS=1; USB_ONLY=1; DEPRECATED+=" --abs" ;;
     --no-audio) DEFS+=" -DNO_AIRPLAY_AUDIO=1" ;;
@@ -104,6 +107,14 @@ elif (( STOPWATCH )); then
   DEFS+=" -DM5_STOPWATCH=1"; OUTPUT=build/stopwatch
 elif (( BLE_HID )); then
   OUTPUT=build/ble-hid
+fi
+if (( FLASH_16M && !NOTE4 && !STOPWATCH )); then
+  FQBN="esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB"
+  if [[ $OUTPUT == build ]]; then
+    OUTPUT=build/flash-16m
+  else
+    OUTPUT="${OUTPUT}-16m"
+  fi
 fi
 if (( BLE_HID )); then DEFS+=" -DHID_TRANSPORT_BLE=1"; fi
 if (( BLE_HID && !BUILD_ONLY )); then

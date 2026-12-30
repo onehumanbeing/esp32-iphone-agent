@@ -161,9 +161,13 @@ iPhone ──屏幕镜像 (Wi-Fi)──▶ ESP32-S3 (AirPlay 接收端, H.264 TC
 - **从源码编译烧录固件**（需 [arduino-cli](https://arduino.github.io/arduino-cli/)、ESP32 core 3.3.x 与 `NimBLE-Arduino@2.5.1`；务必用 `flash.sh` 以生效 `nimble_cfg.h` 蓝牙缓冲区配置）：
   ```bash
   arduino-cli lib install "NimBLE-Arduino@2.5.1"
-  hardware/flash.sh   # 可选：[串口] [--debug]
+  hardware/flash.sh   # 默认 8 MB 板子；可选：[串口] [--debug]
+  # 16 MB Flash / 8 MB OPI PSRAM 板子（如通用 ESP32-S3-WROOM N16R8）：
+  hardware/flash.sh --flash-16m [串口]
+  android/firmware/build.sh --flash-16m <串口>
   # StopWatch 另需安装：M5Unified@0.2.29 与 M5GFX@0.2.36
   ```
+  双 USB-C 口的通用 ESP32-S3 开发板（如 N16R8）请插原生 `USB`（OTG）口而非 `UART` 口，才能正常枚举 TinyUSB HID 与触发 1200 波特率自动进下载模式；若未自动进入，刷机前按住 `BOOT` 再轻按 `RST` 即可。
 - **从源码编译 iOS App**（由 [XcodeGen](https://github.com/yonaskolb/XcodeGen) 从 `ios/project.yml` 生成，免费 Apple ID 可签；无付费 Hotspot Configuration 时手动输入热点密码即可）：
   ```bash
   cp ios/Config/Local.xcconfig.example ios/Config/Local.xcconfig

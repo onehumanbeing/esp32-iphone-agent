@@ -40,7 +40,7 @@
 ## 你需要
 
 - 一台安卓手机，Android 6.0 或更新（Play 版需要 Android 7.0）。
-- 一块刷了安卓固件的 ESP32-S3 板子（标准 8 MB）：`firmware/build.sh <端口>`（见[固件](#固件)）。
+- 一块刷了安卓固件的 ESP32-S3 板子（标准 8 MB，或加 `--flash-16m` 支持 16 MB Flash / OPI PSRAM 板子如 ESP32-S3-WROOM N16R8）：`firmware/build.sh <端口>`（见[固件](#固件)）。
 - Google Play 版：不需要别的。Manina AI Free 不用账号就能用（手机经过 Play Integrity 校验）。
 - `oss` 版（本仓库）：你自己的模型服务商 key（设置 › 模型），任何支持图片输入的 OpenAI 兼容接口都行。
 
@@ -178,9 +178,12 @@ ANDROID_SERIAL=emulator-5580 android/tools/simtest.sh [play|oss] [SimRunTest#cal
 
 ```bash
 cd android/firmware
-./build.sh                     # 只构建（arduino-cli + esp32 core），输出到 build/
-./build.sh /dev/cu.usbmodemXXX # 构建并刷写这个端口上的板子；一定要写明端口
+./build.sh                                  # 只构建（默认 8 MB 板子），输出到 build/
+./build.sh /dev/cu.usbmodemXXX              # 构建并刷写这个端口上的板子；一定要写明端口
+./build.sh --flash-16m /dev/cu.usbmodemXXX  # 16 MB Flash / 8 MB OPI PSRAM 板子（如 ESP32-S3-WROOM N16R8）
 ```
+
+双 USB-C 口的 N16R8 开发板请接原生 `USB`（OTG）口而非 `UART` 口；若未能自动进入下载模式，先按住 `BOOT` 再轻按 `RST`。
 
 协议细节：[docs/bluetooth-hid.zh-CN.md](../docs/bluetooth-hid.zh-CN.md)。
 
