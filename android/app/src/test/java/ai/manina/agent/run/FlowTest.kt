@@ -312,6 +312,15 @@ class FlowTest {
         assertFalse(once.doneChecked)
     }
 
+    @Test fun anAnswerTheLastCheckReadIsCheckedWithNoChecksLeft() = runTest {
+        fun said(v: String) = """{"op":"DONE","op_prob":0.9,"step":"done","answer":"$v"}"""
+        val brain = Model(null, mutableListOf(tap, said("200"), said("200"), said("217")), mutableListOf("1. Tap the equals key", "1. DONE: 217"))
+        val loop = RunLoop(brain, TilePhone(), "g", learnable = true)
+        assertEquals("done", loop.run().status)
+        assertEquals(listOf("plan", "check", "check"), brain.asks)
+        assertTrue(loop.doneChecked)
+    }
+
     @Test fun theStoreFindsOnlyTheExactGoalAndSteps() {
         val dir = java.nio.file.Files.createTempDirectory("flows").toFile()
         val store = FlowStore(java.io.File(dir, "flows.json"))

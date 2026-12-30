@@ -824,7 +824,11 @@ class RunLoop(
             return null
         }
         // A run that may be learned, or that finished a learned flow, is checked with no answer too.
-        if ((said.isEmpty() && !learnable && !flowFinished) || doneChecks >= DoneCheck.MAX) return null
+        if ((said.isEmpty() && !learnable && !flowFinished) || doneChecks >= DoneCheck.MAX) {
+            // Out of checks, the run now says what the last check read on the screen: that check stands for it.
+            if (prior != null && said.isNotEmpty() && !DoneCheck.differs(said, prior)) doneChecked = true
+            return null
+        }
         doneChecks++
         val now = try { phone.shot() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; return null }
         val reply = planner(now, Ask("check", plan, historyText(history + DoneCheck.row(said))), always = true)
