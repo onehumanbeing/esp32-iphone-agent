@@ -23,11 +23,10 @@ import (
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/video"
 )
 
-// Request is one command from the CLI.
-type Request struct {
+// MacroStep is one command inside a daemon-side macro.
+type MacroStep struct {
 	Cmd     string    `json:"cmd"`
-	Device  string    `json:"device,omitempty"`
-	Pts     []float64 `json:"pts,omitempty"` // screenshot pixel coordinates
+	Pts     []float64 `json:"pts,omitempty"`
 	Text    string    `json:"text,omitempty"`
 	Ms      int       `json:"ms,omitempty"`
 	Format  string    `json:"format,omitempty"`
@@ -35,10 +34,29 @@ type Request struct {
 	Scale   float64   `json:"scale,omitempty"`
 	MaxSize int       `json:"max_size,omitempty"`
 	Aim     bool      `json:"aim,omitempty"`
-	Strict  bool      `json:"strict,omitempty"` // with Aim: no tap when the pointer isn't seen
+	Strict  bool      `json:"strict,omitempty"`
 	Flick   bool      `json:"flick,omitempty"`
-	Pick    bool      `json:"pick,omitempty"`  // text with Chinese: leave the last piece composing for a candidate tap  // swipe: let go while moving (system gestures), not rest at the end
-	Count   int       `json:"count,omitempty"` // taps in a row at one point (2: double tap)
+	Count   int       `json:"count,omitempty"`
+	WaitMs  int       `json:"wait_ms,omitempty"`
+}
+
+// Request is one command from the CLI.
+type Request struct {
+	Cmd     string      `json:"cmd"`
+	Device  string      `json:"device,omitempty"`
+	Pts     []float64   `json:"pts,omitempty"` // screenshot pixel coordinates
+	Text    string      `json:"text,omitempty"`
+	Ms      int         `json:"ms,omitempty"`
+	Format  string      `json:"format,omitempty"`
+	Quality int         `json:"quality,omitempty"`
+	Scale   float64     `json:"scale,omitempty"`
+	MaxSize int         `json:"max_size,omitempty"`
+	Aim     bool        `json:"aim,omitempty"`
+	Strict  bool        `json:"strict,omitempty"` // with Aim: no tap when the pointer isn't seen
+	Flick   bool        `json:"flick,omitempty"`
+	Pick    bool        `json:"pick,omitempty"`  // text with Chinese: leave the last piece composing for a candidate tap  // swipe: let go while moving (system gestures), not rest at the end
+	Count   int         `json:"count,omitempty"` // taps in a row at one point (2: double tap)
+	Steps   []MacroStep `json:"steps,omitempty"` // macro: run multiple commands in one daemon round trip
 }
 
 // Response is the CLI's JSON output, as mobilecli's: {"status":"ok","data":…} or {"status":"error","error":"…"}.
@@ -151,6 +169,15 @@ func (s *Server) handle(nc net.Conn) {
 		s.screencapture(ctx, req, nc)
 		return
 	}
+	if req.Cmd == "macro" {
+		s.macro(ctx, nc, req)
+		return
+	}
+	if req.Cmd == "readclose" {
+		s.closeReaders()
+		json.NewEncoder(nc).Encode(ok(map[string]string{"message": "screen readers closed"}))
+		return
+	}
 	started := time.Now()
 	resp := s.Do(ctx, req)
 	if Debug { // command names and outcomes only: no typed text, screenshots or keys
@@ -160,6 +187,41 @@ func (s *Server) handle(nc net.Conn) {
 	if req.Cmd == "stop" {
 		s.Stop()
 	}
+}
+
+// macro runs a list of steps inside one daemon connection, so the phone screen share stays warm and
+// Python makes one socket round trip for an entire category capture.
+func (s *Server) macro(ctx context.Context, nc net.Conn, req Request) {
+	started := time.Now()
+	results := make([]map[string]any, 0, len(req.Steps))
+	for i, st := range req.Steps {
+		if st.Cmd == "wait" {
+			ms := st.WaitMs
+			if ms <= 0 {
+				ms = st.Ms
+			}
+			if ms > 0 {
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Duration(ms) * time.Millisecond):
+				}
+			}
+			results = append(results, map[string]any{"index": i, "status": "ok", "data": map[string]any{"waitedMs": ms}})
+			continue
+		}
+		stepReq := Request{Cmd: st.Cmd, Device: req.Device, Pts: st.Pts, Text: st.Text,
+			Ms: st.Ms, Format: st.Format, Quality: st.Quality, Scale: st.Scale,
+			MaxSize: st.MaxSize, Aim: st.Aim, Strict: st.Strict, Flick: st.Flick, Count: st.Count}
+		r := s.Do(ctx, stepReq)
+		results = append(results, map[string]any{"index": i, "status": r.Status, "data": r.Data, "error": r.Error})
+		if r.Status != "ok" {
+			json.NewEncoder(nc).Encode(ok(map[string]any{"status": "error", "failedAt": i,
+				"error": r.Error, "results": results, "elapsedMs": time.Since(started).Milliseconds()}))
+			return
+		}
+	}
+	json.NewEncoder(nc).Encode(ok(map[string]any{"status": "ok", "count": len(results),
+		"results": results, "elapsedMs": time.Since(started).Milliseconds()}))
 }
 
 // Do runs one request.
@@ -531,4 +593,18 @@ func Listen(dir string) (net.Listener, error) {
 	}
 	os.Remove(path)
 	return net.Listen("unix", path)
+}
+
+// closeReaders closes the Android phone's screen-share TCP session; the phone keeps sharing and
+// the next command reconnects without a new MediaProjection consent dialog.
+func (s *Server) closeReaders() {
+	s.mu.Lock()
+	conns := make([]*Conn, 0, len(s.conns))
+	for _, c := range s.conns {
+		conns = append(conns, c)
+	}
+	s.mu.Unlock()
+	for _, c := range conns {
+		c.closeShare()
+	}
 }
