@@ -73,14 +73,23 @@ object Flow {
     private val LEARNABLE = setOf("open", "tap", "type", "swipe", "back", "wait", "done")
     private val SWIPES = setOf("up", "down", "left", "right")
 
-    fun verified(status: String, goal: String, steps: List<Step>, doneChecked: Boolean): Boolean {
+    fun verified(status: String, goal: String, steps: List<Step>, doneChecked: Boolean): Boolean = unlearnable(status, goal, steps, doneChecked) == null
+
+    /** Why a run isn't learned (for the log), or null when it may be. */
+    fun unlearnable(status: String, goal: String, steps: List<Step>, doneChecked: Boolean): String? {
         val last = steps.lastOrNull()
-        return status == "done" && doneChecked && last?.action == "done" && !risky(goal) && steps.size in 2..65 &&
-            steps.all { s ->
-                s.n > 0 && s.op != RunLoop.REPLAY && s.action in LEARNABLE && !risky(s.text) &&
+        return when {
+            status != "done" -> "status $status"
+            !doneChecked -> "its done wasn't checked"
+            last?.action != "done" -> "it didn't end on a done step"
+            risky(goal) -> "the goal pays, sends or deletes"
+            steps.size !in 2..65 -> "${steps.size} steps"
+            else -> steps.firstOrNull { s ->
+                !(s.n > 0 && s.op != RunLoop.REPLAY && s.action in LEARNABLE && !risky(s.text) &&
                     (s.action != "type" || s.value.isNotEmpty()) && (s.action != "swipe" || s.value in SWIPES) &&
-                    (s.action != "tap" || (s.x != null && s.y != null && s.text.isNotBlank()))
-            }
+                    (s.action != "tap" || (s.x != null && s.y != null && s.text.isNotBlank())))
+            }?.let { "step ${it.n} (${it.op} ${it.action.ifEmpty { "-" }} ${it.value.take(20)})" }
+        }
     }
 
     /** A tap step's own label: its quoted words (点"我的设备", Tap "General"), else its words without the verb; none when it only repeats the goal. */

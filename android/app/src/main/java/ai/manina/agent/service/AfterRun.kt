@@ -89,7 +89,8 @@ object AfterRun {
             Log.i(TAG, "flow: run ${s.id} ${s.status}: ${f.calls} flow steps, ${f.hits} hits, ${f.recovered} recovered${if (f.over) "" else ", still on it"}")
             if (s.status !in setOf("done", "stopped")) app.flows.forget(goal, steps)
         }
-        if (!loop.learnable || !app.settings.learnedRepeats || !Flow.verified(s.status, goal, s.steps, loop.doneChecked)) return
+        if (!loop.learnable || !app.settings.learnedRepeats) return
+        Flow.unlearnable(s.status, goal, s.steps, loop.doneChecked)?.let { Log.i(TAG, "flow: run ${s.id} not learned: $it"); return }
         val flows = loop.brain.flows ?: return
         val run = app.runs.get(s.id) ?: return
         val (sent, local) = Flow.compileSteps(s.steps, goal) { n ->
