@@ -102,6 +102,11 @@ object AfterRun {
         } ?: return
         val first = s.steps.firstOrNull { it.action == "open" }?.value.orEmpty()
         app.scope.launch {
+            val thumbs = s.steps.filter { it.n > 0 && it.action in setOf("open", "tap", "type", "swipe", "back", "done") && !Flow.idle(it) }
+                .map { it.n }.distinct().mapNotNull { n ->
+                    run.frame(n).takeIf { it.exists() }?.let { f -> BitmapFactory.decodeFile(f.path)?.let { n to ai.manina.agent.capture.Shot.thumbnail(it) } }
+                }
+            Flow.revisit(thumbs)?.let { Log.i(TAG, "flow: run ${s.id} not learned: step $it is back on a screen the run had left"); return@launch }
             val t0 = System.currentTimeMillis()
             val body = org.json.JSONObject().put("goal", goal).put("platform", "android").put("run_id", s.id).put("steps", sent)
             if (first.isNotEmpty()) body.put("app", first)

@@ -79,6 +79,19 @@ object Flow {
     fun verified(status: String, goal: String, steps: List<Step>, doneChecked: Boolean): Boolean = unlearnable(status, goal, steps, doneChecked) == null
 
     /** Why a run isn't learned (for the log), or null when it may be. */
+    /**
+     * The first step whose frame shows a screen the run had already left, two or more moves before (it went back, or
+     * round): a detour, which a replay would take again, so the run isn't learned. [thumbs]: each move's frame
+     * (Shot.thumbnail) in order, with its step. Under [SAME_SCREEN] of pixels moved is the same screen: the mouse arrow
+     * alone moves 0.1-0.3%, two calculator digits 0.6% or more.
+     */
+    fun revisit(thumbs: List<Pair<Int, ByteArray>>): Int? {
+        for (j in thumbs.indices) for (i in 0 until j - 1)
+            if (ai.manina.agent.capture.Shot.movedShare(thumbs[i].second, thumbs[j].second) < SAME_SCREEN) return thumbs[j].first
+        return null
+    }
+    const val SAME_SCREEN = 0.003
+
     /** A row that moved nothing: a done the end check sent back, or a replan with nothing done. Left out, not refused. */
     fun idle(s: Step) = s.action == RunLoop.DONE_CHECK || (s.action.isEmpty() && s.value == "replanned")
 

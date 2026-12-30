@@ -45,6 +45,14 @@ class FlowTest {
         assertFalse("Home is not learned", Flow.verified("done", goal, listOf(step(1, "home", "Go home"), step(2, "done", "done")), true))
     }
 
+    @Test fun aRunBackOnAScreenItHadLeftIsADetour() {
+        fun page(v: Int, digits: Int = 0) = ByteArray(n) { i -> if (i >= n - digits) 0 else v.toByte() }
+        assertNull("each move goes somewhere new", Flow.revisit(listOf(1 to page(10), 2 to page(80), 3 to page(150))))
+        assertEquals("back where step 2 was", 4, Flow.revisit(listOf(1 to page(10), 2 to page(80), 3 to page(150), 4 to page(80))))
+        val d = n / 100 // a digit: 1% of the picture
+        assertNull("calculator digits", Flow.revisit(listOf(1 to page(200), 2 to page(200, d), 3 to page(200, 2 * d), 4 to page(200, 3 * d))))
+    }
+
     @Test fun aTapIsLearnedWithItsOwnLabelNotTheGoal() {
         assertEquals("我的设备", Flow.tapLabel("点\"我的设备\"", "打开设置"))
         assertEquals("General", Flow.tapLabel("Tap General.", "Open Settings"))
