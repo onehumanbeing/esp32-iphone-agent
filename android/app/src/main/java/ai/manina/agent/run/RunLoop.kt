@@ -81,6 +81,8 @@ class RunLoop(
     /** Settings › Keyboard: the Manina keyboard for typing steps when the person turned it on; null: the board types. */
     keyboard: ai.manina.agent.keyboard.ManinaKeyboard? = null,
     private val ocrForRecord: Ocr? = ocr,
+    restored: RunState? = null,
+    pending: String = "",
 ) {
     companion object {
         private val COUNTED = Regex("""(?i)\b(?:repeat|twice|times|each)\b|重复|次""")
@@ -136,25 +138,35 @@ class RunLoop(
             "offscreen" to "what Manina wants to tap isn't on the screen", "lost" to "Manina is lost on this screen",
             "secure" to "this screen is hidden from screen sharing: do this step yourself, then continue",
             "blurred" to "the phone blurs this screen for screen sharing: do this step yourself, then continue",
+            "interrupted" to "The last action may already have happened. Check it and finish that step yourself if needed, then continue.",
             "pointer" to "the pointer can't be seen on this screen: do this step yourself, then continue",
             "moving" to "the screen keeps changing: do this step yourself, then continue",
         )
     }
 
-    var state = RunState(UUID.randomUUID().toString(), goal)
+    private val resuming = restored != null
+    var state = restored ?: RunState(UUID.randomUUID().toString(), goal)
         private set
 
     private var auto = steps.isBlank()
     private var doneCheckedAt: String? = null
-    private var plan = formatPlan(ai.manina.agent.act.planLines(steps.ifBlank { cachedPlan }))
+    private var plan = restored?.plan ?: formatPlan(ai.manina.agent.act.planLines(steps.ifBlank { cachedPlan }))
     /** The run started from a saved plan. */
-    val usedCachedPlan = steps.isBlank() && plan.isNotEmpty()
+    val usedCachedPlan = !resuming && steps.isBlank() && plan.isNotEmpty()
     /** The plan this run started from: the saved one or the planner's first (what PlanCache keeps). */
     var firstPlan = if (usedCachedPlan) plan else ""
         private set
-    internal val history = mutableListOf<String>()
+    internal val history = mutableListOf<String>().apply {
+        if (restored != null) {
+            restored.steps.forEach { step ->
+                add(org.json.JSONObject().put("action", step.action).put("step", step.text).put("changed", step.changed).toString())
+            }
+            add("Task resumed. Check the current screen and do only what remains." +
+                if (pending.isEmpty()) "" else " The last ${pending.substringBefore('/')} may have happened. Do not repeat it.")
+        }
+    }
     private val startsAtHome = phone is BoardPhone
-    internal val phone = Delivery(phone, history, ocr, keyboard)
+    internal val phone = Delivery(phone, history, ocr, keyboard, control::delivery, pending)
     private var last: Shot? = null
     private var cur: Shot? = null
     private var action: Action? = null
@@ -181,7 +193,7 @@ class RunLoop(
     private val moves = mutableListOf<Action>()
     private var moveChanged = true
     /** The app the plan's last line opens was just opened: the next step plans afresh (planEndsWithOpen). */
-    private var planOut = false
+    private var planOut = resuming && plan.isNotEmpty()
     private var pingHeldAt: Int? = null
     private var cycleHeldAt: Int? = null
     private val noProgress = NoProgress()
@@ -191,7 +203,7 @@ class RunLoop(
     /** The step going on's stopwatch (StepTiming.kt): stamped on its row with when it began. */
     internal var clock = StepClock()
     /** The plan as the action model sees it (a RECORD line is the app's job, not a step). */
-    private fun actPlan() = if (recorder?.on == true) Record.forActor(plan) else plan
+    private fun actPlan(): String = if (recorder?.on == true) Record.forActor(plan) else plan
 
     private fun emit(s: RunState) { state = s; update(s) }
 
@@ -232,8 +244,10 @@ class RunLoop(
             // The task starts from Manina itself: go Home first, or the planner plans for Manina's own screen
             // (Mi Note 2026-11-30: "在设置里搜索蓝牙" planned "tap Start"). Guide mode leaves it to the person.
             if (brain.nativePlan) PlanInput.goal(goal)
-            if (startsAtHome) leaveManina()
-            var n = ScriptRun(this, recorded, until, maxLoops).run(1)
+            if (resuming) delay(LEAVE_MS) else if (startsAtHome) leaveManina()
+            // A recorded script has its own cursor. Never run it again from the beginning.
+            var n: Int? = if (resuming) (state.steps.maxOfOrNull { it.n } ?: 0) + 1
+                else ScriptRun(this, recorded, until, maxLoops).run(1)
             var budget = maxSteps
             while (n != null) {
                 if (budget > 0 && n > budget) {
@@ -316,8 +330,19 @@ class RunLoop(
         // The mouse arrow isn't visible here (a game or a video hides it): nothing was clicked; the model is told.
         refused(n, WHY.getValue("pointer"))
     } catch (e: CheckAction) {
-        if (e.person) throw e
-        refused(n, e.message.orEmpty())
+        if (e.person && e.message == WHY["interrupted"]) {
+            // Recheck the screen after the person takes over. A repeated request still cannot send the action.
+            phone.finish()
+            if (!handBack("interrupted", allowReplan = false)) false else {
+                action = null
+                last = null
+                planOut = auto
+                null
+            }
+        } else {
+            if (e.person) throw e
+            refused(n, e.message.orEmpty())
+        }
     } catch (e: RepeatedTap) {
         blocked(RepeatGuard.reason("tap"))
         handBack(NoProgress.REASON)
@@ -469,6 +494,7 @@ class RunLoop(
 
     /** Shows the help panel and waits. Take over lets go of the phone and asks again: Continue or Skip. */
     internal suspend fun ask(reason: String): String {
+        disputed = null
         var takingOver = false
         while (true) {
             emit(state.copy(help = reason, takingOver = takingOver))
@@ -521,6 +547,10 @@ class RunLoop(
 
     internal suspend fun tap(s: Shot, x: Double, y: Double, words: String): Action {
         if (x !in 0.0..s.width.toDouble() || y !in 0.0..s.height.toDouble()) throw CheckAction("Check the target.")
+        if (Safety.staleAddTarget(words, goalText(), phone.words(s), x, y)) {
+            planOut = auto
+            throw CheckAction("The note editor is already open. Tap the empty body below the title.")
+        }
         val point = tapAction(x, y, s.width.toDouble(), s.height.toDouble())
         currentCoroutineContext().ensureActive()
         if (unobserved?.let { Moves.same(it, point) } == true) throw RepeatedTap()
@@ -532,13 +562,16 @@ class RunLoop(
             if (!s.sameDisplay(now) || !taps.blocks(point, now)) throw StaleFrame()
             throw RepeatedTap()
         }
-        phone.tap(s, x, y, words)
+        if (auto && phone.checksLaunch && CalculatorProgress.copyResult(goalText(), state.steps, words))
+            phone.hold(s, x, y)
+        else phone.tap(s, x, y, words)
         unobserved = null
         taps.sent(point, s, counters)
         return point
     }
 
     private fun record(a: Action) {
+        disputed = null
         action = a
         acted++
         if (a.action == "open") openedAt = acted
@@ -613,6 +646,17 @@ class RunLoop(
             }
         }
         seenLines = lines
+        // Keep the same numbered plan throughout. Renumbering the keys while keeping prior actions
+        // in the history can make the actor skip a digit.
+        if (auto && recorder?.on != true && CalculatorProgress.needsTransfer(goalText(), plan, state.steps)) {
+            // A calculation can be one part of the request. Read its result before choosing any more actions.
+            history += "The keypad sequence ended with equals. Read the result on screen. Do only the remaining work."
+            planOut = true
+        } else if (auto && recorder?.on != true && !planOut && CalculatorProgress.needsReadback(goalText(), plan, state.steps)) {
+            // No answer is inferred from the key labels. Read it from the screen and keep the usual done check.
+            plan = formatPlan(listOf("Read the final result on the calculator. Report the displayed value if it answers the request."))
+            emit(state.copy(plan = plan))
+        }
         if (plan.isEmpty()) {
             firstPlan = planner(s, Ask("plan"))
             plan = firstPlan.ifEmpty { formatPlan(listOf(goal)) } // no planner: the goal is the one step
@@ -622,6 +666,11 @@ class RunLoop(
             // line left. No planner (or it failed): the plan stays as it is.
             planOut = false
             planner(s, Ask("replan", plan, historyText(history))).takeIf { it.isNotEmpty() }?.let { plan = it; emit(state.copy(plan = plan)) }
+        }
+        if (auto && recorder?.on != true && CalculatorProgress.answerOnly(goalText(), plan)) {
+            // A numbered answer is not an instruction to tap. Have the actor read the screen independently.
+            plan = formatPlan(listOf("Check the calculation on screen. Report the result only if the requested work is complete."))
+            emit(state.copy(plan = plan))
         }
         recorder?.let { it.plan(plan); it.offer(s) }
         val res = askModel(s)
@@ -635,6 +684,35 @@ class RunLoop(
     /** The rest of a step once the model answered for [s]. */
     private suspend fun actOn(n: Int, s: Shot, first: ActResult): Boolean {
         var res = first
+        val scrollEnded = res.op.startsWith("SWIPE_") && res.step == "done"
+        val blankAfterScroll = res.op == "DONE" && res.answer.isBlank() && state.steps.lastOrNull()?.action == "swipe" &&
+            DoneCheck.needsReading(goalText())
+        if (auto && recorder?.on != true && part == null && (scrollEnded || blankAfterScroll)) {
+            // A scroll can end one page before the requested information. Check the current page independently.
+            val now = phone.shot()
+            val reply = planner(now, Ask("check", plan, historyText(history)), always = true)
+            if (Reopen.answer(reply).isNotBlank()) return checkedResult(n, now, reply)
+            if (reply.isNotEmpty() && !Reopen.done(reply)) {
+                plan = reply
+                same = 0
+                blocked("The screen check found another step. Continue from the current page.")
+                addStep(Step(n, res.op, res.text, action = DONE_CHECK))
+                return true
+            }
+        }
+        if (auto && recorder?.on != true && res.op == "TAP" && !phone.selfInFront()) {
+            val next = CalculatorProgress.nextAfterRestart(goalText(), plan, state.steps, res.text)
+            if (next != null) {
+                // Keep the full plan and step history for the task. This one lookup just locates the key.
+                val found = clock.model {
+                    phone.checkReady()
+                    patient("act") { brain.act(goalText(), s.base64, formatPlan(listOf(next)), "", state.id) }
+                }
+                if (found.op == "TAP" && CalculatorProgress.sameKey(next, found.text) &&
+                    decide(found, AUTO_MIN_OP_PROB).kind == "tap") res = found
+                else throw CheckAction("Check the next calculator key on screen.")
+            }
+        }
         if (res.op in KEPT) return keep(n, res)
         var d = decide(res, AUTO_MIN_OP_PROB)
         var why = guard(d, s)
@@ -672,11 +750,13 @@ class RunLoop(
                 if (d.kind == "handback") { retried = true; addStep(st.copy(value = "replanned")); return true }
             }
         }
+        if (d.kind == "tap" && CalculatorProgress.answerOnly(goalText(), res.text))
+            throw CheckAction("Read the result instead of tapping the answer.")
         val gesture = res.text.takeIf { it.isNotBlank() && !it.startsWith("swipe_", true) } ?: goalText()
         if (d.kind == "swipe" && (ai.manina.agent.act.Drag.precise.containsMatchIn(gesture) ||
                 ai.manina.agent.act.Drag.precise.containsMatchIn(goalText()) && !Regex("""(?i)scroll|滚动|捲動""").containsMatchIn(gesture)))
             throw CheckAction("Perform this gesture yourself.")
-        if (lastStepDone(d, res.text, plan, prevStep, prevChanged)) d = Decision("done")
+        if (res.op == "TAP" && prev == "tap" && lastStepDone(d, res.text, plan, prevStep, prevChanged)) d = Decision("done")
         lastStep = res.text
         ocrKind = ""
         val more = clock.actions { act(d, res, s, n) { st = st.copy(value = it) } }
@@ -687,13 +767,24 @@ class RunLoop(
         return more
     }
 
+    private suspend fun checkedResult(n: Int, s: Shot, reply: String): Boolean {
+        val answer = Reopen.answer(reply)
+        val result = ActResult("DONE", 1.0, "done", null, null, null, null, null, answer = answer)
+        val more = act(Decision("done"), result, s, n, checked = true) {}
+        addStep(Step(n, "DONE", answer, action = if (more) DONE_CHECK else "done"))
+        return more
+    }
+
     private var doneChecks = 0
+    private var disputed: String? = null
 
     /**
      * A done with an answer, checked by the planner on a fresh frame (DoneCheck): the reason it goes on, or null to let
      * the done through (no answer, checked [DoneCheck.MAX] times, no planner reply, or the check agrees).
      */
-    private suspend fun checkDone(answer: String): String? {
+    private suspend fun checkDone(answer: String, confirmed: (String) -> Unit): String? {
+        val prior = disputed.takeIf { state.steps.lastOrNull()?.action == DONE_CHECK }
+        disputed = null
         val said = answer.trim()
         if (said.isEmpty() || doneChecks >= DoneCheck.MAX) return null
         doneChecks++
@@ -703,7 +794,18 @@ class RunLoop(
         if (reply.isEmpty()) return null
         if (Reopen.done(reply)) {
             val read = Reopen.answer(reply)
-            return if (DoneCheck.differs(said, read)) DoneCheck.otherValue(said, read) else null
+            if (!DoneCheck.differs(said, read)) return null
+            // Two consecutive checks on fresh frames agree. Do not let a disputed answer through
+            // when the check budget runs out. Any intervening action breaks the pair.
+            val measurement = DoneCheck.measurement(read)
+            if (measurement != null) {
+                if (prior == measurement) {
+                    confirmed(measurement)
+                    return null
+                }
+                disputed = measurement
+            }
+            return DoneCheck.otherValue(said, read)
         }
         if (auto) { plan = reply; same = 0; emit(state.copy(plan = plan)) }
         return DoneCheck.notMet(said, reply)
@@ -798,6 +900,13 @@ class RunLoop(
     private suspend fun handBack(reason: String, allowReplan: Boolean = true): Boolean {
         val msg = WHY[reason] ?: reason
         val s = cur
+        if (reason == NoProgress.REASON && auto && part == null && recorder?.on != true &&
+            state.steps.any { it.action == "type" } && Safety.searchOnly(goalText())) {
+            // Repeated Search can be a request to submit a query whose results are already in front.
+            val now = phone.shot()
+            val reply = planner(now, Ask("check", plan, historyText(history)), always = true)
+            if (Reopen.done(reply)) return checkedResult(guard.step, now, reply)
+        }
         if (allowReplan && auto && !retried && s != null) {
             retried = true
             val next = planner(s, Ask("replan", plan, historyText(history)))
@@ -828,7 +937,8 @@ class RunLoop(
         val text = res.text
         if (d.kind == "done") {
             if (part != null) { partDone = true; history += "part done: ${res.answer.trim().ifEmpty { text }}"; return false }
-            if (!checked) checkDone(res.answer)?.let { reason ->
+            var answer = res.answer.trim()
+            if (!checked) checkDone(answer) { answer = it }?.let { reason ->
                 blocked(reason)
                 value(reason); action = null; ocrKind = DONE_CHECK
                 return true
@@ -843,7 +953,7 @@ class RunLoop(
             val records = recorder?.book?.all().orEmpty()
             if (records.isNotEmpty() && listSaved == null) listSaved = saveResult(goal, "# $goal\n\n" + records.joinToString("\n") { "- $it" } + "\n")
             val listed = (ocrRunner?.notebook.orEmpty() + records).joinToString("\n")
-            state = state.copy(answer = listOf(res.answer.trim(), listed).filter { it.isNotEmpty() }.joinToString("\n\n"))
+            state = state.copy(answer = listOf(answer, listed).filter { it.isNotEmpty() }.joinToString("\n\n"))
             end("done", listed.ifEmpty { "done" }); return false
         }
         // Manina's own screen in front (it didn't step aside, or a tap brought it back): never tap or type in it. It
@@ -1010,6 +1120,17 @@ class RunLoop(
     private suspend fun openFailed(app: String, value: (String) -> Unit): Boolean {
         val label = phone.label(app) ?: app
         if (++failedOpens >= BackToModel.ASK_AFTER) { failedOpens = 0; return handBack(OPEN_HELP, allowReplan = false) }
+        // The previous fallback already pressed Home, even when it changed the screen by leaving another app.
+        val previous = state.steps.lastOrNull()
+        if (previous?.action == "home" && previous.op == "OPEN" &&
+            phone.appKey(previous.value) == phone.appKey(app) && !phone.selfInFront()) {
+            blocked("Open by name failed on this screen. Find the $label icon using the app drawer or launcher search.")
+            planOut = auto
+            value(app)
+            action = null
+            ocrKind = "check"
+            return true
+        }
         // Home was pressed but not confirmed (the screen moved under the check): the next look shows where it is.
         try { phone.home() } catch (e: CancellationException) { throw e } catch (e: StaleFrame) { } catch (e: CheckAction) { }
         catch (e: BoardError) { if (!e.uncertain) throw e }
@@ -1030,6 +1151,8 @@ class RunLoop(
         android.util.Log.i("Manina", "open $label failed ($failedOpens); the model looks for its icon (manina in front: ${phone.selfInFront()})")
         value(app)
         record(Action("home"))
+        // Show the planner the fresh launcher before attempting another start.
+        if (!phone.selfInFront()) planOut = auto
         return true
     }
 

@@ -13,6 +13,43 @@ import java.io.IOException
 class RunSnapshotTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun onlyTheActiveLocalTaskCanResume() {
+        val store = ai.manina.agent.data.RunStore(temp.newFolder())
+        val state = ai.manina.agent.run.RunState(java.util.UUID.randomUUID().toString(), "Read the label",
+            plan = "Read", steps = listOf(ai.manina.agent.run.Step(1, "OPEN", "Open")))
+        store.save(state, 123L, false)
+        assertNull(store.interrupted())
+        store.checkpoint(state.id, true, "type")
+        val first = store.interrupted()!!
+        assertEquals(state, first.state())
+        assertTrue(first.free)
+        assertEquals(123L, first.run.startedAt)
+        assertEquals("type", first.pending)
+        store.checkpoint(state.id, true)
+        assertEquals("", store.interrupted()!!.pending)
+        store.save(state.copy(status = "done"), 123L, false)
+        assertNull(store.interrupted())
+        store.save(state, 123L, false)
+        File(store.dir(state.id), ".imported").createNewFile()
+        assertNull(store.interrupted())
+        store.clearCheckpoint()
+        assertNull(store.interrupted())
+    }
+
+    @Test fun onlyMatchingOpenLeasesAreHeldForRecovery() {
+        val held = HeldLease.decode(HeldLease("example", "fixture", 20, 123L, run = "active", generation = 2).encode())!!
+        val reply = org.json.JSONObject().put("allowed", true).put("generation", 2).put("remaining_seconds", 30)
+        assertTrue(held.permits("active", reply))
+        assertFalse(held.permits("different", reply))
+        assertFalse(held.permits("active", reply.put("generation", 3)))
+        assertFalse(held.permits("active", reply.put("generation", 2).put("remaining_seconds", 0)))
+        assertFalse(held.permits("active", reply.put("remaining_seconds", 1).put("allowed", false)))
+        assertTrue(HeldLease.decode(held.encode())!!.resumable("active"))
+        assertFalse(held.resumable("other"))
+        assertFalse(HeldLease.decode(held.encode("{}"))!!.resumable("active"))
+        assertFalse(HeldLease.decode("example\nfixture\n20\n123\n")!!.resumable("active"))
+    }
+
     @Test fun failedWriteKeepsPreviousSnapshot() {
         val dir = temp.newFolder()
         replaceRunFile(dir) { it.write(1) }

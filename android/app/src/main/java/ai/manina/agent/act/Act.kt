@@ -83,7 +83,10 @@ const val AUTO_MIN_OP_PROB = 0.7
 private const val PRESENT_THRESHOLD = 0.5
 
 fun decide(r: ActResult, threshold: Double): Decision = when {
-    r.op == "DONE" || r.step == "done" -> Decision("done")
+    r.op == "DONE" -> Decision("done")
+    // A scroll labelled as the last step still needs evidence from the next screen.
+    r.op.startsWith("SWIPE_") && r.step == "done" -> Decision("handback", reason = "unsure")
+    r.step == "done" -> Decision("done")
     r.step == "other" -> Decision("handback", reason = "lost")
     r.op == "TYPE" -> Decision("type")
     r.op == "OPEN" -> Decision("open")

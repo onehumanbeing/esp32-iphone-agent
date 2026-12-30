@@ -35,6 +35,7 @@ interface Phone {
     suspend fun shot(): Shot
     /** A point on [s] (upload pixels); [what] is the step's text, for the guide. */
     suspend fun tap(s: Shot, x: Double, y: Double, what: String)
+    suspend fun hold(s: Shot, x: Double, y: Double) { throw CheckAction("Long press unavailable.") }
     suspend fun swipe(s: Shot, direction: String)
     /** Where the board's mouse arrow was left by the last two moves (oldest first); empty without a mouse. */
     fun arrows(): List<ai.manina.agent.capture.Arrow> = emptyList()
@@ -215,9 +216,10 @@ class BoardPhone(
         try {
             withContext(BeforeWrite { command ->
                 if (command != HidCommands.RELEASE) {
+                    val pressing = command == HidCommands.PRESS || command.startsWith("press_for ")
                     checked()
                     if (s != null) {
-                        if (command == HidCommands.CLICK || command == HidCommands.PRESS || command.startsWith("key ") ||
+                        if (command == HidCommands.CLICK || pressing || command.startsWith("key ") ||
                             command.startsWith("type ")) {
                             if (!own && selfInFront()) throw StaleFrame()
                             if (end != null) capture.checkTarget(s, end, null)
@@ -228,7 +230,7 @@ class BoardPhone(
                             else capture.checkTarget(reference, point, (board as? BleBoard)?.mouseScale)
                         } else capture.checkVisible(s)
                     }
-                    if (command == HidCommands.PRESS || command.startsWith("type ")) pressed = true
+                    if (pressing || command.startsWith("type ")) pressed = true
                 }
             }) { action(board) }
         } catch (e: Exception) {
@@ -243,13 +245,18 @@ class BoardPhone(
     /** Android's keyboard list over Manina's own see-through screen (keyboard/KeyboardPicker.kt). */
     override suspend fun tapKeyboardList(s: Shot, x: Double, y: Double) = tap(s, x, y, own = true)
 
-    private suspend fun tap(s: Shot, x: Double, y: Double, own: Boolean) {
+    override suspend fun hold(s: Shot, x: Double, y: Double) = tap(s, x, y, own = false, hold = true)
+
+    private suspend fun tap(s: Shot, x: Double, y: Double, own: Boolean, hold: Boolean = false) {
         val (dx, dy) = s.toDevice(x, y)
         if (x !in 0.0..s.width.toDouble() || y !in 0.0..s.height.toDouble()) throw StaleFrame()
         val at = ai.manina.agent.act.tapAction(x, y, s.width.toDouble(), s.height.toDouble())
         send(s, at.x!! to at.y!!, own = own) {
             pointed(it, dx / s.frameW, dy / s.frameH)
-            it.tap(dx.coerceAtMost(s.frameW - 1.0), dy.coerceAtMost(s.frameH - 1.0), s.frameW, s.frameH, s.rotation)
+            val px = dx.coerceAtMost(s.frameW - 1.0)
+            val py = dy.coerceAtMost(s.frameH - 1.0)
+            if (!hold) it.tap(px, py, s.frameW, s.frameH, s.rotation)
+            else (it as? BleBoard ?: throw CheckAction("Long press unavailable.")).hold(px, py, s.frameW, s.frameH, s.rotation)
         }
     }
 
@@ -305,6 +312,7 @@ class BoardPhone(
     }
 
     override suspend fun type(text: String) = send(verified ?: throw StaleFrame()) { it.type(text) }
+    internal suspend fun pasteWords(text: String) = send(verified ?: throw StaleFrame()) { it.paste(text) }
 
     override fun isInstalled(app: String) = matchInstalled(app, apps, roles) != null
     override val checksLaunch: Boolean get() = true

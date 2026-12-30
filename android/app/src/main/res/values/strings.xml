@@ -706,4 +706,10 @@
     <string name="why_moving">The screen keeps changing, so Manina can\'t act on it safely. Do this step yourself, then tap Continue.</string>
     <string name="why_cycle">Manina did the same taps over and over without getting closer to the goal. Check the screen, do the next step yourself if needed, then tap Continue.</string>
     <string name="why_blurred">Screen sharing is blurred. Complete this step yourself and continue when the screen is clear.</string>
+    <string name="restart_prompt">Continue the interrupted task?</string>
+    <string name="restart_continue">Continue</string>
+    <string name="restart_end">End task</string>
+    <string name="restart_detail">%1$s\n\n%2$d steps saved. Share your screen again to continue from the current screen.</string>
+    <string name="restart_check">%1$s\n\n%2$d steps saved. The last action may have gone through. Check it before you continue. Manina will look at the screen again.</string>
+    <string name="why_interrupted">The last action may already have happened. Check it and finish that step yourself if needed, then continue.</string>
 </resources>

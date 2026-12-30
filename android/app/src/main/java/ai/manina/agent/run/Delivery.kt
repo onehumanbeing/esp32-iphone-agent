@@ -36,7 +36,29 @@ internal class Delivery(
     private val ocr: ai.manina.agent.ocr.Ocr?,
     /** The Manina keyboard when the person turned it on (keyboard/ManinaKeyboard.kt); null: the board types. */
     private val keyboard: ai.manina.agent.keyboard.ManinaKeyboard? = null,
+    private val delivery: (String) -> Unit = {},
+    private var interrupted: String = "",
 ) : Phone by device {
+    private fun prepare(a: Action) {
+        // No input text goes in the checkpoint. Never resend an unresolved action on recovery.
+        val key = if (a.action == "tap") "tap/${a.x}/${a.y}" else a.action
+        if (wouldRepeat(interrupted, key)) throw CheckAction(RunLoop.WHY.getValue("interrupted"), person = true)
+        delivery(key)
+        interrupted = ""
+    }
+
+    internal companion object {
+        private const val TURN_TRIES = 3
+        fun wouldRepeat(previous: String, next: String): Boolean {
+            if (previous.isEmpty()) return false
+            if (previous == next) return true
+            if (!previous.startsWith("tap/") || !next.startsWith("tap/")) return false
+            val a = previous.split('/')
+            val b = next.split('/')
+            return (1..2).all { kotlin.math.abs(a[it].toInt() - b[it].toInt()) <= 40 }
+        }
+    }
+
     private data class Pending(val action: Action, val before: Shot, val receipt: Long)
     /** The action the row at [lastRow] answers. */
     private var answered: Action? = null
@@ -91,8 +113,6 @@ internal class Delivery(
     var lastRow = -1
         private set
 
-    private companion object { const val TURN_TRIES = 3 }
-
     fun finish() {
         pending?.let { rows += historyLine(it.action, null) }
         pending = null
@@ -124,6 +144,7 @@ internal class Delivery(
                 lastRow = rows.lastIndex
                 answered = p.action
                 pending = null
+                delivery("")
                 if (p.action.drag != null && !changed) throw CheckAction("Check the stroke.")
             }
             latest = now
@@ -160,6 +181,7 @@ internal class Delivery(
                 if (field != null && !Safety.empty(field, words(now))) throw CheckAction("Check the field.")
             }
             currentCoroutineContext().ensureActive()
+            prepare(a)
             dispatching = true
             started = true
             if (!write()) {
@@ -189,6 +211,13 @@ internal class Delivery(
         hint = field
     }
 
+    override suspend fun hold(s: Shot, x: Double, y: Double) {
+        send(tapAction(x, y, s.width.toDouble(), s.height.toDouble()), s) { device.hold(s, x, y); true }
+        focus = null
+        focusFrame = null
+        hint = null
+    }
+
     private val strokes = mutableSetOf<ai.manina.agent.act.Drag>()
 
     override suspend fun drag(s: Shot, path: ai.manina.agent.act.Drag) {
@@ -216,6 +245,9 @@ internal class Delivery(
         if (Safety.sensitive(text, context)) throw CheckAction(BackToModel.SECRET_TEXT)
         val kb = keyboard?.takeIf { device.checksLaunch && it.usable() }
         if (kb != null && Safety.keyboardText(text, context) && withKeyboard(kb, text)) return
+        suspend fun enterChecked() {
+            if (device is BoardPhone && Safety.pasteWords(text, context)) device.pasteWords(text) else device.type(text)
+        }
         if (!device.checksLaunch) {
             send(Action("type", text = text)) { device.type(text); true }
             return
@@ -233,7 +265,7 @@ internal class Delivery(
                     if (!FieldCheck.holds(now, prefix)) manual(BackToModel.PART_TYPED)
                 }
                 send(Action("type", text = text), latest) {
-                    kotlinx.coroutines.withContext(checkpoint) { device.type(text) }
+                    kotlinx.coroutines.withContext(checkpoint) { enterChecked() }
                     true
                 }
                 kotlinx.coroutines.delay(RunLoop.SETTLE_MS)
@@ -305,7 +337,7 @@ internal class Delivery(
             }
         }
         send(Action("type", text = text), check, target) {
-            kotlinx.coroutines.withContext(checkpoint) { device.type(text) }
+            kotlinx.coroutines.withContext(checkpoint) { enterChecked() }
             true
         }
         kotlinx.coroutines.delay(RunLoop.SETTLE_MS)
@@ -333,7 +365,7 @@ internal class Delivery(
             if (pointFrame?.sameDisplay(now) == true && !device.selfInFront()) device.tap(now, p.first, p.second, "")
         }
         dispatching = true
-        val out = try { kb.type(text, ui) } finally { dispatching = false }
+        val out = try { prepare(Action("type")); kb.type(text, ui) } finally { dispatching = false }
         rows += """{"action": "keyboard", "result": "${out::class.simpleName}"}"""
         android.util.Log.i("Manina", "keyboard: " + when (out) { // never the text
             is ai.manina.agent.keyboard.ManinaKeyboard.Outcome.Typed -> "typed, read back ${out.readBack != null}, restored ${out.restored}"

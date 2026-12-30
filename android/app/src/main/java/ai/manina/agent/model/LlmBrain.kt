@@ -64,6 +64,7 @@ fun useGateway(e: ai.manina.agent.trial.Enrollment) = e.usesGateway
 /** The run's lease is claimed at its first model call (one free run); TaskService gives it back as the run ends. */
 class TrialBrain(private val trial: ai.manina.agent.trial.Trial, private val inner: LlmBrain) : Brain {
     private var claimed = false
+    internal suspend fun resume(runId: String) { trial.resume(runId); claimed = true }
     private suspend fun claim(runId: String) { if (!claimed) { trial.begin(runId.ifBlank { java.util.UUID.randomUUID().toString() }); claimed = true } }
 
     override suspend fun plan(goal: String, image: String, runId: String, ask: Ask): String { claim(runId); return inner.plan(goal, image, runId, ask) }
