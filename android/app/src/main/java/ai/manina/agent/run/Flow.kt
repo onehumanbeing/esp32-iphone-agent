@@ -56,9 +56,11 @@ data class Learned(val goal: String, val steps: String, val app: String, val id:
 }
 
 object Flow {
-    /** The service's gate for a hit; the act model's own answers keep the stricter [OWN_PRESENT]. */
+    /** The service's gate for a hit; the act model's tap that clears a miss keeps the stricter [OWN_PRESENT]. */
     const val HIT_PRESENT = 0.75
     const val OWN_PRESENT = 0.9
+    /** A step the compiler left to the act model takes its tap as the normal loop would (act/Act.kt). */
+    const val DYNAMIC_PRESENT = 0.5
     const val OWN_OP = 0.75
     /** Recovered misses in a row that leave the saved steps (one goes on). */
     const val MISSES = 2
@@ -291,7 +293,7 @@ class FlowReplay(val item: Learned, private val flows: Flows, private val runId:
             aOp == "TAP" -> {
                 val p = a.optJSONObject("point") ?: return null
                 val x = p.optDouble("x", Double.NaN); val y = p.optDouble("y", Double.NaN)
-                if (!Flow.inside(x, y, shot) || !(present >= (if (hit) Flow.HIT_PRESENT else Flow.OWN_PRESENT) && present <= 1)) return null
+                if (!Flow.inside(x, y, shot) || !(present >= (if (hit) Flow.HIT_PRESENT else if (dynamic) Flow.DYNAMIC_PRESENT else Flow.OWN_PRESENT) && present <= 1)) return null
                 if (hit && step.kind != "reflex_locate") return null
                 if (!hit && (stepText.isBlank() || !(opProb >= Flow.OWN_OP))) return null
                 val box = a.optJSONArray("box")?.let { b -> (0 until b.length()).map { b.optDouble(it) } }

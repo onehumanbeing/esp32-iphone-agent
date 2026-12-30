@@ -132,6 +132,15 @@ class FlowTest {
         assertEquals(1, ok.hits)
     }
 
+    @Test fun aStepLeftToTheModelTakesItsTapAsTheNormalLoopWould() = runTest {
+        val dyn = JSONObject().put("kind", "dynamic_act").put("op", "TAP").put("source_step_n", 2)
+        fun reply(present: Double) = JSONObject().put("status", "dynamic_act_executed").put("advance_step", true)
+            .put("action", JSONObject().put("op", "TAP").put("op_prob", 0.99).put("present_prob", present).put("step_text", "Tap My device")
+                .put("point", JSONObject().put("x", 270).put("y", 400)))
+        assertTrue(FlowReplay(learned(dyn), Service(reply(0.84)), "r").next(shot(), "", true) is FlowChoice.Act)
+        assertNull(FlowReplay(learned(dyn), Service(reply(0.4)), "r").next(shot(), "", true))
+    }
+
     @Test fun oneRecoveredMissGoesOnTwoInARowLeave() = runTest {
         val f = FlowReplay(learned(locate("A", 1), locate("B", 2), locate("C", 3)),
             Service(recovered("Close the popup"), hit("TAP"), recovered("Close the popup"), recovered("Close it again")), "r")
