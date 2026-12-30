@@ -27,13 +27,14 @@ npm：`npm install -g esp32agent`。安装脚本读取 `https://manina.ai/cli/ve
 |---|---|
 | `devices` | 附近的板子（`id`、`paired`、`connected`） |
 | `pair`、`unpair` | 配对这台电脑；在这台电脑上忘掉板子 |
-| `screenshot [--format png\|jpeg] [--quality N] [--scale F] [--max-size N] [--output PATH\|DIR/\|-]` | 上一个操作结束、画面稳定后的屏幕；默认保存到当前目录 |
+| `screenshot [--format png\|jpeg] [--quality N] [--scale F] [--max-size N] [--fast] [--output PATH\|DIR/\|-]` | 上一个操作结束、画面稳定后的屏幕（Android 上 `--fast` 跳过操作后稳定等待）；默认保存到当前目录 |
 | `io tap X,Y [--aim] [--count N]` | 坐标是原尺寸截图的像素；`--count 2` 双击 |
 | `io longpress X,Y [--duration MS]` | |
 | `io swipe X1,Y1,X2,Y2` | |
 | `io text 'TEXT'` | 仅 ASCII；中文按拼音输入 |
 | `io keys COMBO` | `enter`、`esc`、`tab`、`backspace`、`space`、方向键、`cmd+a`、`shift+tab` …… |
 | `io button HOME` | 唯一的按键 |
+| `macro FILE\|-` | 在一次 daemon 往返中顺序执行 JSON 数组（或 `{"steps":[...]}`）里的多个步骤（支持 `tap`、`swipe`、`keys`、`text`、`screenshot`、`wait` 等） |
 | `screencapture --format h264\|mjpeg` | 实时视频输出到 stdout，例如 `\| ffplay -` |
 | `device info` | 板子状态：`ap`（镜像中）、`fz`（画面冻结）、`busy`（App 正在使用手机）、`usb`、`ble` |
 | `calibrate` | 测量指针（第一次点按时会自动执行，校准不再适用时也会重新执行；按手机分别保存；需要指针可见） |
@@ -127,6 +128,7 @@ iOS App 把用户告诉它的内容（偏好、事实、某个 App 怎么用）�
 - **App 优先。** 在 App 里开始任务或录制会结束共享，CLI 会收到
   `the app said: busy: the Manina app is running a task on the phone`；之后再开始共享即可。
 - `screencapture` 只支持 `--format mjpeg`。`ESP32AGENT_SCREEN=airplay|android` 可以指定画面来源（Android 固件的板子状态里有 `abs`）。
+- **按设备空闲断开投屏。** 为了在任务间隙节省手机 Wi-Fi 和电量，某个 Android 设备连续 30 秒无命令且无 `screencapture` 订阅时，daemon 会自动断开该设备的投屏 TCP 连接；手机端 MediaProjection 仍保持就绪，下次截图自动重连，无需重新弹窗授权。
 
 ## 限制
 

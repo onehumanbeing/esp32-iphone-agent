@@ -23,11 +23,10 @@ import (
 	"github.com/onehumanbeing/esp32-iphone-agent/cli/internal/video"
 )
 
-// Request is one command from the CLI.
-type Request struct {
+// MacroStep is one command inside a daemon-side macro batch.
+type MacroStep struct {
 	Cmd     string    `json:"cmd"`
-	Device  string    `json:"device,omitempty"`
-	Pts     []float64 `json:"pts,omitempty"` // screenshot pixel coordinates
+	Pts     []float64 `json:"pts,omitempty"`
 	Text    string    `json:"text,omitempty"`
 	Ms      int       `json:"ms,omitempty"`
 	Format  string    `json:"format,omitempty"`
@@ -35,10 +34,32 @@ type Request struct {
 	Scale   float64   `json:"scale,omitempty"`
 	MaxSize int       `json:"max_size,omitempty"`
 	Aim     bool      `json:"aim,omitempty"`
-	Strict  bool      `json:"strict,omitempty"` // with Aim: no tap when the pointer isn't seen
+	Strict  bool      `json:"strict,omitempty"`
 	Flick   bool      `json:"flick,omitempty"`
-	Pick    bool      `json:"pick,omitempty"`  // text with Chinese: leave the last piece composing for a candidate tap  // swipe: let go while moving (system gestures), not rest at the end
-	Count   int       `json:"count,omitempty"` // taps in a row at one point (2: double tap)
+	Pick    bool      `json:"pick,omitempty"`
+	Count   int       `json:"count,omitempty"`
+	Fast    bool      `json:"fast,omitempty"`
+	WaitMs  int       `json:"wait_ms,omitempty"` // alias for ms when cmd == "wait"
+}
+
+// Request is one command from the CLI.
+type Request struct {
+	Cmd     string      `json:"cmd"`
+	Device  string      `json:"device,omitempty"`
+	Pts     []float64   `json:"pts,omitempty"` // screenshot pixel coordinates
+	Text    string      `json:"text,omitempty"`
+	Ms      int         `json:"ms,omitempty"`
+	Format  string      `json:"format,omitempty"`
+	Quality int         `json:"quality,omitempty"`
+	Scale   float64     `json:"scale,omitempty"`
+	MaxSize int         `json:"max_size,omitempty"`
+	Aim     bool        `json:"aim,omitempty"`
+	Strict  bool        `json:"strict,omitempty"` // with Aim: no tap when the pointer isn't seen
+	Flick   bool        `json:"flick,omitempty"`  // swipe: let go while moving (system gestures), not rest at the end
+	Pick    bool        `json:"pick,omitempty"`   // text with Chinese: leave the last piece composing for a candidate tap
+	Count   int         `json:"count,omitempty"`  // taps in a row at one point (2: double tap)
+	Fast    bool        `json:"fast,omitempty"`   // Android screenshot: skip post-action settle wait
+	Steps   []MacroStep `json:"steps,omitempty"`  // macro: run multiple commands in one daemon round trip
 }
 
 // Response is the CLI's JSON output, as mobilecli's: {"status":"ok","data":…} or {"status":"error","error":"…"}.
@@ -57,6 +78,7 @@ type Server struct {
 	Dir       string
 	Version   string
 	Idle      time.Duration // exit after this long without requests (0 = never)
+	ShareIdle time.Duration // close an idle Android screen-share link after this long (0 = defaultShareIdle, <0 = never)
 	ScanTime  time.Duration
 	DialWiFi  func(ctx context.Context, ip string) (proto.Link, error) // the board's Wi-Fi link; nil: ble.DialWiFi
 	WiFiCheck time.Duration                                            // how often to try it (0: 2 s)
@@ -175,6 +197,8 @@ func (s *Server) Do(ctx context.Context, req Request) Response {
 		return s.pair(ctx, req.Device)
 	case "unpair":
 		return s.unpair(req.Device)
+	case "macro":
+		return s.macro(ctx, req)
 	}
 	c, err := s.conn(ctx, req.Device)
 	if err != nil {
@@ -520,6 +544,86 @@ func (s *Server) unpair(sel string) Response {
 		return fail(err)
 	}
 	return ok(map[string]string{"id": ids[0], "message": "forgotten here; the board keeps its key until it is unpaired in the app"})
+}
+
+// macro runs a sequence of commands inside one daemon round trip, stopping at the first error.
+func (s *Server) macro(ctx context.Context, req Request) Response {
+	if len(req.Steps) == 0 {
+		return fail(errors.New("macro requires at least one step"))
+	}
+	started := time.Now()
+	results := make([]map[string]any, 0, len(req.Steps))
+	for i, st := range req.Steps {
+		if err := ctx.Err(); err != nil {
+			return Response{
+				Status: "error",
+				Error:  fmt.Sprintf("macro step %d (%s): %v", i, st.Cmd, err),
+				Data:   map[string]any{"failed_at": i, "results": results, "elapsed_ms": time.Since(started).Milliseconds()},
+			}
+		}
+		switch st.Cmd {
+		case "macro", "screencapture", "stop":
+			return Response{
+				Status: "error",
+				Error:  fmt.Sprintf("macro step %d: %q is not allowed inside macro", i, st.Cmd),
+				Data:   map[string]any{"failed_at": i, "results": results, "elapsed_ms": time.Since(started).Milliseconds()},
+			}
+		case "wait":
+			ms := st.Ms
+			if ms <= 0 {
+				ms = st.WaitMs
+			}
+			if ms > 0 {
+				if err := sleepCtx(ctx, time.Duration(ms)*time.Millisecond); err != nil {
+					return Response{
+						Status: "error",
+						Error:  fmt.Sprintf("macro step %d (wait): %v", i, err),
+						Data:   map[string]any{"failed_at": i, "results": results, "elapsed_ms": time.Since(started).Milliseconds()},
+					}
+				}
+			}
+			results = append(results, map[string]any{"index": i, "cmd": "wait", "status": "ok", "data": map[string]any{"waited_ms": ms}})
+			continue
+		}
+		stepReq := Request{
+			Cmd:     st.Cmd,
+			Device:  req.Device,
+			Pts:     st.Pts,
+			Text:    st.Text,
+			Ms:      st.Ms,
+			Format:  st.Format,
+			Quality: st.Quality,
+			Scale:   st.Scale,
+			MaxSize: st.MaxSize,
+			Aim:     st.Aim,
+			Strict:  st.Strict,
+			Flick:   st.Flick,
+			Pick:    st.Pick,
+			Count:   st.Count,
+			Fast:    st.Fast,
+		}
+		r := s.Do(ctx, stepReq)
+		entry := map[string]any{"index": i, "cmd": st.Cmd, "status": r.Status}
+		if r.Data != nil {
+			entry["data"] = r.Data
+		}
+		if r.Error != "" {
+			entry["error"] = r.Error
+		}
+		results = append(results, entry)
+		if r.Status != "ok" {
+			return Response{
+				Status: "error",
+				Error:  fmt.Sprintf("macro step %d (%s): %s", i, st.Cmd, r.Error),
+				Data:   map[string]any{"failed_at": i, "results": results, "elapsed_ms": time.Since(started).Milliseconds()},
+			}
+		}
+	}
+	return ok(map[string]any{
+		"count":      len(results),
+		"results":    results,
+		"elapsed_ms": time.Since(started).Milliseconds(),
+	})
 }
 
 // Listen opens the daemon socket (AF_UNIX, also on Windows 10+).

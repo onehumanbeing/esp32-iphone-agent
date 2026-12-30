@@ -81,7 +81,8 @@ func (s *Server) videoState(ctx context.Context, c *Conn) error {
 }
 
 // frame returns the screen as it is after the last action (like the app's VideoFeed.afterAction).
-func (s *Server) frame(ctx context.Context, c *Conn) (image.Image, error) {
+// With fast on Android, skip the post-action settle wait and return the next fresh frame or tick.
+func (s *Server) frame(ctx context.Context, c *Conn, fast bool) (image.Image, error) {
 	if err := s.videoState(ctx, c); err != nil {
 		return nil, err
 	}
@@ -101,8 +102,12 @@ func (s *Server) frame(ctx context.Context, c *Conn) (image.Image, error) {
 	acted, shot := c.lastAction, c.lastShot
 	c.mu.Unlock()
 	if acted.After(shot) {
-		c.Settled(ctx, 500*time.Millisecond, 300*time.Millisecond, 3*time.Second)
-		c.Fresh(ctx, acted, 1500*time.Millisecond)
+		if fast && c.android() {
+			c.Fresh(ctx, acted, 250*time.Millisecond)
+		} else {
+			c.Settled(ctx, 500*time.Millisecond, 300*time.Millisecond, 3*time.Second)
+			c.Fresh(ctx, acted, 1500*time.Millisecond)
+		}
 	}
 	c.mu.Lock()
 	c.lastShot = time.Now()
@@ -147,7 +152,9 @@ func encode(img image.Image, format string, quality int, scale float64, maxSize 
 }
 
 func (s *Server) screenshot(ctx context.Context, c *Conn, req Request) Response {
-	img, err := s.frame(ctx, c)
+	c.touchShare()
+	defer c.touchShare()
+	img, err := s.frame(ctx, c, req.Fast)
 	if err != nil {
 		return fail(err)
 	}
@@ -248,7 +255,7 @@ func (s *Server) calibrate(ctx context.Context, c *Conn) Response {
 	if err := s.videoState(ctx, c); err != nil {
 		return fail(err)
 	}
-	if _, err := s.frame(ctx, c); err != nil {
+	if _, err := s.frame(ctx, c, false); err != nil {
 		return fail(err)
 	}
 	p := c.pointer(s.Dir)
@@ -270,6 +277,8 @@ func (s *Server) calibrate(ctx context.Context, c *Conn) Response {
 const textChunk = 160
 
 func (s *Server) io(ctx context.Context, c *Conn, req Request) Response {
+	c.touchShare()
+	defer c.touchShare()
 	p := c.pointer(s.Dir)
 	err := func() error {
 		switch req.Cmd {

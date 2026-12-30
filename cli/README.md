@@ -37,13 +37,14 @@ never by the OS, so stale Bluetooth bonds don't matter. Keys live in the user co
 |---|---|
 | `devices` | boards nearby (`id`, `paired`, `connected`) |
 | `pair`, `unpair` | pair this computer; forget the board here |
-| `screenshot [--format png\|jpeg] [--quality N] [--scale F] [--max-size N] [--output PATH\|DIR/\|-]` | the screen after the last action settled; default a file in the current directory |
+| `screenshot [--format png\|jpeg] [--quality N] [--scale F] [--max-size N] [--fast] [--output PATH\|DIR/\|-]` | the screen after the last action settled (`--fast` skips the post-action settle wait on Android); default a file in the current directory |
 | `io tap X,Y [--aim] [--count N]` | coordinates are pixels of a full-size screenshot; `--count 2` double-taps |
 | `io longpress X,Y [--duration MS]` | |
 | `io swipe X1,Y1,X2,Y2` | |
 | `io text 'TEXT'` | ASCII; Chinese is typed as pinyin |
 | `io keys COMBO` | `enter`, `esc`, `tab`, `backspace`, `space`, arrows, `cmd+a`, `shift+tab` ... |
 | `io button HOME` | the only button |
+| `macro FILE\|-` | run a JSON array (or `{"steps":[...]}`) of daemon commands (`tap`, `swipe`, `keys`, `text`, `screenshot`, `wait`, ...) in one daemon round trip |
 | `screencapture --format h264\|mjpeg` | live video to stdout, e.g. `\| ffplay -` |
 | `device info` | board status: `ap` (mirroring), `fz` (video frozen), `busy` (the app holds the phone), `usb`, `ble` |
 | `calibrate` | measure the pointer (runs by itself on the first tap, and again when the calibration no longer fits; kept per phone; needs the pointer visible) |
@@ -164,6 +165,9 @@ drive an Android phone running the Manina app. The phone doesn't AirPlay, so the
   `the app said: busy: the Manina app is running a task on the phone`; start sharing again afterwards.
 - `screencapture` streams `--format mjpeg` only. `ESP32AGENT_SCREEN=airplay|android` overrides the screen source
   (the board's status says `abs` on an Android build).
+- **Idle share disconnect.** To save phone Wi-Fi and CPU between tasks, the daemon closes a device's Android
+  screen-share TCP link after 30 s with no commands or `screencapture` subscribers on that device. MediaProjection
+  stays active on the phone, so the next screenshot reconnects automatically without a new consent dialog.
 
 ## Limits
 

@@ -26,13 +26,14 @@ const usage = `esp32agent: see and drive an iPhone through an ESP32 Agent board,
 
   devices                          boards nearby
   pair | unpair                    pair this computer (within 3 min of plugging the board in)
-  screenshot [--format png|jpeg] [--quality N] [--scale F] [--max-size N] [--output PATH|-]
+  screenshot [--format png|jpeg] [--quality N] [--scale F] [--max-size N] [--fast] [--output PATH|-]
   io tap X,Y [--aim [--strict]] [--count N]   coordinates are screenshot pixels; --count 2 double-taps
   io longpress X,Y [--duration MS]
   io swipe X1,Y1,X2,Y2
   io text 'TEXT'                   ASCII; Chinese is typed as pinyin
   io keys COMBO                    enter, esc, tab, backspace, space, up, cmd+a, ...
   io button HOME
+  macro FILE|-                     run a JSON list of daemon steps in one round trip (supports cmd:"wait")
   screencapture --format h264|mjpeg   video to stdout
   device info                      board status
   net                              the CLI's link (BLE or Wi-Fi) and the board's Wi-Fi
@@ -223,6 +224,8 @@ func (a *App) Run(args []string) int {
 		return 0
 	case "io":
 		return a.io(fs, dev, rest)
+	case "macro":
+		return a.macro(fs, dev, rest)
 	}
 	return a.fail(errUnsupported)
 }
@@ -268,11 +271,50 @@ func (a *App) io(fs *flag.FlagSet, dev *string, args []string) int {
 	return a.call(req)
 }
 
+func (a *App) macro(fs *flag.FlagSet, dev *string, args []string) int {
+	pos, err := parse(fs, args)
+	if err != nil {
+		return a.fail(err)
+	}
+	if len(pos) != 1 {
+		return a.fail(errors.New("usage: esp32agent macro FILE|-"))
+	}
+	var raw []byte
+	if pos[0] == "-" {
+		in := a.In
+		if in == nil {
+			in = os.Stdin
+		}
+		raw, err = io.ReadAll(in)
+	} else {
+		raw, err = os.ReadFile(pos[0])
+	}
+	if err != nil {
+		return a.fail(err)
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	var steps []daemon.MacroStep
+	if strings.HasPrefix(trimmed, "[") {
+		err = json.Unmarshal([]byte(trimmed), &steps)
+	} else {
+		var wrap struct {
+			Steps []daemon.MacroStep `json:"steps"`
+		}
+		err = json.Unmarshal([]byte(trimmed), &wrap)
+		steps = wrap.Steps
+	}
+	if err != nil {
+		return a.fail(fmt.Errorf("macro JSON: %w", err))
+	}
+	return a.call(daemon.Request{Cmd: "macro", Device: *dev, Steps: steps})
+}
+
 func (a *App) screenshot(fs *flag.FlagSet, dev *string, args []string) int {
 	format := fs.String("format", "png", "png or jpeg")
 	quality := fs.Int("quality", 90, "JPEG quality 1-100")
 	scale := fs.Float64("scale", 1, "0-1")
 	maxSize := fs.Int("max-size", 0, "max(width, height) in pixels")
+	fast := fs.Bool("fast", false, "skip post-action settle wait and return the next fresh frame (Android)")
 	output := fs.String("output", "", "file, directory/, or - for stdout")
 	if _, err := parse(fs, args); err != nil {
 		return a.fail(err)
@@ -281,7 +323,7 @@ func (a *App) screenshot(fs *flag.FlagSet, dev *string, args []string) int {
 		*format = "jpeg"
 	}
 	line, err := a.Client.Call(daemon.Request{Cmd: "screenshot", Device: *dev, Format: *format, Quality: *quality,
-		Scale: *scale, MaxSize: *maxSize})
+		Scale: *scale, MaxSize: *maxSize, Fast: *fast})
 	if err != nil {
 		return a.fail(err)
 	}
