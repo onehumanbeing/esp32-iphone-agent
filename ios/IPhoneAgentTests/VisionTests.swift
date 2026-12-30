@@ -311,3 +311,88 @@ final class FaintPointerTests: XCTestCase {
                                     reach: CGPoint(x: 0.5, y: 0.5)))
     }
 }
+
+/// Home Screen edit-mode icon jiggle (±1.5° in-place micro-oscillation across 20+ icons) settles quickly without
+/// marking StepWaits.moving, while single controls, pointers and real icon displacements still count as motion.
+final class MicroOscillationTests: XCTestCase {
+    private func homeGridFrame(angleDegrees: Double, movedFirstIconTo: (Double, Double)? = nil,
+                               modalShown: Bool = false) -> Data {
+        let w = 480, h = 1040
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.setFillColor(CGColor(red: 0.08, green: 0.11, blue: 0.18, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let rad = CGFloat(angleDegrees * .pi / 180.0)
+        for row in 0..<5 {
+            for col in 0..<4 {
+                let idx = row * 4 + col
+                var cx = 72.0 + Double(col) * 112.0
+                var cy = 148.0 + Double(row) * 144.0
+                if idx == 0, let moved = movedFirstIconTo {
+                    (cx, cy) = moved
+                }
+                let sign: CGFloat = (idx % 2 == 0) ? 1 : -1
+                ctx.saveGState()
+                ctx.translateBy(x: CGFloat(cx), y: CGFloat(cy))
+                ctx.rotate(by: rad * sign)
+                let c = CGFloat(170 + (idx * 17) % 80) / 255.0
+                ctx.setFillColor(CGColor(red: c, green: 0.72, blue: 0.92, alpha: 1))
+                ctx.fill(CGRect(x: -34, y: -34, width: 68, height: 68))
+                ctx.restoreGState()
+            }
+        }
+        if modalShown {
+            ctx.setFillColor(CGColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1))
+            ctx.fill(CGRect(x: 70, y: 340, width: 340, height: 260))
+        }
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        CGImageDestinationFinalize(dest)
+        return out as Data
+    }
+
+    func testJigglingHomeScreenIsClassifiedAsMicroOscillationButRealTransitionsAreNot() {
+        let jiggleA = homeGridFrame(angleDegrees: -1.5)
+        let jiggleB = homeGridFrame(angleDegrees: 1.5)
+        XCTAssertTrue(Vision.changed(jiggleA, jiggleB), "raw pixel diff sees 20 icon edge rings")
+        XCTAssertTrue(Vision.isMicroOscillation(jiggleA, jiggleB), "in-place ±1.5° jiggle has zero macro-grid ΔL > 16")
+
+        let dragged = homeGridFrame(angleDegrees: 1.5, movedFirstIconTo: (296, 436))
+        XCTAssertFalse(Vision.isMicroOscillation(jiggleA, dragged), "an icon moving to another slot changes macro luminance")
+
+        let modal = homeGridFrame(angleDegrees: 1.5, modalShown: true)
+        XCTAssertFalse(Vision.isMicroOscillation(jiggleA, modal), "a folder or alert opening is never micro-oscillation")
+
+        let vt = VisionTests()
+        XCTAssertFalse(Vision.isMicroOscillation(vt.screen(), vt.screen(checked: true)),
+                       "a single small checkmark (< 6 patches) is never treated as jiggle")
+    }
+
+    @MainActor func testJigglingHomeScreenSettlesFastWithoutDisablingLookAhead() async {
+        StepWaits.reset()
+        StepWaits.movingSteps = 0
+        StepWaits.lastMoving = -1000
+        let feed = VideoFeed()
+        let f1 = homeGridFrame(angleDegrees: -1.5)
+        let f2 = homeGridFrame(angleDegrees: 1.5)
+        feed.show(f1, width: 480, height: 1040)
+        let ticker = Task { @MainActor in
+            var toggle = false
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 90_000_000)
+                toggle.toggle()
+                feed.show(toggle ? f2 : f1, width: 480, height: 1040)
+            }
+        }
+        defer { ticker.cancel(); StepWaits.reset(); StepWaits.movingSteps = 0 }
+        let t0 = Date()
+        let stood = await feed.settled(quiet: 0.25, least: 0.15, most: 1.5, ignoring: [CGPoint(x: 0.5, y: 0.5)])
+        let elapsed = Date().timeIntervalSince(t0)
+        XCTAssertTrue(stood, "jiggle settles instead of hitting the 1.5 s cap")
+        XCTAssertLessThan(elapsed, 0.85)
+        XCTAssertFalse(StepWaits.moving, "LookAhead remains active during Home Screen jiggle")
+    }
+}

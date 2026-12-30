@@ -222,7 +222,7 @@ internal class Delivery(
         }
         // The screen check (probe/ScreenProbe.kt) on: the focused field read from Android instead of OCR and caret.
         if (device is BoardPhone && Safety.safeQuery(text, context) &&
-            (ai.manina.agent.board.HidCommands.isTypable(text) || context.contains(text))) {
+            (ai.manina.agent.board.HidCommands.isTypable(text) || context.contains(text) || Safety.pasteQuery(text, context))) {
             val f = FieldCheck.field()
             if (f != null) {
                 if (f.password) throw CheckAction(BackToModel.SECRET_FIELD)
@@ -253,7 +253,10 @@ internal class Delivery(
         val point = focus
         if (point != null && focusFrame?.sameDisplay(s) != true) manual()
         if (!Safety.safeQuery(text, context)) manual(BackToModel.TYPE_CHARS)
-        if (!ai.manina.agent.board.HidCommands.isTypable(text) && !context.contains(text)) manual()
+        // Text the board can't type (Chinese): pasted when the task has it or it is a short query of the run's own
+        // words; else the model hears why (it was told "no cursor" and tapped the field again and again).
+        if (!ai.manina.agent.board.HidCommands.isTypable(text) && !context.contains(text) && !Safety.pasteQuery(text, context))
+            manual(BackToModel.TYPE_CHARS)
         // The field: a placeholder we know at the tap (Safety.field), else the caret the tap left, for a field with
         // another placeholder or none, or one that moved when it took focus (a search box opening its own page)
         var field = hint ?: point?.let { Safety.field(s, words(s), it) }

@@ -24,6 +24,7 @@ import Foundation
     func typeThroughManina(_ text: String) async throws -> ManinaTyper.Outcome?
     /// The Manina keyboard can take the agent's text here: `type` enters any script (the model is told so).
     var typesAnyScript: Bool { get }
+    var directTouch: Bool { get }
     func key(_ combo: String) async throws
     func clearField() async throws -> String?  // nil: the focused field is empty (FieldClearer)
     /// again: the previous step was Home too and changed little (Pointer.goHome).
@@ -51,6 +52,7 @@ extension Gestures {
     func typeStop(_ text: String) async throws -> HanTyper.Stop? { try await type(text).map { .init(note: $0) } }  // fakes
     func typeThroughManina(_ text: String) async throws -> ManinaTyper.Outcome? { nil }  // fakes: no Manina keyboard
     var typesAnyScript: Bool { false }  // fakes
+    var directTouch: Bool { false }  // fakes
     func slideClick() async throws { try await clickAgain() }  // fakes
 }
 
@@ -68,6 +70,7 @@ extension Gestures {
     let screen: ScreenSource?
     var actor: ChatModel?, planner: ChatModel?
     var checkpointModel: ChatModel?, checkpoints = Checkpoints()  // some rounds go to the planner (AgentLoop+Checkpoint)
+    var askingCheckpoint = false
     /// Copies the plan's RECORD fields off each screen in the background (Recorder.swift); no Jev, no tree headers.
     var reader: ChatModel?, recorder = RecorderState()
     let trace: TraceStore?
@@ -394,6 +397,7 @@ extension Gestures {
         job = Task { [weak self] in
             guard let self else { return }
             await run()
+            framePrep.stop()  // the last look's tree is for a next look that never comes: its text read only slows the handoff
             // Stop cancels the run. Let cleanup finish before another run can start or resume.
             if let beforeFinish { await Task { await beforeFinish() }.value }
             running = false
@@ -545,7 +549,7 @@ extension Gestures {
     }
 
     /// iPad: the screen rotated or the mirrored shape changed since `revision` (never on iPhone: no geometry).
-    private func geometryChanged(since revision: ScreenGeometry?) -> Bool {
+    func geometryChanged(since revision: ScreenGeometry?) -> Bool {
         guard let revision else { return false }
         return !revision.matches(screen?.geometry)
     }
@@ -592,7 +596,10 @@ extension Gestures {
             // (being) built, a newer copy of the same screen would start them over (2026-11-18: 14 of 21 looks)
             if let now = frame, let prepared = framePrep.frame, prepared != now {
                 let pointer = pointerAt
-                if await !Vision.off({ Vision.changed(prepared, now, ignore: [pointer]) }) { frame = prepared }
+                if await !Vision.off({ Vision.changed(prepared, now, ignore: [pointer])
+                                       && !Vision.isMicroOscillation(prepared, now, ignore: [pointer]) }) {
+                    frame = prepared
+                }
             }
             var sent: Data?
             var tree: UITree?
@@ -654,8 +661,15 @@ extension Gestures {
             let maxTokens = budget ?? Self.maxTokens[role] ?? 8000
             do {
                 DebugLog.write("model request starting (\(role)): \(llm.model), maxTokens \(maxTokens), image \((sent?.count ?? 0) / 1024) KB")
+                #if HANDSY_STORE
+                reply = try await HandsyActPredictCoordinator.shared.chatOrRacePredict(
+                    loop: self, role: role, llm: llm, system: system, text: text,
+                    prompt: prompt, sent: sent, frame: frame, maxTokens: maxTokens, temperature: temperature
+                )
+                #else
                 reply = try await llm.chat(system: system, text: text, image: sent,
                                            maxTokens: maxTokens, temperature: temperature)
+                #endif
             } catch {
                 if !Task.isCancelled {
                     onModelCall?(ModelCall(role: role, model: llm.model, reply: nil, error: error, imageKB: (sent?.count ?? 0) / 1024))
@@ -1166,7 +1180,10 @@ extension Gestures {
             if i == 0, planned.speculative, name != "done", let shot = planned.shot {  // a done sends nothing (takeSpeculative)
                 let nowFrame = screen?.frame
                 let pointer = pointerAt
-                let moved = await Vision.off { Vision.changed(shot, nowFrame, ignore: [pointer]) }
+                let moved = await Vision.off {
+                    Vision.changed(shot, nowFrame, ignore: [pointer])
+                        && !Vision.isMicroOscillation(shot, nowFrame, ignore: [pointer])
+                }
                 if moved {
                     record(nil, ["action": .str("stale_look"), "reason": .str("the screen changed after the early look")])
                     return false
@@ -1294,6 +1311,9 @@ extension Gestures {
                 spots += pointerPath(act, geometry: screen?.geometry)
                 pointerAt = spots.last!
             }
+            #if HANDSY_STORE
+            HandsyProRuntime.stripPrivateFields(&act)
+            #endif
             record(planned.shot, act)
             if name == "done" || name == "fail" { return true }
             let following = i < acts.count - 1 ? acts[i + 1].act["action"]?.str : nil
@@ -1310,6 +1330,12 @@ extension Gestures {
                 }
             }
         }
+        if handedBack { return false }
+        #if HANDSY_STORE
+        try await HandsyActPredictCoordinator.shared.runVerifiedFollowUpsIfEligible(
+            loop: self, seen: seen, spots: &spots, timing: &timing
+        )
+        #endif
         timing.motionMs = (await quiet?.value.s ?? 0) * 1000
         MainLag.shared.phase = "after gestures: frame and verdict"
         let moving = await still()
@@ -1353,7 +1379,8 @@ extension Gestures {
                 await screen.settled(quiet: 0.5, least: 0, most: 4, ignoring: spots, busy: moving)
                 timing.frameMs += (now() - rest) * 1000
                 if let early, let later = screen.frame, early != later,
-                   await Vision.off({ Vision.changed(early, later, ignore: mask, quiet: busy) }) {
+                   await Vision.off({ Vision.changed(early, later, ignore: mask, quiet: busy)
+                                      && !Vision.isMicroOscillation(early, later, ignore: mask, busy: busy) }) {
                     cancelSpeculative("screen moved")
                     verdict(await Vision.off { Vision.changed(seen, later, ignore: mask, quiet: busy) })
                     prepareFrame(later)
@@ -1380,7 +1407,7 @@ extension Gestures {
             Self.logSlow("tap check", since: t)
         }
         else { changed = await Vision.off { Vision.changed(seen, frame, ignore: mask, quiet: moving) } }
-        if changed, try await closedAssistiveMenu() { verdict(false); return false }
+        if changed, try await closedAssistiveMenu(seen: seen) { verdict(false); return false }
         if changed { await timed("feed") { await noteFeed(seen: seen) } }
         if changed, let now = screen?.frame {  // this page's screens: a scroll adds one, anything else starts over
             pageFrames = steps.last?["action"]?.str == "swipe" ? Array((pageFrames + [now]).suffix(NoteCheck.pageScreens)) : [now]
@@ -1432,7 +1459,11 @@ extension Gestures {
             acts[0]["think_s"] = .num(seconds)
             if lastServed == "handsy-jev" { acts[0]["jev"] = .bool(true) }  // Jev took this step
             if checkpoints.answered, !Trial.isAgentModel(lastServed) { acts[0]["planner"] = .bool(true) }  // a checkpoint round
-            return acts.map { Planned(act: $0, shot: frame) }
+            var planned = acts.map { Planned(act: $0, shot: frame) }
+            #if HANDSY_STORE
+            planned = HandsyProRuntime.shared.enrichPlanned(planned)
+            #endif
+            return planned
         }
         throw Actions.ParseError(message: "actor gave no valid action: \(reply.prefix(200))")
     }

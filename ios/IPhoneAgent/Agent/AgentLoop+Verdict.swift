@@ -122,9 +122,17 @@ extension AgentLoop {
 
     /// The last tap, near an edge, opened the AssistiveTouch menu: close it (esc), remember the spot for this run and
     /// tell the model. True = it was the menu (the screen is back as it was).
-    func closedAssistiveMenu() async throws -> Bool {
-        guard let phone, steps.last?["action"]?.str == "tap", let x = steps.last?["x"]?.double, let y = steps.last?["y"]?.double,
-              AssistiveTouchGuard.nearEdge(x, y), let jpeg = screen?.frame, let image = Vision.image(jpeg) else { return false }
+    func closedAssistiveMenu(seen: Data? = nil) async throws -> Bool {
+        guard let phone, !phone.directTouch else { return false }
+        #if HANDSY_STORE
+        if HandsyProRuntime.shared.suppressesAssistiveTouchChecks { return false }
+        #endif
+        guard steps.last?["action"]?.str == "tap", let x = steps.last?["x"]?.double, let y = steps.last?["y"]?.double,
+              AssistiveTouchGuard.nearEdge(x, y), let jpeg = screen?.frame else { return false }
+        if let seen, !(await Vision.off { AssistiveTouchGuard.centerMenuRegionChanged(before: seen, after: jpeg) }) {
+            return false
+        }
+        guard let image = Vision.image(jpeg) else { return false }
         let lines = await UITreeOCR.lines(image)
         guard AssistiveTouchGuard.menuShown(lines, size: CGSize(width: image.width, height: image.height)) else { return false }
         DebugLog.write("step: tap \(Int(x)), \(Int(y)) opened the AssistiveTouch menu; closing it")

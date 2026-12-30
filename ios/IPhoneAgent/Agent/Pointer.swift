@@ -184,6 +184,8 @@ import UIKit
 
     /// The board is an absolute mouse (flash.sh --abs): X/Y are screen fractions, so no homing, calibration or aiming.
     @Published var absolute = false
+    /// Direct screen touch input: no floating AssistiveTouch button or mouse cursor is involved.
+    var directTouch = false
     /// The last measure had a frame before and a new one after its nudge: a "not found" then means not on screen.
     private(set) var measureHadFrames = false
     /// A Bluetooth HID board: iOS ignores its Home key, so Home is the swipe up from the home bar.
@@ -1020,7 +1022,12 @@ import UIKit
             // USB: the board's Home key works; over Bluetooth it answers an error, and cmd+h with an app in front did
             // nothing six times out of six (Settings, Weather; 2026-11-26), each a 3 s wait before the flick anyway.
             // So over Bluetooth: on the Home Screen nothing to do, else the checked Home at once.
-            let keyWorks = (try? await device.send("homescreen")) != nil
+            // asked once per link: the answer does not change, and each refusal was another command's wait
+            var keyWorks = false
+            if noHomeKeyOn != device.links {
+                keyWorks = (try? await device.send("homescreen")) != nil
+                if !keyWorks { noHomeKeyOn = device.links }
+            }
             guard let screen, let before else {
                 if !keyWorks { try await key("cmd+h") }
                 return
@@ -1070,6 +1077,9 @@ import UIKit
         log("open \(name): \(result.rawValue)")
         return result
     }
+
+    /// The link (device.links) on which the board said it has no Home key (Bluetooth).
+    private var noHomeKeyOn: Int?
 
     /// Henry 2026-11-13: back to the app the user left for this one (a task from the quick sheet works there):
     /// a flick to the right along the home bar, iOS's switch to the previous app. Needs firmware 0.2.5's `flick`.

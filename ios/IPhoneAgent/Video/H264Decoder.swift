@@ -358,7 +358,11 @@ final class H264Decoder: @unchecked Sendable {  // confined to `queue`
         }
         CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { return nil }
-        return Frame(jpeg: out as Data, width: image.width, height: image.height, decodeMs: ms, unit: unit,
+        let jpegData = out as Data
+        #if HANDSY_STORE
+        HandsyPredictVerifier.registerDecodedFrame(jpeg: jpegData, pixelBuffer: buffer, crop: crop, cgImage: image)
+        #endif
+        return Frame(jpeg: jpegData, width: image.width, height: image.height, decodeMs: ms, unit: unit,
                      uncropped: crop == nil ? nil : decoded)
     }
 }

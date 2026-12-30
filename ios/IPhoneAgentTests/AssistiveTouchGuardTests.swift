@@ -38,3 +38,69 @@ final class AssistiveTouchGuardTests: XCTestCase {
         XCTAssertFalse(AssistiveTouchGuard.bar(487))
     }
 }
+
+@MainActor final class AssistiveSkipTests: XCTestCase {
+    private func solidOrMenuFrame(menuBox: Bool, topBarChanged: Bool = false) -> Data {
+        let w = 360, h = 640
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.setFillColor(CGColor(red: 0.92, green: 0.92, blue: 0.94, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        if topBarChanged {
+            ctx.setFillColor(CGColor(red: 0.2, green: 0.45, blue: 0.9, alpha: 1))
+            ctx.fill(CGRect(x: 0, y: 44, width: w, height: 48))
+        }
+        if menuBox {
+            ctx.setFillColor(CGColor(red: 0.15, green: 0.15, blue: 0.18, alpha: 1))
+            ctx.fill(CGRect(x: 84, y: 196, width: 192, height: 240))
+        }
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        CGImageDestinationFinalize(dest)
+        return out as Data
+    }
+
+    func testDirectTouchSkipsAssistiveButtonAndMenuChecksInZeroMs() async throws {
+        let screen = FakeScreen()
+        screen.frame = solidOrMenuFrame(menuBox: true)
+        let phone = FakeGestures()
+        phone.directTouch = true
+        let agent = AgentLoop(phone: phone, screen: screen, actor: FakeModel { _ in "" }, planner: nil, trace: nil)
+        agent.steps = [["action": .str("tap"), "x": .int(920), "y": .int(500)]]
+
+        let t0 = Date()
+        try await agent.moveAssistiveButton(awayFrom: CGPoint(x: 0.92, y: 0.5))
+        let closed = try await agent.closedAssistiveMenu(seen: solidOrMenuFrame(menuBox: false))
+        let elapsedMs = Date().timeIntervalSince(t0) * 1000
+        XCTAssertFalse(closed)
+        XCTAssertLessThan(elapsedMs, 15.0)
+    }
+
+    func testUnseenAssistiveButtonOnlyReadsMenuAfterAnEdgeTapAndCenterFastCheckGatesEdgeOCR() async throws {
+        let screen = FakeScreen()
+        let base = solidOrMenuFrame(menuBox: false, topBarChanged: false)
+        let topOnly = solidOrMenuFrame(menuBox: false, topBarChanged: true)
+        let centerMenu = solidOrMenuFrame(menuBox: true, topBarChanged: false)
+
+        XCTAssertFalse(AssistiveTouchGuard.centerMenuRegionChanged(before: base, after: topOnly),
+                       "a header or tab change leaves the center menu region untouched")
+        XCTAssertTrue(AssistiveTouchGuard.centerMenuRegionChanged(before: base, after: centerMenu),
+                      "an expanded AssistiveTouch menu changes the center region")
+
+        let agent = AgentLoop(phone: FakeGestures(), screen: screen, actor: FakeModel { _ in "" }, planner: nil, trace: nil)
+        XCTAssertFalse(agent.shouldReadScreenForAssistiveMenu(), "no prior edge tap -> never run full-screen menu OCR")
+        agent.steps = [["action": .str("tap"), "x": .int(500), "y": .int(500)]]
+        XCTAssertFalse(agent.shouldReadScreenForAssistiveMenu(), "center tap -> never run full-screen menu OCR")
+        agent.steps = [["action": .str("tap"), "x": .int(940), "y": .int(500)]]
+        XCTAssertTrue(agent.shouldReadScreenForAssistiveMenu(), "edge tap -> allowed to check for open menu")
+
+        // Edge tap that only changed top navigation bar returns false without full-screen accurate OCR
+        screen.frame = topOnly
+        agent.steps = [["action": .str("tap"), "x": .int(60), "y": .int(70)]]
+        let closed = try await agent.closedAssistiveMenu(seen: base)
+        XCTAssertFalse(closed)
+    }
+}

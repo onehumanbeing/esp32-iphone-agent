@@ -23,7 +23,14 @@ extension AppModel {
                                isConnected: { self.board.connected }, attempt: { method in
             used = method
             switch method {
-            case .homeKey: _ = try await self.board.commands.send("homescreen", timeout: 3)
+            case .homeKey:
+                #if HANDSY_STORE
+                if HandsyProRuntime.shared.supportsMenuHome {
+                    _ = try await self.board.commands.send(HandsyProRuntime.homeCommand, timeout: 3)
+                    break
+                }
+                #endif
+                _ = try await self.board.commands.send("homescreen", timeout: 3)
             case .shortcut: _ = try await self.board.commands.send("key cmd+h", timeout: 3)
             case .swipe: try await self.pointer.homeSwipe()
             case .assistive:
@@ -47,6 +54,11 @@ extension AppModel {
         // Screen Recording: the first swipe may only close iOS's sharing sheet, still over the app after Share
         // (ScreenCaptureFeed.backInFront), so one more before the keys
         else if onDeviceCapture { departure.methods = [.swipe, .swipe, .homeKey, .shortcut] }
+        #if HANDSY_STORE
+        if !onDeviceCapture, !AssistiveButton.oldIPhone, HandsyProRuntime.shared.supportsMenuHome {
+            departure.methods = [.homeKey, .swipe, .shortcut]
+        }
+        #endif
         let away = try await departure.leave()
         // Which gesture really sends the app home, and how fast (a slow one shows the app switcher first).
         Analytics.capture("app_left", ["method": used?.rawValue ?? "none", "away": away,

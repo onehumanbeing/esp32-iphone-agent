@@ -322,6 +322,9 @@ import os
             self?.feed.mirroring = s.ap == "streaming"
             self?.pointer.absolute = s.absolutePointer
             self?.pointer.swipeHome = s.isWirelessHID
+            #if HANDSY_STORE
+            if let self { HandsyProRuntime.shared.handleStatus(s, app: self) }
+            #endif
             if let pointer = self?.pointer, pointer.boardInput != s.hidTransport {  // once per change: it is @Published
                 pointer.linkSwitchable = s.hidm != nil
                 pointer.boardInput = s.hidTransport
@@ -362,6 +365,9 @@ import os
             metrics.mtu = board.mtu
             updateWifiVideo()
             if yieldsToCLI { paceOwed = true } else { readBoardPace() }
+            #if HANDSY_STORE
+            HandsyProRuntime.shared.handleLinkUp(app: self)
+            #endif
             if !onDeviceCapture && agent.running && !MockMode.on && FrameMode.current == .stream {  // the board forgot `stream on`: the paused run needs the screen back
                 Task { [weak self] in
                     do { try await self?.feed.stream(true); DebugLog.write("recover: BLE back, stream on again") } catch {
@@ -374,7 +380,11 @@ import os
         board.onLinkDown = { [weak self] in
             self?.pointer.boardPace = nil; self?.pointer.flickInOne = nil; self?.pointer.boardInput = nil; self?.pointer.linkSwitchable = false
             self?.pointer.absolute = false  // the board may come back with other firmware
+            self?.pointer.directTouch = false
             self?.pointer.swipeHome = false
+            #if HANDSY_STORE
+            if let self { HandsyProRuntime.shared.handleLinkDown(app: self) }
+            #endif
             self?.wifiVideo.stop()  // the board stops streaming without BLE
             self?.videoOwner = nil
             self?.feed.linkLost()

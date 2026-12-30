@@ -53,6 +53,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ai.manina.agent.run.SelfScreen.install(this) // Manina's own screen on or off, for runs (BoardPhone)
         AgentFiles.init(filesDir)
         demoOn = store.flag(DEMO)
         ai.manina.agent.service.RemoteLog.start(this) // polls only once Settings › Developer › Remote debug log is set
@@ -71,10 +72,12 @@ class App : Application() {
     }
 
     /** How this app's previous process ended (Android 11+), for a lease it left mid-run (Trial.attach). */
-    private fun lastExit(): String? {
+    private fun lastExit(pid: Int, since: Long): String? {
         if (android.os.Build.VERSION.SDK_INT < 30) return null
         val am = getSystemService(android.app.ActivityManager::class.java) ?: return null
-        val info = runCatching { am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() }.getOrNull()
+        val info = runCatching {
+            am.getHistoricalProcessExitReasons(packageName, pid, 1).firstOrNull { it.timestamp >= since }
+        }.getOrNull()
         return ai.manina.agent.trial.TrialWire.exitKind(info?.reason)
     }
 

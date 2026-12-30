@@ -203,6 +203,10 @@ extension AppModel {
             actor.warm()
             (agent.planner as? LLMClient)?.warm()
             jev?.jev.warm()
+            #if HANDSY_STORE
+            HandsyActPredictCoordinator.shared.resetForNewRun()
+            if settings.provider == .handsyTrial { HandsyActPredictClient.shared.warm() }
+            #endif
             agent.screenTree = settings.provider == .handsyTrial || jev != nil  // the tree also helps the model
             agent.serverTree = jev == nil && Settings.serverTree(settings.provider)
             agent.compactTree = settings.provider == .handsyTrial && TreeSource.current == .device  // Debug only

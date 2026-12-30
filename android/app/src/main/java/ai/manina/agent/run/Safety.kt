@@ -48,10 +48,30 @@ internal object Safety {
 
     fun privateText(text: String) = sensitive.containsMatchIn(text) || Regex("""(?:\d[ -]?){4}""").containsMatchIn(text)
 
+    /**
+     * Text the board may type into a field: letters, digits, spaces, '-' and '.'; other printable ASCII (an email's
+     * '@', a list's commas, a colon) only when the task has that text word for word. Never near a password, code or
+     * card, and never a run of 4+ digits the task doesn't have.
+     */
     fun safeQuery(text: String, context: String): Boolean =
-        text.length in 1..200 && text.isNotBlank() && text.all { it.isLetterOrDigit() || it in " -." } &&
+        text.length in 1..200 && text.isNotBlank() &&
+            (text.all { it.isLetterOrDigit() || it in " -." } || context.contains(text) && text.all { it.isLetterOrDigit() || it in ' '..'~' }) &&
             !sensitive(text, context) &&
             (!context.contains(text, ignoreCase = true) || context.contains(text))
+
+    /**
+     * Words of the phone's language the run chose to search with ("输入法" in a Chinese Settings): the board can't type
+     * them, so they are pasted. Only a short query of letters and digits ([PASTE_QUERY_MAX]), never text near a
+     * password, code or card. Longer text that isn't the task's own still goes back to the model.
+     */
+    fun pasteQuery(text: String, context: String): Boolean =
+        text.trim().length in 1..PASTE_QUERY_MAX && text.all { it.isLetterOrDigit() || it == ' ' } && !sensitive(text, context)
+
+    /**
+     * The longest pasted query of the run's own words: 40 characters, about 10 times a settings search ("深色模式",
+     * "输入法"). Past it the model is told to tap through the menus instead.
+     */
+    const val PASTE_QUERY_MAX = 40
 
     /**
      * Text never typed for the person: near a password, code or card, or a run of 4+ digits the task itself doesn't

@@ -425,6 +425,26 @@ class InputSafetyTest {
         assertFalse(rows.contains("\n\n"))
     }
 
+    @Test fun punctuationOnlyAsTheTaskWritesIt() {
+        val guard = ai.manina.agent.run.Safety
+        val goal = "Fill in E-mail: alex@example.com and the lines: socks, charger, umbrella"
+        assertTrue(guard.safeQuery("alex@example.com", goal))
+        assertTrue(guard.safeQuery("socks, charger, umbrella", goal))
+        assertFalse("not the task's own", guard.safeQuery("bob@example.com", goal))
+        assertFalse(guard.safeQuery("a\nb", "a\nb"))
+        assertFalse("near a password", guard.safeQuery("x@y.z", "password x@y.z"))
+    }
+
+    @Test fun aShortQueryOfThePhonesWordsIsPasted() {
+        val guard = ai.manina.agent.run.Safety
+        assertTrue(guard.pasteQuery("输入法", "In Settings, find the default keyboard"))
+        assertTrue(guard.pasteQuery("深色模式", "Turn on Dark mode"))
+        assertFalse("too long", guard.pasteQuery("字".repeat(guard.PASTE_QUERY_MAX + 1), "search"))
+        assertFalse("symbols", guard.pasteQuery("密码：1", "search"))
+        assertFalse("near a password", guard.pasteQuery("输入法", "enter the password"))
+        assertFalse("digits the task doesn't have", guard.pasteQuery("账号 123456", "search"))
+    }
+
     @Test fun fieldEvidenceIsLocalAndCaseSensitive() {
         val guard = ai.manina.agent.run.Safety
         val field = TextLine("Search", 38, 96, 128, 120)
@@ -720,12 +740,24 @@ class InputSafetyTest {
                 { if (stale) throw StaleFrame() else calls += "launch" },
             )
         }
-        // Manina's own screen in front: the launcher, checked by Manina having left; a dropped start gets the board's key
+        // Manina's own screen in front: the launcher, checked by Manina having left; a dropped start gets the board's key,
+        // and with Manina still in front it steps aside (starts nothing) and the key goes to the screen behind it
         for (gone in listOf(true, false)) {
             calls.clear()
             ai.manina.agent.run.goHome(true, { calls += "key"; true }, { calls += "frame"; true }, { false },
                 { calls += "launch" }, left = { calls += "left"; gone })
-            assertEquals(if (gone) listOf("launch", "left") else listOf("launch", "left", "key"), calls)
+            assertEquals(if (gone) listOf("launch", "left") else listOf("launch", "left", "key", "left"), calls)
+        }
+        var lefts = 0
+        calls.clear()
+        ai.manina.agent.run.goHome(true, { calls += "key"; true }, { calls += "frame"; true }, { false },
+            { calls += "launch" }, left = { calls += "left"; ++lefts == 2 })
+        assertEquals(listOf("launch", "left", "key", "left"), calls)
+        for (aside in listOf(true, false)) {
+            calls.clear()
+            ai.manina.agent.run.goHome(true, { calls += "key"; throw StaleFrame() }, { calls += "frame"; true }, { false },
+                { calls += "launch"; throw StaleFrame() }, left = { calls += "left"; false }, stepAside = { calls += "aside"; aside })
+            assertEquals(listOf("launch", "left", "key", "left", "aside") + (if (aside) listOf("key") else emptyList()), calls)
         }
         home(false, true, false, true)
         assertEquals(listOf("key", "frame", "launch"), calls)

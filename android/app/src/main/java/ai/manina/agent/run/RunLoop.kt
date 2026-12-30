@@ -98,6 +98,8 @@ class RunLoop(
         const val RECORD = "RECORD"
         /** A done held back by the record check: what it found. */
         const val AUDIT = "audit"
+        /** A done with an answer held back by the check on a fresh frame (DoneCheck). */
+        const val DONE_CHECK = "done_check"
         /** Ops that move nothing on screen: memory and look-ups. */
         private val KEPT = setOf("REMEMBER", "LEARN", "TOOL", "GUIDE")
         /** A recorded step done without the model. */
@@ -685,6 +687,28 @@ class RunLoop(
         return more
     }
 
+    private var doneChecks = 0
+
+    /**
+     * A done with an answer, checked by the planner on a fresh frame (DoneCheck): the reason it goes on, or null to let
+     * the done through (no answer, checked [DoneCheck.MAX] times, no planner reply, or the check agrees).
+     */
+    private suspend fun checkDone(answer: String): String? {
+        val said = answer.trim()
+        if (said.isEmpty() || doneChecks >= DoneCheck.MAX) return null
+        doneChecks++
+        val now = try { phone.shot() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; return null }
+        val reply = planner(now, Ask("check", plan, historyText(history + DoneCheck.row(said))), always = true)
+        android.util.Log.i("Manina", "done check $doneChecks: ${reply.replace('\n', ' ').take(160)}")
+        if (reply.isEmpty()) return null
+        if (Reopen.done(reply)) {
+            val read = Reopen.answer(reply)
+            return if (DoneCheck.differs(said, read)) DoneCheck.otherValue(said, read) else null
+        }
+        if (auto) { plan = reply; same = 0; emit(state.copy(plan = plan)) }
+        return DoneCheck.notMet(said, reply)
+    }
+
     /** Where the list's result was saved (each, collect, RECORD), so the done doesn't write it twice. */
     private var listSaved: String? = null
 
@@ -798,12 +822,17 @@ class RunLoop(
     }
 
     /** Runs what /act chose. Returns false when the run ends here. */
-    private suspend fun act(decision: Decision, res: ActResult, s: Shot, n: Int = 0, value: (String) -> Unit): Boolean {
+    private suspend fun act(decision: Decision, res: ActResult, s: Shot, n: Int = 0, checked: Boolean = false, value: (String) -> Unit): Boolean {
         currentCoroutineContext().ensureActive()
         var d = decision
         val text = res.text
         if (d.kind == "done") {
             if (part != null) { partDone = true; history += "part done: ${res.answer.trim().ifEmpty { text }}"; return false }
+            if (!checked) checkDone(res.answer)?.let { reason ->
+                blocked(reason)
+                value(reason); action = null; ocrKind = DONE_CHECK
+                return true
+            }
             recorder?.audit(goalText(), s)?.let { reason ->
                 // iOS recordAudit: the run goes on to fix what the check found
                 history += reason
@@ -993,9 +1022,12 @@ class RunLoop(
             record(Action("open", app = app))
             return true
         }
-        history += "Opening $label by its name didn't work: the phone didn't start it. Home is in front now: find the " +
-            "$label icon (another Home page, the app drawer or the Home search) and tap it."
-        android.util.Log.i("Manina", "open $label failed ($failedOpens); the model looks for its icon")
+        // Told as it is: Home when Manina's screen went out of the way, else that the Home key didn't get there.
+        history += if (!phone.selfInFront()) "Opening $label by its name didn't work: the phone didn't start it. Home is in front now: " +
+            "find the $label icon (another Home page, the app drawer or the Home search) and tap it."
+        else "Opening $label by its name didn't work and Home didn't come up: Manina's own screen is still in front. Do HOME, " +
+            "then find the $label icon and tap it."
+        android.util.Log.i("Manina", "open $label failed ($failedOpens); the model looks for its icon (manina in front: ${phone.selfInFront()})")
         value(app)
         record(Action("home"))
         return true
@@ -1108,7 +1140,7 @@ class RunLoop(
         lastOpen = app
         value(app); ocrKind = "check"
         val answer = planner(s, Ask("check", plan, historyText(history)), always = true)
-        if (Reopen.done(answer)) return act(Decision("done"), res.copy(answer = Reopen.answer(answer)), s) {}
+        if (Reopen.done(answer)) return act(Decision("done"), res.copy(answer = Reopen.answer(answer)), s, checked = true) {}
         blocked(Reopen.note(app))
         if (answer.isEmpty()) return handBack("lost", allowReplan = false)
         // A plan that only opens the app again is no plan from here: the person's own steps stay, as with no planner.

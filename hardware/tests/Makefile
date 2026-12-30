@@ -18,6 +18,8 @@ clean:
 .PHONY: check-hid
 check-hid:
 	mkdir -p ../build/tests
+	$(CXX) -std=c++11 -Wall -Wextra -g -fsanitize=address,undefined -o ../build/tests/test_unicode test_unicode.cpp
+	../build/tests/test_unicode
 	$(CXX) -std=c++11 -Wall -Wextra -g -fsanitize=address,undefined -o ../build/tests/test_hid test_hid_keys.cpp
 	../build/tests/test_hid
 	python3 test_build_targets.py

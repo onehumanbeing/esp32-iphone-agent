@@ -49,6 +49,20 @@ import Foundation
         return hasher.finalize()
     }
 
+    /// The run ended: nothing waits for the frame in hand any more.
+    func stop() {
+        imageTask?.cancel()
+        treeTask?.cancel()
+        (imageTask, treeTask, token, frame, built) = (nil, nil, nil, nil, nil)
+    }
+
+    /// The already-built tree of `jpeg` if ready now (0 ms wait), else nil.
+    func builtTree(for jpeg: Data) -> UITree? {
+        let token = Self.token(for: jpeg)
+        guard token == self.token, let built, built.token == token else { return nil }
+        return built.tree
+    }
+
     /// Starts preparing `jpeg` unless it is the frame already in hand; a different frame cancels the earlier work.
     func start(_ jpeg: Data, wantTree: Bool) {
         let token = Self.token(for: jpeg)
@@ -250,6 +264,9 @@ extension AgentLoop {
         guard let pending = pendingLook else { return }
         pending.task.cancel()
         pendingLook = nil
+        #if HANDSY_STORE
+        HandsyActPredictCoordinator.shared.discardPendingSpeculative()
+        #endif
         specCancelled = true
         trace?.write(kind: "llm_cancelled", ["reason": .str(reason)])
         DebugLog.write("speculative look cancelled: \(reason)")
@@ -261,6 +278,9 @@ extension AgentLoop {
         pendingLook = nil
         guard pending.prompt == prompt else {
             pending.task.cancel()
+            #if HANDSY_STORE
+            HandsyActPredictCoordinator.shared.discardPendingSpeculative()
+            #endif
             specCancelled = true
             trace?.write(kind: "llm_cancelled", ["reason": .str("prompt changed")])
             return nil
@@ -275,8 +295,9 @@ extension AgentLoop {
         do { acts = try Actions.parseActions(text) } catch { return nil }
         guard !acts.isEmpty else { return nil }
         let pointer = pointerAt
-        if let frame, let nowFrame = screen?.frame,
-           await Vision.off({ Vision.changed(frame, nowFrame, ignore: [pointer]) }) {
+        if let frame, let nowFrame = screen?.frame, frame != nowFrame,
+           await Vision.off({ Vision.changed(frame, nowFrame, ignore: [pointer])
+                              && !Vision.isMicroOscillation(frame, nowFrame, ignore: [pointer]) }) {
             // A done sends nothing, so a screen that moved after the look cannot make it miss. Dropped, it was asked
             // again and came back done every time on the test phone: the
             // run sat at its end and a person who saw the goal done stopped it first. Taken now (Actions.onlyDone).
@@ -310,6 +331,10 @@ extension AgentLoop {
         if lastServed == "handsy-jev" { acts[0]["jev"] = .bool(true) }
         specUsed = true
         DebugLog.write("speculative look used")
-        return acts.map { Planned(act: $0, shot: frame, speculative: true) }
+        var planned = acts.map { Planned(act: $0, shot: frame, speculative: true) }
+        #if HANDSY_STORE
+        planned = HandsyProRuntime.shared.enrichPlanned(planned)
+        #endif
+        return planned
     }
 }

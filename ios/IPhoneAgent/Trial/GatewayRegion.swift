@@ -170,7 +170,8 @@ final class GatewayRouter: @unchecked Sendable {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let timing = Timing(), started = Date()
         guard let (_, response) = try? await session.data(for: request, delegate: timing),
-              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+              let http = response as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+        RequestGzip.note(http)
         let total = Date().timeIntervalSince(started) * 1000
         DebugLog.write("gateway region: \(url.host ?? "") round trip \(timing.ms.map { String(Int($0)) } ?? "-") ms, "
                        + "total \(Int(total)) ms, \(timing.detail)")
