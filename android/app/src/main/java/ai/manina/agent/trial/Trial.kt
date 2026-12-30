@@ -183,6 +183,9 @@ class Trial(private val store: SecureStore, attestor: Attestor?, private val sco
             "X-Request-ID" to java.util.UUID.randomUUID().toString())
     }
 
+    /** The install's own headers, with no lease (a flow's compile after the run gave its lease back); null when not enrolled. */
+    fun deviceAuth(): Map<String, String>? = enroller.token?.takeIf { available }?.let { deviceHeaders(it) }
+
     override fun refused(error: ApiError) {
         if (error.status == 401) { enroller.forget(); _enrolled.value = false } // the next run enrolls again
         if (error.code == TrialWire.PLATFORM_OFF) { enroller.switchedOff(); _enrolled.value = false }

@@ -72,6 +72,40 @@ class TrialBrain(private val trial: ai.manina.agent.trial.Trial, private val inn
         claim(runId); return inner.act(goal, image, plan, history, runId)
     }
 
+    /** Learned repeats on the gateway: a step under the run's lease, a compile (after the run) with the install's own token. */
+    override val flows = object : ai.manina.agent.run.Flows {
+        override suspend fun flow(method: String, body: JSONObject, runId: String): JSONObject {
+            val headers = if (method == "step") { claim(runId); trial.headers() } else trial.deviceAuth() ?: throw ApiError(0, "unavailable", "not_enrolled")
+            return JSONObject(post(ai.manina.agent.trial.TrialWire.ORIGIN + "/v1/flow/" + method, body, headers, if (method == "compile") 45_000 else 15_000))
+        }
+    }
+
+    private suspend fun post(url: String, body: JSONObject, headers: Map<String, String>, timeoutMs: Int): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 15_000
+            conn.readTimeout = timeoutMs
+            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("User-Agent", "manina-android/${ai.manina.agent.BuildConfig.VERSION_NAME}")
+            val id = headers["X-Request-ID"] ?: ai.manina.agent.run.ModelCalls.newId().also { conn.setRequestProperty("X-Request-ID", it) }
+            ai.manina.agent.run.ModelCalls.note(ai.manina.agent.run.ModelCalls.route(conn.url), id)
+            conn.doOutput = true
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val text = (if (code >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.readText().orEmpty()
+            if (code >= 300) throw ApiError.from(code, text)
+            text
+        } catch (e: java.net.SocketTimeoutException) {
+            throw ApiError(0, "unavailable", "timeout")
+        } catch (e: java.io.IOException) {
+            throw ApiError(0, "offline", "network", e.message.orEmpty())
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     companion object {
         val config = LlmConfig(ai.manina.agent.trial.TrialWire.ORIGIN + "/v1", "", ai.manina.agent.trial.TrialWire.MODEL,
             ai.manina.agent.trial.TrialWire.PLANNER, ai.manina.agent.trial.TrialWire.MODEL, JSONObject())

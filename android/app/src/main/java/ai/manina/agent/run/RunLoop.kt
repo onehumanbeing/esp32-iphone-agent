@@ -83,6 +83,12 @@ class RunLoop(
     private val ocrForRecord: Ocr? = ocr,
     restored: RunState? = null,
     pending: String = "",
+    /** This goal's learned flow (Flow.kt): its steps go first, one flow/step call each, while they fit the screen. */
+    learned: Learned? = null,
+    /** The run may be learned as a flow (a repeat with none saved): its DONE is checked by the planner even with no answer. */
+    internal val learnable: Boolean = false,
+    /** The learned run's checked end screen (Shot.thumbnail): a replay that ends with every step found on it needs no check. */
+    private val learnedEnd: ByteArray? = null,
 ) {
     companion object {
         private val COUNTED = Regex("""(?i)\b(?:repeat|twice|times|each)\b|重复|次""")
@@ -90,6 +96,10 @@ class RunLoop(
         const val SETTLE_MS = 700L
         /** Extra wait after launching an app: a cold start on an older phone takes well over SETTLE_MS. */
         const val OPEN_MS = 1500L
+        /** The longest a flow's next frame waits for an app it opened to hold still; then it goes on with the newest frame. */
+        const val OPEN_SETTLE_MS = 4000L
+        /** Longest wait for a learned flow's end screen to settle before it is compared with the learned end. */
+        const val END_SETTLE_MS = 1200L
         /** How many times a look outside a step's checks reads a frame that moved (RunLoop.look). */
         const val LOOK_TRIES = 3
         const val LIMIT = "limit"
@@ -146,6 +156,19 @@ class RunLoop(
 
     private val resuming = restored != null
     var state = restored ?: RunState(UUID.randomUUID().toString(), goal)
+        private set
+    /** The learned flow's cursor; null once there is none or it was left. */
+    private var flow: FlowReplay? = learned?.takeIf { !resuming }?.let { l -> brain.flows?.let { FlowReplay(l, it, state.id) } }
+    /** The learned flow this run started with (for its counts after the run), if any. */
+    val flowUsed: FlowReplay? = flow
+    /** The flow's saved steps ran out: the DONE that follows is checked on a fresh frame. */
+    private var flowFinished = false
+    /** The flow ended, every step found, on the learned run's checked end screen. */
+    private var flowEndSame = false
+    /** Where the flow's OPEN was made from: the next frame waits until the app's own screen holds still. */
+    private var openedFrom: Shot? = null
+    /** The run ended on a DONE the planner checked on a fresh frame (Flow.verified learns only from those). */
+    var doneChecked = false
         private set
 
     private var auto = steps.isBlank()
@@ -602,6 +625,9 @@ class RunLoop(
 
     internal fun addStep(st: Step) {
         val timed = if (st.n > 0 && st.timing == null) st.copy(t = clock.t, timing = clock.timing()) else st
+        timed.timing?.takeIf { st.n > 0 && st.timing == null }?.let { t ->
+            android.util.Log.i("Manina", "time: step ${st.n} ${st.op} frame ${t.frame} check ${t.check} model ${t.llm} hid ${t.hid} other ${t.other} ms")
+        }
         val calls = if (st.n > 0) guard.take() else emptyList()
         emit(state.copy(steps = state.steps + if (calls.isEmpty()) timed else timed.copy(calls = timed.calls + calls), plan = plan))
     }
@@ -619,15 +645,19 @@ class RunLoop(
         clock = StepClock()
         guard.step = n
         val still = settled.also { settled = null }
-        val s = takeSteering() ?: still ?: clock.frame { phone.shot() }
+        val from = openedFrom.also { openedFrom = null }
+        val s = takeSteering() ?: still?.let { if (from != null && flow != null) clock.frame { opened(it, from) } else it }
+            ?: clock.frame { phone.shot().let { if (from != null && flow != null) opened(it, from) else it } }
         if (brain.nativePlan) PlanInput.goal(goalText())
         cur = s
         trace(n, s)
         takeRecords()
         val a = action
         val lines = clock.check { screenText(s) }
+        var changedNow = true
         if (last != null && a != null) {
             val changed = moved(last!!, s, a)
+            changedNow = changed
             same = if (changed) 0 else same + 1
             if (a.action == "wait") history += historyLine(a, changed)
             phone.settledAs(a, changed)
@@ -646,6 +676,7 @@ class RunLoop(
             }
         }
         seenLines = lines
+        fromFlow(n, s, changedNow)?.let { return it }
         // Keep the same numbered plan throughout. Renumbering the keys while keeping prior actions
         // in the history can make the actor skip a digit.
         if (auto && recorder?.on != true && CalculatorProgress.needsTransfer(goalText(), plan, state.steps)) {
@@ -682,7 +713,7 @@ class RunLoop(
     }
 
     /** The rest of a step once the model answered for [s]. */
-    private suspend fun actOn(n: Int, s: Shot, first: ActResult): Boolean {
+    private suspend fun actOn(n: Int, s: Shot, first: ActResult, fromFlow: Boolean = false): Boolean {
         var res = first
         val scrollEnded = res.op.startsWith("SWIPE_") && res.step == "done"
         val blankAfterScroll = res.op == "DONE" && res.answer.isBlank() && state.steps.lastOrNull()?.action == "swipe" &&
@@ -716,6 +747,7 @@ class RunLoop(
         if (res.op in KEPT) return keep(n, res)
         var d = decide(res, AUTO_MIN_OP_PROB)
         var why = guard(d, s)
+        if (fromFlow && why != null) leaveFlow("a guard held the saved step back: $why") // the model is asked below
         if (why == PingPong.STUCK || why == TapCycle.STUCK) return handBack(why)
         for (round in 0 until 2) { // held back: the model is asked again on this screen, a repeat once more plainly
             if (why == null) break
@@ -786,7 +818,17 @@ class RunLoop(
         val prior = disputed.takeIf { state.steps.lastOrNull()?.action == DONE_CHECK }
         disputed = null
         val said = answer.trim()
-        if (said.isEmpty() || doneChecks >= DoneCheck.MAX) return null
+        if (flowEndSame && said.isEmpty()) {
+            android.util.Log.i("Manina", "done: the learned run's checked end screen, every saved step found")
+            doneChecked = true
+            return null
+        }
+        // A run that may be learned, or that finished a learned flow, is checked with no answer too.
+        if ((said.isEmpty() && !learnable && !flowFinished) || doneChecks >= DoneCheck.MAX) {
+            // Out of checks, the run now says what the last check read on the screen: that check stands for it.
+            if (prior != null && said.isNotEmpty() && !DoneCheck.differs(said, prior)) doneChecked = true
+            return null
+        }
         doneChecks++
         val now = try { phone.shot() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; return null }
         val reply = planner(now, Ask("check", plan, historyText(history + DoneCheck.row(said))), always = true)
@@ -794,13 +836,14 @@ class RunLoop(
         if (reply.isEmpty()) return null
         if (Reopen.done(reply)) {
             val read = Reopen.answer(reply)
-            if (!DoneCheck.differs(said, read)) return null
+            if (!DoneCheck.differs(said, read)) { doneChecked = true; return null }
             // Two consecutive checks on fresh frames agree. Do not let a disputed answer through
             // when the check budget runs out. Any intervening action breaks the pair.
             val measurement = DoneCheck.measurement(read)
             if (measurement != null) {
                 if (prior == measurement) {
                     confirmed(measurement)
+                    doneChecked = true
                     return null
                 }
                 disputed = measurement
@@ -808,7 +851,7 @@ class RunLoop(
             return DoneCheck.otherValue(said, read)
         }
         if (auto) { plan = reply; same = 0; emit(state.copy(plan = plan)) }
-        return DoneCheck.notMet(said, reply)
+        return if (said.isEmpty()) DoneCheck.left(reply) else DoneCheck.notMet(said, reply)
     }
 
     /** Where the list's result was saved (each, collect, RECORD), so the done doesn't write it twice. */
@@ -882,6 +925,120 @@ class RunLoop(
         return true
     }
 
+    /**
+     * The learned flow's step for this screen, acted on: the step's result, or null when there is no flow or it was left
+     * here (the normal loop goes on from this screen). A sensitive step asks the person first, then leaves the flow.
+     */
+    private suspend fun fromFlow(n: Int, s: Shot, changed: Boolean): Boolean? {
+        val f = flow ?: return null
+        // A recorded part ran first, or the person added words: the saved steps no longer fit the run.
+        if (state.steps.any { it.op == REPLAY || it.op == STEER }) return leaveFlow("the run went another way").let { null }
+        var shot = s
+        var choice = flowChoice(f, shot, changed)
+        if (choice is FlowChoice.Act && lookAhead) LookAhead.fresh(phone, shot)?.let { now ->
+            // the screen moved while the service looked: the same saved step is asked again on it (an end of the
+            // saved steps stays the end)
+            if (f.undo()) { cur = now; trace(n, now); shot = now; choice = flowChoice(f, now, true) }
+        }
+        when (choice) {
+            null -> return leaveFlow("the saved step doesn't fit this screen").let { null }
+            is FlowChoice.Ask -> {
+                leaveFlow("a saved step needs the person's yes")
+                val label = choice.label.take(80)
+                val kind = ai.manina.agent.act.PayGuard.kind(label) ?: ai.manina.agent.act.PayGuard.Kind.Irreversible
+                if (ask(CONFIRM + kind.name.lowercase() + ":" + label) == "resume") {
+                    yesAt += kind to state.steps.size
+                    history += "The user allowed \"$label\"."
+                } else {
+                    blocked("Tap declined.")
+                    noLabels += label
+                    history += "The user said no to \"$label\": don't do it, do the rest or finish."
+                }
+                return null
+            }
+            is FlowChoice.Act -> {
+                val res = choice.result
+                android.util.Log.i("Manina", "flow: step $n ${res.op} ${res.text.take(60)}${res.point?.let { " at ${it.first.toInt()},${it.second.toInt()}" } ?: ""}")
+                if (res.op == "DONE") {
+                    flowFinished = true; flow = null
+                    val share = learnedEnd?.takeIf { f.recovered == 0 }?.let { endShare(it, shot) }
+                    flowEndSame = share != null && share < Flow.SAME_END
+                    android.util.Log.i("Manina", "flow: end ${share?.let { String.format(java.util.Locale.US, "%.2f%%", it * 100) } ?: "-"} from the learned end")
+                }
+                if (res.op == "OPEN") openedFrom = shot
+                try {
+                    val more = actOn(n, shot, res, fromFlow = true)
+                    if (more && action == null && res.op != "DONE") leaveFlow("nothing was done for the saved step")
+                    if (flow != null) planOut = false // the flow goes on: no replan after its OPEN
+                    return more
+                } catch (e: Throwable) {
+                    leaveFlow("the saved step failed: ${e.javaClass.simpleName}")
+                    throw e
+                }
+            }
+        }
+    }
+
+    private suspend fun flowChoice(f: FlowReplay, s: Shot, changed: Boolean): FlowChoice? = try {
+        clock.model { phone.checkReady(); f.next(s, historyText(history), changed) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // The service failing is no reason to stop: the normal loop goes on.
+        android.util.Log.w("Manina", "flow step: ${(e as? ApiError)?.let { "${it.status} ${it.kind} ${it.code}" } ?: e.toString()}")
+        null
+    }
+
+    private fun leaveFlow(why: String) {
+        val f = flow ?: return
+        f.stop()
+        flow = null
+        openedFrom = null
+        android.util.Log.i("Manina", "flow: left ($why) after ${f.calls} calls, ${f.hits} hits, ${f.recovered} recovered, ${f.local} made here, ${f.skipped} swipes left out")
+    }
+
+    /**
+     * After the flow's OPEN: frames until the app's own screen holds still (changed from where it was opened, the same on
+     * two looks running), at most [OPEN_SETTLE_MS]; then the newest one goes on either way.
+     */
+    private suspend fun opened(first: Shot, from: Shot): Shot {
+        var shot = first
+        var still = 0
+        var away = !from.sameDisplay(first) || Shot.changed(from.gray, first.gray)
+        val start = System.currentTimeMillis()
+        val end = start + OPEN_SETTLE_MS
+        var looks = 0
+        while ((still < 2 || !away) && System.currentTimeMillis() < end) {
+            looks++
+            delay(250)
+            val next = try { phone.shot() } catch (e: StaleFrame) { still = 0; continue }
+            away = away || !from.sameDisplay(next) || Shot.changed(from.gray, next.gray)
+            still = if (away && shot.sameDisplay(next) && !Shot.changed(shot.gray, next.gray)) still + 1 else 0
+            shot = next
+        }
+        android.util.Log.i("Manina", "flow: opened app ${if (still >= 2 && away) "still" else "not still"} after ${System.currentTimeMillis() - start} ms, $looks looks")
+        return shot
+    }
+
+    /**
+     * How far the screen is from the learned run's end: a tap's page may still be sliding in, so frames until it
+     * matches or holds still, at most [END_SETTLE_MS].
+     */
+    private suspend fun endShare(end: ByteArray, first: Shot): Double {
+        var shot = first
+        var share = Shot.movedShare(end, shot.gray)
+        val stop = System.currentTimeMillis() + END_SETTLE_MS
+        while (share >= Flow.SAME_END && System.currentTimeMillis() < stop) {
+            delay(250)
+            val next = try { phone.shot() } catch (e: StaleFrame) { continue }
+            val moving = !shot.sameDisplay(next) || Shot.changed(shot.gray, next.gray)
+            shot = next
+            share = Shot.movedShare(end, shot.gray)
+            if (!moving) break
+        }
+        return share
+    }
+
     /** PayGuard: a tap that pays or can't be undone waits for the person's yes; after a no it is never made. */
     internal suspend fun allowed(stepText: String): Boolean {
         val hit = ai.manina.agent.act.PayGuard.guarded(ai.manina.agent.act.PayGuard.labels(stepText)) ?: return true
@@ -953,6 +1110,7 @@ class RunLoop(
             val records = recorder?.book?.all().orEmpty()
             if (records.isNotEmpty() && listSaved == null) listSaved = saveResult(goal, "# $goal\n\n" + records.joinToString("\n") { "- $it" } + "\n")
             val listed = (ocrRunner?.notebook.orEmpty() + records).joinToString("\n")
+            if (checked) doneChecked = true
             state = state.copy(answer = listOf(answer, listed).filter { it.isNotEmpty() }.joinToString("\n\n"))
             end("done", listed.ifEmpty { "done" }); return false
         }

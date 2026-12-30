@@ -54,4 +54,6 @@
     <string name="rl_on">On</string>
     <string name="rl_off">Off</string>
     <string name="rl_footer">For debugging your own phone: when both are set, the app checks this server about every 30 seconds while it is open or a run is going and, when asked, uploads the end of its text debug log, with keys and tokens removed. Never screenshots. Leave empty to turn it off.</string>
+    <string name="s_learned_repeats">Learned repeats</string>
+    <string name="s_learned_repeats_footer">Learned repeats: the second time the same task finishes and a check of the screen agrees, its steps are learned on the Manina service. Later runs of it go step by step from them, each checked on a fresh screenshot, and fall back to the usual way at the second miss. Steps that pay, send, delete or confirm still wait for you. Turning it off forgets what was learned.</string>
 </resources>

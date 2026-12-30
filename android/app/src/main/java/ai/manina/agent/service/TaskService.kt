@@ -318,7 +318,9 @@ class TaskService : Service() {
                 (brain as? ai.manina.agent.model.TrialBrain)?.resume(interrupted.run.id)
                 capture.refresh()
             }
+            val repeat = AfterRun.flowFor(app, brain, goal, steps, intent, interrupted != null)
             val loop = RunLoop(brain, phone, goal, steps, restored = interrupted?.state(), pending = interrupted?.pending.orEmpty(),
+                learned = repeat.learned, learnable = repeat.learnable, learnedEnd = repeat.end,
                 update = ::publish, trace = { n, s ->
                 TaskBus.shots[n] = s.jpeg
                 app.runs.frame(runId, n, s.jpeg)
@@ -365,6 +367,7 @@ class TaskService : Service() {
             // saved and learned from before the UI hears it ended, so it reloads the intent with what was learned
             final?.let { finished(it) }
             final?.let { s -> runCatching { AfterRun.learn(app, s, intentId, goal, ended?.firstPlan.orEmpty(), ended?.usedCachedPlan == true) }.onFailure { Log.w(TAG, "learning failed", it) } }
+            final?.let { s -> ended?.let { l -> runCatching { AfterRun.flow(app, l, s, goal, steps) }.onFailure { Log.w(TAG, "flow learning failed", it) } } }
             TaskBus.run.value = final
             ai.manina.agent.entry.AgentWidget.update(this@TaskService)
             TaskBus.instruction.value = Instruction("", "")

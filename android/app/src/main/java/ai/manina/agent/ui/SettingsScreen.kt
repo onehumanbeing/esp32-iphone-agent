@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TrackChanges
@@ -174,6 +175,8 @@ private fun RunsSections(vm: AppViewModel, a: SettingsActions) {
     var blur by remember { mutableStateOf(settings.blurReviews) }
     var unattended by remember { mutableStateOf(settings.unattended) }
     var lookAhead by remember { mutableStateOf(settings.lookAhead) }
+    var repeats by remember { mutableStateOf(settings.learnedRepeats) }
+    val app = LocalContext.current.applicationContext as App
     val modes = listOf(
         AskMode.Payments to stringResource(R.string.s_ask_payments),
         AskMode.Risky to stringResource(R.string.s_ask_risky),
@@ -201,6 +204,10 @@ private fun RunsSections(vm: AppViewModel, a: SettingsActions) {
         ToggleRow(stringResource(R.string.s_unattended), Icons.Filled.Bedtime, Indigo, unattended,
             { unattended = it; settings.unattended = it }, first = true)
         ToggleRow(stringResource(R.string.s_look_ahead), Icons.Filled.Speed, Orange, lookAhead, { lookAhead = it; settings.lookAhead = it })
+    }
+    Section(footer = stringResource(R.string.s_learned_repeats_footer)) {
+        ToggleRow(stringResource(R.string.s_learned_repeats), Icons.Filled.Repeat, Indigo, repeats,
+            { repeats = it; settings.learnedRepeats = it; if (!it) app.flows.clear() }, first = true)
     }
 }
 
