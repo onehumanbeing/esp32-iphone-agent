@@ -939,6 +939,7 @@ class RunLoop(
             }
             is FlowChoice.Act -> {
                 val res = choice.result
+                android.util.Log.i("Manina", "flow: step $n ${res.op} ${res.text.take(60)}${res.point?.let { " at ${it.first.toInt()},${it.second.toInt()}" } ?: ""}")
                 if (res.op == "DONE") { flowFinished = true; flow = null }
                 if (res.op == "OPEN") openedFrom = shot
                 try {
