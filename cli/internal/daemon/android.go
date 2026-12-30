@@ -28,8 +28,9 @@ var errNotSharing = errors.New("the Android phone isn't sharing its screen: in t
 	"turn on Share screen with the computer and tap Start sharing (Android asks every time), then try again")
 
 const (
-	phoneQuiet = 5 * time.Second // the app sends a tick 4 times a second: a link quiet this long is gone
-	phonePing  = 2 * time.Second
+	phoneQuiet       = 5 * time.Second // the app sends a tick 4 times a second: a link quiet this long is gone
+	phonePing        = 2 * time.Second
+	defaultShareIdle = 30 * time.Second // drop an idle Android screen-share TCP link; MediaProjection stays ready
 )
 
 // phoneLink is one session with the app.
@@ -65,6 +66,22 @@ func androidStatus(st map[string]any) bool {
 	}
 	src, _ := st["src"].(string)
 	return !strings.HasPrefix(src, "iPhone") && !strings.HasPrefix(src, "iPad") && !strings.HasPrefix(src, "iPod")
+}
+
+func (s *Server) shareIdle() time.Duration {
+	if s.ShareIdle < 0 {
+		return 0
+	}
+	if s.ShareIdle == 0 {
+		return defaultShareIdle
+	}
+	return s.ShareIdle
+}
+
+func (c *Conn) touchShare() {
+	c.mu.Lock()
+	c.shareUsed = time.Now()
+	c.mu.Unlock()
 }
 
 func (c *Conn) phoneUp() bool {
@@ -148,10 +165,13 @@ func (s *Server) dialPhone(ctx context.Context, c *Conn, addr string, key []byte
 		return err
 	}
 	c.mu.Lock()
-	c.share, c.shareWhy = pl, ""
+	c.share, c.shareWhy, c.shareUsed, c.shareFresh = pl, "", time.Now(), false
 	c.mu.Unlock()
 	go c.readPhone(pl)
 	go c.pingPhone(pl)
+	if idle := s.shareIdle(); idle > 0 {
+		go c.watchShareIdle(pl, idle)
+	}
 	log.Printf("%s: Android screen share connected (%s)", c.ID, addr)
 	return nil
 }
@@ -242,10 +262,77 @@ func (c *Conn) readPhone(pl *phoneLink) {
 	}
 	c.mu.Lock()
 	if c.share == pl {
-		c.share, c.shareWhy = nil, why
+		c.share, c.shareWhy, c.shareFresh = nil, why, false
 	}
 	c.mu.Unlock()
 	log.Printf("%s: Android screen share ended: %v", c.ID, err)
+}
+
+// watchShareIdle closes this device's Android screen-share TCP link after idle with no requests or live
+// screencapture subscribers. The app keeps MediaProjection alive and leaves its offer on the board, so the
+// next screenshot reconnects without a new consent dialog.
+func (c *Conn) watchShareIdle(pl *phoneLink, idle time.Duration) {
+	timer := time.NewTimer(idle)
+	defer timer.Stop()
+	for {
+		<-timer.C
+		c.mu.Lock()
+		if c.share != pl {
+			c.mu.Unlock()
+			return
+		}
+		wait := idle - time.Since(c.shareUsed)
+		streaming := len(c.frameSubs) > 0
+		c.mu.Unlock()
+		if streaming {
+			timer.Reset(idle)
+			continue
+		}
+		if wait > 0 {
+			timer.Reset(wait)
+			continue
+		}
+		if c.closeShareIf(pl, idle) {
+			log.Printf("%s: Android screen share closed after %v idle", c.ID, idle)
+			return
+		}
+		timer.Reset(idle)
+	}
+}
+
+func (c *Conn) closeShareIf(pl *phoneLink, idle time.Duration) bool {
+	c.shareDial.Lock()
+	defer c.shareDial.Unlock()
+	c.mu.Lock()
+	if c.share != pl || len(c.frameSubs) > 0 || time.Since(c.shareUsed) < idle {
+		c.mu.Unlock()
+		return false
+	}
+	c.share, c.shareFresh = nil, false
+	c.mu.Unlock()
+	pl.nc.Close()
+	return true
+}
+
+func (c *Conn) waitShareFrame(ctx context.Context, timeout time.Duration) bool {
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	for {
+		c.mu.Lock()
+		ready := c.shareFresh && c.frame != nil
+		wake := c.wake
+		c.mu.Unlock()
+		if ready {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-deadline.C:
+			return false
+		case <-wake:
+		}
+	}
 }
 
 func (c *Conn) pingPhone(pl *phoneLink) {
@@ -268,7 +355,7 @@ func (c *Conn) pingPhone(pl *phoneLink) {
 func (c *Conn) closePhone() {
 	c.mu.Lock()
 	pl := c.share
-	c.share = nil
+	c.share, c.shareFresh = nil, false
 	c.mu.Unlock()
 	if pl != nil {
 		pl.nc.Close()
@@ -277,13 +364,14 @@ func (c *Conn) closePhone() {
 
 // phoneState is videoState for an Android board: nil once the app's frames come.
 func (s *Server) phoneState(ctx context.Context, c *Conn) error {
+	c.touchShare()
 	if err := s.phoneScreen(ctx, c); err != nil {
 		if errors.Is(err, ErrAppBusy) { // the board refused `heard`: the app drives the phone
 			return errors.New("busy: the Manina app on the phone is using the board; try again when its task is done")
 		}
 		return err
 	}
-	if c.Frame() == nil && c.Fresh(ctx, time.Time{}, 5*time.Second) == nil {
+	if !c.waitShareFrame(ctx, 5*time.Second) {
 		return errors.New("no frame from the Android phone yet; try again")
 	}
 	return nil

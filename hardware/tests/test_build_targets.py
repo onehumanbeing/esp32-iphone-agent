@@ -16,13 +16,16 @@ with tempfile.TemporaryDirectory() as directory:
     cli.chmod(0o755)
     for options in ([], ["--dual-hid"], ["--usb-only"], ["--abs"], ["--debug"], ["--ble-hid"], ["--note4"], ["--debug", "--note4"], ["--name", "Lab1", "--ble-hid"],
                     ["--ble-hid", "--note4"], ["--note4", "--ble-hid"], ["--stopwatch"], ["--ble-hid", "--stopwatch"],
-                    ["--debug", "--stopwatch"]):
+                    ["--debug", "--stopwatch"],
+                    ["--flash-16m"], ["--usb-only", "--flash-16m"], ["--ble-hid", "--flash-16m"],
+                    ["--note4", "--flash-16m"], ["--stopwatch", "--flash-16m"]):
         note4 = "--note4" in options
         stopwatch = "--stopwatch" in options
+        flash_16m = "--flash-16m" in options
         ble = note4 or stopwatch or "--ble-hid" in options
         usb_only = "--usb-only" in options or "--abs" in options
         dual = not ble and not usb_only  # the default: USB and BLE HID in one image
-        size = "16M" if note4 or stopwatch else "8M"
+        size = "16M" if note4 or stopwatch or flash_16m else "8M"
         result = subprocess.run(
             ["bash", str(flash), *options, "--build-only"],
             env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]},
@@ -48,6 +51,8 @@ with tempfile.TemporaryDirectory() as directory:
         assert ("-DDEBUG_SERIAL=1" in result.stdout) == ("--debug" in options)
         output = ("build/note4" if note4 else "build/stopwatch" if stopwatch else "build/ble-hid" if ble
                   else "build/usb-only" if usb_only else "build")
+        if flash_16m and not note4 and not stopwatch:
+            output = "build/flash-16m" if output == "build" else f"{output}-16m"
         assert arguments[arguments.index("--output-dir") + 1] == output
     for target in ("--ble-hid", "--note4", "--stopwatch"):
         for flags in (["--abs", target], [target, "--abs"]):
@@ -81,6 +86,21 @@ with tempfile.TemporaryDirectory() as directory:
         refused = subprocess.run(["bash", str(flash), *args], capture_output=True,
                                  env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]})
         assert refused.returncode != 0 and b"compile" not in refused.stdout and b"upload" not in refused.stdout
+    android_build = hardware.parent / "android" / "firmware" / "build.sh"
+    if android_build.exists():
+        for options in ([], ["--debug"], ["--flash-16m"], ["--flash-16m", "--debug"]):
+            flash_16m = "--flash-16m" in options
+            result = subprocess.run(["bash", str(android_build), *options], env=env, capture_output=True, text=True, check=True)
+            arguments = result.stdout.splitlines()
+            assert arguments.count("compile") == 1 and "upload" not in arguments
+            size = "16M" if flash_16m else "8M"
+            partition = "app3M_fat9M_16MB" if flash_16m else "default_8MB"
+            assert f"FlashSize={size},PSRAM=opi,PartitionScheme={partition}" in arguments[2]
+            assert ("-DDEBUG_SERIAL=1" in result.stdout) == ("--debug" in options)
+            assert "-DHID_TRANSPORT_BLE=1" in result.stdout and "-DABS_POINTER=1" in result.stdout
+            assert arguments[arguments.index("--output-dir") + 1] == ("build/flash-16m" if flash_16m else "build")
+        refused = subprocess.run(["bash", str(android_build), "--unknown"], env=env, capture_output=True)
+        assert refused.returncode != 0 and b"compile" not in refused.stdout
 
 image = bytearray(304)
 image[0], image[3], image[12] = 0xe9, 0x3f, 9

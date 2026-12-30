@@ -78,10 +78,12 @@ type Conn struct {
 	hear      *hearing    // phone audio transcribed here (listen.go); nil: never
 	rawWanted func() bool // ask each session for the raw audio
 
-	share     *phoneLink // the Android app's screen share (android.go); nil: not connected
-	shareWhy  string     // why the last one ended, as the app said
-	shareMode string     // the phone's pointer as the app last said: "abs" (pen) or "mouse"
-	shareDial sync.Mutex // one dial at a time
+	share      *phoneLink // the Android app's screen share (android.go); nil: not connected
+	shareWhy   string     // why the last one ended, as the app said
+	shareMode  string     // the phone's pointer as the app last said: "abs" (pen) or "mouse"
+	shareUsed  time.Time  // last command that touched this device's screen or input
+	shareFresh bool       // the current Android share session has delivered at least one frame
+	shareDial  sync.Mutex // one dial or idle close at a time
 }
 
 // KeyGap separates key and type commands: sent back to back, iOS dropped a backspace (2026-10-21).
@@ -488,6 +490,7 @@ func (c *Conn) setFrame(img image.Image, captured time.Time) {
 	hash := hashImage(img)
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.shareFresh = true
 	c.publishFrame(img, captured, hash)
 }
 

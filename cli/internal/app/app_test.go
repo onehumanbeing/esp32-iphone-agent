@@ -53,6 +53,13 @@ func TestOutputFormat(t *testing.T) {
 	if o := run(t, a, "io", "tap", "12"); o.Status != "error" || !strings.Contains(o.Error, "2 comma-separated") {
 		t.Fatalf("%+v", o)
 	}
+	if o := run(t, a, "macro"); o.Status != "error" || !strings.Contains(o.Error, "usage: esp32agent macro") {
+		t.Fatalf("%+v", o)
+	}
+	a.In = strings.NewReader("{bad")
+	if o := run(t, a, "macro", "-"); o.Status != "error" || !strings.Contains(o.Error, "macro JSON") {
+		t.Fatalf("%+v", o)
+	}
 }
 
 func TestFlagsAnywhere(t *testing.T) {
