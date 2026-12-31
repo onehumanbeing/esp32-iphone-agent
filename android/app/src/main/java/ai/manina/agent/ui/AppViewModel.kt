@@ -149,9 +149,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun reloadRuns() { viewModelScope.launch { runs = withContext(Dispatchers.IO) { app.runs.list() } } }
     fun run(id: String): SavedRun? = runs.firstOrNull { it.id == id } ?: app.runs.get(id)
-    fun deleteRun(id: String) { app.runs.delete(id); reloadRuns() }
+    fun deleteRun(id: String) {
+        ai.manina.agent.service.AfterRun.deleted(id)
+        app.runs.delete(id)
+        reloadRuns()
+    }
     fun deleteRuns(failedOnly: Boolean) {
         app.runs.deleteAll(failedOnly, keep = ai.manina.agent.service.TaskBus.run.value?.takeIf { it.status == "running" }?.id)
+        ai.manina.agent.service.AfterRun.deletedMissing(app)
         reloadRuns()
     }
 

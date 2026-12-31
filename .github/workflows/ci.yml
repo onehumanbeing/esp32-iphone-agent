@@ -50,6 +50,7 @@ jobs:
             firmware:
               - .github/workflows/ci.yml
               - hardware/**
+              - android/firmware/**
             server:
               - .github/workflows/ci.yml
               - server/**
@@ -193,10 +194,13 @@ jobs:
       - name: Build
         run: |
           hardware/flash.sh --build-only            # USB and BLE HID in one image
+          hardware/flash.sh --flash-16m --build-only
           hardware/flash.sh --usb-only --build-only
           hardware/flash.sh --ble-hid --build-only  # deprecated, still built
           hardware/flash.sh --note4 --build-only
           hardware/flash.sh --stopwatch --build-only
+          android/firmware/build.sh
+          android/firmware/build.sh --flash-16m
           python3 hardware/tests/test_build_targets.py --built-images
       - name: Build (absolute mouse)
         run: hardware/flash.sh --abs --build-only

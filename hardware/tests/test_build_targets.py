@@ -99,6 +99,9 @@ with tempfile.TemporaryDirectory() as directory:
             assert ("-DDEBUG_SERIAL=1" in result.stdout) == ("--debug" in options)
             assert "-DHID_TRANSPORT_BLE=1" in result.stdout and "-DABS_POINTER=1" in result.stdout
             assert arguments[arguments.index("--output-dir") + 1] == ("build/flash-16m" if flash_16m else "build")
+            want_hint = ("built: build/flash-16m/ (to flash, run ./build.sh --flash-16m <port>)"
+                         if flash_16m else "built: build/ (to flash, run ./build.sh <port>)")
+            assert arguments[-1] == want_hint, arguments[-1]
         refused = subprocess.run(["bash", str(android_build), "--unknown"], env=env, capture_output=True)
         assert refused.returncode != 0 and b"compile" not in refused.stdout
 

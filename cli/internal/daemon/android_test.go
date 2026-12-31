@@ -247,6 +247,37 @@ func TestAndroidFastScreenshotAndMacro(t *testing.T) {
 	if r, _ := call(t, c, Request{Cmd: "macro"}); r.Status != "error" {
 		t.Fatalf("empty macro allowed: %+v", r)
 	}
+
+	// Disallowed commands and invalid steps are rejected before step 0 executes.
+	for _, bad := range []string{"macro", "screencapture", "stop", "pair", "unpair", "send", "net", "listen", "devices", "boardlog", "version", "", "unknown"} {
+		before := len(b.Commands)
+		r, data := call(t, c, Request{
+			Cmd: "macro",
+			Steps: []MacroStep{
+				{Cmd: "keys", Text: "esc"},
+				{Cmd: bad, Text: "status"},
+			},
+		})
+		if r.Status != "error" || data["failed_at"] != 1.0 {
+			t.Fatalf("disallowed macro cmd %q: %+v", bad, r)
+		}
+		if res, _ := data["results"].([]any); len(res) != 0 {
+			t.Fatalf("disallowed macro cmd %q ran earlier steps: %+v", bad, res)
+		}
+		if len(b.Commands) != before {
+			t.Fatalf("disallowed macro cmd %q sent board commands before rejecting: %v", bad, b.Commands[before:])
+		}
+	}
+	before := len(b.Commands)
+	if r, data := call(t, c, Request{
+		Cmd: "macro",
+		Steps: []MacroStep{
+			{Cmd: "keys", Text: "esc"},
+			{Cmd: "wait", Ms: -10},
+		},
+	}); r.Status != "error" || data["failed_at"] != 1.0 || len(b.Commands) != before {
+		t.Fatalf("negative wait in macro: %+v cmds=%v", r, b.Commands[before:])
+	}
 }
 
 type multiTransport struct {

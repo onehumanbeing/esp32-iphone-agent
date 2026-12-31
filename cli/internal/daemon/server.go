@@ -546,13 +546,45 @@ func (s *Server) unpair(sel string) Response {
 	return ok(map[string]string{"id": ids[0], "message": "forgotten here; the board keeps its key until it is unpaired in the app"})
 }
 
-// macro runs a sequence of commands inside one daemon round trip, stopping at the first error.
+// macroAllowedCmds is the explicit allowlist of commands permitted inside a macro batch.
+// Administrative, pairing, network, streaming, and raw board commands are rejected before step 0 runs.
+var macroAllowedCmds = map[string]bool{
+	"tap":        true,
+	"longpress":  true,
+	"swipe":      true,
+	"text":       true,
+	"keys":       true,
+	"button":     true,
+	"screenshot": true,
+	"wait":       true,
+	"calibrate":  true,
+	"info":       true,
+}
+
+// macro runs a sequence of allowlisted commands inside one daemon round trip, pre-validating every
+// step before executing the first and stopping at the first runtime error.
 func (s *Server) macro(ctx context.Context, req Request) Response {
 	if len(req.Steps) == 0 {
 		return fail(errors.New("macro requires at least one step"))
 	}
 	started := time.Now()
 	results := make([]map[string]any, 0, len(req.Steps))
+	for i, st := range req.Steps {
+		if !macroAllowedCmds[st.Cmd] {
+			return Response{
+				Status: "error",
+				Error:  fmt.Sprintf("macro step %d: %q is not allowed inside macro", i, st.Cmd),
+				Data:   map[string]any{"failed_at": i, "results": results, "elapsed_ms": time.Since(started).Milliseconds()},
+			}
+		}
+		if st.Cmd == "wait" && (st.Ms < 0 || st.WaitMs < 0) {
+			return Response{
+				Status: "error",
+				Error:  fmt.Sprintf("macro step %d (wait): duration must be non-negative", i),
+				Data:   map[string]any{"failed_at": i, "results": results, "elapsed_ms": time.Since(started).Milliseconds()},
+			}
+		}
+	}
 	for i, st := range req.Steps {
 		if err := ctx.Err(); err != nil {
 			return Response{
@@ -561,14 +593,7 @@ func (s *Server) macro(ctx context.Context, req Request) Response {
 				Data:   map[string]any{"failed_at": i, "results": results, "elapsed_ms": time.Since(started).Milliseconds()},
 			}
 		}
-		switch st.Cmd {
-		case "macro", "screencapture", "stop":
-			return Response{
-				Status: "error",
-				Error:  fmt.Sprintf("macro step %d: %q is not allowed inside macro", i, st.Cmd),
-				Data:   map[string]any{"failed_at": i, "results": results, "elapsed_ms": time.Since(started).Milliseconds()},
-			}
-		case "wait":
+		if st.Cmd == "wait" {
 			ms := st.Ms
 			if ms <= 0 {
 				ms = st.WaitMs
