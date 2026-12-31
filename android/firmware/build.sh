@@ -20,16 +20,18 @@ for a in "$@"; do
     *) PORT=$a ;;
   esac
 done
+FLASH_FLAG=""
 if (( FLASH_16M )); then
   FQBN="esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB"
   OUTPUT="build/flash-16m"
+  FLASH_FLAG=" --flash-16m"
 fi
 [[ $PWD != *" "* ]] || { echo "the -include path below cannot contain spaces: $PWD"; exit 1; }
 DEFS+=" -include $PWD/hid_bridge/nimble_cfg.h"
 FLAGS=(--build-property "compiler.cpp.extra_flags=$DEFS" --build-property "compiler.c.extra_flags=$DEFS")
 FLAGS+=(--build-property "compiler.c.elf.extra_flags=-Wl,--wrap=tinyusb_init")  # USB VID/PID and names: usb_id.cpp
 arduino-cli compile -b "$FQBN" "${FLAGS[@]}" --output-dir "$OUTPUT" hid_bridge
-[[ -n $PORT ]] || { echo "built: $OUTPUT/ (to flash, run ./build.sh${FLASH_16M:+ --flash-16m} <port>)"; exit 0; }
+[[ -n $PORT ]] || { echo "built: $OUTPUT/ (to flash, run ./build.sh${FLASH_FLAG} <port>)"; exit 0; }
 [[ -e $PORT ]] || { echo "no such port: $PORT (boards: $(ports | tr '\n' ' '))"; exit 1; }
 BEFORE=$(ports)
 stty -f "$PORT" 1200 2>/dev/null || stty -F "$PORT" 1200 2>/dev/null || true

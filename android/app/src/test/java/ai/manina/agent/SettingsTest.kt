@@ -28,6 +28,7 @@ class SettingsTest {
         assertTrue(s.learnFromRuns)
         assertTrue(s.blurReviews)
         assertFalse(s.unattended)
+        assertFalse(s.learnedRepeats)
         assertFalse(s.keepRunData)
         assertFalse(s.developerFiles)
         assertNull(s.boardFirmware)

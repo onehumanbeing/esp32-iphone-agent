@@ -5,8 +5,10 @@ package ai.manina.agent.service
 
 import ai.manina.agent.App
 import ai.manina.agent.capture.Shot
+import ai.manina.agent.data.AppSettings
 import ai.manina.agent.data.IntentLearner
 import ai.manina.agent.data.PlanJudge
+import ai.manina.agent.data.RunReview
 import ai.manina.agent.data.SavedIntent
 import ai.manina.agent.files.PlanCache
 import ai.manina.agent.model.generalModel
@@ -16,10 +18,77 @@ import ai.manina.agent.run.ReplayStep
 import ai.manina.agent.run.RunState
 import android.graphics.BitmapFactory
 import android.util.Log
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+/**
+ * Tracks in-flight flow compilations and runs rejected by the user (deleted, marked wrong, or cleared), so a compile
+ * reply returning later never saves a flow for a discarded run.
+ */
+internal class FlowCompileGate {
+    private val lock = Any()
+    private val rejected = mutableSetOf<String>()
+    private val jobs = mutableMapOf<String, Job>()
+
+    /** Registers [job] for [runId]; returns false (and cancels [job]) if [runId] was already rejected. */
+    fun track(runId: String, job: Job): Boolean {
+        val drop = synchronized(lock) {
+            if (runId in rejected) true else { jobs[runId] = job; false }
+        }
+        if (drop) job.cancel()
+        return !drop
+    }
+
+    fun untrack(runId: String, job: Job) {
+        synchronized(lock) {
+            if (jobs[runId] === job) jobs.remove(runId)
+        }
+    }
+
+    /** Rejects [runId], cancels any in-flight compile for it, and runs [afterReject] once rejected. */
+    fun reject(runId: String, afterReject: () -> Unit = {}) {
+        val job = synchronized(lock) {
+            rejected += runId
+            jobs.remove(runId)
+        }
+        job?.cancel()
+        afterReject()
+    }
+
+    /** Rejects every currently compiling run for which [exists] returns false (after bulk delete). */
+    fun rejectMissing(exists: (String) -> Boolean) {
+        val gone = synchronized(lock) {
+            val ids = jobs.keys.filterNot(exists)
+            ids.forEach { rejected += it }
+            ids.mapNotNull { jobs.remove(it) }
+        }
+        gone.forEach { it.cancel() }
+    }
+
+    /** Rejects and cancels all currently in-flight compilations (e.g. when Learned repeats is turned off). */
+    fun rejectAll() {
+        val all = synchronized(lock) {
+            rejected += jobs.keys
+            jobs.values.toList().also { jobs.clear() }
+        }
+        all.forEach { it.cancel() }
+    }
+
+    /** Atomically verifies [runId] was not rejected and [stillAllowed] holds, then runs [save]. */
+    fun commit(runId: String, stillAllowed: () -> Boolean, save: () -> Unit): Boolean = synchronized(lock) {
+        if (runId in rejected || !stillAllowed()) return false
+        save()
+        true
+    }
+}
 
 object AfterRun {
     private const val TAG = "Manina"
+    internal val flowGate = FlowCompileGate()
+
+    /** Both Learned repeats (opt-in) and Learn from runs must be on before uploading or saving a compiled flow. */
+    internal fun canLearnRepeats(settings: AppSettings): Boolean = settings.learnedRepeats && settings.learnFromRuns
 
     /** Whose plan this run uses: the intent's, else the typed goal's. */
     class Owner(val id: String, val prompt: String, val name: String, val reuse: Boolean)
@@ -78,6 +147,7 @@ object AfterRun {
             return Repeat(null, false)
         val saved = app.flows.find(goal, steps)
         if (saved != null) return Repeat(saved.takeIf { Flow.usable(it) }, false, saved.takeIf { Flow.usable(it) }?.let { endOf(app, it.runId) })
+        if (!app.settings.learnFromRuns) return Repeat(null, false)
         val again = runCatching { app.runs.list().any { Flow.normal(it.goal) == Flow.normal(goal) } }.getOrDefault(false)
         return Repeat(null, again)
     }
@@ -98,50 +168,80 @@ object AfterRun {
             Log.i(TAG, "flow: run ${s.id} ${s.status}: ${f.calls} flow steps, ${f.hits} hits, ${f.recovered} recovered, ${f.local} made here, ${f.skipped} swipes left out${if (f.over) "" else ", still on it"}")
             if (s.status !in setOf("done", "stopped")) app.flows.forget(goal, steps)
         }
-        if (!loop.learnable || !app.settings.learnedRepeats) return
+        if (!loop.learnable || !canLearnRepeats(app.settings)) return
         Flow.unlearnable(s.status, goal, s.steps, loop.doneChecked)?.let { Log.i(TAG, "flow: run ${s.id} not learned: $it"); return }
         val flows = loop.brain.flows ?: return
         val run = app.runs.get(s.id) ?: return
         val first = s.steps.firstOrNull { it.action == "open" }?.value.orEmpty()
-        app.scope.launch {
-            // A detour (back to a screen the run had shown) is left out: the replay goes the straight way.
-            val thumbs = s.steps.filter { it.n > 0 && it.action in setOf("open", "tap", "type", "swipe", "back", "done") && !Flow.idle(it) }
-                .map { it.n }.distinct().mapNotNull { n ->
-                    run.frame(n).takeIf { it.exists() }?.let { f -> BitmapFactory.decodeFile(f.path)?.let { n to ai.manina.agent.capture.Shot.thumbnail(it) } }
+        val job = app.scope.launch(start = CoroutineStart.LAZY) {
+            val me = coroutineContext[Job]!!
+            try {
+                // A detour (back to a screen the run had shown) is left out: the replay goes the straight way.
+                val thumbs = s.steps.filter { it.n > 0 && it.action in setOf("open", "tap", "type", "swipe", "back", "done") && !Flow.idle(it) }
+                    .map { it.n }.distinct().mapNotNull { n ->
+                        run.frame(n).takeIf { it.exists() }?.let { f -> BitmapFactory.decodeFile(f.path)?.let { n to ai.manina.agent.capture.Shot.thumbnail(it) } }
+                    }
+                val cut = Flow.detours(thumbs)
+                if (cut.isNotEmpty()) Log.i(TAG, "flow: run ${s.id}: a detour left out (steps ${cut.sorted().joinToString(",")})")
+                val compiled = Flow.compileSteps(s.steps.filterNot { it.n in cut }, goal) { n ->
+                    run.frame(n).takeIf { it.exists() }?.readBytes()?.let { b ->
+                        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(b, 0, b.size, o)
+                        android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) to (o.outWidth to o.outHeight)
+                    }
                 }
-            val cut = Flow.detours(thumbs)
-            if (cut.isNotEmpty()) Log.i(TAG, "flow: run ${s.id}: a detour left out (steps ${cut.sorted().joinToString(",")})")
-            val compiled = Flow.compileSteps(s.steps.filterNot { it.n in cut }, goal) { n ->
-                run.frame(n).takeIf { it.exists() }?.readBytes()?.let { b ->
-                    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(b, 0, b.size, o)
-                    android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP) to (o.outWidth to o.outHeight)
+                if (compiled == null) { Log.i(TAG, "flow: run ${s.id}: no steps to send; not learned"); return@launch }
+                val (sent, local) = compiled
+                val t0 = System.currentTimeMillis()
+                val body = org.json.JSONObject().put("goal", goal).put("platform", "android").put("run_id", s.id).put("steps", sent)
+                if (first.isNotEmpty()) body.put("app", first)
+                val reply = runCatching { flows.flow("compile", body, s.id) }
+                    .onFailure { Log.i(TAG, "flow: compiling run ${s.id} failed (${it.message}); not kept") }.getOrNull() ?: return@launch
+                val learned = Flow.learned(reply, goal, steps, first, sent.length(), local, s.id)
+                val why = if (learned == null) "not a flow this phone can run" else Flow.unusable(learned)
+                if (learned == null || why != null) {
+                    Log.i(TAG, "flow: run ${s.id} compiled in ${System.currentTimeMillis() - t0} ms but isn't usable ($why; ${Flow.taps(sent, reply)}); not kept")
+                    return@launch
                 }
+                val kept = flowGate.commit(s.id, stillAllowed = {
+                    canLearnRepeats(app.settings) &&
+                        app.runs.get(s.id)?.let { live -> RunReview.load(live).none { it.verdict == false } } == true
+                }) {
+                    app.flows.save(learned)
+                }
+                if (kept) {
+                    Log.i(TAG, "flow: run ${s.id} learned, ${learned.flow.size} steps (${learned.flow.joinToString(" ") { it.kind + ":" + it.op }}), check rate ${learned.rate}, ${System.currentTimeMillis() - t0} ms")
+                } else {
+                    Log.i(TAG, "flow: run ${s.id} compiled in ${System.currentTimeMillis() - t0} ms but skipped (turned off, deleted or marked wrong)")
+                }
+            } finally {
+                flowGate.untrack(s.id, me)
             }
-            if (compiled == null) { Log.i(TAG, "flow: run ${s.id}: no steps to send; not learned"); return@launch }
-            val (sent, local) = compiled
-            val t0 = System.currentTimeMillis()
-            val body = org.json.JSONObject().put("goal", goal).put("platform", "android").put("run_id", s.id).put("steps", sent)
-            if (first.isNotEmpty()) body.put("app", first)
-            val reply = runCatching { flows.flow("compile", body, s.id) }
-                .onFailure { Log.i(TAG, "flow: compiling run ${s.id} failed (${it.message}); not kept") }.getOrNull() ?: return@launch
-            val learned = Flow.learned(reply, goal, steps, first, sent.length(), local, s.id)
-            val why = if (learned == null) "not a flow this phone can run" else Flow.unusable(learned)
-            if (learned == null || why != null) {
-                Log.i(TAG, "flow: run ${s.id} compiled in ${System.currentTimeMillis() - t0} ms but isn't usable ($why; ${Flow.taps(sent, reply)}); not kept")
-                return@launch
-            }
-            if (app.settings.learnedRepeats) app.flows.save(learned)
-            Log.i(TAG, "flow: run ${s.id} learned, ${learned.flow.size} steps (${learned.flow.joinToString(" ") { it.kind + ":" + it.op }}), check rate ${learned.rate}, ${System.currentTimeMillis() - t0} ms")
         }
+        if (flowGate.track(s.id, job)) job.start()
     }
 
     fun wrong(app: App, runId: String) {
+        flowGate.reject(runId) { app.flows.forgetRun(runId) }
         app.plans.forgetRun(runId)
-        app.flows.forgetRun(runId)
         app.intents.list().filter { it.learnedFrom == runId }.forEach { i ->
             app.intents.folder(i.id)?.let { IntentLearner.undo(i, it) }?.let(app.intents::upsert)
         }
+    }
+
+    /** Called when the user deletes a run so an in-flight compile for it cannot save a flow afterwards. */
+    fun deleted(runId: String) {
+        flowGate.reject(runId)
+    }
+
+    /** Called after bulk run deletion so any in-flight compile for a removed run cannot save a flow afterwards. */
+    fun deletedMissing(app: App) {
+        flowGate.rejectMissing { app.runs.get(it) != null }
+    }
+
+    /** Called when the user turns off Learned repeats so in-flight compilations cannot write back after clear(). */
+    fun cancelAllFlows() {
+        flowGate.rejectAll()
     }
 
     private fun judge(app: App, owner: Owner, s: RunState, plan: String) {

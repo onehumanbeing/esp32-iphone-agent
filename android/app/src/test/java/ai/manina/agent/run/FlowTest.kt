@@ -334,4 +334,73 @@ class FlowTest {
         assertNull(store.find("Open Settings", ""))
         dir.deleteRecursively()
     }
+
+    @Test fun learnedRepeatsIsOptInAndGatedByLearnFromRuns() {
+        val m = mutableMapOf<String, Any?>()
+        val settings = ai.manina.agent.data.AppSettings(object : ai.manina.agent.data.KeyValues {
+            override fun bool(key: String, default: Boolean) = m[key] as? Boolean ?: default
+            override fun putBool(key: String, value: Boolean) { m[key] = value }
+            override fun string(key: String) = m[key] as? String
+            override fun putString(key: String, value: String?) { m[key] = value }
+        })
+        assertFalse("opt-in default off", settings.learnedRepeats)
+        assertFalse(ai.manina.agent.service.AfterRun.canLearnRepeats(settings))
+        settings.learnedRepeats = true
+        assertTrue(ai.manina.agent.service.AfterRun.canLearnRepeats(settings))
+        settings.learnFromRuns = false
+        assertFalse("learnFromRuns off blocks flow learning", ai.manina.agent.service.AfterRun.canLearnRepeats(settings))
+    }
+
+    @Test fun compileGateBlocksSaveAfterWrongDeleteOrClear() {
+        val gate = ai.manina.agent.service.FlowCompileGate()
+        var saved = 0
+
+        // Normal run commits when still allowed.
+        val okJob = kotlinx.coroutines.Job()
+        assertTrue(gate.track("r-ok", okJob))
+        assertTrue(gate.commit("r-ok", stillAllowed = { true }) { saved++ })
+        gate.untrack("r-ok", okJob)
+        assertEquals(1, saved)
+
+        // Marking wrong or deleting during compile cancels the job and blocks commit.
+        val wrongJob = kotlinx.coroutines.Job()
+        assertTrue(gate.track("r-wrong", wrongJob))
+        var forgot = false
+        gate.reject("r-wrong") { forgot = true }
+        assertTrue(forgot)
+        assertTrue(wrongJob.isCancelled)
+        assertFalse(gate.commit("r-wrong", stillAllowed = { true }) { saved++ })
+        assertEquals(1, saved)
+
+        // Rejecting before track cancels immediately and refuses to start.
+        val lateJob = kotlinx.coroutines.Job()
+        assertFalse(gate.track("r-wrong", lateJob))
+        assertTrue(lateJob.isCancelled)
+
+        // Bulk delete cancels only missing runs.
+        val goneJob = kotlinx.coroutines.Job()
+        val keptJob = kotlinx.coroutines.Job()
+        assertTrue(gate.track("r-gone", goneJob))
+        assertTrue(gate.track("r-kept", keptJob))
+        gate.rejectMissing { it == "r-kept" }
+        assertTrue(goneJob.isCancelled)
+        assertFalse(keptJob.isCancelled)
+        assertFalse(gate.commit("r-gone", stillAllowed = { true }) { saved++ })
+        assertTrue(gate.commit("r-kept", stillAllowed = { true }) { saved++ })
+        assertEquals(2, saved)
+
+        // Direct delete / review-marked-wrong / settings-off checked via stillAllowed blocks commit.
+        val deniedJob = kotlinx.coroutines.Job()
+        assertTrue(gate.track("r-denied", deniedJob))
+        assertFalse(gate.commit("r-denied", stillAllowed = { false }) { saved++ })
+        assertEquals(2, saved)
+
+        // Turning off Learned repeats rejects all in-flight compilations.
+        val clearedJob = kotlinx.coroutines.Job()
+        assertTrue(gate.track("r-cleared", clearedJob))
+        gate.rejectAll()
+        assertTrue(clearedJob.isCancelled)
+        assertFalse(gate.commit("r-cleared", stillAllowed = { true }) { saved++ })
+        assertEquals(2, saved)
+    }
 }

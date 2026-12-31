@@ -207,7 +207,7 @@ private fun RunsSections(vm: AppViewModel, a: SettingsActions) {
     }
     Section(footer = stringResource(R.string.s_learned_repeats_footer)) {
         ToggleRow(stringResource(R.string.s_learned_repeats), Icons.Filled.Repeat, Indigo, repeats,
-            { repeats = it; settings.learnedRepeats = it; if (!it) app.flows.clear() }, first = true)
+            { repeats = it; settings.learnedRepeats = it; if (!it) { ai.manina.agent.service.AfterRun.cancelAllFlows(); app.flows.clear() } }, first = true)
     }
 }
 

@@ -53,11 +53,12 @@ class AppSettings(private val kv: KeyValues) {
         set(v) = kv.putBool(LOOK_AHEAD, v)
 
     /**
-     * Learned repeats (run/Flow.kt): the second time a goal ends with a checked done its steps are learned on the Manina
-     * service, and later runs of it go step by step from them. Off: nothing is learned and saved flows are not used.
+     * Learned repeats (run/Flow.kt): opt-in (off by default). When on alongside [learnFromRuns], the second time a
+     * goal ends with a checked done its steps are learned on the Manina service, and later runs of it go step by step
+     * from them. Off: nothing is learned and saved flows are not used.
      */
     var learnedRepeats: Boolean
-        get() = kv.bool(LEARNED_REPEATS, true)
+        get() = kv.bool(LEARNED_REPEATS, false)
         set(v) = kv.putBool(LEARNED_REPEATS, v)
 
     var keepRunData: Boolean
