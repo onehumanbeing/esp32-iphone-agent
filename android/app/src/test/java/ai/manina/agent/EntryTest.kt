@@ -18,6 +18,13 @@ class EntryTest {
         assertEquals(EntryRequest.Key("hsk_live_a b"), Entry.parse("manina://key?k=hsk_live_a%20b"))
     }
 
+    @Test fun openLinkOnlyOpensTheApp() {
+        // The "Signed in" page links back with it; the manifest's BROWSABLE manina filter lets the browser open it.
+        assertEquals("manina://open", Entry.OPEN_LINK)
+        assertNull(Entry.parse(Entry.OPEN_LINK))
+        assertNull(Entry.from("android.intent.action.VIEW", Entry.OPEN_LINK, null, null))
+    }
+
     @Test fun refusesOtherLinks() {
         assertNull(Entry.parse("iphoneagent://quick"))
         assertNull(Entry.parse("https://manina.ai/run/1"))

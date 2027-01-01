@@ -22,6 +22,8 @@ sealed interface EntryRequest {
 
 object Entry {
     const val SCHEME = "manina"
+    /** Only brings the app forward: the sign-in's "Signed in" page and manina.ai link back with it. */
+    const val OPEN_LINK = "$SCHEME://open"
     const val ACTION_RUN = "ai.manina.agent.RUN"
     const val ACTION_QUICK = "ai.manina.agent.QUICK"
     const val EXTRA_GOAL = "goal"
@@ -40,7 +42,7 @@ object Entry {
         else -> data?.let(::parse)
     }
 
-    /** manina://quick, manina://run/<id>, manina://key?k=hsk_… */
+    /** manina://quick, manina://run/<id>, manina://key?k=hsk_…; manina://open (and any other) only opens the app: null. */
     fun parse(link: String): EntryRequest? {
         val uri = runCatching { URI(link) }.getOrNull() ?: return null
         if (uri.scheme != SCHEME) return null

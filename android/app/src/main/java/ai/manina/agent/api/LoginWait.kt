@@ -14,8 +14,10 @@ import kotlinx.coroutines.launch
  * bound again at the next launch ([resume]), so the page already open in the browser still reaches the app.
  *
  * The server listens until the page posts or the person cancels (LoginServer: a closed one turns Allow into "can't
- * reach this page"). [WAIT_MS] only ends the foreground notice that keeps the app alive in the background ([keepAlive])
- * and turns "finish signing in" into "continue signing in", which opens the same page again.
+ * reach this page"). The foreground notice that keeps the app alive in the background ([keepAlive]) stays up as long:
+ * until the callback, Cancel, or [waitMs] (a day, [KEEP_MS]). An email code on a slow phone can pass any short wait,
+ * and once the notice is gone phones that end background apps end the app and its port with it. Past [waitMs], or
+ * when the port can't be bound again, "continue signing in" opens the page again.
  */
 class LoginWait(
     private val load: () -> String?,
@@ -26,13 +28,13 @@ class LoginWait(
     private val keepAlive: (Boolean) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
     private val bind: (Int, String) -> LoginServer = { port, state -> LoginServer(port, state) },
-    private val waitMs: Long = WAIT_MS,
+    private val waitMs: Long = KEEP_MS,
 ) {
     sealed class Status {
         object Idle : Status()
         /** The page is open: the person signs in there. */
         data class Waiting(val since: Long) : Status()
-        /** Past [WAIT_MS]: still listening, offered as "continue signing in". */
+        /** Past [waitMs], or a new port was needed: offered as "continue signing in". */
         object Continue : Status()
         data class Failed(val message: String) : Status()
     }
@@ -107,7 +109,7 @@ class LoginWait(
         startClock(since)
     }
 
-    /** The page's wait from [since]: kept alive and shown as waiting for [waitMs] ([WAIT_MS]), then "continue signing in". */
+    /** The page's wait from [since]: kept alive and shown as waiting for [waitMs], then "continue signing in". */
     private fun startClock(since: Long) {
         clock?.cancel()
         val left = waitMs - (now() - since)
@@ -122,13 +124,7 @@ class LoginWait(
     }
 
     companion object {
-        /**
-         * How long the app stays alive in the background for the page, then asks to continue: 10 minutes. Choosing an
-         * account, an email code or a slow network take minutes; past 10 the sign-in has more likely been left.
-         */
-        const val WAIT_MS = 10 * 60_000L
-
-        /** A pending sign-in kept across restarts for a day, then dropped: far above any real sign-in. */
+        /** A pending sign-in kept, and waited for, for a day across restarts, then dropped: far above any real sign-in. */
         const val KEEP_MS = 24 * 60 * 60_000L
     }
 }

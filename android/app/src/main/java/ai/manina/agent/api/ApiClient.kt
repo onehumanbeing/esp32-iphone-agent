@@ -20,9 +20,10 @@ data class Ask(val kind: String, val plan: String = "", val history: String = ""
 
 class ApiClient(private val auth: Auth) : Brain {
 
-    private suspend fun call(method: String, path: String, body: JSONObject?, timeoutMs: Int = 30_000): String {
+    /** [signed] false: no Authorization header and no token refresh (the endpoints that need no account). */
+    private suspend fun call(method: String, path: String, body: JSONObject?, timeoutMs: Int = 30_000, signed: Boolean = true): String {
         // The token refresh is a call too: no answer there is the same as no answer from the model (RunLoop asks again).
-        val token = try { auth.bearer() } catch (e: SocketTimeoutException) {
+        val token = if (!signed) null else try { auth.bearer() } catch (e: SocketTimeoutException) {
             throw ApiError(0, "unavailable", "timeout")
         } catch (e: java.io.IOException) {
             throw ApiError(0, "offline", "network", e.message.orEmpty())
@@ -33,7 +34,7 @@ class ApiClient(private val auth: Auth) : Brain {
                 conn.requestMethod = method
                 conn.connectTimeout = 15_000
                 conn.readTimeout = timeoutMs
-                conn.setRequestProperty("Authorization", "Bearer $token")
+                if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
                 conn.setRequestProperty("User-Agent", "manina-android/${BuildConfig.VERSION_NAME}")
                 if (body != null) {
                     conn.doOutput = true
@@ -61,8 +62,26 @@ class ApiClient(private val auth: Auth) : Brain {
         }
     }
 
-    /** Sends an in-app report; returns false when the endpoint refused it (the caller falls back to email). */
-    suspend fun report(r: Report.Draft): Boolean = runCatching { call("POST", Report.REPORT_PATH, r.json()) }.isSuccess
+    /**
+     * Sends an in-app report: to the account's /api/reports when signed in, else (or when that fails) to /api/feedback,
+     * which needs no account, so the Play line, which never signs in, reaches the server too. False when neither took
+     * it (the caller falls back to email); each failure is logged.
+     */
+    suspend fun report(r: Report.Draft): Boolean {
+        if (auth.credentials() != null) try {
+            call("POST", Report.REPORT_PATH, r.json())
+            return true
+        } catch (e: Exception) {
+            android.util.Log.w("Manina", "report ${r.id}: ${Report.REPORT_PATH} failed: ${e.message}")
+        }
+        return try {
+            call("POST", Report.FEEDBACK_PATH, r.feedbackJson("manina-android ${BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.RELEASE}"), signed = false)
+            true
+        } catch (e: Exception) {
+            android.util.Log.w("Manina", "report ${r.id}: ${Report.FEEDBACK_PATH} failed: ${e.message}")
+            false
+        }
+    }
 
     suspend fun account(): JSONObject = JSONObject(call("GET", "/api/account", null))
 
