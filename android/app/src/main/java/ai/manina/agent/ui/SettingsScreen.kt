@@ -137,7 +137,7 @@ private fun AccountRows(vm: AppViewModel, a: SettingsActions) {
         SettingsRow(stringResource(R.string.sign_in), Icons.Filled.Person, Green, chevron = false, onClick = a.signIn)
         SettingsRow(stringResource(R.string.paste_key), Icons.Filled.Code, Gray, chevron = false, onClick = a.pasteKey)
     }
-    // Past the wait (LoginWait.WAIT_MS): continue opens the same page again, never an error.
+    // A wait that can't go on (its port is taken, or a day has passed): continue opens the page again, never an error.
     if (vm.signInContinue) SettingsRow(stringResource(R.string.sign_in_continue), Icons.Filled.Person, Green, chevron = false, onClick = a.signIn)
     if (vm.signingIn) SettingsRow(stringResource(if (vm.signInContinue) R.string.sign_in_continue_hint else R.string.signing_in), Icons.Filled.Person,
         Gray, stringResource(R.string.cancel), chevron = false, onClick = vm::cancelSignIn)

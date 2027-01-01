@@ -25,7 +25,7 @@ class LoginWaitTest {
     private val alive = mutableListOf<Boolean>()
     private var clock = 1_000_000L
 
-    private fun wait(waitMs: Long = LoginWait.WAIT_MS) = LoginWait({ kept }, { kept = it }, scope, { got += it }, { alive += it }, { clock }, waitMs = waitMs)
+    private fun wait(waitMs: Long = LoginWait.KEEP_MS) = LoginWait({ kept }, { kept = it }, scope, { got += it }, { alive += it }, { clock }, waitMs = waitMs)
 
     @After fun stop() = scope.cancel()
 
@@ -76,11 +76,32 @@ class LoginWaitTest {
         idle(w)
     }
 
-    @Test fun aRestartPastTheWaitStillListensAndOffersToContinue() {
-        val first = wait().begin()
-        first.close()
-        clock += LoginWait.WAIT_MS + 60_000
+    @Test fun theSignedInPageLinksBackToTheApp() {
+        assertTrue(LoginServer.SIGNED_IN, LoginServer.SIGNED_IN.contains("<a href=\"manina://open\""))
+    }
+
+    @Test fun anHourInTheBrowserIsStillWaiting() {
+        // Past the old 10-minute wait, in the same process and after a restart: still waiting, notice up.
+        val w = wait()
+        val s = w.begin()
+        clock += 60 * 60_000
+        assertTrue(w.status.value is LoginWait.Status.Waiting)
+        assertEquals(listOf(true), alive)
+        s.close() // the process ended
         val again = wait()
+        again.resume()
+        assertTrue(again.status.value is LoginWait.Status.Waiting)
+        assertEquals(true, alive.last())
+        assertEquals(200, post(s.port, s.state))
+        idle(again)
+        assertEquals(false, alive.last())
+    }
+
+    @Test fun aRestartPastTheWaitStillListensAndOffersToContinue() {
+        val first = wait(waitMs = 10 * 60_000).begin()
+        first.close()
+        clock += 11 * 60_000
+        val again = wait(waitMs = 10 * 60_000)
         again.resume()
         assertEquals(LoginWait.Status.Continue, again.status.value)
         assertEquals(200, post(first.port, first.state))

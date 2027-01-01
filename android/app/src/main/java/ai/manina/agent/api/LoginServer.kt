@@ -65,9 +65,10 @@ class LoginServer(port: Int = 0, val state: String = newState()) {
     companion object {
         fun newState(): String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
-        private const val SIGNED_IN = "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">" +
+        /** The page's answer to the browser: signed in, with a link back to the app (manina://open, entry/Entry.kt). */
+        internal const val SIGNED_IN = "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">" +
             "<title>Manina</title><body style=\"font:16px system-ui;margin:15vh auto;max-width:28em;text-align:center\">" +
-            "<h1>Signed in</h1><p>Go back to the Manina app.</p>"
+            "<h1>Signed in</h1><p><a href=\"${ai.manina.agent.entry.Entry.OPEN_LINK}\" style=\"font-size:18px\">Open the Manina app</a></p>"
 
         /** The callback from one request (method, path, body), or null when it isn't the page's post for [state]. */
         fun parseCallback(method: String, path: String, body: String, state: String): LoginCallback? {

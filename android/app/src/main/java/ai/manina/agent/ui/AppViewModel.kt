@@ -85,7 +85,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var boardName by mutableStateOf(app.store.get("board_name"))
         private set
-    /** A sign-in waiting for the browser; [signInContinue]: past LoginWait.WAIT_MS, offered as "continue signing in". */
+    /** A sign-in waiting for the browser; [signInContinue]: a wait that can't go on, offered as "continue signing in". */
     var signingIn by mutableStateOf(false)
         private set
     var signInContinue by mutableStateOf(false)

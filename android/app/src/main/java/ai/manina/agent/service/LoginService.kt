@@ -16,7 +16,8 @@ import android.os.IBinder
  * A visible notice while a sign-in waits for the browser (api/LoginWait.kt), website build only (declared in
  * src/oss): it keeps the app's process, and with it the 127.0.0.1 server the page posts to, alive while the person
  * is in the browser. Phones that end background apps (Xiaomi and others) otherwise end it, and Allow then reaches
- * nothing. It stops when the sign-in ends or after LoginWait.WAIT_MS.
+ * nothing. It stops when the sign-in ends (the callback, Cancel, or a day), or when Android 15+ ends a data-sync
+ * service's time ([onTimeout]); the server keeps listening while the app lives.
  */
 class LoginService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -31,6 +32,9 @@ class LoginService : Service() {
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(ID, n)
         return START_NOT_STICKY
     }
+
+    /** Android 15+: a data-sync service has 6 hours a day; past them it must stop, or the system ends the app. */
+    override fun onTimeout(startId: Int, fgsType: Int) = stopSelf()
 
     companion object {
         private const val ID = 31
