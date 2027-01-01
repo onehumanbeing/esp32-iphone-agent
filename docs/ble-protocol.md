@@ -56,7 +56,8 @@ New:
 When the link drops, the board releases all buttons/keys (same as before).
 
 `utype TEXT` is the optional direct Unicode HID command on firmware advertising `"uni":1`, in both USB
-and BLE input modes. It accepts up to 100 UTF-16 units of valid non-NUL UTF-8; see
+and BLE input modes. It accepts up to 100 UTF-16 units of valid UTF-8 without C0/C1 control characters
+(use `key enter` / `key tab` for newlines and tabs); see
 [HID Unicode](hid-unicode.md) for report IDs, error/progress semantics and the no-replay rule.
 
 ## status (JSON, one notify per second, must fit one MTU; keep short keys)

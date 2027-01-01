@@ -343,29 +343,32 @@ String unicodeText(const String &text) {
   const uint32_t session = ble_hid_session();
 #endif
   uint32_t started = millis();
-  bool budget = false;
+  auto canStartScalar = [&]() {
+    esp_task_wdt_reset();
+    return (uint32_t)(millis() - started) < (uint32_t)TYPE_BUDGET_MS;
+  };
   auto send = [&](uint16_t unit) {
     esp_task_wdt_reset();
-    if (millis() - started >= TYPE_BUDGET_MS) { budget = true; return false; }
     if (!hid_ble() && !usbReady()) return false;
     if (!unicodeSend(unit)) return false;
     delay(UNICODE_REPORT_MS);
     return true;
   };
-  UnicodeResult r = unicode_type(reinterpret_cast<const uint8_t *>(text.c_str()), text.length(), send);
-  if (r.stop == UNICODE_INVALID) return "err utype requires nonempty valid UTF-8 without NUL";
+  UnicodeResult r = unicode_type(reinterpret_cast<const uint8_t *>(text.c_str()), text.length(), send, canStartScalar);
+  if (r.stop == UNICODE_INVALID) return "err utype requires nonempty valid UTF-8 without control characters";
   if (r.stop == UNICODE_TOO_LONG) return "err utype limit is 100 UTF-16 units";
   if (r.stop == UNICODE_OK) return "ok";
-  if (budget) {
+  if (r.stop == UNICODE_BUDGET) {
 #ifdef HID_TRANSPORT_BLE
     if (hid_ble()) ble_hid_command_failed(session);
     else
 #endif
     if (usbReady()) unicodeSend(0);  // best-effort idle only; never retry text or change the budget error
   }
-  // Can stop between surrogate units or on the final idle report. Never automatically retry this text.
+  // Transport failure can still stop between surrogate units or on the final idle report. Never automatically retry this text.
   char reply[96];
-  snprintf(reply, sizeof reply, "err typed %u of %u: %s", r.sent, r.total, budget ? "budget" : "HID send failed");
+  snprintf(reply, sizeof reply, "err typed %u of %u: %s", r.sent, r.total,
+           r.stop == UNICODE_BUDGET ? "budget" : "HID send failed");
   return reply;
 }
 
