@@ -441,6 +441,7 @@ func (c *Conn) onVideo(s *proto.Session, chunk []byte, gap bool) {
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			if c.dec == d {
+				log.Printf("%s: decoder stopped (%v); restarting at the next IDR", c.ID, d.Err())
 				c.resetVideo()
 				c.gapAt = time.Now()
 			}

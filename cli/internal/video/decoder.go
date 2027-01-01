@@ -55,6 +55,7 @@ func NewDecoder(ffmpeg string, onFrame func(Frame)) (*Decoder, error) {
 	d.cmd = exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error", "-flags", "low_delay",
 		"-probesize", "32", "-analyzeduration", "0", "-threads", "1", "-f", "h264", "-i", "pipe:0", "-fps_mode", "passthrough", "-flush_packets", "1", "-f", "image2pipe", "-c:v", "bmp", "pipe:1")
 	d.cmd.Stderr = &d.stderr
+	noConsole(d.cmd)
 	var err error
 	if d.in, err = d.cmd.StdinPipe(); err != nil {
 		return nil, err
