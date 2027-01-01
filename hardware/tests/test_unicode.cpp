@@ -12,6 +12,19 @@ static UnicodeResult record(const std::string &text, std::vector<uint16_t> &repo
     return true;
   });
 }
+static UnicodeResult recordBudget(const std::string &text, std::vector<uint16_t> &reports,
+                                  int budgetAfterReports, int failAt = -1) {
+  int calls = 0;
+  return unicode_type(
+      reinterpret_cast<const uint8_t *>(text.data()), text.size(),
+      [&](uint16_t unit) {
+        if (calls == failAt) return false;
+        ++calls;
+        reports.push_back(unit);
+        return true;
+      },
+      [&]() { return calls < budgetAfterReports; });
+}
 static void invalid(const std::string &text) {
   std::vector<uint16_t> reports;
   assert(record(text, reports).stop == UNICODE_INVALID && reports.empty());
@@ -49,11 +62,38 @@ int main() {
   assert(record(emoji, reports).total == 100);
   reports.clear();
   assert(record(emoji + "A", reports).stop == UNICODE_TOO_LONG && reports.empty());
+  // C0/C1 control characters and DEL are rejected (use `key enter`/`key tab`); NBSP (U+00A0) is accepted.
+  invalid("\n"); invalid("\r"); invalid("\t"); invalid("\n\r\t");
+  invalid("a\nb"); invalid("a\tb"); invalid("\x1F"); invalid("ab\x7F");
+  invalid("\xC2\x80"); invalid("\xC2\x85"); invalid("\xC2\x9F");
   reports.clear();
-  assert(record("\n\r\t", reports).stop == UNICODE_OK);
-  assert((reports == std::vector<uint16_t>{0, 10, 13, 9, 0}));
-  // Exhaust every legal scalar: UTF-8 decoding boundaries and supplementary UTF-16 reconstruction.
-  for (uint32_t cp = 1; cp <= 0x10FFFF; ++cp) {
+  assert(record("\xC2\xA0", reports).stop == UNICODE_OK);
+  assert((reports == std::vector<uint16_t>{0, 0x00A0, 0}));
+
+  // Budget checks happen only before each scalar, so budget expiry never splits a surrogate pair.
+  reports.clear();
+  r = recordBudget(u8"A🥹B", reports, 3);  // expires right after high surrogate 0xD83E (reports: 0, 'A', 0xD83E)
+  assert(r.stop == UNICODE_BUDGET && r.sent == 3 && r.total == 4);
+  assert((reports == std::vector<uint16_t>{0, 'A', 0xD83E, 0xDD79}));
+  reports.clear();
+  r = recordBudget(u8"A🥹", reports, 3);  // last scalar finishes its low surrogate and final idle
+  assert(r.stop == UNICODE_OK && r.sent == 3 && r.total == 3);
+  assert((reports == std::vector<uint16_t>{0, 'A', 0xD83E, 0xDD79, 0}));
+  reports.clear();
+  r = recordBudget(u8"🥹B", reports, 1);  // expires right after initial idle, before first scalar
+  assert(r.stop == UNICODE_BUDGET && r.sent == 0 && r.total == 3);
+  assert((reports == std::vector<uint16_t>{0}));
+  reports.clear();
+  r = recordBudget("AA", reports, 3);  // expires after duplicate-separator 0, still completes second 'A' + idle
+  assert(r.stop == UNICODE_OK && r.sent == 2 && r.total == 2);
+  assert((reports == std::vector<uint16_t>{0, 'A', 0, 'A', 0}));
+  reports.clear();
+  r = recordBudget(u8"A🥹B", reports, 100, 3);  // transport failure on low surrogate still stops immediately
+  assert(r.stop == UNICODE_SEND_FAILED && r.sent == 2 && r.total == 4);
+  assert((reports == std::vector<uint16_t>{0, 'A', 0xD83E}));
+
+  // Exhaust every scalar: C0/C1/DEL rejected, all other non-surrogate scalars decoded and reconstructed.
+  for (uint32_t cp = 0; cp <= 0x10FFFF; ++cp) {
     if (cp >= 0xD800 && cp <= 0xDFFF) continue;
     uint8_t bytes[4]; size_t n;
     if (cp < 0x80) { n = 1; bytes[0] = cp; }
@@ -65,6 +105,12 @@ int main() {
       bytes[2] = 0x80 | ((cp >> 6) & 63); bytes[3] = 0x80 | (cp & 63);
     }
     size_t at = 0; uint32_t decoded = 0;
+    if (cp < 0x20 || (cp >= 0x7F && cp <= 0x9F)) {
+      assert(!unicode_scalar(bytes, n, &at, &decoded));
+      reports.clear();
+      assert(record(std::string(reinterpret_cast<char *>(bytes), n), reports).stop == UNICODE_INVALID && reports.empty());
+      continue;
+    }
     assert(unicode_scalar(bytes, n, &at, &decoded) && decoded == cp && at == n);
     reports.clear();
     r = record(std::string(reinterpret_cast<char *>(bytes), n), reports);
@@ -84,12 +130,15 @@ int main() {
         assert(unicode_command_start(line.data(), line.size()) == header.size());
         reports.clear();
         auto result = record(line.substr(payload), reports);
-        assert(result.stop == (text.empty() ? UNICODE_INVALID : UNICODE_OK));
-        if (!text.empty()) {
+        bool expectInvalid = text.empty() || text.find('\t') != std::string::npos;
+        assert(result.stop == (expectInvalid ? UNICODE_INVALID : UNICODE_OK));
+        if (!expectInvalid) {
           assert(result.sent == text.size());
           std::vector<uint16_t> actual;
           for (uint16_t unit : reports) if (unit) actual.push_back(unit);
           assert(actual == std::vector<uint16_t>(text.begin(), text.end()));
+        } else {
+          assert(reports.empty());
         }
       }
       const std::string nul = header + "utype" + separator + std::string("A\0B", 3);
@@ -132,9 +181,16 @@ int main() {
   reports.clear();
   assert(record(q.substr(unicode_payload(q.data(), q.size())), reports).stop == UNICODE_TOO_LONG && reports.empty());
 
-  // NUL or invalid UTF-8 inside the first 100 units still classifies as UNICODE_INVALID even when overlong.
+  // NUL, control characters or invalid UTF-8 inside the first 100 units still classify as UNICODE_INVALID when overlong.
   const std::string overNul = "9 utype " + std::string(10, 'x') + std::string("\0", 1) + std::string(520, 'y');
   assert(queueAndClassify(overNul));
+  q = queued;
+  assert(q.rfind("9 utype ", 0) == 0);
+  reports.clear();
+  assert(record(q.substr(unicode_payload(q.data(), q.size())), reports).stop == UNICODE_INVALID && reports.empty());
+
+  const std::string overCtrl = "9 utype " + std::string(10, 'x') + "\n" + std::string(520, 'y');
+  assert(queueAndClassify(overCtrl));
   q = queued;
   assert(q.rfind("9 utype ", 0) == 0);
   reports.clear();
@@ -171,5 +227,5 @@ int main() {
   assert(unicode_request_id("  42\tutype hi", 13, &idStart, &idEnd) && idStart == 2 && idEnd == 4);
   assert(!unicode_request_id("   ", 3, &idStart, &idEnd));
   assert(!unicode_request_id("1\0a hi", 6, &idStart, &idEnd));
-  puts("Unicode: all 1,112,063 non-NUL scalars, invalid UTF-8, 100-unit bounds, queue normalization & failure sequences passed");
+  puts("Unicode: all scalars (C0/C1 rejected, NBSP accepted), invalid UTF-8, 100-unit bounds, budget surrogate safety, queue normalization & failure sequences passed");
 }

@@ -49,8 +49,14 @@ enum { UNICODE_REPORT_ID = 11, UNICODE_MAX_UNITS = 100, UNICODE_REPORT_MS = 10 }
   0x05, 0x10, 0x15, 0x00, 0x27, 0xFF, 0xFF, 0x00, 0x00, \
   0x19, 0x00, 0x2A, 0xFF, 0xFF, 0x75, 0x10, 0x95, 0x01, 0x81, 0x00, 0xC0
 
-// Decode one scalar without reading past end. Reject overlongs, surrogates, NUL (the idle report),
-// invalid continuations and values above U+10FFFF. No replacement or normalization of user text.
+// C0 controls (U+0000..U+001F), DEL (U+007F) and C1 controls (U+0080..U+009F) are rejected;
+// newlines and tabs should use `key enter` / `key tab` instead of raw Unicode HID units.
+static inline bool unicode_is_control(uint32_t cp) {
+  return cp < 0x20 || (cp >= 0x7F && cp <= 0x9F);
+}
+
+// Decode one scalar without reading past end. Reject overlongs, surrogates, C0/C1 control characters
+// (including NUL and DEL), invalid continuations and values above U+10FFFF. No replacement or normalization.
 static inline bool unicode_scalar(const uint8_t *s, size_t size, size_t *at, uint32_t *scalar) {
   if (*at >= size) return false;
   uint8_t lead = s[(*at)++];
@@ -67,14 +73,18 @@ static inline bool unicode_scalar(const uint8_t *s, size_t size, size_t *at, uin
     if ((c & 0xC0) != 0x80) return false;
     cp = (cp << 6) | (c & 0x3F);
   }
-  if (!cp || (extra == 1 && cp < 0x80) || (extra == 2 && cp < 0x800) ||
+  if (unicode_is_control(cp) || (extra == 1 && cp < 0x80) || (extra == 2 && cp < 0x800) ||
       (extra == 3 && cp < 0x10000) || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return false;
   *scalar = cp;
   return true;
 }
 
-enum UnicodeStop { UNICODE_OK, UNICODE_INVALID, UNICODE_TOO_LONG, UNICODE_SEND_FAILED };
+enum UnicodeStop { UNICODE_OK, UNICODE_INVALID, UNICODE_TOO_LONG, UNICODE_BUDGET, UNICODE_SEND_FAILED };
 struct UnicodeResult { UnicodeStop stop; unsigned sent, total; };
+
+struct UnicodeNoBudget {
+  bool operator()() const { return true; }
+};
 
 // Validate the entire UTF-8 payload and count UTF-16 code units without sending anything.
 static inline UnicodeStop unicode_preflight(const uint8_t *s, size_t size, unsigned *total = nullptr) {
@@ -132,7 +142,10 @@ static inline bool unicode_queue_line(const char *line, size_t n, char *out, siz
 
 // Preflight the entire payload before sending anything. sent counts successfully submitted UTF-16 units,
 // not receiver-confirmed characters; even sent==0 after a send failure is not safe to replay automatically.
-template <typename Send> UnicodeResult unicode_type(const uint8_t *s, size_t size, Send send) {
+// canStartScalar() is checked only before each scalar (never inside a surrogate pair or before final idle).
+template <typename Send, typename CanStartScalar = UnicodeNoBudget>
+UnicodeResult unicode_type(const uint8_t *s, size_t size, Send send,
+                           CanStartScalar canStartScalar = CanStartScalar()) {
   UnicodeResult r = {UNICODE_OK, 0, 0};
   r.stop = unicode_preflight(s, size, &r.total);
   if (r.stop != UNICODE_OK) return r;
@@ -142,6 +155,7 @@ template <typename Send> UnicodeResult unicode_type(const uint8_t *s, size_t siz
   uint32_t cp = 0;
   uint16_t previous = 0;
   while (at < size) {
+    if (!canStartScalar()) { r.stop = UNICODE_BUDGET; return r; }
     unicode_scalar(s, size, &at, &cp);  // validated above
     uint16_t units[2] = {static_cast<uint16_t>(cp), 0};
     unsigned count = 1;
