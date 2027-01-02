@@ -25,6 +25,10 @@ check-hid:
 	python3 test_build_targets.py
 	$(CXX) -std=c++11 -Wall -Wextra -g -fsanitize=address,undefined -o ../build/tests/test_ptr_mode test_ptr_mode.cpp
 	../build/tests/test_ptr_mode
+	$(CXX) -std=c++11 -Wall -Wextra -g -fsanitize=address,undefined '-DSLOTS_H="../hid_bridge/ble_slots.h"' -o ../build/tests/test_ble_tune test_ble_tune.cpp
+	../build/tests/test_ble_tune
+	$(CXX) -std=c++11 -Wall -Wextra -g -fsanitize=address,undefined '-DSLOTS_H="../../android/firmware/hid_bridge/ble_slots.h"' -o ../build/tests/test_ble_tune_android test_ble_tune.cpp
+	../build/tests/test_ble_tune_android
 	$(CXX) -std=c++11 -Wall -Wextra -g -fsanitize=address,undefined -o ../build/tests/test_board_usb test_board_support.cpp ../hid_bridge/board_support.cpp
 	../build/tests/test_board_usb
 	$(CXX) -std=c++11 -Wall -Wextra -g -fsanitize=address,undefined -DHID_TRANSPORT_BLE=1 -o ../build/tests/test_board_ble test_board_support.cpp ../hid_bridge/board_support.cpp

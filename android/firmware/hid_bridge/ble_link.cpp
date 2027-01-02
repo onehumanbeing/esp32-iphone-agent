@@ -19,6 +19,9 @@
 #include <NimBLEDevice.h>
 #include <Preferences.h>
 #include "nimble/nimble/host/include/host/ble_hs.h"
+extern "C" {
+#include "nimble/nimble/host/src/ble_hs_priv.h"  // a link's security procedure (smState)
+}
 #include "netcfg.h"
 #include "cli_link.h"
 #include "src/cli/cli_proto.h"
@@ -79,6 +82,9 @@ static Text statusText;
 static String cliStatus;
 static bool statusDirty, cliStatusDirty;
 static volatile uint32_t connAt[MAX_PEERS];
+static volatile bool paired[MAX_PEERS];    // a pairing ran on the link: its bond is saved again (saveBond)
+static volatile bool tuneDue[MAX_PEERS];   // a bonded phone's link: tuned once encrypted (tuneLink)
+static volatile uint32_t tuneAt[MAX_PEERS];
 static std::atomic<int> ctrlPending;  // replies queued or sending + a status waiting; video yields to them
 static volatile int peers[MAX_PEERS] = {-1, -1};
 static volatile bool subscribed[MAX_PEERS][CH_COUNT];
@@ -258,7 +264,40 @@ static void logConn(const char *what, NimBLEConnInfo &ci) {
           ci.isEncrypted() ? (ci.isBonded() ? "encrypted+bonded" : "encrypted") : "plain");
 }
 
-// 15 ms interval, no latency, 4 s supervision; reliable 1M PHY; DLE 251.
+// The central's identity (its random address resolved through a bond) is one the board bonded with.
+static bool knownPeer(int h) {
+  ble_gap_conn_desc d;
+  return ble_gap_conn_find(h, &d) == 0 && isKnown(NimBLEAddress(d.peer_id_addr));
+}
+
+// NimBLE's security manager procedure on the link (a pairing, or a bonded phone's encryption start), if any.
+static int smState(int h) {
+  if (h < 0) return BLE_SM_PROC_STATE_NONE;
+  ble_hs_lock();
+  ble_sm_proc *proc = ble_sm_proc_find(h, BLE_SM_PROC_STATE_NONE, -1, nullptr);
+  int state = proc ? proc->state : BLE_SM_PROC_STATE_NONE;
+  ble_hs_unlock();
+  return state;
+}
+
+// NimBLE's NVS store writes a bond only when the number of bonds changes (ble_store_nvs.c). A phone that had a bond
+// here and paired again (it had forgotten the board) got its new keys in RAM only; the next boot brought the old ones
+// back, the phone's encryption failed and Android dropped the board. Taking the bond out and putting it back moves the
+// count both ways, so NVS holds the new keys.
+static void saveBond(const NimBLEAddress &a) {
+  ble_store_key_sec key{};
+  key.peer_addr = *a.getBase();
+  ble_store_value_sec ours, peer;
+  if (ble_store_read_our_sec(&key, &ours) || ble_store_read_peer_sec(&key, &peer)) return;
+  ble_store_delete_our_sec(&key);
+  ble_store_delete_peer_sec(&key);
+  if (ble_store_write_our_sec(&ours) || ble_store_write_peer_sec(&peer))
+    board_log("ble: %s: bond not saved, the phone may need to pair again after a restart", a.toString().c_str());
+}
+
+// 15 ms interval, no latency, 4 s supervision; reliable 1M PHY; DLE 251. A bonded phone's link is tuned only once
+// it is encrypted: Android starts encryption as it connects, and the parameter update running into it ended the link
+// 7 s later (supervision timeout, "BTA_HH_ERR_SEC" on the phone) on most reconnects of our test Android phone.
 static void tuneLink(uint16_t h) {
   // Keep the connection on 1M: forcing 2M makes weak links repeatedly time out.
   server->setDataLen(h, 251);
@@ -271,7 +310,10 @@ class ServerCb : public NimBLEServerCallbacks {
     if (i < 0) { s->disconnect(ci.getConnHandle()); return; }
     connAt[i] = millis();
     logConn("connect", ci);
-    tuneLink(ci.getConnHandle());
+    paired[i] = false;
+    tuneDue[i] = false;
+    if (ble_tune_at_connect(knownPeer(ci.getConnHandle()))) tuneLink(ci.getConnHandle());
+    else tuneDue[i] = true, tuneAt[i] = millis();
     advertise();  // advertising stopped with this link; go on as the other side, while there is room
   }
   void onDisconnect(NimBLEServer *s, NimBLEConnInfo &ci, int reason) override {
@@ -284,6 +326,7 @@ class ServerCb : public NimBLEServerCallbacks {
 #endif
       for (int c = 0; c < CH_COUNT; c++) subscribed[i][c] = false;
       peers[i] = -1;
+      paired[i] = tuneDue[i] = false;
       cli_reset(i);
 #ifdef HID_TRANSPORT_BLE
       for (int j = 0; j < MAX_PEERS; j++)  // the target passes to a phone still subscribed to it
@@ -300,6 +343,8 @@ class ServerCb : public NimBLEServerCallbacks {
   }
   void onAuthenticationComplete(NimBLEConnInfo &ci) override {
     logConn("security", ci);
+    int s = slotOf(ci.getConnHandle());
+    if (s >= 0 && tuneDue[s]) tuneDue[s] = false, tuneLink(ci.getConnHandle());
     if (!ci.isEncrypted()) return;
     NimBLEAddress a = ci.getIdAddress();
     if (!isKnown(a)) {
@@ -311,6 +356,7 @@ class ServerCb : public NimBLEServerCallbacks {
       }
       known[knownCount++] = a;
     }
+    if (s >= 0 && paired[s]) paired[s] = false, saveBond(a);
 #ifdef HID_DUAL
     // First boot in a new input mode: the HID service at the end of the table came or went. Tell the bonded
     // phone to read the table again (the app's own services keep their handles: they come first).
@@ -474,6 +520,11 @@ static PeerLink peerLink(int i) {
 static void dropIdleLinks() {
   for (int i = 0; i < MAX_PEERS; i++) {
     int h = peers[i];
+    int state = smState(h);
+    if (state != BLE_SM_PROC_STATE_NONE && state != BLE_SM_PROC_STATE_LTK_RESTORE && state != BLE_SM_PROC_STATE_ENC_RESTORE)
+      paired[i] = true;  // new keys, not a bonded phone's encryption start
+    if (h >= 0 && tuneDue[i] && ble_tune_late(millis() - tuneAt[i], state != BLE_SM_PROC_STATE_NONE))
+      tuneDue[i] = false, tuneLink(h);  // a bonded phone that did not encrypt
     if (!ble_slot_idle(peerLink(i))) continue;
     board_log("ble: conn %d: %s link with no job for %lu s (not the app, the phone's keyboard or a CLI), dropped", h,
               encrypted(h) ? "encrypted" : "plain", (unsigned long)(PLAIN_GRACE_MS / 1000));
