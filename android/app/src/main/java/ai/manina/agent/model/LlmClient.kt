@@ -45,6 +45,8 @@ class LlmClient(baseUrl: String, private val apiKey: String, private val extra: 
         if (sendsTemperature) b.put("temperature", 0)
         // DeepSeek thinks at effort high when `thinking` is omitted; Extra body can turn it back on (iOS #118).
         if (runCatching { URL(base).host.lowercase() }.getOrNull() == "api.deepseek.com") b.put("thinking", JSONObject().put("type", "disabled"))
+        // The same model through OpenRouter, which has its own field for it (iOS openRouterDeepSeek).
+        if (openRouterDeepSeek(base, model) && !extra.has("reasoning") && !extra.has("reasoning_effort")) b.put("reasoning", JSONObject().put("enabled", false))
         extra.keys().forEach { b.put(it, extra.get(it)) }
         // Android sends no output limit of its own; one written in Extra body goes under the chosen name
         limitName?.let { name -> TOKEN_PARAMS.firstNotNullOfOrNull { k -> b.opt(k)?.also { TOKEN_PARAMS.forEach(b::remove) } }?.let { b.put(name, it) } }
@@ -168,6 +170,12 @@ class LlmClient(baseUrl: String, private val apiKey: String, private val extra: 
         fun textFirst(model: String) = model.lowercase().contains("deepseek")
         /** iOS LLMClient.tokenParams. */
         val TOKEN_PARAMS = listOf("max_tokens", "max_completion_tokens")
+
+        /** DeepSeek Flash on OpenRouter: thinks by default, can be turned off (iOS openRouterDeepSeek). */
+        fun openRouterDeepSeek(base: String, model: String): Boolean {
+            val id = model.lowercase()
+            return runCatching { URL(base).host.lowercase() }.getOrNull() == "openrouter.ai" && "deepseek/" in id && "flash" in id
+        }
 
         /** A refused call: the provider's own message in [ApiError.detail] (kind "model": not about Manina sign-in). */
         fun error(status: Int, body: String, openRouter: Boolean = false): ApiError {

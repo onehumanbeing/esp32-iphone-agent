@@ -686,6 +686,29 @@ final class StubProtocol: URLProtocol {
         XCTAssertNil(StubProtocol.seen[0]["thinking"])
     }
 
+    func testDeepSeekFlashOnOpenRouterDisablesReasoningUnlessExtraBodySetsIt() async throws {
+        let openRouter = "https://openrouter.ai/api/v1"
+        func sent(_ model: String, extra: [String: Any] = [:], baseURL: String) async throws -> [String: Any] {
+            fakeServer(wants: "max_tokens")
+            _ = try await client(model, extra: extra, baseURL: baseURL).chat(system: "sys", text: "hi")
+            return StubProtocol.seen[0]
+        }
+        for model in ["deepseek/deepseek-v4.1-flash", "~deepseek/deepseek-flash-latest"] {
+            let body = try await sent(model, baseURL: openRouter)
+            XCTAssertEqual((body["reasoning"] as? [String: Any])?["enabled"] as? Bool, false, model)
+            XCTAssertNil(body["thinking"], model)
+        }
+        let own = try await sent("deepseek/deepseek-v4.1-flash", extra: ["reasoning": ["effort": "low"]], baseURL: openRouter)
+        XCTAssertEqual((own["reasoning"] as? [String: Any])?["effort"] as? String, "low")
+        XCTAssertNil((own["reasoning"] as? [String: Any])?["enabled"])
+        let effort = try await sent("deepseek/deepseek-v4.1-flash", extra: ["reasoning_effort": "low"], baseURL: openRouter)
+        XCTAssertNil(effort["reasoning"])
+        let other = try await sent("qwen/qwen3.8-max-prime", baseURL: openRouter)
+        XCTAssertNil(other["reasoning"])
+        let elsewhere = try await sent("deepseek/deepseek-v4.1-flash", baseURL: "https://api.example.com/v1")
+        XCTAssertNil(elsewhere["reasoning"])
+    }
+
     func testStreamedReplyIsJoinedAndTimed() async throws {
         let llm = client("qwen")
         StubProtocol.seen = []

@@ -33,6 +33,15 @@ class LlmTest {
         val ds = LlmClient("https://api.deepseek.com", "k").body("deepseek-chat", "s", "t", null)
         assertEquals("disabled", ds.getJSONObject("thinking").getString("type"))
         assertEquals(1, ds.getJSONArray("messages").getJSONObject(1).getJSONArray("content").length())
+        // DeepSeek Flash through OpenRouter: its own field, unless Extra body sets one
+        fun onOpenRouter(model: String, extra: String = "{}") =
+            LlmClient("https://openrouter.ai/api/v1", "k", JSONObject(extra)).body(model, "s", "t", null)
+        for (m in listOf("deepseek/deepseek-v4.1-flash", "~deepseek/deepseek-flash-latest"))
+            assertFalse(m, onOpenRouter(m).getJSONObject("reasoning").getBoolean("enabled"))
+        assertEquals("low", onOpenRouter("deepseek/deepseek-v4.1-flash", """{"reasoning": {"effort": "low"}}""")
+            .getJSONObject("reasoning").getString("effort"))
+        assertFalse(onOpenRouter("deepseek/deepseek-v4.1-flash", """{"reasoning_effort": "low"}""").has("reasoning"))
+        assertFalse(onOpenRouter("qwen/qwen3.8-max-prime").has("reasoning"))
         // DeepSeek, by any host: text first
         val dsImg = LlmClient("https://tokenhub.example/v1", "k").body("deepseek-v4.1-flash", "s", "t", "QUJD")
             .getJSONArray("messages").getJSONObject(1).getJSONArray("content")
