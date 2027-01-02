@@ -247,7 +247,7 @@ docs/       蓝牙协议 (ble-protocol.md)、轨迹导出、旧版与板型说�
 <details>
 <summary><b>自定义模型提示词、无线 Harness 调试与路线图</b></summary>
 
-- **模型与提示词：** 支持任意兼容 OpenAI 接口的视觉服务（`vLLM`、`SGLang`、`llama.cpp`、`Ollama`、云端 API），可分别为规划器与执行器指定模型；「设置 → 模型 → 高级 → Extra body JSON」会合并进请求体（对 `api.deepseek.com` 默认发送 `{"thinking":{"type":"disabled"}}`）。提示词位于 [`prompts/`](prompts/)。早期基于双机 DGX Spark 部署 [`nvidia/Qwen3.8-Flash-Next-NVFP4`](https://huggingface.co/nvidia/Qwen3.8-Flash-Next-NVFP4)（[TensorFold](https://github.com/MiaAI-Lab/Qwen3.8-Flash-Dual-DGX-Sparks-TensorFold)）开发。
+- **模型与提示词：** 支持任意兼容 OpenAI 接口的视觉服务（`vLLM`、`SGLang`、`llama.cpp`、`Ollama`、云端 API），可分别为规划器与执行器指定模型；「设置 → 模型 → 高级 → Extra body JSON」会合并进请求体（对 `api.deepseek.com` 默认发送 `{"thinking":{"type":"disabled"}}`；对 OpenRouter 上的 DeepSeek Flash 默认发送 `{"reasoning":{"enabled":false}}`）。提示词位于 [`prompts/`](prompts/)。早期基于双机 DGX Spark 部署 [`nvidia/Qwen3.8-Flash-Next-NVFP4`](https://huggingface.co/nvidia/Qwen3.8-Flash-Next-NVFP4)（[TensorFold](https://github.com/MiaAI-Lab/Qwen3.8-Flash-Dual-DGX-Sparks-TensorFold)）开发。
 - **无线 Harness 与协议文档：** `harness/app.sh`、`harness/fw.sh`、`harness/run.sh`、`harness/logs.sh` 通过 `devicectl` 完成免插拔编译测试（[harness/README.md](harness/README.md)）；Mac 端蓝牙模拟调试见 `hardware/tools/board_test.py`（[hardware/tools/README.md](hardware/tools/README.md)）；协议与远程日志见 [docs/ble-protocol.md](docs/ble-protocol.md) · [docs/remote-debug-log.zh-CN.md](docs/remote-debug-log.zh-CN.md)。
 - **路线图：** 已完成去电脑化独立运行、iPad 横竖屏、安卓移植、蓝牙双模与拼音输入；下一步推进 iPhone 横屏应用适配、单次调用多步动作及 App 内模型推荐列表（[@asharthinks 的建议](https://x.com/asharthinks/status/2110740775030125019)）。
 

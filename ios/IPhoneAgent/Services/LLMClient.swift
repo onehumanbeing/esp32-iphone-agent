@@ -411,10 +411,20 @@ struct LLMError: LocalizedError {
         if sendsTemperature { body["temperature"] = temperature }
         // DeepSeek thinks at effort high when `thinking` is omitted; Extra body can turn it back on (#118).
         if baseURL.host?.lowercased() == "api.deepseek.com" { body["thinking"] = ["type": "disabled"] }
+        // The same model through OpenRouter, which has its own field for it.
+        if Self.openRouterDeepSeek(baseURL, model), extra["reasoning"] == nil, extra["reasoning_effort"] == nil {
+            body["reasoning"] = ["enabled": false]
+        }
         extra.forEach { body[$0.key] = $0.value }
         body["messages"] = [["role": "system", "content": system], ["role": "user", "content": content]]
         body["stream"] = true
         return body
+    }
+
+    /// DeepSeek Flash on OpenRouter ("deepseek/deepseek-v4.1-flash", "~deepseek/deepseek-flash-latest"): thinks by default, can be turned off.
+    nonisolated static func openRouterDeepSeek(_ baseURL: URL, _ model: String) -> Bool {
+        let id = model.lowercased()
+        return baseURL.host?.lowercased() == "openrouter.ai" && id.contains("deepseek/") && id.contains("flash")
     }
 
     nonisolated static func textFirst(_ model: String) -> Bool { model.lowercased().contains("deepseek") }
