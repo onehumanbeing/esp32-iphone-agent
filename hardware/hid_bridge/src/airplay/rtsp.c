@@ -21,6 +21,7 @@
 #include "freertos/task.h"
 #include "freertos/idf_additions.h"
 #include "esp_heap_caps.h"
+#include "esp_timer.h"
 #include "ap_internal.h"
 #include "mdns.h"
 
@@ -156,6 +157,7 @@ static bool read_conn(ap_conn *c) {
   }
   int n = recv(c->fd, c->buf + c->len, c->cap - c->len, 0);
   if (n <= 0) return false;
+  c->last_us = esp_timer_get_time();
   c->len += n;
   return process(c);
 }
@@ -188,6 +190,18 @@ static void server_task(void *arg) {
       ap_conn *c = NULL;
       for (int i = 0; i < MAX_CONNS && !c; i++)
         if (conns[i].fd < 0) c = &conns[i];
+      // Full: drop the idlest connection that is not the mirror's. A full table used to close every new
+      // connection at once without a word, so iOS could not read /info and left the board out of its list.
+      if (fd >= 0 && !c && (!ap_cfg.allow_peer || ap_cfg.allow_peer(peer.sin_addr.s_addr))) {
+        for (int i = 0; i < MAX_CONNS; i++)
+          if (ap_mirror_owner != &conns[i] && (!c || conns[i].last_us < c->last_us)) c = &conns[i];
+        if (c) {
+          ap_log("rtsp: full, dropping a connection idle %lld s", (long long)((esp_timer_get_time() - c->last_us) / 1000000));
+          close_conn(c);
+        } else {
+          ap_log("rtsp: full, connection from %s refused", inet_ntoa(peer.sin_addr));
+        }
+      }
       if (fd >= 0 && ap_cfg.allow_peer && !ap_cfg.allow_peer(peer.sin_addr.s_addr)) {
         ap_log("rtsp: connection from %s refused (not this board's phone)", inet_ntoa(peer.sin_addr));
         close(fd);
@@ -197,6 +211,7 @@ static void server_task(void *arg) {
         memset(c, 0, sizeof *c);
         c->fd = fd;
         c->remote_ip = peer.sin_addr.s_addr;
+        c->last_us = esp_timer_get_time();
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
         ap_log("rtsp: connection from %s", inet_ntoa(peer.sin_addr));
       }
