@@ -60,6 +60,21 @@ final class PromptTests: XCTestCase {
         for mode in AskMode.allCases { XCTAssertTrue(mode.asks(ask), "\(mode)") }
     }
 
+    /// System permissions directly needed by the goal try Allow first and fall back to confirm approve if the system
+    /// alert ignores external pointer clicks; unrelated permissions keep tapping Don't Allow / Not Now.
+    func testGoalNeededPermissionsAllowOrAskWhileUnrelatedPermissionsDeny() {
+        let rules = Prompts.appRules
+        XCTAssertFalse(rules.contains("Never allow or share anything in a system permission request"))
+        XCTAssertTrue(rules.contains("when that permission is needed for what the goal asks to do"))
+        XCTAssertTrue(rules.contains("tap Allow (Allow Full Access, Allow While Using App, or Allow)"))
+        XCTAssertTrue(rules.contains("For any permission request unrelated to the goal"))
+        XCTAssertTrue(rules.contains("tap Don't Allow (or Not Now) and go on"))
+        let ask = "approve please tap Allow on the system permission alert on screen"
+        XCTAssertTrue(rules.contains("confirm " + ask))
+        XCTAssertEqual(AskMode.kind(ask), .approve)
+        for mode in AskMode.allCases { XCTAssertTrue(mode.asks(ask), "\(mode)") }
+    }
+
     /// An iPad gets the same text with "iPhone" read as "iPad", without the iPhone-only passages, and its own rules
     /// after the shared ones: nothing to keep in step by hand, and the action syntax is the iPhone's word for word.
     func testIPadSharesTheTextAndAddsItsRulesLast() {
