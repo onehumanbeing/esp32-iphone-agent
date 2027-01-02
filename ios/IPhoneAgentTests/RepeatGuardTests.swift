@@ -622,6 +622,48 @@ final class DefectGuardTests: XCTestCase {
         }
     }
 
+    /// A press-and-drag swipe (`hold`) moves an icon or list row to a chosen destination rather than scrolling a list,
+    /// and an explicit `flick` keeps its full stroke too: SwipeClamp must neither rewrite them to a feed page turn nor
+    /// shorten them across the clamp and page boundaries.
+    func testHoldAndFlickSwipesKeepExactEndpointsAcrossClampBoundaries() throws {
+        XCTAssertTrue(SwipeClamp.feed("watch videos"))
+        for span in [399, 401, 520, 599, 600, 601] {
+            for modifier in ["hold", "flick"] {
+                var down = try Actions.parseCommand("swipe 500 200 500 \(200 + span) \(modifier)")
+                let expectedDown = down
+                SwipeClamp.pageTurn(&down)
+                SwipeClamp.apply(&down)
+                SwipeClamp.apply(&down, limit: SwipeClamp.limit(gain: 2))
+                XCTAssertEqual(down, expectedDown, "downward \(modifier) span \(span)")
+
+                var up = try Actions.parseCommand("swipe 500 800 500 \(800 - span) \(modifier)")
+                let expectedUp = up
+                SwipeClamp.pageTurn(&up)
+                SwipeClamp.apply(&up)
+                SwipeClamp.apply(&up, limit: SwipeClamp.limit(gain: 2))
+                XCTAssertEqual(up, expectedUp, "upward \(modifier) span \(span)")
+            }
+        }
+        // Plain swipes without hold or flick still follow the existing clamp and page-turn rules.
+        var plain399 = try Actions.parseCommand("swipe 500 200 500 599")
+        SwipeClamp.apply(&plain399)
+        XCTAssertEqual(plain399["y2"]?.int, 599, "399 <= 400 at gain 1")
+        SwipeClamp.apply(&plain399, limit: SwipeClamp.limit(gain: 2))
+        XCTAssertEqual(plain399["y2"]?.int, 500, "399 > 300 at gain 2")
+
+        var plain401 = try Actions.parseCommand("swipe 500 200 500 601")
+        SwipeClamp.apply(&plain401)
+        XCTAssertEqual(plain401["y2"]?.int, 600)
+
+        var plain599 = try Actions.parseCommand("swipe 500 200 500 799")
+        SwipeClamp.apply(&plain599)
+        XCTAssertEqual(plain599["y2"]?.int, 600)
+
+        var plain600 = try Actions.parseCommand("swipe 500 200 500 800")
+        SwipeClamp.apply(&plain600)
+        XCTAssertEqual(plain600["y2"]?.int, 800, "600 == page is not shortened")
+    }
+
     func testEnterIsHeldOnceAfterTypingThatStoppedPartWay() {
         var g = SendGuard()
         g.typed("我们晚上七点见", missing: SendGuard.missing("\"七点\" is not among the candidates for qidian (cleared); typed \"我们晚上\", not typed: \"七点见\""))
